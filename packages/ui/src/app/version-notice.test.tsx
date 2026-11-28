@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { APP, defaultUserPrefs, type AppInfo } from '@atelier/protocol';
+import { APP, defaultSettings, defaultUserPrefs, type AppInfo } from '@atelier/protocol';
 import { TooltipProvider } from '../components/ui/index.ts';
 import { resetBackend, user } from '../features/settings/test-backend.ts';
 import type { UpdateStatus } from '../lib/platform.ts';
@@ -37,8 +37,11 @@ const bump = (by: number) => {
 const newer = bump(1);
 const older = bump(-1);
 
-function backendAt(version: string, { surface = 'web', role = 'admin' }: { surface?: AppInfo['surface']; role?: 'admin' | 'user' } = {}) {
+function backendAt(version: string, { surface = 'web', role = 'admin', autoUpdate = false }: { surface?: AppInfo['surface']; role?: 'admin' | 'user'; autoUpdate?: boolean } = {}) {
+  const settings = defaultSettings();
+  settings.server = { ...settings.server, autoUpdate };
   resetBackend({
+    'settings.get': () => ({ effective: settings, origins: {}, projectRoot: null, errors: [] }),
     'app.info': (): AppInfo => ({ name: 'Atelier', version, surface, platform: 'linux', dataDir: '/data' }),
     'account.get': () => user({ role }),
     'prefs.get': () => defaultUserPrefs(),
@@ -85,6 +88,14 @@ describe('the version notice', () => {
     expect(notice.textContent).toBe(`The server runs an older version (${older}). Update it in Settings › Admin › Server.`);
     fireEvent.click(within(notice).getByRole('button', { name: 'Settings › Admin › Server' }));
     expect(router.state.location.search).toMatchObject({ settings: 'server' });
+  });
+
+  it('says nothing about an older server that updates itself', async () => {
+    desktopApp();
+    backendAt(older, { autoUpdate: true });
+    show(VersionNotice);
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('says nothing about an older server to people who can’t update it', async () => {

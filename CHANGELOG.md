@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **No "older server" notice when the server updates itself.** The sidebar's "The server runs an older version… Update it in Settings › Admin › Server" is shown to admins only while **Update automatically** is off; with it on, the server installs the new version by itself.
 ## [0.10.12] — 2026-11-28
 
 - **A system prompt per model.** Admin › Models › a model's settings has a **System prompt** field: instructions for that model only, added after Atelier's own prompt (it never replaces it) in Chat, Code and sub-agents, after the administrator's instructions. Editing it reaches running conversations at their next message; only admins can see it.

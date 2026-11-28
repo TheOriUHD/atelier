@@ -156,7 +156,8 @@ Details, the updater's security trade-off and pinning a version are in
 
 - **Desktop apps** that are older than the server show a notice in the sidebar: "The server runs Atelier 0.1.9, newer
   than this app. Some features may not work as intended." An app newer than its server tells admins: "The server runs an
-  older version (0.1.7). Update it in Settings › Admin › Server."
+  older version (0.1.7). Update it in Settings › Admin › Server.", unless the server has **Update automatically** on, since it
+  then installs the new version by itself.
 - **A web page** left open shows "The server was updated to Atelier 0.1.10." with **Reload**.
 
 Unless an admin turns on **Update automatically**, the server only looks up the newest version when an admin opens the

@@ -2,15 +2,19 @@ import { RefreshCw, Server, TriangleAlert } from 'lucide-react';
 import { APP, compareVersions } from '@atelier/protocol';
 import { Button, Icon } from '../components/ui/index.ts';
 import { desktop } from '../lib/platform.ts';
-import { useAccount, useAppInfo } from '../lib/queries.ts';
+import { useAccount, useAppInfo, useSettings } from '../lib/queries.ts';
 import { useOpenSettings } from './navigation.ts';
 
 const BOX = 'mx-2 mb-2 rounded-lg px-2.5 py-2';
 
-/** Non-admins hear nothing of an older server: they can't update it, and a newer app keeps working with it. */
+/**
+ * Non-admins hear nothing of an older server: they can't update it, and a newer app keeps working with it. Nor do admins
+ * whose server updates itself (Update automatically): it installs the new version on its own soon.
+ */
 export function VersionNotice() {
   const { data: info } = useAppInfo();
   const { account } = useAccount();
+  const { settings } = useSettings();
   const openSettings = useOpenSettings();
   if (!info || info.surface !== 'web') return null;
   const order = compareVersions(info.version, APP.version);
@@ -36,7 +40,7 @@ export function VersionNotice() {
       </div>
     );
   }
-  if (order < 0 && account?.role === 'admin') {
+  if (order < 0 && account?.role === 'admin' && settings && !settings.server.autoUpdate) {
     return (
       <div role="status" className={`${BOX} flex gap-2 bg-fill-control`}>
         <Icon icon={Server} className="mt-0.5 shrink-0 text-fg-secondary" />
