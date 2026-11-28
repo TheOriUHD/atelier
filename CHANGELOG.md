@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.10.14] — 2026-11-28
+
 - **Automatic updates stopped after the download on Docker's containerd image store.** With Docker 29's default image store, downloading a new version ahead of the install takes the names and digests off the image the server is still running, and the updater then took the server for one built from source: **Update automatically** stopped without saying why and the Server page said "This server was built from source". The updater now also asks the tag the container was started from, which names the downloaded image.
 
 **Updating a server.** A server that shows "This server was built from source" although it runs Atelier's images needs one update by hand: `docker compose pull && docker compose up -d` in the folder with `compose.yaml`. From then on it updates itself again.
