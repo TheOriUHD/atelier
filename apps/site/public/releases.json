@@ -1,49 +1,49 @@
 {
-  "version": "0.10.13",
-  "tag": "v0.10.13",
+  "version": "0.10.14",
+  "tag": "v0.10.14",
   "prerelease": false,
-  "publishedAt": "2026-11-28T14:41:24Z",
-  "releaseUrl": "https://github.com/TheOriUHD/atelier/releases/tag/v0.10.13",
+  "publishedAt": "2026-11-28T15:18:51Z",
+  "releaseUrl": "https://github.com/TheOriUHD/atelier/releases/tag/v0.10.14",
   "assets": {
     "macos-arm64": {
-      "name": "Atelier-0.10.13-arm64.dmg",
-      "size": 147706105,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.13-arm64.dmg"
+      "name": "Atelier-0.10.14-arm64.dmg",
+      "size": 147705271,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.14-arm64.dmg"
     },
     "macos-x64": {
-      "name": "Atelier-0.10.13.dmg",
-      "size": 154333219,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.13.dmg"
+      "name": "Atelier-0.10.14.dmg",
+      "size": 154333331,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.14.dmg"
     },
     "windows-x64": {
-      "name": "Atelier-Setup-0.10.13-x64.exe",
-      "size": 130719729,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.10.13-x64.exe"
+      "name": "Atelier-Setup-0.10.14-x64.exe",
+      "size": 130733391,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.10.14-x64.exe"
     },
     "windows-arm64": {
-      "name": "Atelier-Setup-0.10.13-arm64.exe",
-      "size": 124668677,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.10.13-arm64.exe"
+      "name": "Atelier-Setup-0.10.14-arm64.exe",
+      "size": 124682357,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.10.14-arm64.exe"
     },
     "linux-deb-x64": {
-      "name": "Atelier-0.10.13-amd64.deb",
-      "size": 116766872,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.13-amd64.deb"
+      "name": "Atelier-0.10.14-amd64.deb",
+      "size": 116768728,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.14-amd64.deb"
     },
     "linux-deb-arm64": {
-      "name": "Atelier-0.10.13-arm64.deb",
-      "size": 111972540,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.13-arm64.deb"
+      "name": "Atelier-0.10.14-arm64.deb",
+      "size": 111972984,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.14-arm64.deb"
     },
     "linux-appimage-x64": {
-      "name": "Atelier-0.10.13.AppImage",
-      "size": 146442037,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.13.AppImage"
+      "name": "Atelier-0.10.14.AppImage",
+      "size": 146446490,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.14.AppImage"
     },
     "linux-appimage-arm64": {
-      "name": "Atelier-0.10.13-arm64.AppImage",
-      "size": 147809286,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.13-arm64.AppImage"
+      "name": "Atelier-0.10.14-arm64.AppImage",
+      "size": 147809580,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.14-arm64.AppImage"
     }
   }
 }
