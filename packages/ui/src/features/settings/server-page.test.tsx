@@ -203,9 +203,10 @@ describe('Automatic updates', () => {
     renderPage();
     const auto = await row('server.autoUpdate');
     const toggle = auto.getByRole('switch') as HTMLButtonElement;
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    // On by default: an admin can switch it off.
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(toggle);
-    await waitFor(() => expect(callsTo('settings.set')).toContainEqual({ layer: 'global', path: ['server', 'autoUpdate'], value: true }));
+    await waitFor(() => expect(callsTo('settings.set')).toContainEqual({ layer: 'global', path: ['server', 'autoUpdate'], value: false }));
   });
 
   it('has no switch for a server without an updater service', async () => {

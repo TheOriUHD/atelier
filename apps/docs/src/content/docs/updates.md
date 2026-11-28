@@ -160,12 +160,12 @@ Details, the updater's security trade-off and pinning a version are in
   then installs the new version by itself.
 - **A web page** left open shows "The server was updated to Atelier 0.1.10." with **Reload**.
 
-Unless an admin turns on **Update automatically**, the server only looks up the newest version when an admin opens the
+With **Update automatically** turned off, the server only looks up the newest version when an admin opens the
 Server page or presses **Check now**, and it never updates itself.
 
 ### Updating the server automatically
 
-**Settings › Admin › Server › Update automatically** (off until an admin turns it on; it is offered where the Compose
+**Settings › Admin › Server › Update automatically** (on by default, an admin can turn it off; it is offered where the Compose
 file has the `updater` service) lets the server take care of its own updates, without anyone pressing anything:
 
 1. The server asks the update feed for the newest version **every minute**. As soon as a newer one is out, it downloads it

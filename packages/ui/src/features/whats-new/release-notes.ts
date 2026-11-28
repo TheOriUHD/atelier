@@ -38,6 +38,18 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.10.13',
+    intro: 'Servers keep themselves up to date.',
+    highlights: [
+      {
+        icon: RefreshCw,
+        title: 'Servers update themselves by default',
+        body: "Update automatically in Settings › Admin › Server is now on unless an admin turns it off. The server downloads a new version as soon as it is out and installs it when nobody is in the middle of a reply. Admins no longer see the sidebar notice about an older server while it is on. A server whose admin switched it off keeps it off.",
+      },
+    ],
+    also: [],
+  },
+  {
     version: '0.10.12',
     intro: 'Give a model instructions of its own, and menus on Windows that open where you can click them.',
     highlights: [

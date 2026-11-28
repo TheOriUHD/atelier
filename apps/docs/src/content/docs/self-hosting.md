@@ -462,7 +462,7 @@ From then on the updater updates itself along with the server, so this is needed
 
 ### Updating automatically
 
-With the `updater` service, **Settings › Admin › Server › Update automatically** (off until an admin turns it on) makes
+With the `updater` service, **Settings › Admin › Server › Update automatically** (on by default; an admin can turn it off) makes
 the server do the whole update itself, so nobody has to open a page or answer a question:
 
 - The server looks up the newest version every minute, from the same place as the Server page, and downloads the new

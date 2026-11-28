@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Servers update themselves by default.** **Settings › Admin › Server › Update automatically** (`server.autoUpdate`) is now on unless an admin turns it off. It needs the Compose file's `updater` service, as before; a server whose admin switched it off keeps it off.
 - **No "older server" notice when the server updates itself.** The sidebar's "The server runs an older version… Update it in Settings › Admin › Server" is shown to admins only while **Update automatically** is off; with it on, the server installs the new version by itself.
 ## [0.10.12] — 2026-11-28
 

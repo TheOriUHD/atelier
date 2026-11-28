@@ -63,7 +63,7 @@ who have the app, since the app has to be able to fetch them.)
 
 ### How a server updates itself
 
-With the setting `server.autoUpdate` on (Settings › Admin › Server › Update automatically; off by default), the server
+With the setting `server.autoUpdate` on (Settings › Admin › Server › Update automatically; on by default), the server
 (`packages/core/src/server-updates`) runs this loop. Nothing in it asks an admin.
 
 1. **Every 60 seconds** it asks the feed for `stable/latest.yml` (or GitHub's `releases/latest` with

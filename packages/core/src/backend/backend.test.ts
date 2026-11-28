@@ -1840,6 +1840,8 @@ describe('server updates', () => {
 
   it('download a new version by themselves, install it when nothing runs, and turn away a turn that starts meanwhile', async () => {
     const home = await mkdtemp(join(tmpdir(), 'atelier-auto-update-'));
+    // An admin switched it off (it is on by default).
+    await writeFile(join(home, 'settings.json'), JSON.stringify({ server: { autoUpdate: false } }));
     const asked: string[] = [];
     let job: Record<string, unknown> = { state: 'idle', message: null, startedAt: null, finishedAt: null, progress: null, pulledAt: null };
     const serverUpdates = new ServerUpdates({
@@ -1877,7 +1879,7 @@ describe('server updates', () => {
       const announced: { installing: boolean; version: string | null }[] = [];
       ada.on('server.updating', (event) => announced.push(event));
       const session = await ada.call('sessions.create', { mode: 'chat' });
-      // Off by default: nothing is downloaded however long it waits.
+      // Switched off: nothing is downloaded however long it waits.
       expect(await ada.call('server.updates', {})).toMatchObject({ auto: { enabled: false, state: 'idle' } });
       await ada.call('settings.set', { layer: 'global', path: ['server', 'autoUpdate'], value: true });
       await vi.waitFor(() => expect(asked).toContain('POST http://updater:7341/update?pull=false'), { timeout: 5000 });
