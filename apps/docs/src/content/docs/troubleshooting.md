@@ -316,6 +316,11 @@ On a server, update problems on the Server page: "The updater refused this serve
 `updater-secret` volume.", "The updater can’t be reached at …", "This server was built from source; update it by
 rebuilding its image." See [Run a server](/self-hosting/#the-updater-service).
 
+If the Server page says "This server was built from source" although the server runs Atelier's own images, its updater is
+from before 0.10.14: on Docker's containerd image store (the default from Docker 29), a version downloaded ahead of the
+install made the running image look built on the host. Update once by hand, `docker compose pull && docker compose up -d`
+in the folder with `compose.yaml`, and it updates itself again.
+
 | You see | What it means |
 |---|---|
 | **Atelier is installing an update right now. Try again in a few seconds.** (a notice, and your message is back in the box) | **Update automatically** is on and the server is restarting into the new version. Nothing was sent; send it again in a few seconds. |

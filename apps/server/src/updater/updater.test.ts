@@ -7,7 +7,7 @@ const SECRET = 'shared-secret-from-the-volume';
 const AUTH = `Bearer ${SECRET}`;
 
 /** A Docker host with one compose project, recording every command it was given. */
-function fakeDocker({ image = 'ghcr.io/theoriuhd/atelier:latest', digests = ['ghcr.io/theoriuhd/atelier@sha256:1'], failPull = false, updater = false, newUpdater = true, configFiles = '/home/ada/atelier/compose.yaml' } = {}) {
+function fakeDocker({ image = 'ghcr.io/theoriuhd/atelier:latest', digests = ['ghcr.io/theoriuhd/atelier@sha256:1'], runningDigests = undefined as string[] | undefined, failPull = false, updater = false, newUpdater = true, configFiles = '/home/ada/atelier/compose.yaml' } = {}) {
   const calls: string[][] = [];
   const docker: Docker = async (args, onLine) => {
     calls.push(args);
@@ -29,7 +29,8 @@ function fakeDocker({ image = 'ghcr.io/theoriuhd/atelier:latest', digests = ['gh
     }
     if (args[0] === 'image' && args[1] === 'inspect') return newUpdater ? 'sha256:pulled-updater\n' : 'sha256:running-updater\n';
     if (args[0] === 'ps') return args.includes('label=com.docker.compose.service=atelier') ? 'c-atelier\n' : 'c-sandbox\n';
-    if (args[0] === 'inspect' && args[1] === '--type') return JSON.stringify([{ RepoDigests: digests }]);
+    // `runningDigests`: what the running image (an id) has, apart from the tag it was started from.
+    if (args[0] === 'inspect' && args[1] === '--type') return JSON.stringify([{ RepoDigests: runningDigests && args[3]!.startsWith('sha256:') ? runningDigests : digests }]);
     if (args[0] === 'inspect') return JSON.stringify([{ Image: `sha256:${args[1]}`, Config: { Image: args[1] === 'c-atelier' ? image : 'ghcr.io/theoriuhd/atelier-sandbox:latest' } }]);
     if (args[0] === 'version') return 'linux/amd64\n';
     if (args.includes('config'))
@@ -227,6 +228,11 @@ describe('the updater service', () => {
     await updater.settled();
     expect(updater.job()).toMatchObject({ state: 'failed', message: 'manifest unknown', progress: { done: 50, total: 200, percent: 25 } });
     expect(calls.some((c) => c.includes('up'))).toBe(false);
+  });
+
+  it('still sees a pulled server once a download ahead took the running image\'s names (containerd image store)', async () => {
+    const { updater } = setup({ runningDigests: [] });
+    expect(((await updater.handle('GET', '/status', AUTH)).body as { services: { atelier: { source: boolean } } }).services.atelier.source).toBe(false);
   });
 
   it('leaves an image built on the host alone', async () => {

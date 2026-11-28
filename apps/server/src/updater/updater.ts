@@ -212,6 +212,16 @@ export function createUpdater({ docker, self, secret, projectMount = '/project',
     return { name, dir, files, service: labels[`${LABEL}.service`] ?? null, imageId: me?.Image ?? null };
   };
 
+  /**
+   * Whether a container's image came from a registry (it has a digest) rather than a build on this host. Docker's
+   * containerd image store takes the names and digests off the running image as soon as a download ahead of the install
+   * moves its tag to the new one, so the tag it was started from is asked too: it names the downloaded image then.
+   */
+  const pulledImage = async (id: string, reference: string): Promise<boolean> => {
+    const digests = async (ref: string) => ((await inspect<{ RepoDigests: string[] | null }>('--type', 'image', ref).catch(() => []))[0]?.RepoDigests ?? []).length > 0;
+    return (await digests(id)) || (await digests(reference));
+  };
+
   const services = async (name: string): Promise<Partial<Record<(typeof SERVICES)[number], Service>>> => {
     const found: Partial<Record<(typeof SERVICES)[number], Service>> = {};
     for (const service of SERVICES) {
@@ -221,8 +231,7 @@ export function createUpdater({ docker, self, secret, projectMount = '/project',
       if (!ids[0]) continue;
       const [container] = await inspect<{ Image: string; Config: { Image: string } }>(ids[0]);
       if (!container) continue;
-      const [image] = await inspect<{ RepoDigests: string[] | null }>('--type', 'image', container.Image);
-      found[service] = { image: container.Config.Image, source: looksLocal(container.Config.Image) || !image?.RepoDigests?.length };
+      found[service] = { image: container.Config.Image, source: looksLocal(container.Config.Image) || !(await pulledImage(container.Image, container.Config.Image)) };
     }
     return found;
   };

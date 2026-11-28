@@ -38,6 +38,18 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.10.14',
+    intro: 'Automatic server updates work on every Docker setup.',
+    highlights: [
+      {
+        icon: RefreshCw,
+        title: 'Servers that stopped updating themselves',
+        body: 'On Docker 29 and other hosts with the containerd image store, a server could download a new version and then stop, with "This server was built from source" on the Server page. That is fixed. Such a server needs one update by hand (docker compose pull && docker compose up -d in the folder with compose.yaml), then it updates itself again.',
+      },
+    ],
+    also: [],
+  },
+  {
     version: '0.10.13',
     intro: 'Servers keep themselves up to date.',
     highlights: [
