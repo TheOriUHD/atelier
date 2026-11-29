@@ -45,6 +45,8 @@ export const COOP_RULES = {
   'sessions.keep': 'owner',
   'chat.switchBranch': 'owner',
   'chat.compact': 'owner',
+  // What the session works toward until it is reached is the host's to say.
+  'chat.goal': 'owner',
   'checkpoints.rewind': 'owner',
   'tasks.stop': 'owner',
   'tasks.clear': 'owner',
