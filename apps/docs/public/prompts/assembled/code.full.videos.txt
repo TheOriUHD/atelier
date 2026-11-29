@@ -163,7 +163,7 @@ Video models you can use with GenerateVideo, the person's choice first:
 - fal/kling/v4/text-to-video (Kling 4.0): 3 to 30 seconds, usually 5; 720p/1080p; 16:9 or 9:16 or 1:1; silent; can start from an image; prompt in plain sentences
 </context-update>
 
-# Tools: 23, 30425 characters of JSON
+# Tools: 24, 31273 characters of JSON
 
 [
   {
@@ -754,7 +754,7 @@ Video models you can use with GenerateVideo, the person's choice first:
   },
   {
     "name": "artifact",
-    "description": "Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.\n- `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.\n- Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.\n- Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.",
+    "description": "Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.\n- `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.\n- Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.\n- Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.\n- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -764,6 +764,22 @@ Video models you can use with GenerateVideo, the person's choice first:
       },
       "required": [
         "file_path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ArtifactState",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact"
       ],
       "additionalProperties": false
     }

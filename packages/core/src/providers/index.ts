@@ -1,6 +1,7 @@
 import { createChatGptChatAdapter } from './chatgpt-chat.ts';
 import { createChatGptAdapter } from './chatgpt.ts';
 import { createCopilotAdapter } from './copilot.ts';
+import { createClaudeCodeAdapter } from './claude-code.ts';
 import { createAnthropicAdapter } from './anthropic.ts';
 import { createLlamaCppAdapter } from './llamacpp.ts';
 import { createMistralAdapter } from './mistral.ts';
@@ -29,6 +30,8 @@ function createBare(instance: ProviderInstance, deps: AdapterDeps): ProviderAdap
       return createChatGptAdapter(instance, deps);
     case 'copilot':
       return createCopilotAdapter(instance, deps);
+    case 'claude-code':
+      return createClaudeCodeAdapter(instance, deps);
     case 'mistral':
     case 'mistral-vibe':
       return createMistralAdapter(instance, deps);
@@ -39,7 +42,10 @@ function createBare(instance: ProviderInstance, deps: AdapterDeps): ProviderAdap
 export function createAdapter(instance: ProviderInstance, deps: AdapterDeps): ProviderAdapter {
   const overlay = new BlobOverlay(deps.readBlob);
   const inner = createBare(instance, { ...deps, readBlob: overlay.read });
-  return withImageLimits(inner, overlay, IMAGE_POLICIES[instance.type], deps.readBlob);
+  const limited = withImageLimits(inner, overlay, IMAGE_POLICIES[instance.type], deps.readBlob);
+  // One person's adapter of a provider each signs in to themselves keeps the same limits.
+  const forUser = inner.forUser;
+  return forUser ? { ...limited, forUser: (userId) => withImageLimits(forUser(userId), overlay, IMAGE_POLICIES[instance.type], deps.readBlob) } : limited;
 }
 
 export type * from './types.ts';

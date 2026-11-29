@@ -52,6 +52,7 @@ sets up for you.
 | OpenAI | Responses | Required | Hosted | No | Native | Per model: Low to Extra, Low to High, or none | Yes, for the models Atelier knows | List prices built in; a catalog supplies each model's limits |
 | Mistral, Mistral Vibe | Chat completions (`/v1/chat/completions`), Mistral's own variant | Required | Hosted | No | Native | Per model: levels, an on/off switch, or none | If the model takes images, and then PDFs too | Mistral: list prices built in. Mistral Vibe: uses your plan's Vibe allowance |
 | ChatGPT Plan | Responses, on ChatGPT's Codex backend | Sign-in | Hosted | No (browser on the desktop, device code on a server) | Native | The levels your account lists | Yes | Unofficial; uses your plan, no per-token price |
+| Claude Plan | None of its own: runs Claude Code, Anthropic's program, on the backend's machine | Sign-in | Hosted | No (browser on the desktop, a pasted code on a server) | Native | The levels Claude Code lists per model | Yes, and PDFs | Uses your Claude plan, no per-token price; each person signs in for themselves |
 | ChatGPT Chat | None: drives a signed-in chatgpt.com page in a hidden window | Sign-in | Hosted | Yes | Prompted, always | ChatGPT's own stops (Instant, Medium, High and, on higher plans, Extra High and Pro) | Images and PDFs | Experimental and fragile; one conversation slot |
 | GitHub Copilot | Chat completions, or Responses for models that only take it | Sign-in | Hosted | No (device code) | Native; models without tool calls are left out | The levels each model reports; **Copilot Auto** uses three tiers | If the model reports vision | Unofficial; uses your Copilot plan |
 | OpenRouter | Chat completions | Required, or Connect | Hosted | No | Native; **No tools** for models OpenRouter lists without tools | Where the model advertises reasoning | From OpenRouter's metadata | **Free** models with a daily limit; models hidden until you choose |
@@ -158,6 +159,47 @@ per-token billing. It is not **ChatGPT Chat**; [ChatGPT](/chatgpt/) compares the
 
 :::caution
 This is unofficial. OpenAI documents the sign-in for its own tools, not as an API, so it can change or stop working.
+:::
+
+## Claude Plan
+
+The models in your Claude plan (Pro or Max), with usage counted against the plan instead of per-token billing.
+
+Anthropic does not let other apps sign in to a Claude plan themselves, but it does let a product run Claude Code, its
+own program, with each person's own sign-in. That is what this provider does: Atelier downloads Claude Code as Anthropic
+publishes it (from the npm registry, checked against the registry's checksum, kept unchanged in Atelier's data folder)
+and runs it in the background. Nothing opens and nothing needs a terminal.
+
+- **Add it:** **Add provider › Claude Plan › Install and sign in**. The download is about 200 MB. Then Claude Code's own
+  sign-in opens Anthropic's page in your browser; approve there and the provider is added.
+- **On a server:** an admin adds the provider (the program is installed on the server). Each person then signs in to
+  their own plan under **Settings › Your models › Claude plan**: open the page it links, approve, and paste the code the
+  page shows. Nobody uses anybody else's plan, and a person who hasn't signed in gets a message that says so.
+- **What Atelier sees:** not your password and not your sign-in. Claude Code keeps its sign-in in a folder of its own
+  under Atelier's data folder (one per person on a server), apart from any Claude Code you use yourself.
+
+It behaves like any other provider. Atelier's system prompt, its tools, permission cards, sub-agents, artifacts and Auto
+mode all apply: Claude Code's own tools are switched off and the model is offered Atelier's instead. The model list is
+the one Claude Code reports; a model's context window is taken from the catalog until its first reply, which reports
+the real one.
+
+Good to know:
+
+- Claude Code keeps the conversation itself while it goes on, so a follow-up message is cheap. A conversation it has not
+  seen in that form (after you edit or retry a message, after a summary, after **Stop**, after Atelier restarts, or one
+  begun on another model) is told to a new session as a transcript: the words and tool calls are there, but shortened
+  results and no earlier images.
+- One Claude Code process runs per active conversation and ends after three idle minutes.
+- After each turn Claude Code makes a short request of its own (a summary of the turn), which also counts against your
+  plan.
+- Your plan's limits apply. When one is reached, the reply says so and is not retried. **Usage** shows the window Claude
+  Code last reported.
+- **Remove** signs the desktop out of Claude; people on a server keep their sign-ins.
+
+:::note
+Tested for real with a Max plan on macOS: install, model list, replies, tool calls with permission cards, follow-ups,
+cancel. The download and start were not run on Windows or Linux yet, and the sign-in on a server (pasting the code) was
+exercised only up to the page's address.
 :::
 
 ## ChatGPT Chat

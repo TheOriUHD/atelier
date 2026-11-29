@@ -45,6 +45,7 @@ export const PROVIDER_DESCRIPTIONS: Record<ProviderType, string> = {
   chatgpt: 'The models in your ChatGPT plan, signed in with your account.',
   'chatgpt-chat': 'Experimental: use ChatGPT itself through a private browser session.',
   copilot: 'The models in your GitHub Copilot plan, signed in with GitHub.',
+  'claude-code': 'The models in your Claude plan, signed in with Claude. Runs Claude Code.',
   mistral: 'Mistral’s models through its API, priced per token.',
   'mistral-vibe': 'The models in your Le Chat Pro or Team plan, with your Vibe key.',
 };

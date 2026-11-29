@@ -45,12 +45,13 @@ import {
 import { ChatGptChatSignIn, useChatGptChatAvailable } from './chatgpt-chat-sign-in.tsx';
 import { ChatGptSignIn, useChatGptStatus } from './chatgpt-sign-in.tsx';
 import { CopilotSignIn } from './copilot-sign-in.tsx';
+import { ClaudePlanSignIn } from './claude-plan-sign-in.tsx';
 import { OpenRouterConnect, useOpenRouterStatus } from './openrouter-connect.tsx';
 import { detectKey, useSecrets } from './provider-queries.ts';
 import { SecretField } from './secret-field.tsx';
 
 const TYPES: ProviderType[] = ['ollama', 'llamacpp', 'openai-compatible', 'anthropic', 'openai', 'mistral', 'mistral-vibe'];
-const HOSTED = new Set<ProviderType>(['anthropic', 'openai', 'chatgpt', 'copilot', 'mistral', 'mistral-vibe']);
+const HOSTED = new Set<ProviderType>(['anthropic', 'openai', 'chatgpt', 'copilot', 'claude-code', 'mistral', 'mistral-vibe']);
 
 export interface WizardRequest {
   /** Edit this provider instead of adding one. */
@@ -102,10 +103,12 @@ export function ProviderWizard({ open, onOpenChange, existing, detected, onSaved
   const chatgptChatAvailable = useChatGptChatAvailable(open && !existing && !detected);
   // GitHub Copilot signs in with a code, which works on every backend: it is offered until it is added.
   const [copilotStep, setCopilotStep] = useState(false);
+  // Claude Plan: Claude Code is installed and signed in to from its own step; one per backend.
+  const [claudeStep, setClaudeStep] = useState(false);
   const has = (type: ProviderType) => !!settings?.providers.some((p) => p.type === type);
-  const types: ProviderType[] = [...TYPES, ...(chatgpt.data?.available && !has('chatgpt') ? ['chatgpt' as const] : []), ...(has('copilot') ? [] : ['copilot' as const])];
+  const types: ProviderType[] = [...TYPES, ...(chatgpt.data?.available && !has('chatgpt') ? ['chatgpt' as const] : []), ...(has('copilot') ? [] : ['copilot' as const]), ...(has('claude-code') ? [] : ['claude-code' as const])];
   if (chatgptChatAvailable && !has('chatgpt-chat')) types.push('chatgpt-chat');
-  const step = chatgptChatStep ? 'chatgpt-chat' : chatgptStep ? 'chatgpt' : copilotStep ? 'copilot' : null;
+  const step = chatgptChatStep ? 'chatgpt-chat' : chatgptStep ? 'chatgpt' : copilotStep ? 'copilot' : claudeStep ? 'claude-code' : null;
   const [test, setTest] = useState<TestState>({ state: 'idle' });
   const [attempted, setAttempted] = useState(false);
   // From the moment it is being saved, the provider's id can be among the taken ones (the backend announces it before the
@@ -186,6 +189,14 @@ export function ProviderWizard({ open, onOpenChange, existing, detected, onSaved
               onSaved?.(config);
             }}
           />
+        ) : claudeStep ? (
+          <ClaudePlanSignIn
+            onBack={() => setClaudeStep(false)}
+            onAdded={(config) => {
+              onOpenChange(false);
+              onSaved?.(config);
+            }}
+          />
         ) : chatgptStep ? (
           <ChatGptSignIn
             onBack={() => setChatgptStep(false)}
@@ -200,7 +211,7 @@ export function ProviderWizard({ open, onOpenChange, existing, detected, onSaved
               <button
                 key={type}
                 type="button"
-                onClick={() => (type === 'chatgpt-chat' ? setChatgptChatStep(true) : type === 'chatgpt' ? setChatgptStep(true) : type === 'copilot' ? setCopilotStep(true) : setForm(newProviderForm(type, taken)))}
+                onClick={() => (type === 'chatgpt-chat' ? setChatgptChatStep(true) : type === 'chatgpt' ? setChatgptStep(true) : type === 'copilot' ? setCopilotStep(true) : type === 'claude-code' ? setClaudeStep(true) : setForm(newProviderForm(type, taken)))}
                 className="flex items-center gap-3 rounded-xl px-2 py-2 text-left outline-none focus-ring hover:bg-fill-ghost-hover"
               >
                 <span className="flex size-[34px] shrink-0 items-center justify-center rounded-lg text-fg-secondary inset-ring inset-ring-line">

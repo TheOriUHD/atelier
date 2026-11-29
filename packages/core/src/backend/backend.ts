@@ -157,6 +157,7 @@ import { createExcerptReader } from '../search/excerpt.ts';
 import { resolveSearchConfig, SearchService } from '../search/service.ts';
 import { ChatGptAuth } from '../providers/chatgpt-auth.ts';
 import { CopilotAuth } from '../providers/copilot-auth.ts';
+import { ClaudeCode } from '../claude-code/service.ts';
 import { OpenRouterConnect } from '../providers/openrouter-auth.ts';
 import { costOf, listPrice } from '../providers/prices.ts';
 import { GroupRepo } from '../sessions/group-repo.ts';
@@ -615,6 +616,17 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     fetch: httpFetch,
     secrets: { get: (id) => secrets.get(id), set: (secret) => secrets.set(secret), delete: (id) => secrets.delete(id) },
   });
+  // Claude Plan: Claude Code, run on this machine with each person's own sign-in (claude-code/service.ts). Its download
+  // comes from the npm registry and goes around the request inspector, like the other sign-ins' calls.
+  const claudeCode = new ClaudeCode({
+    dir: join(platform.dataDir, 'claude-code'),
+    fetch: (input, init) => fetch(input, init),
+    env: platform.env,
+    desktop: platform.surface === 'desktop',
+    readBlob: (sha) => blobs.read(sha),
+    log: (message) => platform.logger.info(message),
+  });
+  const claudeCodeStatus = async (userId: string) => ({ ...(await claudeCode.status(userId)), perPerson: platform.surface === 'web' });
   const personalRepo = new PersonalProviderRepo(db);
   const personalImages = new PersonalImageRepo(db);
   /** A desktop's ChatGPT window, through its link; `start` carries the prompt and its files, so it may take longer. */
@@ -649,6 +661,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       ...(chatgpt ? { chatgpt } : {}),
       chatgptChat: platform.chatgptChat,
       copilot,
+      claudeCode,
       log: (message: string) => platform.logger.info(message),
     },
     // A server reaches people's own model servers and ChatGPT windows through their desktops.
@@ -2860,6 +2873,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const type = settings.effective.providers.find((p) => p.id === id)?.type;
       if (type === 'chatgpt') await chatgpt?.signOut();
       if (type === 'copilot') await copilot.signOut();
+      // On a desktop the one sign-in goes too; a server's people keep theirs for when it is added again.
+      if (type === 'claude-code' && platform.surface === 'desktop') await claudeCode.signOut(null);
       await registry.remove(id);
       return { ok: true as const };
     },
@@ -3522,6 +3537,34 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       void registry.syncWithSettings().catch(() => undefined);
       return { ok: true as const };
     },
+    // Claude Plan: Claude Code's own install and sign-in (claude-code/service.ts). Everyone signs in for themselves.
+    'claudeCode.status': async (_input, ctx) => claudeCodeStatus(me(ctx).id),
+    'claudeCode.install': async ({ update }, ctx) => {
+      if (!isAdmin(ctx.connection())) throw appError('forbidden', 'Only an admin can install Claude Code on this server.');
+      claudeCode.install(update);
+      return claudeCodeStatus(me(ctx).id);
+    },
+    'claudeCode.signIn': async (_input, ctx) => {
+      try {
+        await claudeCode.signIn(me(ctx).id);
+      } catch (e) {
+        throw appError('claude_sign_in_failed', e instanceof Error ? e.message : 'The sign-in could not start.');
+      }
+      return claudeCodeStatus(me(ctx).id);
+    },
+    'claudeCode.submitCode': async ({ code }, ctx) => {
+      try {
+        claudeCode.submitCode(me(ctx).id, code);
+      } catch (e) {
+        throw appError('claude_sign_in_failed', e instanceof Error ? e.message : 'The code could not be passed on.');
+      }
+      return { ok: true as const };
+    },
+    'claudeCode.cancel': async (_input, ctx) => (claudeCode.cancelSignIn(me(ctx).id), { ok: true as const }),
+    'claudeCode.signOut': async (_input, ctx) => {
+      await claudeCode.signOut(me(ctx).id);
+      return { ok: true as const };
+    },
     'openrouter.connect': async (draft, ctx) => {
       const c = ctx.connection();
       try {
@@ -4055,6 +4098,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       for (const timer of graceTimers) clearTimeout(timer);
       openrouter.cancel();
       chatgpt.dispose();
+      claudeCode.close();
       links.closeAll();
       await chat.stopAll();
       await coopHost?.shutdown();

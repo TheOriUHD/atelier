@@ -44,7 +44,7 @@ import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
 import { REPORT_LIMITS, ReportApp, ReportChat, ReportDiagnostics, ReportImageType, ReportKind, ReportReceipt } from '../reports.ts';
 import { SshAnswer, SshConnectionInput, SshConnectionView, SshPrompt, SshTestResult } from '../ssh.ts';
-import { Effort, ModelInfo, PlanUsage, ProviderStatus, ProviderType } from '../models.ts';
+import { ClaudeCodeStatus, Effort, ModelInfo, PlanUsage, ProviderStatus, ProviderType } from '../models.ts';
 import { CoopSettings, CoopState, CoopTrack, ModelsChoice } from '../coop.ts';
 import { DecideInput, DecideResult, DecisionServiceDraft, DecisionServiceTest, DecisionStatus } from '../decisions.ts';
 import { DictationAudio, DictationId, DictationStart, DictationStatus, DictationUpdate } from '../dictation.ts';
@@ -323,6 +323,17 @@ export const contract = {
     'copilot.signIn': { input: Empty, output: z.object({ userCode: z.string(), verificationUri: z.string(), expiresAt: z.number() }) },
     'copilot.cancel': { input: Empty, output: Ok },
     'copilot.signOut': { input: Empty, output: Ok },
+    /**
+     * Claude Plan: the person's own Claude subscription, by running Claude Code on the backend's machine. `install`
+     * downloads the program as Anthropic publishes it (admins); `signIn` starts Claude Code's own sign-in for the
+     * person calling, and `submitCode` passes it the code its page showed where no browser could answer by itself.
+     */
+    'claudeCode.status': { input: Empty, output: ClaudeCodeStatus },
+    'claudeCode.install': { input: z.object({ update: z.boolean().optional() }), output: ClaudeCodeStatus },
+    'claudeCode.signIn': { input: Empty, output: ClaudeCodeStatus },
+    'claudeCode.submitCode': { input: z.object({ code: z.string().min(1).max(4000) }), output: Ok },
+    'claudeCode.cancel': { input: Empty, output: Ok },
+    'claudeCode.signOut': { input: Empty, output: Ok },
     /**
      * "Connect with OpenRouter": its OAuth PKCE flow mints a key in the person's account, and the drafted provider is
      * saved with it. `connect` returns the address to open; the result shows in `status`.

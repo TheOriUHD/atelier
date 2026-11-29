@@ -127,6 +127,8 @@ export interface ProviderAdapter {
   serverLimits?(signal?: AbortSignal): Promise<{ parallel?: number; modelsAtOnce?: number }>;
   /** How much of a subscription's allowance is used (Mistral Vibe); null where the provider doesn't say. */
   planUsage?(signal?: AbortSignal): Promise<PlanUsage | null>;
+  /** The same provider for one person, where each signs in for themselves (Claude Plan on a server). */
+  forUser?(userId: string | null): ProviderAdapter;
 }
 
 /**
@@ -161,6 +163,8 @@ export interface AdapterDeps {
   chatgptChat?: import('./chatgpt-chat.ts').ChatGptChatPort;
   /** The GitHub Copilot provider needs it; every backend has it. */
   copilot?: CopilotPort;
+  /** Claude Plan runs Claude Code through it (claude-code/service.ts); a backend that can start programs has it. */
+  claudeCode?: import('../claude-code/service.ts').ClaudeCode;
   /**
    * The backend's log, for an outline of a reply that failed or showed nothing: its shape, never its words (Copy
    * diagnostics carries the end of the log).

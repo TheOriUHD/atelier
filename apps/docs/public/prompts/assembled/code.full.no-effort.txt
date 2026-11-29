@@ -138,7 +138,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 20, 25091 characters of JSON
+# Tools: 21, 25939 characters of JSON
 
 [
   {
@@ -681,7 +681,7 @@ Recent commit subjects:
   },
   {
     "name": "artifact",
-    "description": "Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.\n- `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.\n- Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.\n- Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.",
+    "description": "Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.\n- `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.\n- Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.\n- Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.\n- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -691,6 +691,22 @@ Recent commit subjects:
       },
       "required": [
         "file_path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ArtifactState",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact"
       ],
       "additionalProperties": false
     }

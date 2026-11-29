@@ -38,6 +38,33 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.10.15',
+    intro: 'Your Claude plan as a provider, and a round of fixes.',
+    highlights: [
+      {
+        icon: KeyRound,
+        title: 'Claude Plan',
+        body: 'Add provider › Claude Plan uses the models of your Claude subscription. Atelier downloads Claude Code, Anthropic’s own program, and runs it in the background; you sign in on Anthropic’s page and your plan’s limits apply. Atelier’s tools, permission cards and sub-agents work as with any model. On a server each person signs in to their own plan under Settings › Your models.',
+      },
+      {
+        icon: MousePointerClick,
+        title: 'Artifacts know what you picked',
+        body: 'A page with options, a ranking or a form now tells the assistant what you set in it as you go. Pick, then just write "go": no Save button.',
+      },
+      {
+        icon: Timer,
+        title: 'Long tasks keep going',
+        body: 'A turn is no longer stopped with an error for being summarized eight times. It is summarized as often as it needs, and stops only when summaries stop making room.',
+      },
+    ],
+    also: [
+      'Windows: a hidden sidebar can be opened again with the mouse.',
+      'Windows: Keep computer awake also holds on PCs with Modern Standby.',
+      'iPhone and iPad: computer use can be allowed from the app, not only declined.',
+      'After a few summaries the assistant is told it may keep its own notes in a file.',
+    ],
+  },
+  {
     version: '0.10.14',
     intro: 'Automatic server updates work on every Docker setup.',
     highlights: [

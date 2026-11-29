@@ -279,9 +279,20 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     if (!config.enabled) throw new ModelUnavailableError(`${config.name} is disabled.`);
     const info = await this.sharedInfo(config, parsed.modelId);
     if (await this.hiddenFrom(info, userId)) throw new ModelHiddenError(ref);
-    const adapter = await this.adapterFor(config);
+    // Where each person signs in for themselves (Claude Plan), the request runs under this person's sign-in.
+    const shared = await this.adapterFor(config);
+    const adapter = shared.forUser ? this.personAdapter(config.id, shared, userId ?? null) : shared;
     // Models without native tool calling get tools described in the prompt and parsed from the text (§7).
     return { adapter: info.capabilities.tools === 'prompted' ? this.prompted(adapter) : adapter, info };
+  }
+
+  private personAdapters = new WeakMap<ProviderAdapter, Map<string, ProviderAdapter>>();
+  private personAdapter(_providerId: string, shared: ProviderAdapter, userId: string | null): ProviderAdapter {
+    let byUser = this.personAdapters.get(shared);
+    if (!byUser) this.personAdapters.set(shared, (byUser = new Map()));
+    let adapter = byUser.get(userId ?? '');
+    if (!adapter) byUser.set(userId ?? '', (adapter = shared.forUser!(userId)));
+    return adapter;
   }
 
   private promptedAdapters = new WeakMap<ProviderAdapter, ProviderAdapter>();

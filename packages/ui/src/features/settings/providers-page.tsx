@@ -23,6 +23,7 @@ import { describeError, rpc } from '../../lib/rpc.ts';
 import { ITEM_ROW_CLASS, ItemTile } from './item-row.tsx';
 import { useChatGptStatus } from './chatgpt-sign-in.tsx';
 import { useCopilotStatus } from './copilot-sign-in.tsx';
+import { claudePlanAccount, useClaudePlanStatus } from './claude-plan-sign-in.tsx';
 import { keyHint } from './provider-form.ts';
 import { detectKey, useDetectedProviders, useSecrets } from './provider-queries.ts';
 import { ProviderWizard, plural, useProviderWizard } from './provider-wizard.tsx';
@@ -98,7 +99,7 @@ export function detectedWhere(d: DetectedProvider): string {
 }
 
 function TypeTile({ type, children }: { type: ProviderConfig['type']; children?: ReactNode }) {
-  return <ItemTile icon={type === 'anthropic' || type === 'openai' || type === 'chatgpt' || type === 'copilot' || type === 'mistral' || type === 'mistral-vibe' ? Cloud : Server}>{children}</ItemTile>;
+  return <ItemTile icon={type === 'anthropic' || type === 'openai' || type === 'chatgpt' || type === 'copilot' || type === 'claude-code' || type === 'mistral' || type === 'mistral-vibe' ? Cloud : Server}>{children}</ItemTile>;
 }
 
 type Health = { tone: 'success' | 'warning' | 'danger' | 'muted'; label: string };
@@ -149,6 +150,7 @@ function ProviderRow({
   // The subscription's account and plan stand in for an address.
   const account = useChatGptStatus(config.type === 'chatgpt').data;
   const github = useCopilotStatus(config.type === 'copilot').data;
+  const claude = useClaudePlanStatus(config.type === 'claude-code').data;
   const checked = config.enabled && status && status.checkedAt > 0 && status.ok;
 
   const refresh = async () => {
@@ -169,7 +171,11 @@ function ProviderRow({
         ? github?.login
           ? `Signed in as ${github.login}`
           : 'Signed in'
-        : config.baseUrl.replace(/^https?:\/\//, ''),
+        : config.type === 'claude-code'
+          ? claude?.signedIn
+            ? claudePlanAccount(claude) || 'Signed in'
+            : 'Not signed in'
+          : config.baseUrl.replace(/^https?:\/\//, ''),
     checked && status.latencyMs != null ? `${Math.round(status.latencyMs)} ms` : null,
     checked ? plural(status.modelCount, 'model') : null,
     // Only servers with limited room (a local GPU) say how much they take.
@@ -217,7 +223,7 @@ function ProviderRow({
               Temporary chats
             </MenuSwitchItem>
           )}
-          {config.type !== 'chatgpt-chat' && config.type !== 'chatgpt' && config.type !== 'copilot' && (
+          {config.type !== 'chatgpt-chat' && config.type !== 'chatgpt' && config.type !== 'copilot' && config.type !== 'claude-code' && (
             <MenuItem icon={Pencil} onClick={onEdit}>
               Edit
             </MenuItem>
@@ -237,6 +243,8 @@ function ProviderRow({
             ? 'You are signed out of ChatGPT and its models leave the model picker. Chats that used it stay in your history.'
             : config.type === 'copilot'
               ? 'You are signed out of GitHub Copilot and its models leave the model picker. Chats that used it stay in your history.'
+              : config.type === 'claude-code'
+                ? 'Its models leave the model picker, and on this computer you are signed out of Claude. Chats that used it stay in your history.'
               : 'Its models leave the model picker and its stored API key is deleted. Chats that used it stay in your history.'
         }
         confirmLabel="Remove"
@@ -246,6 +254,7 @@ function ProviderRow({
             await rpc().call('providers.remove', { id: config.id });
             void qc.invalidateQueries({ queryKey: keys.chatgpt });
             void qc.invalidateQueries({ queryKey: keys.copilot });
+            void qc.invalidateQueries({ queryKey: keys.claudeCode });
             void qc.invalidateQueries({ queryKey: keys.secrets });
             void qc.invalidateQueries({ queryKey: detectKey });
           } catch (e) {

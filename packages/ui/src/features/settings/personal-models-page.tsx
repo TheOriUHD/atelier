@@ -32,6 +32,7 @@ import { changeLending, useLending } from '../../lib/lending.ts';
 import { keys } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { ChatGptChatSteps, type ChatGptChatWindow } from './chatgpt-chat-sign-in.tsx';
+import { ClaudePlanSetup, claudePlanAccount, useClaudePlanStatus } from './claude-plan-sign-in.tsx';
 import { ITEM_ROW_CLASS, ItemTile } from './item-row.tsx';
 import { HEALTH_DOT_CLASS, PersonalImageServers, serverHealth } from './personal-image-servers.tsx';
 import { plural } from './provider-wizard.tsx';
@@ -105,6 +106,7 @@ export function PersonalModelsPage() {
           </SettingRow>
         )}
       </SettingsSection>
+      <ClaudePlanSection />
       <PersonalImageServers here={here} />
       <AddServerDialog key={adding.key} open={adding.open} onOpenChange={(open) => setAdding((a) => ({ ...a, open }))} />
       <Dialog open={chatgpt} onOpenChange={(open) => (open ? setChatgpt(true) : leaveChatgpt())}>
@@ -336,5 +338,34 @@ function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange(o
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * On a server whose admin added Claude Plan: each person signs in to their own Claude plan here, and its models then
+ * answer for them (nobody shares a sign-in).
+ */
+function ClaudePlanSection() {
+  const qc = useQueryClient();
+  const { data } = useClaudePlanStatus();
+  if (!data?.perPerson || !data.installed) return null;
+  const signOut = () =>
+    void rpc()
+      .call('claudeCode.signOut', {})
+      .then(() => qc.invalidateQueries({ queryKey: keys.claudeCode }))
+      .catch((e: unknown) => toast.error(describeError(e).message));
+  return (
+    <SettingsSection title="Claude plan" description="This server offers the models of a Claude plan. Sign in to yours to use them: your plan’s limits apply to what you ask, and nobody else uses your sign-in.">
+      {data.signedIn ? (
+        <div className="flex items-center justify-between gap-3 py-3">
+          <span className="min-w-0 truncate text-body text-fg">{claudePlanAccount(data) || 'Signed in'}</span>
+          <Button onClick={signOut}>Sign out</Button>
+        </div>
+      ) : (
+        <div className="py-3">
+          <ClaudePlanSetup actions={(primary) => <div className="mt-3 flex justify-start">{primary}</div>} />
+        </div>
+      )}
+    </SettingsSection>
   );
 }

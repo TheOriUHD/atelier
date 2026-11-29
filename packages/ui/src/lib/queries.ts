@@ -55,6 +55,7 @@ export const keys = {
   chatgpt: ['chatgpt'] as const,
   planUsage: (providerId: string) => ['plan-usage', providerId] as const,
   copilot: ['copilot'] as const,
+  claudeCode: ['claudeCode'] as const,
   /** Connecting OpenRouter in the browser. */
   openrouter: ['openrouter'] as const,
   /** The person's SSH connections (desktop). */

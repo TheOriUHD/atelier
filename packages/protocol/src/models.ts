@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'chatgpt-chat', 'copilot', 'mistral', 'mistral-vibe']);
+export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'chatgpt-chat', 'copilot', 'claude-code', 'mistral', 'mistral-vibe']);
 export type ProviderType = z.infer<typeof ProviderType>;
 
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
@@ -12,6 +12,7 @@ export const PROVIDER_LABELS: Record<ProviderType, string> = {
   chatgpt: 'ChatGPT Plan',
   'chatgpt-chat': 'ChatGPT Chat',
   copilot: 'GitHub Copilot',
+  'claude-code': 'Claude Plan',
   mistral: 'Mistral',
   'mistral-vibe': 'Mistral Vibe',
 };
@@ -34,6 +35,8 @@ export const DEFAULT_BASE_URLS: Record<ProviderType, string> = {
   chatgpt: 'https://chatgpt.com/backend-api/codex',
   'chatgpt-chat': 'https://chatgpt.com',
   copilot: 'https://api.githubcopilot.com',
+  // Not an address Atelier calls: Claude Code is run on the backend's own machine (claude-code/service.ts).
+  'claude-code': 'claude-code://local',
   mistral: 'https://api.mistral.ai',
   'mistral-vibe': 'https://api.mistral.ai',
 };
@@ -180,6 +183,25 @@ export const PlanUsage = z.object({
   overage: z.boolean().optional(),
 });
 export type PlanUsage = z.infer<typeof PlanUsage>;
+
+/**
+ * Claude Plan (the person's Claude subscription, by running Claude Code): whether the program is installed on the
+ * backend's machine and whether this person is signed in. `installing` is the share of the download done (null while
+ * its size is unknown). `signingIn.url` is the page to open where Claude Code could not open a browser itself (a
+ * server): the page shows a code to paste back.
+ */
+export const ClaudeCodeStatus = z.object({
+  installed: z.boolean(),
+  version: z.string().optional(),
+  installing: z.number().nullable().optional(),
+  signedIn: z.boolean(),
+  account: z.object({ email: z.string().optional(), plan: z.string().optional() }).optional(),
+  signingIn: z.object({ url: z.string().optional() }).optional(),
+  error: z.string().optional(),
+  /** A server: each person signs in to their own plan, and the code from the sign-in page is pasted here. */
+  perPerson: z.boolean(),
+});
+export type ClaudeCodeStatus = z.infer<typeof ClaudeCodeStatus>;
 
 export const ProviderStatus = z.object({
   providerId: z.string(),
