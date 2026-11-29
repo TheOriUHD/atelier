@@ -7,8 +7,53 @@ import { notTemporary } from '../sessions/temporary.ts';
 
 type ArtifactRow = typeof artifacts.$inferSelect;
 
+/** What an artifact's page last reported: the person's selection or input, as JSON text. */
+export interface ArtifactState {
+  artifactId: string;
+  sessionId: string;
+  /** The version of the artifact that was showing. */
+  version: number;
+  state: string;
+  at: number;
+  /** The state the model has been shown already (a note or ArtifactState), so the same one isn't told twice. */
+  seen: string | null;
+}
+
 export class ArtifactRepo {
+  /** By artifact id. Kept in memory only: a page's own state doesn't outlive its window either, and it reports again when shown. */
+  private readonly states = new Map<string, ArtifactState>();
+
   constructor(private readonly db: Db) {}
+
+  /**
+   * The page of `artifactId` reported its state. `initial`: before the person touched the page, so its defaults, which
+   * a page reports every time it is opened: they never replace what was set in the same version.
+   */
+  setState(artifactId: string, sessionId: string, version: number, state: string, initial = false, now = Date.now()): void {
+    const before = this.states.get(artifactId);
+    if (before && before.version === version && (initial || before.state === state)) return;
+    if (before && before.version > version) return;
+    this.states.set(artifactId, { artifactId, sessionId, version, state, at: now, seen: before?.seen ?? null });
+  }
+
+  state(artifactId: string): ArtifactState | undefined {
+    return this.states.get(artifactId);
+  }
+
+  /** The states of a session's artifacts the model hasn't been shown as they are now, oldest change first. */
+  unseenStates(sessionId: string): ArtifactState[] {
+    return [...this.states.values()].filter((s) => s.sessionId === sessionId && s.seen !== s.state).sort((a, b) => a.at - b.at);
+  }
+
+  markStateSeen(artifactId: string): void {
+    const entry = this.states.get(artifactId);
+    if (entry) entry.seen = entry.state;
+  }
+
+  /** A deleted session's artifacts are gone with it. */
+  forgetStates(sessionId: string): void {
+    for (const [id, s] of this.states) if (s.sessionId === sessionId) this.states.delete(id);
+  }
 
   private async summarize(row: ArtifactRow): Promise<ArtifactSummary> {
     const latest = await this.db

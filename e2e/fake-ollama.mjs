@@ -68,7 +68,7 @@ graph LR
 
 const HTML_PAGE = `<!doctype html><html><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0">
 <button id="b" style="font-size:20px;padding:12px 20px">Clicked 0 times</button>
-<script>let n=0;b.onclick=()=>b.textContent='Clicked '+(++n)+' times';</script></body></html>`;
+<script>let n=0;const tell=()=>parent.postMessage({type:'atelier-state',state:{clicks:n}},'*');b.onclick=()=>{b.textContent='Clicked '+(++n)+' times';tell()};tell();</script></body></html>`;
 
 const reconnectAttempts = new Map();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -117,6 +117,13 @@ async function chat(req, res) {
       JSON.stringify({ model: body.model, message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: promptTokens, eval_count: evalCount, eval_duration: evalCount * 25e6, total_duration: evalCount * 30e6 }) + '\n',
     );
 
+  // What an artifact's page reported the person set in it. The note follows the person's message as one of its own.
+  const users = messages.filter((m) => m.role === 'user').map((m) => m.content ?? '');
+  if (/^picked\?/i.test(users.findLast((c) => !/^\s*<context-update>[\s\S]*<\/context-update>\s*$/.test(c)) ?? '')) {
+    const told = [...users.join('\n').matchAll(/What the person has set in the artifact "([^"]+)"[^\n]*\n([^\n]*)/g)].at(-1);
+    send({ content: told ? `Picked in ${told[1]}: ${told[2]}` : 'Nothing picked.' });
+    return done(8);
+  }
   // Memory updates (Settings › Memory's bar): what the person said becomes their Preferences.
   if (/^You keep the memory /.test(system)) {
     const said = /<document name="what they said">\n([\s\S]*?)\n<\/document>/.exec(lastUser)?.[1];

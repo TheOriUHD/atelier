@@ -476,6 +476,13 @@ export const PreparedApp = z.object({
 });
 export type PreparedApp = z.infer<typeof PreparedApp>;
 
+/**
+ * A computer use card's `computer.deviceId` when the session runs in a desktop app's own backend ("Run on this
+ * computer"): that computer itself. Its own windows allow the card as always; another of the person's apps signed in to
+ * it (the phone, a browser) sends what was picked, and the desktop app allows it.
+ */
+export const THIS_COMPUTER = 'local';
+
 /** A control in a background screenshot, numbered for `element`, with its centre in the screenshot's pixels. */
 export interface ScreenshotElement {
   n: number;

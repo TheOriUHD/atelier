@@ -4,6 +4,7 @@ import {
   InspectedRequest,
   AppInfo,
   ArtifactListItem,
+  ARTIFACT_STATE_MAX,
   ArtifactSummary,
   ArtifactType,
   ArtifactVersion,
@@ -813,6 +814,12 @@ export const contract = {
 
     'artifacts.list': { input: z.object({ sessionId: z.string() }), output: z.array(ArtifactSummary) },
     'artifacts.get': { input: z.object({ id: z.string(), version: z.number().int().positive().optional() }), output: ArtifactSummary.extend({ content: ArtifactVersion }) },
+    /**
+     * What the person has picked or entered in an artifact's page, as the page last reported it (JSON text): the
+     * assistant is told with the next message and can read it with ArtifactState. Kept while the backend runs. `initial`:
+     * reported before the person touched the page (its defaults, on every opening), which never replaces what they set.
+     */
+    'artifacts.setState': { input: z.object({ id: z.string(), version: z.number().int().positive(), state: z.string().max(ARTIFACT_STATE_MAX), initial: z.boolean().optional() }), output: Ok },
     /** The person's artifacts across their chats, most recently updated first; `cursor` is the previous page's `nextCursor`. */
     'artifacts.listAll': {
       input: z.object({ limit: z.number().int().positive().max(200).default(60), cursor: z.string().regex(/^\d+:[\w-]+$/).optional(), type: ArtifactType.optional() }),

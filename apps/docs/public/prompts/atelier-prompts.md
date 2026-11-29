@@ -29,6 +29,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - fragments/videos.full
 - memory-update
 - notes/after-compaction
+- notes/artifact-state
 - notes/audio-models
 - notes/background-agent
 - notes/connector-off
@@ -45,6 +46,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - notes/image-models
 - notes/instructions-nested
 - notes/loop-tick
+- notes/many-compactions
 - notes/message-interrupt
 - notes/message-while-working
 - notes/model
@@ -788,6 +790,17 @@ Files read recently, whose text is no longer in view: {{files}}. The summary kee
 
 ---
 
+## notes/artifact-state
+
+File: packages/core/prompts/notes/artifact-state.md
+
+````text
+{{report}}
+This is the page's own report of what the person picked or entered there; nobody pressed a button to send it. Use it when their message refers to it; don't mention this note.
+````
+
+---
+
 ## notes/audio-models
 
 File: packages/core/prompts/notes/audio-models.md
@@ -958,6 +971,16 @@ File: packages/core/prompts/notes/loop-tick.md
 
 ````text
 This message comes from a loop the person set up with /loop: Atelier sends the same request every {{interval}} while the conversation is idle, and this is run {{run}}. Handle it as their request; they may not be watching, so start with what changed since the previous run, if anything.
+````
+
+---
+
+## notes/many-compactions
+
+File: packages/core/prompts/notes/many-compactions.md
+
+````text
+This conversation has now been summarized {{count}} times, and each summary keeps less of the detail than the one before. If the task is long, consider keeping your own notes in a Markdown file in the working folder (the plan, decisions and why, what is done, what is next, exact names and paths you will need) and updating it as you go: after a summary you can read it back instead of relying on the summary. Don't create one for a task that is nearly finished, and don't mention this note.
 ````
 
 ---
@@ -2787,6 +2810,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 - `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.
+- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.
 ````
 
 ````json
@@ -2842,6 +2866,27 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
   "required": [
     "command",
     "identifier"
+  ],
+  "additionalProperties": false
+}
+````
+
+### ArtifactState
+
+````text
+Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.
+````
+
+````json
+{
+  "type": "object",
+  "properties": {
+    "artifact": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact"
   ],
   "additionalProperties": false
 }

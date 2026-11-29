@@ -121,7 +121,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 14, 19061 characters of JSON
+# Tools: 15, 19892 characters of JSON
 
 [
   {
@@ -454,7 +454,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
   },
   {
     "name": "artifact",
-    "description": "Creates or changes a standalone piece of content (a document, program, web page, React component, SVG or Mermaid diagram) shown in a panel next to the conversation. Every change makes a new version.\n- `create` takes a new `identifier` (kebab-case, unique in this conversation), a `type`, a `title` and the complete `content`.\n- `update` replaces `old`, which must occur exactly once in the latest version, with `new`. Use it for small, local edits.\n- `rewrite` replaces the whole content (and optionally the title). Use it for larger changes.\n- Types: `html`, `react`, `svg`, `mermaid`, `markdown`, and `code` with `language`.\n- Artifacts run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission (use click and change handlers). A `react` artifact is one default-exported component without required props, styled with Tailwind utility classes, importing only React, lucide-react and recharts.\n- Content must be complete: no placeholders or \"rest unchanged\" comments.\n- A reply makes a single artifact unless the person asks for several.",
+    "description": "Creates or changes a standalone piece of content (a document, program, web page, React component, SVG or Mermaid diagram) shown in a panel next to the conversation. Every change makes a new version.\n- `create` takes a new `identifier` (kebab-case, unique in this conversation), a `type`, a `title` and the complete `content`.\n- `update` replaces `old`, which must occur exactly once in the latest version, with `new`. Use it for small, local edits.\n- `rewrite` replaces the whole content (and optionally the title). Use it for larger changes.\n- Types: `html`, `react`, `svg`, `mermaid`, `markdown`, and `code` with `language`.\n- Artifacts run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission (use click and change handlers). A `react` artifact is one default-exported component without required props, styled with Tailwind utility classes, importing only React, lucide-react and recharts.\n- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.\n- Content must be complete: no placeholders or \"rest unchanged\" comments.\n- A reply makes a single artifact unless the person asks for several.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -507,6 +507,22 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "required": [
         "command",
         "identifier"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ArtifactState",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact"
       ],
       "additionalProperties": false
     }

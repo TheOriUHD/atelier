@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ComputerStatus } from '@atelier/protocol';
+import { THIS_COMPUTER, type ComputerStatus } from '@atelier/protocol';
 import { desktop } from './platform.ts';
 import { useConnection } from './lending.ts';
 
@@ -28,9 +28,22 @@ export function useComputerHere(card?: unknown): string | null {
   if (!desktop?.computer) return null;
   // A card for another of the person's computers (Remote Control: the session runs there) is allowed on that one.
   const target = cardComputer(card);
+  if (connection?.mode === 'local') return !target || target.deviceId === THIS_COMPUTER ? 'local' : null;
   if (target && target.deviceId !== desktop.device.id) return null;
-  if (connection?.mode === 'local') return 'local';
   return connection?.mode === 'server' && connection.serverUrl ? connection.serverUrl : null;
+}
+
+/**
+ * The other computer of the person's a card is for, whose desktop app allows what is picked in this window (Remote
+ * Control: the session runs there; or this is a browser signed in to a desktop app's own backend). Null when the card
+ * is for this computer or names none.
+ */
+export function useRemoteComputer(card: unknown): { deviceId: string; name: string } | null {
+  const { data: connection } = useConnection();
+  const target = cardComputer(card);
+  if (!target) return null;
+  if (target.deviceId === THIS_COMPUTER) return desktop && connection?.mode === 'local' ? null : target;
+  return target.deviceId !== desktop?.device.id ? target : null;
 }
 
 export async function refreshComputer(qc: ReturnType<typeof useQueryClient>, run: () => Promise<unknown>): Promise<void> {

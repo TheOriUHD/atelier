@@ -4,6 +4,7 @@
  */
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { parseByteRange, type ControllerEvent, type RpcMessage, type Transport } from '@atelier/protocol';
 import { createBackend, hostRunnerBinary, type Cipher } from '@atelier/core';
@@ -74,6 +75,7 @@ const backend = await createBackend({
     available: async () => (await askComputer('', 'available', {})) === true,
     call: async (sessionId, method, params) => (await askComputer(sessionId, method, params)) as never,
     onEvent: (handler) => void computerEvents.add(handler),
+    name: () => hostname().replace(/\.local$/, ''),
   },
   env: process.env,
   logger: {

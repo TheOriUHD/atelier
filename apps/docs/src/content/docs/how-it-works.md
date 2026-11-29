@@ -139,7 +139,7 @@ with fewer tools.
 | The reply was cut by the output limit | One automatic carry-on after a note saying so; a half-written tool call never runs. |
 | The same call with the same result keeps happening | On the 6th time the result gets a note telling the model to try something else; on the 15th the turn stops with "Stopped: the same action ran 15 times with the same result." Polling tools (`BashOutput`, `TaskStop`, `AskUser`, `TodoWrite`) are not counted. |
 | A sub-agent hits its ceiling | 200 model calls (150 on a compact-tier model), or the `maxTurns` of its definition. It returns an error to its parent. |
-| The window keeps filling | After 8 automatic summaries in one turn the turn stops with a message to raise the model's context length or send a smaller step. |
+| The window keeps filling | A turn is summarized as often as it needs. When 8 summaries in a row each leave the window nearly full, the turn stops with a message to raise the model's context length or send a smaller step. |
 | A provider error | Retryable errors (a dropped connection, rate limits, 5xx) are retried up to 10 times, waiting 5, 10, 15, 30, 60, 120, 240, 480, 960 and 1920 seconds. A reply the server could not parse (`model_output_invalid`) is asked again up to twice when nothing had streamed. A usage or billing limit (an exhausted quota, a plan's weekly limit) ends the turn at once with the provider's message. Other errors end the turn with a message. |
 | A request is rejected as too long | The history is prepared again with a lower compaction threshold (80% of the smaller of the old threshold and what was sent) and retried once into the same message. |
 

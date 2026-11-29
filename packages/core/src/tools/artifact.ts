@@ -5,7 +5,7 @@
  */
 import { ArtifactType, artifactIdForPath } from '@atelier/protocol';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
-import { unescapeTags } from '../prompts/escape.ts';
+import { escapeTags, unescapeTags } from '../prompts/escape.ts';
 import type { Workspace } from '../workspaces/workspace.ts';
 import { textOutput, type DescribeContext, type Tool } from './types.ts';
 
@@ -31,6 +31,13 @@ const RUNTIME =
   'Artifacts run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission (use click and change handlers). A `react` artifact is one default-exported component without required props, styled with Tailwind utility classes, importing only React, lucide-react and recharts.';
 
 /**
+ * How a page tells the assistant what the person picked in it, with no Save button. Said only to sessions that have
+ * ArtifactState, so the description stays a function of the tool set.
+ */
+export const STATE =
+  "A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.";
+
+/**
  * An image the model made can't be loaded from a URL in the sandbox; the app swaps this reference for it
  * (packages/ui/src/features/artifacts/image-refs.ts). Said only to sessions that have GenerateImage, so the tool's
  * description stays a function of the tool set and nothing else.
@@ -45,6 +52,7 @@ function describe({ tier, has }: DescribeContext): string {
       '- `type` is html, react, svg, mermaid, markdown or code.',
       `- ${RUNTIME}`,
       ...(has('GenerateImage') ? [`- ${IMAGES}`] : []),
+      ...(has('ArtifactState') ? [`- ${STATE}`] : []),
     ].join('\n');
   }
   return [
@@ -55,13 +63,14 @@ function describe({ tier, has }: DescribeContext): string {
     '- Types: `html`, `react`, `svg`, `mermaid`, `markdown`, and `code` with `language`.',
     `- ${RUNTIME}`,
     ...(has('GenerateImage') ? [`- ${IMAGES}`] : []),
+    ...(has('ArtifactState') ? [`- ${STATE}`] : []),
     '- Content must be complete: no placeholders or "rest unchanged" comments.',
     '- A reply makes a single artifact unless the person asks for several.',
   ].join('\n');
 }
 
 function describeFile({ tier, has }: DescribeContext): string {
-  if (tier === 'compact') return `Shows a file you wrote (page, SVG, Markdown, Mermaid, code) in a pane beside the chat; call it again after a change. Pages run offline: no CDN scripts or external URLs.${has('Preview') ? ' A web page with its own files, or a dev server: use Preview.' : ''}${has('GenerateImage') ? ` ${IMAGES}` : ''}`;
+  if (tier === 'compact') return `Shows a file you wrote (page, SVG, Markdown, Mermaid, code) in a pane beside the chat; call it again after a change. Pages run offline: no CDN scripts or external URLs.${has('Preview') ? ' A web page with its own files, or a dev server: use Preview.' : ''}${has('GenerateImage') ? ` ${IMAGES}` : ''}${has('ArtifactState') ? ` ${STATE}` : ''}`;
   return [
     'Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.',
     '- `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.',
@@ -69,6 +78,7 @@ function describeFile({ tier, has }: DescribeContext): string {
     '- Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.',
     ...(has('Preview') ? ['- A web page with its own stylesheets, scripts or images, or one that loads from the web, opens with Preview instead, as a browser shows it; so does a dev server.'] : []),
     ...(has('GenerateImage') ? [`- ${IMAGES} A page opened outside Atelier has no such pictures.`] : []),
+    ...(has('ArtifactState') ? [`- ${STATE}`] : []),
   ].join('\n');
 }
 
@@ -198,6 +208,61 @@ function contentArtifactTool(repo: ArtifactRepo): Tool<ArtifactInput> {
       });
       ctx.emit({ type: 'artifact', artifact: summary });
       return textOutput(`Updated artifact "${input.identifier}" (version ${summary.version}).`);
+    },
+  };
+}
+
+/** How long ago, in words a model reads easily. */
+function ago(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86_400)} d ago`;
+}
+
+/** An artifact's reported state as the model reads it: escaped, since the page and the person wrote it. */
+export function renderArtifactState(title: string, entry: { version: number; state: string; at: number }, latest: number, now: number): string {
+  const stale = entry.version < latest ? ` It was reported by version ${entry.version}; the latest is version ${latest}, which hasn't reported anything yet.` : '';
+  return `What the person has set in the artifact "${escapeTags(title)}" (${ago(now - entry.at)}), as its page reports it in JSON.${stale}\n${escapeTags(entry.state)}`;
+}
+
+interface ArtifactStateInput {
+  artifact: string;
+}
+
+/**
+ * ArtifactState: what the person has picked or entered in an artifact's page, as the page last reported it (the page
+ * posts `{ type: 'atelier-state', state }` to its parent window on every change; nobody presses Save). `artifact` is
+ * the identifier in Chat and the file's path in Code.
+ */
+export function createArtifactStateTool(repo: ArtifactRepo, opts: { files: boolean; now?: () => number }): Tool<ArtifactStateInput> {
+  const what = opts.files ? 'the `file_path` it was shown with' : 'its `identifier`';
+  return {
+    name: 'ArtifactState',
+    readOnly: true,
+    description: ({ tier }) =>
+      tier === 'compact'
+        ? `Returns what the person picked or entered in an artifact's page. \`artifact\` is ${what}.`
+        : `Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). \`artifact\` is ${what}. Use it when you need the selection before the person's next message; with their next message you are told it anyway.`,
+    compactExample: { artifact: opts.files ? '<path>' : '<identifier>' },
+    inputSchema: {
+      type: 'object',
+      properties: { artifact: { type: 'string' } },
+      required: ['artifact'],
+      additionalProperties: false,
+    },
+    async run(input, ctx) {
+      const name = unescapeTags(input.artifact);
+      const row = (await repo.findByIdentifier(ctx.sessionId, opts.files ? artifactIdForPath(name) : name)) ?? (await repo.findByIdentifier(ctx.sessionId, name));
+      if (!row) return textOutput(`No artifact "${name}" has been shown in this conversation.`, true);
+      const entry = repo.state(row.id);
+      if (!entry)
+        return textOutput(
+          `"${row.title}" hasn't reported any state. Either its page doesn't report (add \`window.parent.postMessage({ type: 'atelier-state', state: … }, '*')\` on every change, and once at the start), or the person hasn't opened it since Atelier started.`,
+        );
+      repo.markStateSeen(row.id);
+      return textOutput(renderArtifactState(row.title, entry, (await repo.latest(row.id)).version, (opts.now ?? Date.now)()));
     },
   };
 }

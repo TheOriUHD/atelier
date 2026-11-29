@@ -64,6 +64,7 @@ import {
   REPORTS_URL,
   reportTextProblem,
   type Todo,
+  THIS_COMPUTER,
 } from '@atelier/protocol';
 import { AccountError, AccountService, type Authenticated, type ClientInfo } from '../accounts/account-service.ts';
 import { TerminalSignIns } from '../accounts/terminal-sign-in.ts';
@@ -224,6 +225,8 @@ export interface Platform {
     available(): Promise<boolean>;
     call<M extends keyof ControllerMethods>(sessionId: string, method: M, params: ControllerMethods[M]['params']): Promise<ControllerMethods[M]['result']>;
     onEvent(handler: (sessionId: string, event: ControllerEvent) => void): void;
+    /** What the person calls this computer, for a card answered from another of their apps. */
+    name?(): string;
   };
 }
 
@@ -1478,7 +1481,14 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       return [...shared, ...own];
     },
     ...(platform.computer
-      ? { computer: { available: () => platform.computer!.available(), call: (session, method, params) => platform.computer!.call(session.id, method, params) } }
+      ? {
+          computer: {
+            available: () => platform.computer!.available(),
+            call: (session, method, params) => platform.computer!.call(session.id, method, params),
+            // The cards name this computer, so another of the person's apps signed in to it (the phone) can answer them.
+            where: async () => ({ deviceId: THIS_COMPUTER, name: platform.computer!.name?.() ?? 'this computer' }),
+          },
+        }
       : platform.surface === 'web'
         ? {
             // On a server: the person's own computer, lent over the device link by its desktop app, where computer use is
@@ -3808,6 +3818,18 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (!a) throw appError('not_found', 'Artifact not found.');
       await sessionOrThrow(a.summary.sessionId, ctx);
       return { ...a.summary, content: a.content };
+    },
+    'artifacts.setState': async ({ id, version, state, initial }, ctx) => {
+      const a = await artifacts.get(id, version);
+      if (!a) throw appError('not_found', 'Artifact not found.');
+      await sessionOrThrow(a.summary.sessionId, ctx);
+      try {
+        JSON.parse(state);
+      } catch {
+        throw appError('invalid_request', 'The state must be JSON.');
+      }
+      artifacts.setState(id, a.summary.sessionId, version, state, initial);
+      return { ok: true };
     },
     'artifacts.listAll': (page, ctx) => artifacts.listForUser(me(ctx).id, page),
 

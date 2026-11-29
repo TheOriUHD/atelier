@@ -21,7 +21,7 @@ import type {
   QuestionRequest,
 } from '@atelier/protocol';
 import { Badge, Button, Field, GrowingField, Icon, IconButton, Kbd, Menu, MenuContent, MenuItem, MenuTrigger, Select, TextField, cn, toast } from '../../components/ui/index.ts';
-import { cardComputer, refreshComputer, useComputerHere, useComputerStatus } from '../../lib/computer.ts';
+import { refreshComputer, useComputerHere, useComputerStatus, useRemoteComputer } from '../../lib/computer.ts';
 import { desktop, isMac, openExternal } from '../../lib/platform.ts';
 import { changeLending, isLocalAddress, useLending } from '../../lib/lending.ts';
 import { useAppInfo } from '../../lib/queries.ts';
@@ -665,12 +665,6 @@ function ConnectorRequest({ request, sending, respond }: { request: PermissionRe
 /** A computer use card that only the desktop app running the session can allow (no other computer named). */
 const NOT_HERE = `Allow this in the ${APP.name} desktop app on the computer running this session.`;
 
-/** The other computer of the person's a card is for (Remote Control: the session runs there); null for this one or none named. */
-function remoteComputer(input: unknown): { deviceId: string; name: string } | null {
-  const target = cardComputer(input);
-  return target && target.deviceId !== desktop?.device.id ? target : null;
-}
-
 const remoteNote = (computer: { name: string }) => `For ${computer.name}, where this session runs: its ${APP.name} desktop app allows what you pick here.`;
 
 const TIER_LABEL: Record<AppTier, string> = { view: 'See only', click: 'See and click', full: 'Full use' };
@@ -717,7 +711,7 @@ function ComputerAccessRequest({ sessionId, request, sending, respond }: { sessi
   const apps = (Array.isArray(input.apps) ? input.apps : []) as PreparedApp[];
   const reason = str(input.reason);
   const here = useComputerHere(input);
-  const remote = remoteComputer(input);
+  const remote = useRemoteComputer(input);
   // Here, or for another of the person's computers (Remote Control), whose desktop app then allows what is picked here.
   const can = !!here || !!remote;
   const status = useComputerStatus();
@@ -812,7 +806,7 @@ function FullControlRequest({ sessionId, request, sending, respond }: { sessionI
   const apps = (Array.isArray(input.apps) ? input.apps : []) as AppGrant[];
   const reason = str(input.reason);
   const here = useComputerHere(input);
-  const remote = remoteComputer(input);
+  const remote = useRemoteComputer(input);
   const can = !!here || !!remote;
   const [allowing, setAllowing] = useState(false);
   const busy = sending || allowing;

@@ -22,6 +22,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | Note | When it is sent |
 |---|---|
 | [`after-compaction`](#after-compaction) | On every compaction summary: the announced state restated, the approved plan, recently loaded skills and the files read most recently. |
+| [`artifact-state`](#artifact-state) | An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state. |
 | [`audio-models`](#audio-models) | A session with GenerateAudio: the first turn, and when the sound models it can use, their voices or the person’s choices change. |
 | [`background-agent`](#background-agent) | Code, and a chat working as a task: a sub-agent started with run_in_background ended. Carries its task, how it ended and its result. |
 | [`connector-off`](#connector-off) | A connector’s tools went away. |
@@ -38,6 +39,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`image-models`](#image-models) | A session with GenerateImage: the first turn, and when the image models it can use, or their order, change. |
 | [`instructions-nested`](#instructions-nested) | Code, and a chat working as a task: the first file tool call in or under a folder that has its own instruction file. Rides on a tool result. |
 | [`loop-tick`](#loop-tick) | Code, and a chat working as a task: a /loop sends its prompt again. |
+| [`many-compactions`](#many-compactions) | Sessions with Write: after the third compaction summary of a session and every fifth after that; suggests keeping notes in a Markdown file. |
 | [`message-interrupt`](#message-interrupt) | The person pressed Send now: the message interrupted the work in progress. |
 | [`message-while-working`](#message-while-working) | The person sent a message while the model was working; it joins at the next step. |
 | [`model`](#model) | The session’s model changed (the system prompt is rebuilt). |
@@ -93,6 +95,16 @@ Files read recently, whose text is no longer in view: {{files}}. The summary kee
 <!-- endif -->
 ````
 
+### `many-compactions`
+
+Sessions with Write: after the third compaction summary of a session and every fifth after that; suggests keeping notes in a Markdown file.
+
+Source: [`packages/core/prompts/notes/many-compactions.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/many-compactions.md)
+
+````text wrap
+This conversation has now been summarized {{count}} times, and each summary keeps less of the detail than the one before. If the task is long, consider keeping your own notes in a Markdown file in the working folder (the plan, decisions and why, what is done, what is next, exact names and paths you will need) and updating it as you go: after a summary you can read it back instead of relying on the summary. Don't create one for a task that is nearly finished, and don't mention this note.
+````
+
 ### `output-cut`
 
 A reply stopped at the output limit; the loop carries on once, after this note.
@@ -128,6 +140,17 @@ Atelier restarted while you were working, which cut off your last reply. What yo
 ````
 
 ## Capabilities
+
+### `artifact-state`
+
+An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state.
+
+Source: [`packages/core/prompts/notes/artifact-state.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/artifact-state.md)
+
+````text wrap
+{{report}}
+This is the page's own report of what the person picked or entered there; nobody pressed a button to send it. Use it when their message refers to it; don't mention this note.
+````
 
 ### `audio-models`
 

@@ -129,7 +129,7 @@ your PIN?** › Touch ID on a Mac with it, or quit Atelier and delete `screen-lo
 | *Provider* rejected the credentials | See above. |
 | Model not found | The model id no longer exists at the provider. Pick another in **Settings › Admin › Models**. |
 | The conversation is too long for this model | The request exceeded the context window. Atelier compacts a conversation on its own at 85% of the window; this appears when even that is not enough, or when a local model's real window is smaller than Atelier believes. Raise or correct **Context length** in **Settings › Admin › Models › Edit overrides…**, or start a new conversation. |
-| This task keeps filling the model's context window … | One turn was summarized repeatedly (at most 8 times) and still did not fit. Raise the model's context length or send a smaller step. |
+| This step doesn't fit the model's context window … | Eight summaries in a row each left the window nearly full: the current step is too large for this model. Raise the model's context length or send a smaller step. (A long task that keeps making room is never stopped for being summarized often.) |
 | Cannot reach *Provider* at *host* | The connection failed. Retried automatically. |
 | *Provider* at *host* took too long to respond / … sent nothing for too long (no response for 15 minutes) | A local server went silent. Raise `ATELIER_MODEL_IDLE_TIMEOUT_MS` for models that stay quiet while they write a long call. |
 | The model connection ended before the reply was complete. | The stream stopped mid-reply. Retried automatically. |

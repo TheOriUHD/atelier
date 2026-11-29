@@ -54,6 +54,24 @@ describe('ArtifactFrame', () => {
     other.remove();
   });
 
+  it("passes on what the page reports the person set, as its defaults until they have touched the page", () => {
+    const onState = vi.fn();
+    const view = render(<ArtifactFrame type="html" content="<h1>Hi</h1>" theme="dark" onState={onState} />);
+    const frame = view.container.querySelector('iframe')!;
+    const send = (data: unknown, source: MessageEventSource | null = frame.contentWindow) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source })));
+    send({ type: 'atelier-state', state: { picked: [] } });
+    expect(onState).toHaveBeenLastCalledWith('{"picked":[]}', true);
+    // Clicking into the page moves the focus into the frame.
+    frame.focus();
+    act(() => void window.dispatchEvent(new Event('blur')));
+    send({ type: 'atelier-state', state: { picked: ['red'] } });
+    expect(onState).toHaveBeenLastCalledWith('{"picked":["red"]}', false);
+    // Not from this frame, or far too large for a selection: ignored.
+    send({ type: 'atelier-state', state: 'spoofed' }, window);
+    send({ type: 'atelier-state', state: 'x'.repeat(30_000) });
+    expect(onState).toHaveBeenCalledTimes(2);
+  });
+
   describe('generated images', () => {
     const blob = 'f00dface'.padEnd(64, '0');
     const id = imageId(blob);

@@ -1130,8 +1130,26 @@ describe('auto-compaction', () => {
 
     const { messages } = await repo.branch(s.id);
     const last = messages.at(-1)!;
-    expect(last.error).toMatchObject({ code: 'context_loop', fix: 'settings/models', retryable: false, message: expect.stringMatching(/summarized 8 times in this one turn/) });
+    expect(last.error).toMatchObject({ code: 'context_loop', fix: 'settings/models', retryable: false, message: expect.stringMatching(/summarized 8 times in a row/) });
     expect(messages.filter((m) => m.kind === 'compaction_summary')).toHaveLength(8);
+  });
+
+  it('lets a long task be summarized as often as it needs while each summary makes room, and suggests keeping notes', async () => {
+    const requests: ChatRequest[] = [];
+    const workspace = { id: 'w', deviceId: null, host: null, root: '/repo', home: '/home/ada', os: 'linux', shell: 'bash', pathSep: '/', runner: {}, shellFor: async () => 'bash' } as unknown as Workspace;
+    const roomy = { ...small, contextLength: 24_000 };
+    const chat = service({ resolve: async () => ({ adapter: agent(requests, 60), info: roomy }) }, undefined, { mcpTools: async () => [dump], workspace: async () => workspace });
+    const s = await repo.create({ mode: 'code' });
+    await chat.send(s.id, [{ type: 'text', text: TASK }]);
+    await chat.settle(s.id);
+
+    const { messages } = await repo.branch(s.id);
+    expect(messages.at(-1)!.error ?? null).toBeNull();
+    expect(messages.at(-1)!.parts).toEqual([{ type: 'text', text: 'All done' }]);
+    expect(messages.filter((m) => m.kind === 'compaction_summary').length).toBeGreaterThan(8);
+    // After the third summary, and every fifth after that, the model is told it can keep notes in a file.
+    const notes = messages.flatMap((m) => (m.kind === 'context' ? m.parts.flatMap((p) => (p.type === 'context' && p.text.includes('keeping your own notes in a Markdown file') ? [p.text] : [])) : []));
+    expect(notes.map((t) => t.match(/summarized (\d+) times/)?.[1]).slice(0, 2)).toEqual(['3', '8']);
   });
 
   it('in the middle of a reply, leaves out tool output it already read instead of stopping to summarize', async () => {

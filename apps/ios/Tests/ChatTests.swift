@@ -5,6 +5,27 @@ import SwiftUI
 @MainActor final class ChatTests: XCTestCase {
     private func json(_ text: String) -> JSON { try! JSONDecoder().decode(JSON.self, from: Data(text.utf8)) }
 
+    // MARK: computer use cards
+
+    func testAComputerCardAllowsWhatWasPickedForTheComputerThatRunsTheSession() {
+        let apps = [
+            json(#"{"app":{"id":"com.apple.Notes","name":"Notes"},"tier":"full","maxTier":"full"}"#),
+            json(#"{"app":{"id":"com.google.Chrome","name":"Chrome"},"tier":"view","maxTier":"click"}"#),
+            json(#"{"app":{"id":"com.apple.Terminal","name":"Terminal"},"maxTier":"click"}"#),
+        ]
+        XCTAssertEqual(ChatComputerCard.tierOptions(apps[0]), ["view", "click", "full"])
+        XCTAssertEqual(ChatComputerCard.tierOptions(apps[1]), ["view", "click"])
+        // Untouched apps keep what the computer offered; a pick is sent as picked, never above the most an app may get.
+        let answer = ChatComputerCard.allowAnswer(tool: "ComputerAccess", apps: apps, tiers: ["com.apple.Notes": "click", "com.google.Chrome": "full"], always: false)
+        XCTAssertEqual(answer, json(#"{"behavior":"allow","computer":{"always":false,"grants":[{"id":"com.apple.Notes","tier":"click"},{"id":"com.google.Chrome","tier":"view"},{"id":"com.apple.Terminal","tier":"view"}]}}"#))
+        XCTAssertEqual(ChatComputerCard.allowAnswer(tool: "FullControl", apps: apps, tiers: [:], always: true), json(#"{"behavior":"allow","computer":{"always":true}}"#))
+    }
+
+    func testComputerActionsAskLikeAnyOtherTool() {
+        XCTAssertEqual(ChatPermissionCard.title(json(#"{"toolName":"OpenApp","input":{"app":"Notes"}}"#)), "Allow Atelier to open Notes?")
+        XCTAssertEqual(ChatPermissionCard.title(json(#"{"toolName":"ComputerAction","input":{}}"#)), "Allow Atelier to use your computer?")
+    }
+
     // MARK: branches
 
     func testRetryReplacesTheOldBranchAndMakesVersions() {

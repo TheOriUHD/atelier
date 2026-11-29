@@ -12,6 +12,7 @@ import { CornerDownLeft, FileText, Merge, X } from 'lucide-react';
 import { messageText, type OutboxMessage, type Part } from '@atelier/protocol';
 import { Button, Icon, IconButton } from '../../components/ui/index.ts';
 import { rpc } from '../../lib/rpc.ts';
+import { flushArtifactStates } from '../artifacts/artifact-state.ts';
 import { Avatar } from '../coop/avatar.tsx';
 import { reportError, updatingError, useCoopView, wroteIt, type CoopView } from '../coop/coop.ts';
 import { answerWithName } from '../coop/coop-models.tsx';
@@ -152,8 +153,9 @@ export function useSessionSend({
       const parts: Part[] = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : [])];
       attachments.clear();
       follow();
-      void rpc()
-        .call(busy || shared ? 'chat.queue' : 'chat.send', { sessionId, parts, ...(options.answerWith ? { answerWith: options.answerWith } : {}) })
+      // What the person just set in an artifact's page goes first, so the assistant reads the pick they are writing about.
+      void flushArtifactStates()
+        .then(() => rpc().call(busy || shared ? 'chat.queue' : 'chat.send', { sessionId, parts, ...(options.answerWith ? { answerWith: options.answerWith } : {}) }))
         .catch((e: unknown) => {
           // Nothing is lost: what couldn't be sent goes back into the box (in co-op, and while the server installs an update).
           if (shared || updatingError(e)) putBack(parts, composer, attachments);

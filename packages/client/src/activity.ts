@@ -93,6 +93,8 @@ export function activityLabel(steps: readonly ActivityStepView[], root: string |
       return `Messaging ${messageTargetKind(text(args.to))}`;
     case 'ListSessions':
       return 'Looking up sessions';
+    case 'ArtifactState':
+      return 'Reading what you picked';
     case 'Time':
       return 'Checking the time';
     case 'Usage':

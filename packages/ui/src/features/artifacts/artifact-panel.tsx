@@ -16,6 +16,7 @@ import { CopyButton } from '../chat/copy-button.tsx';
 import { useSessionImagesOf } from '../images/session-images.tsx';
 import { ArtifactFrame, FrameSkeleton } from './artifact-frame.tsx';
 import { PREVIEWABLE, artifactFilename, downloadText, sourceLanguage } from './artifact-files.ts';
+import { reportArtifactState } from './artifact-state.ts';
 
 /**
  * Floating card inset 8px from the main area's top, right and bottom, sliding in from the right. The page keeps
@@ -94,7 +95,7 @@ export function ArtifactBody({ data, error, view }: { data: LoadedArtifact | und
 
 /** The sandboxed preview, given the images of the conversation the artifact belongs to, for the pictures it refers to by id. */
 function ArtifactPreview({ data, theme }: { data: LoadedArtifact; theme: 'light' | 'dark' }) {
-  return <ArtifactFrame type={data.type} content={data.content.content} theme={theme} images={useSessionImagesOf(data.sessionId)} />;
+  return <ArtifactFrame type={data.type} content={data.content.content} theme={theme} images={useSessionImagesOf(data.sessionId)} onState={(state, initial) => reportArtifactState(data.id, data.content.version, state, initial)} />;
 }
 
 /** `summary` is the live summary from the session (undefined until known); it drives "follow the latest version". */

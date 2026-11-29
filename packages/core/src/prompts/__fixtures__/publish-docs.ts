@@ -208,6 +208,8 @@ export const NOTE_WHEN: Record<string, { group: string; when: string }> = {
   'workspace-settings-changed': { group: 'Capabilities', when: 'Safeguards were turned off (neutral wording; it does not claim anything is lifted).' },
   refresher: { group: 'Long conversations', when: 'Right after a compaction, once per compaction cycle past 60% of the window, and every 30 person turns in Chat; repeats style guidance and lists open tasks.' },
   'after-compaction': { group: 'Long conversations', when: 'On every compaction summary: the announced state restated, the approved plan, recently loaded skills and the files read most recently.' },
+  'artifact-state': { group: 'Capabilities', when: 'An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state.' },
+  'many-compactions': { group: 'Long conversations', when: 'Sessions with Write: after the third compaction summary of a session and every fifth after that; suggests keeping notes in a Markdown file.' },
   'output-cut': { group: 'Long conversations', when: 'A reply stopped at the output limit; the loop carries on once, after this note.' },
   'restart-continue': { group: 'Long conversations', when: 'Atelier restarted while a reply was being written and the person asked it to continue.' },
   'todo-nudge': { group: 'Tool loops', when: 'Code, and a chat working as a task: ten tool calls without a TodoWrite while the task list has unfinished items. Rides on a tool result.' },

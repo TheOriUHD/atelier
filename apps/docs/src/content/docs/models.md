@@ -173,8 +173,8 @@ ends with "The conversation is too long for this model". Raise the window where 
 connection** (or **Calculate all**) so Atelier reads it again.
 
 Code warns under the message box when a model's window is under 16,000 tokens: "This model's 8k window is small for Code: long
-tasks compact often. Raise it in Settings › Admin › Models." A turn that was summarized 8 times and still does not fit stops
-with a message that says to raise the context length.
+tasks compact often. Raise it in Settings › Admin › Models." A turn whose summaries no longer make room (eight in a row leave the window
+nearly full) stops with a message that says to raise the context length.
 
 A reply is limited by **Max output**, by the effort (up to 32,000 tokens through Medium, 64,000 at High, the model's own
 maximum at Extra and above) and by what is left in the window.

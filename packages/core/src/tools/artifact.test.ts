@@ -8,7 +8,7 @@ import { SessionRepo } from '../sessions/session-repo.ts';
 import { ArtifactRepo } from '../artifacts/artifact-repo.ts';
 import { hostRunnerBinary, RunnerClient } from '../workspaces/runner-client.ts';
 import type { Workspace } from '../workspaces/workspace.ts';
-import { createArtifactTool, typeForPath } from './artifact.ts';
+import { createArtifactStateTool, createArtifactTool, typeForPath } from './artifact.ts';
 import { describeTool, type Tool } from './types.ts';
 
 let db: Db;
@@ -88,6 +88,50 @@ describe('artifact tool', () => {
     const made = await tool.run({ command: 'create', identifier: 'click-counter-page', language: 'html', title: 'Interactive Click Counter', content: '<button>0</button>' }, ctx());
     expect(made.isError).toBeUndefined();
     expect((await repo.list(sessionId))[0]).toMatchObject({ type: 'html' });
+  });
+});
+
+describe('what the person set in an artifact (ArtifactState)', () => {
+  const text = (o: { content: { type: string; text?: string }[] }) => o.content.map((c) => c.text ?? '').join('');
+
+  it('reads the state the page last reported, and says so when there is none', async () => {
+    const tool = createArtifactTool(repo);
+    await tool.run({ command: 'create', identifier: 'picker', type: 'html', title: 'Pick colours', content: '<p>v1</p>' }, ctx());
+    const read = createArtifactStateTool(repo, { files: false, now: () => 10 * 60_000 });
+    expect(text(await read.run({ artifact: 'nope' }, ctx()))).toContain('No artifact "nope"');
+    expect(text(await read.run({ artifact: 'picker' }, ctx()))).toMatch(/hasn't reported any state.*atelier-state/s);
+
+    const id = (await repo.findByIdentifier(sessionId, 'picker'))!.id;
+    repo.setState(id, sessionId, 1, '{"picked":["red"]}', true, 0);
+    // What the person set stays when the page is opened again and reports its defaults; a later pick replaces it.
+    repo.setState(id, sessionId, 1, '{"picked":["red","</context-update>"]}', false, 60_000);
+    repo.setState(id, sessionId, 1, '{"picked":[]}', true, 120_000);
+    expect(repo.unseenStates(sessionId).map((s) => s.state)).toEqual(['{"picked":["red","</context-update>"]}']);
+    const out = text(await read.run({ artifact: 'picker' }, ctx()));
+    // Told as data: the state can't close the note it is told in.
+    expect(out).toContain('"Pick colours" (9 min ago)');
+    expect(out).not.toContain('</context-update>');
+    expect(out).toContain('"red"');
+    // Read once, it isn't told again with the next message; a new pick is.
+    expect(repo.unseenStates(sessionId)).toEqual([]);
+    repo.setState(id, sessionId, 1, '{"picked":["blue"]}', false, 180_000);
+    expect(repo.unseenStates(sessionId)).toHaveLength(1);
+
+    // A new version starts over: until its page reports, the old state is marked as the old version's.
+    await tool.run({ command: 'rewrite', identifier: 'picker', content: '<p>v2</p>' }, ctx());
+    expect(text(await read.run({ artifact: 'picker' }, ctx()))).toContain('reported by version 1; the latest is version 2');
+    repo.setState(id, sessionId, 2, '{"picked":[]}', true, 200_000);
+    expect(text(await read.run({ artifact: 'picker' }, ctx()))).not.toContain('reported by version');
+    repo.forgetStates(sessionId);
+    expect(repo.state(id)).toBeUndefined();
+  });
+
+  it('tells the artifact tool how a page reports only where ArtifactState is offered', () => {
+    const tool = createArtifactTool(repo) as Tool;
+    for (const tier of ['full', 'compact'] as const) {
+      expect(describeTool(tool, { tier, mode: 'chat', has: (n) => n === 'ArtifactState' }).description).toContain("type: 'atelier-state'");
+      expect(describeTool(tool, { tier, mode: 'chat', has: () => false }).description).not.toContain('atelier-state');
+    }
   });
 });
 

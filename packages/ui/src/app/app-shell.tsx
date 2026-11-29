@@ -45,8 +45,10 @@ export function AppShell() {
     <div className="flex h-full overflow-clip bg-bg text-fg">
       {!solo && (narrow ? <SidebarDrawer /> : !sidebarHidden && <Sidebar />)}
       <main className="relative flex min-w-0 flex-1 flex-col">
-        {sidebarHidden && !solo && <SidebarToggle className={trafficLightInset ? 'absolute top-3 left-[78px] z-10' : 'absolute top-3 left-3 z-10'} />}
         <Outlet />
+        {/* After the page: the window's drag area is built in document order, and a button that came before the page's
+            title-bar strip was covered by it again (on Windows a hidden sidebar couldn't be brought back by mouse). */}
+        {sidebarHidden && !solo && <SidebarToggle className={trafficLightInset ? 'absolute top-3 left-[78px] z-10' : 'absolute top-3 left-3 z-10'} />}
       </main>
       <CommandPalette />
       <JoinLinkDialog open={joinCoopOpen} onOpenChange={setJoinCoopOpen} />

@@ -630,6 +630,12 @@ export function artifactIdForPath(path: string): string {
   return slug || 'file';
 }
 
+/** The most an artifact's page may report as its state (characters of JSON): a selection or a form, not a document. */
+export const ARTIFACT_STATE_MAX = 20_000;
+
+/** The message an artifact's page posts to its parent window to report its state: `{ type: ARTIFACT_STATE_MESSAGE, state }`. */
+export const ARTIFACT_STATE_MESSAGE = 'atelier-state';
+
 export const ArtifactSummary = z.object({
   id: z.string(),
   sessionId: z.string(),

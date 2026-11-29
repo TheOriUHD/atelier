@@ -26,6 +26,7 @@ import { healthCheck, resolveConnection, scanNetwork, type Connection, type Link
 import { localConfigDir, localDataDir } from './data-dir.ts';
 import { readTrustedFolders, trustedPath } from '@atelier/core/device';
 import { KeepAwake } from './keep-awake.ts';
+import { windowsSystemAwake } from './system-awake.ts';
 import { FileReads, PAGES_PRIVILEGES, PAGES_SCHEME, WorkspacePages } from './workspace-pages.ts';
 import { loginItem } from './login-item.ts';
 import { applyLending, changeLending, LendingChange, readLending } from '@atelier/core/device';
@@ -183,7 +184,7 @@ const launchAtLogin = loginItem({
 });
 
 /** Code sessions' "Keep computer awake". */
-const keepAwake = new KeepAwake(powerSaveBlocker);
+const keepAwake = new KeepAwake(powerSaveBlocker, process.platform === 'win32' ? windowsSystemAwake(powerSaveBlocker) : undefined);
 /** Co-op's rooms hold the blocker under this key, not a window's: no window has to be open for guests to work. */
 const COOP_KEEP_AWAKE = -1;
 

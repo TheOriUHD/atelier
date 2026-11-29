@@ -312,7 +312,7 @@ Once you have a session in this mode, the Code home shows a **stats card** for *
 
 **Compaction.** When a conversation reaches 85% of the window (or earlier, if the reply wouldn't fit), Atelier summarizes the older part and keeps the newest messages as they were. The **Small model** writes the summary when there is one, else the session's own model; your current request, the task list, the files changed and the skills loaded are carried over verbatim. The summary ends with a **handoff**: the goal, the decisions that are settled, the limits you set and what still waits for your approval. Each later compaction gets it back to keep, entry for entry, until you change something or it's done, so these don't fade as a long task is summarized again and again. Earlier messages stay visible above a divider. `/compact [focus]` does it on demand. The threshold is the settings-file value `context.autoCompactAt` (0.5 to 0.98); Settings has no control for it.
 
-If a turn is summarized eight times and still doesn't fit, it stops: **This task keeps filling the model's context window … Raise the model's context length (Settings › Admin › Models), or send a smaller step.** Under a model whose window is below 16,000 tokens the message box warns that long tasks compact often.
+A long task is summarized as often as it needs, and after a few summaries the model is told it may keep notes in a Markdown file. Only when eight summaries in a row each leave the window nearly full again does the turn stop: **This step doesn't fit the model's context window … Raise the model's context length (Settings › Admin › Models), or send a smaller step.** Under a model whose window is below 16,000 tokens the message box warns that long tasks compact often.
 
 A turn has no step cap, but it stops when the same action ran 15 times with the same result (**Stopped: the same action ran 15 times with the same result. Send a message to continue, ideally saying what to do differently.**), after a hint on the sixth.
 
@@ -323,7 +323,7 @@ A turn has no step cap, but it stops when the same action ran 15 times with the 
 
 ## Keeping it running
 
-- **Keep computer awake** (**More**, desktop app) stops the computer from sleeping while this session runs or waits for you; the screen may still turn off. It is per session and per device, and ends when the session finishes, you switch it off, delete the session or quit Atelier.
+- **Keep computer awake** (**More**, desktop app) stops the computer from sleeping while this session runs or waits for you; the screen may still turn off. On Windows it holds a system request that also counts on Modern Standby PCs (on a locked-down PC where that isn't possible, the screen stays on instead). A laptop still sleeps when its lid is closed or, on battery, when Windows or macOS decides it must. It is per session and per device, and ends when the session finishes, you switch it off, delete the session or quit Atelier.
 - Closing a window doesn't stop a run. On macOS Atelier keeps running with no window; on Windows and Linux closing the last window quits it, which stops runs and [loops](/loops/).
 - **Notifications.** While Atelier isn't in front, a system notification says when a session's turn finishes (**Code session finished**), fails, or waits for your answer or a permission (**Code session needs your input**); clicking it opens the session. **Settings › General › Notify me when a reply finishes** and **Notify me when Atelier needs me** switch them (both on by default).
 

@@ -549,8 +549,11 @@ line, **Compacted chat · saved 666.2k tokens**, that opens the summary. Everyth
   the chat's model. If that fails, the chat's own model does, then once more in smaller chunks. A conversation too
   long for the summarizer goes in parts that are merged.
 - The newest messages are kept as they were. The summary carries your current request, task list and changed files.
-- If a single turn needs eight summaries and still does not fit, it stops with "This task keeps filling the model's
-  context window… Raise the model's context length (Settings › Admin › Models)".
+- A long task is summarized as often as it needs. Only when eight summaries in a row each leave the window nearly full
+  again (the work doesn't fit this model's window) does the turn stop, with "This step doesn't fit the model's context
+  window… Raise the model's context length (Settings › Admin › Models)".
+- After the third summary of a conversation, and every fifth after that, a model that can write files is told it may
+  keep its own notes in a Markdown file, so less depends on the summaries.
 - Chat has no `/compact`; only Code does.
 
 The ring at the right of the footer shows how full the window is. It turns amber from 75% and red above 90%. Click it for the figures ("25k / 128k (20%)") and your usage: the plan's own windows for the

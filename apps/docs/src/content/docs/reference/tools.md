@@ -47,6 +47,7 @@ without asking are on [Permissions](/permissions/), and how descriptions are kep
 | [`ChatSearch`](#chatsearch) | Chat (some setups) | Searches the person's past conversations (not this one) by the words in them and in their titles. |
 | [`ChatRead`](#chatread) | Chat (some setups) | Reads part of one of the person's past conversations: at most 6 messages, each cut to a few thousand characters. |
 | [`artifact`](#artifact) | Chat, Code | Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier. |
+| [`ArtifactState`](#artifactstate) | Chat, Code | Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). |
 | [`Preview`](#preview) | Code (some setups) | Opens a web page in the browser pane beside the conversation, where the person sees it as a browser shows it. |
 | [`inline_visual`](#inline_visual) | Chat | Shows a self-contained inline explainer or mini app in the conversation when seeing or interacting helps understanding; not for every answer. |
 | [`GenerateImage`](#generateimage) | Chat (some setups), Code (some setups) | Makes images from a text description and shows them in the conversation. |
@@ -1197,6 +1198,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 - `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.
+- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.
 ````
 
 <details>
@@ -1213,6 +1215,7 @@ Creates or changes a standalone piece of content (a document, program, web page,
 - `rewrite` replaces the whole content (and optionally the title). Use it for larger changes.
 - Types: `html`, `react`, `svg`, `mermaid`, `markdown`, and `code` with `language`.
 - Artifacts run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission (use click and change handlers). A `react` artifact is one default-exported component without required props, styled with Tailwind utility classes, importing only React, lucide-react and recharts.
+- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.
 - Content must be complete: no placeholders or "rest unchanged" comments.
 - A reply makes a single artifact unless the person asks for several.
 ````
@@ -1227,6 +1230,7 @@ Creates or changes a standalone piece of content (a document, program, web page,
 - Types: `html`, `react`, `svg`, `mermaid`, `markdown`, and `code` with `language`.
 - Artifacts run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission (use click and change handlers). A `react` artifact is one default-exported component without required props, styled with Tailwind utility classes, importing only React, lucide-react and recharts.
 - To show an image you made with GenerateImage, write its id in full as the source, like `<img src="atelier-image:img_ab12cd34">` (also in CSS `url()` and Markdown): Atelier puts the picture in. Only images of this conversation work, and never build the id in code.
+- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.
 - Content must be complete: no placeholders or "rest unchanged" comments.
 - A reply makes a single artifact unless the person asks for several.
 ````
@@ -1239,6 +1243,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.
 - A web page with its own stylesheets, scripts or images, or one that loads from the web, opens with Preview instead, as a browser shows it; so does a dev server.
+- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.
 ````
 
 **Code, full tier**
@@ -1249,6 +1254,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.
 - To show an image you made with GenerateImage, write its id in full as the source, like `<img src="atelier-image:img_ab12cd34">` (also in CSS `url()` and Markdown): Atelier puts the picture in. Only images of this conversation work, and never build the id in code. A page opened outside Atelier has no such pictures.
+- A page the person picks or enters things in (options, a ranking, a form) reports that to you by itself: on every change, call `window.parent.postMessage({ type: 'atelier-state', state: <small JSON value> }, '*')`. You are told the latest state with the person's next message, and ArtifactState reads it at any time, so don't add a Save or Submit button for that.
 ````
 
 **Code, compact tier**
@@ -1292,6 +1298,35 @@ Shows a file you wrote (page, SVG, Markdown, Mermaid, code) in a pane beside the
 | `content` | string | no | The complete content, for create and rewrite. |
 | `old` | string | no | For update: text that occurs exactly once in the latest version. |
 | `new` | string | no | For update: the text that replaces `old`. |
+
+## ArtifactState
+
+**Available in:** Chat, Code
+
+### Description
+
+````text wrap
+Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.
+````
+
+<details>
+<summary>The description reads differently in 1 other setup</summary>
+
+A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
+
+**Chat, full tier**
+
+````text wrap
+Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.
+````
+
+</details>
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `artifact` | string | yes |  |
 
 ## Preview
 

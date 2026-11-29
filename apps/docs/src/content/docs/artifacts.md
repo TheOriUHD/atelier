@@ -39,6 +39,10 @@ What helps:
   (Recharts) or a component you can reuse elsewhere.
 - **Keep it self-contained.** The sandbox has no network, so there are no CDN scripts, web fonts, remote images, `fetch`
   calls or form posts. Ask for inline data, inline SVG and `data:` images instead.
+- **Pick things in it, then just write.** A page with options, a ranking or a form can report what you set in it as you
+  go: the assistant is told with your next message (and can look earlier), so nothing needs a Save or Submit button.
+  Ask for "a page where I pick the ones I want" and then say "go". What you set is kept while Atelier runs, and a new
+  version of the page starts fresh.
 - **Iterate on the same one.** "Make the header smaller and add a dark mode" changes the open artifact and adds a version.
 - **One at a time.** A reply makes a single artifact unless you ask for several.
 - **If the preview shows an error,** a banner at the top of the panel gives the message ("… is not available in
@@ -111,8 +115,9 @@ Everything an artifact or an inline visual runs is untrusted code that a model w
 **The frame.** The preview is an `<iframe sandbox="allow-scripts">`, and never `allow-same-origin`, so the page inside
 has an *opaque origin*. It loads Atelier's small runtime page (from
 `/artifact-runtime/` on a server, from a private `atelier-artifact:` address in the desktop app) and the runtime
-receives the content over `postMessage`. The only messages Atelier listens to from an artifact's frame are "ready", "rendered" and
-"error", and an error is only displayed as text.
+receives the content over `postMessage`. The only messages Atelier listens to from an artifact's frame are "ready", "rendered",
+"error" (only displayed as text) and "atelier-state": what you set in the page, as JSON of at most 20,000 characters,
+which is passed to the assistant as data and never run or shown as markup.
 
 **The policy.** The runtime page is served with this Content-Security-Policy, which the browser enforces on the artifact:
 

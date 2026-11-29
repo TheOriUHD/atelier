@@ -87,7 +87,7 @@ import { createSaveImageTool } from '../tools/save-image.ts';
 import { createSaveVideoTool } from '../tools/save-video.ts';
 import { createSaveAudioTool } from '../tools/save-audio.ts';
 import type { BlobStore } from '../store/blobs.ts';
-import { createArtifactTool } from '../tools/artifact.ts';
+import { createArtifactStateTool, createArtifactTool, renderArtifactState } from '../tools/artifact.ts';
 import { createPreviewTool } from '../tools/preview.ts';
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
@@ -182,17 +182,25 @@ const MAX_WAITING_PER_GUEST = 20;
 /** Co-op: the edits a navigator looks over. */
 const NAVIGATED_TOOLS = new Set(['Edit', 'Write']);
 
-/** A turn kept filling the window, however often it was summarized: it stops instead of going around again. */
+/** Every step filled the window again right after a summary: the turn stops instead of going around again. */
 export class ContextLoopError extends Error {
   constructor(readonly compactions: number) {
     super(
-      `This task keeps filling the model's context window: the conversation was summarized ${compactions} times in this one turn and still doesn't fit. It stopped so it doesn't go around again. Raise the model's context length (Settings › Admin › Models), or send a smaller step.`,
+      `This step doesn't fit the model's context window: the conversation was summarized ${compactions} times in a row and the very next step filled the window each time. It stopped so it doesn't go around again. Raise the model's context length (Settings › Admin › Models), or send a smaller step.`,
     );
   }
 }
 
-/** Summaries one turn may make before it is stopped as a loop (a long task in a large window needs a few). */
-export const MAX_TURN_COMPACTIONS = 8;
+/**
+ * Summaries in a row that each left the window nearly full (above FUTILE_FILL of the threshold) that end a turn as a
+ * loop. A long task is summarized as often as it needs: only summaries that buy no room to work count.
+ */
+export const MAX_FUTILE_COMPACTIONS = 8;
+const FUTILE_FILL = 0.8;
+
+/** Summaries in one session after which the model is told once to keep notes in a file, and how often again. */
+const NOTES_HINT_AFTER = 3;
+const NOTES_HINT_EVERY = 5;
 
 export class ModelUnavailableError extends Error {
   constructor(
@@ -429,8 +437,10 @@ interface RequestContext {
   compactionFailed?: boolean;
   /** Requests prepared in this run so far: after the first, the person is waiting on a reply in progress. */
   requests?: number;
-  /** Automatic summaries made in this run so far (MAX_TURN_COMPACTIONS ends it). */
+  /** Automatic summaries made in this run so far. */
   compactions?: number;
+  /** Summaries in a row that left the window nearly full (MAX_FUTILE_COMPACTIONS ends the run). */
+  futileCompactions?: number;
   /** The request last prepared, for the context event once its usage arrives. */
   last?: { size: RequestSize; messages: Message[]; used: number };
   /** A side chat's main session, whose conversation each request carries as a note. */
@@ -1252,6 +1262,7 @@ export class ChatService {
     try {
       for (const child of await this.deps.repo.children(sessionId)) if (isSideChat(child)) await this.discard(child.id);
       this.loops.forget(sessionId);
+      this.deps.artifacts.forgetStates(sessionId);
       await this.stop(sessionId);
       // Its browser tabs close with it (while its row is still there: on a server, the row says whose browser it is).
       await this.browserTool?.closeTabs(sessionId).catch(() => undefined);
@@ -2717,7 +2728,7 @@ export class ChatService {
     const merged = this.unified(session);
     // A chat given a folder while Chat and Cowork were one (and since turned off) gets no sandbox tools there: they would
     // run in that folder without asking.
-    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts)]), ...inlineVisual, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
+    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]), ...inlineVisual, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
     const workspace = await this.deps.workspace?.(session);
     let code: Tool[] = [];
     // A merged chat with no folder yet: Cowork's file and command tools, on a sandbox made the first time one runs.
@@ -2744,7 +2755,13 @@ export class ChatService {
     }
     const agent = createAgentTool((parentId, call, task, signal) => this.delegate(parentId, call, task, signal), catalog?.agents ?? []);
     // Code shows a file it wrote in the Artifact pane, read through the same workspace; a merged chat makes them as Chat does.
-    const artifact = terminal ? [] : session.mode === 'code' && workspace ? [createArtifactTool(this.deps.artifacts, workspace)] : merged ? [createArtifactTool(this.deps.artifacts)] : [];
+    const artifact = terminal
+      ? []
+      : session.mode === 'code' && workspace
+        ? [createArtifactTool(this.deps.artifacts, workspace), createArtifactStateTool(this.deps.artifacts, { files: true })]
+        : merged
+          ? [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]
+          : [];
     // Web pages as a browser shows them, in the desktop app's Browser pane (not a co-op session's: the pane is the host's).
     const preview = session.mode === 'code' && workspace && !shared && this.apps.get(session.id) === 'desktop' ? [createPreviewTool(workspace)] : [];
     // Background sub-agents (and commands, where they run) can be stopped in every top-level conversation that has them.
@@ -3415,6 +3432,7 @@ export class ChatService {
   private async prepareRequest(run: RequestContext): Promise<PreparedRequest> {
     await this.deliverNotices(run.sessionId);
     await this.takeOutbox(run.sessionId);
+    await this.deliverArtifactStates(run);
     if (run.availableTools) {
       run.toolDefs = run.availableTools().map(toolDef);
       run.fixedTokens = Math.ceil(requestChars(requestSize(run.system, run.toolDefs, [])) / DEFAULT_CHARS_PER_TOKEN);
@@ -3435,6 +3453,7 @@ export class ChatService {
     if (usage.used > run.threshold && !run.compactionFailed && !guestLane && (await this.autoCompact(run))) {
       messages = await this.forModel(run);
       usage = await this.measure(run, messages);
+      run.futileCompactions = usage.used > run.threshold * FUTILE_FILL ? (run.futileCompactions ?? 0) + 1 : 0;
     }
     if (usage.used > run.threshold) {
       messages = stubOldResults(messages, Math.ceil((usage.used - run.threshold) * usage.charsPerToken));
@@ -3446,6 +3465,21 @@ export class ChatService {
     }
     this.emit(run.sessionId, { type: 'context', context: usage });
     return { messages, maxOutputTokens: Math.max(256, Math.min(run.maxOutputTokens, usage.limit - usage.used)) };
+  }
+
+  /**
+   * What the person picked in an artifact's page since the model last saw it (the page reports on every change, nobody
+   * presses Save): told before the next request, so with their next message, or at the next step of a turn in progress.
+   */
+  private async deliverArtifactStates(run: RequestContext): Promise<void> {
+    if (!run.tools.some((t) => t.name === 'artifact')) return;
+    for (const entry of this.deps.artifacts.unseenStates(run.sessionId)) {
+      const found = await this.deps.artifacts.get(entry.artifactId);
+      this.deps.artifacts.markStateSeen(entry.artifactId);
+      if (!found) continue;
+      const report = renderArtifactState(found.summary.title, entry, found.summary.version, (this.deps.now?.() ?? new Date()).getTime());
+      await this.addContextMessage(run.sessionId, renderNote('notes/artifact-state', { report }, this.deps.promptOverrides(), run.tools.map((t) => t.name)));
+    }
   }
 
   /** The model-visible history as a request sends it. */
@@ -3547,12 +3581,16 @@ export class ChatService {
 
   /** Compacts before a request that would pass the threshold, keeping the newest messages; false when it couldn't. */
   private async autoCompact(run: RequestContext): Promise<boolean> {
-    // The same task summarized again and again is going nowhere: the work doesn't fit this window.
-    if ((run.compactions ?? 0) >= MAX_TURN_COMPACTIONS) throw new ContextLoopError(run.compactions!);
+    // Summary after summary that leaves the window nearly full is going nowhere: the work doesn't fit this window.
+    // Summaries that make room never count, however many a long task needs.
+    if ((run.futileCompactions ?? 0) >= MAX_FUTILE_COMPACTIONS) throw new ContextLoopError(run.futileCompactions!);
     const tail = roomBudgets(run.threshold - run.fixedTokens);
     try {
       const compacted = await this.compactNow(run.sessionId, { signal: run.signal, current: run.model, tail, summaryTokens: tail.summaryTokens });
-      if (compacted) run.compactions = (run.compactions ?? 0) + 1;
+      if (compacted) {
+        run.compactions = (run.compactions ?? 0) + 1;
+        await this.hintNotes(run);
+      }
       return compacted;
     } catch (error) {
       if (run.signal.aborted) return false;
@@ -3561,6 +3599,14 @@ export class ChatService {
       await this.addContextMessage(run.sessionId, `The conversation could not be summarized (${reason}). Older tool results are left out of what the model sees for the rest of this turn.`);
       return false;
     }
+  }
+
+  /** A session summarized several times loses detail each time: the model is told it can keep notes in a file (now and then, never on every summary). */
+  private async hintNotes(run: RequestContext): Promise<void> {
+    if (!run.tools.some((t) => t.name === 'Write')) return;
+    const count = (await this.deps.repo.branch(run.sessionId)).messages.filter((m) => m.kind === 'compaction_summary').length;
+    if (count < NOTES_HINT_AFTER || (count - NOTES_HINT_AFTER) % NOTES_HINT_EVERY !== 0) return;
+    await this.addContextMessage(run.sessionId, renderNote('notes/many-compactions', { count: String(count) }, this.deps.promptOverrides(), run.tools.map((t) => t.name)));
   }
 
   /**
@@ -3839,7 +3885,7 @@ const connectorOrNone = (name: string) => name.startsWith('mcp__');
 const LOOKS = new Set(['Read', 'Glob', 'Grep']);
 const REACH_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'SaveImage', 'SaveVideo', 'SaveAudio']);
 /** Tools compact-tier models don't get: their prompt and tools have to fit COMPACT_BUDGET_CHARS, and small models rarely need them. */
-const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'MemoryView', 'ChatRead', 'Time', 'Usage']);
+const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState']);
 /** A chat with the file tools has artifacts as well: its pictures go there, and commands run in the foreground. */
 const COMPACT_MERGED_SKIPS = new Set([...COMPACT_SKIPS, 'inline_visual', 'BashOutput', 'KillShell']);
 /** One instruction file of a folder the session moved to, at most this long in the tool's result. */

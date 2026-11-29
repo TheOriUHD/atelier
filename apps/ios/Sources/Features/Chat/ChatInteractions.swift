@@ -24,7 +24,7 @@ struct InteractionView: View {
             else if tool == "ExitPlanMode" { ChatPlanCard(store: store, payload: payload, sending: sending, respond: respond) }
             else if tool == "ChangeDirectory" { ChatFolderCard(payload: payload, sending: sending, respond: respond) }
             else if tool == "AddConnector" { ChatConnectorCard(payload: payload, sending: sending, respond: respond) }
-            else if tool == "ComputerAccess" || tool == "FullControl" || tool == "ComputerAction" || tool == "OpenApp" { ChatComputerCard(payload: payload, tool: tool, sending: sending, respond: respond) }
+            else if tool == "ComputerAccess" || tool == "FullControl" { ChatComputerCard(payload: payload, tool: tool, sending: sending, respond: respond) }
             else { ChatPermissionCard(store: store, pending: pending, session: session, sending: sending, respond: respond) }
         }
         .padding(18)
@@ -118,6 +118,8 @@ struct ChatPermissionCard: View {
         case "GenerateAudio": return "Allow \(who) to make \(input["kind"].string == "music" ? "music" : input["kind"].string == "sound" ? "a sound effect" : "speech")?"
         case "SaveImage", "SaveVideo", "SaveAudio": return "Allow \(who) to save \(path())?"
         case "WebFetch": return "Allow \(who) to open \(URL(string: input["url"].string)?.host ?? "a web page")?"
+        case "ComputerAction": return "Allow \(who) to use your computer?"
+        case "OpenApp": return "Allow \(who) to open \(input["app"].string.isEmpty ? "an app" : input["app"].string)?"
         default:
             let name = payload["toolName"].string
             let lent = name.range(of: #"^coop_[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*?__(.+)$"#, options: .regularExpression).map { String(name[$0]).components(separatedBy: "__").last ?? name }
@@ -475,18 +477,91 @@ struct ChatConnectorCard: View {
     }
 }
 
-/// Using apps on a computer is allowed in the desktop app that runs the session: here it can only be declined.
+/// ComputerAccess and FullControl: the assistant wants to use apps on a computer, or take its mouse and keyboard. The
+/// card names the computer the session runs on; what is picked here goes there, and its desktop app allows it (as the
+/// web app does). A card that names no computer (an older server) can only be declined from here.
 struct ChatComputerCard: View {
     let payload: JSON
     let tool: String
     let sending: Bool
     let respond: (JSON) -> Void
+    @State private var tiers: [String: String] = [:]
+    private var input: JSON { payload["input"] }
+    private var apps: [JSON] { input["apps"].array }
+    private var computer: String { input["computer"]["deviceId"].string.isEmpty ? "" : input["computer"]["name"].string }
+    private var can: Bool { !input["computer"]["deviceId"].string.isEmpty }
+    private var control: Bool { tool == "FullControl" }
+
+    static let tierOrder = ["view", "click", "full"]
+    static func tierLabel(_ tier: String) -> String { tier == "full" ? "Full use" : tier == "click" ? "See and click" : "See only" }
+    /// What an app may be given on this card: every step up to the most the computer offers for it.
+    static func tierOptions(_ app: JSON) -> [String] {
+        let top = tierOrder.firstIndex(of: app["maxTier"].string) ?? 0
+        return Array(tierOrder[0...top])
+    }
+    /// The answer that allows what was picked, for the computer's desktop app to carry out.
+    static func allowAnswer(tool: String, apps: [JSON], tiers: [String: String], always: Bool) -> JSON {
+        if tool == "FullControl" { return .object(["behavior": .string("allow"), "computer": .object(["always": .bool(always)])]) }
+        let grants = apps.map { app -> JSON in
+            let id = app["app"]["id"].string
+            let offered = app["tier"].string.isEmpty ? "view" : app["tier"].string
+            let picked = tiers[id] ?? offered
+            return .object(["id": .string(id), "tier": .string(tierOptions(app).contains(picked) ? picked : "view")])
+        }
+        return .object(["behavior": .string("allow"), "computer": .object(["grants": .array(grants), "always": .bool(always)])])
+    }
+
+    private var title: String {
+        if control { return "Let Atelier take over the mouse and keyboard?" }
+        if apps.count == 1 { return "Let Atelier use \(apps[0]["app"]["name"].string)?" }
+        return apps.isEmpty ? "Let Atelier use apps on a computer?" : "Let Atelier use \(apps.count) apps?"
+    }
+    private func tier(_ app: JSON) -> String { tiers[app["app"]["id"].string] ?? (app["tier"].string.isEmpty ? "view" : app["tier"].string) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label { Text(tool == "OpenApp" ? "Let Atelier open \(payload["input"]["app"].string.isEmpty ? "an app" : payload["input"]["app"].string)?" : "Let Atelier use apps on a computer?").font(.headline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "macwindow").foregroundStyle(Theme.clay) }
-            if !payload["input"]["reason"].string.isEmpty { Text(payload["input"]["reason"].string).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
-            Text("Allow this in the Atelier desktop app on the computer that runs this session. From here you can only decline.").font(.footnote).foregroundStyle(Theme.inkMuted)
-            Button("Don't allow") { respond(.object(["behavior": .string("deny")])) }.buttonStyle(QuietButtonStyle()).disabled(sending)
+            Label { Text(title).font(.headline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: control ? "cursorarrow.motionlines" : "macwindow").foregroundStyle(Theme.clay) }
+            if !input["reason"].string.isEmpty { Text(input["reason"].string).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
+            if control {
+                let names = apps.map { $0["app"]["name"].string }.filter { !$0.isEmpty }
+                Text((names.isEmpty ? "Other apps are hidden meanwhile." : "It works in \(names.joined(separator: ", ")); other apps are hidden meanwhile.") + " Holding Esc for a second on that computer takes it back.").font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            } else if !apps.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(apps.enumerated()), id: \.offset) { index, app in
+                        if index > 0 { Divider() }
+                        HStack(spacing: 12) {
+                            Text(app["app"]["name"].string).lineLimit(1)
+                            Spacer(minLength: 8)
+                            let options = Self.tierOptions(app)
+                            if can && options.count > 1 {
+                                Menu {
+                                    ForEach(options, id: \.self) { option in
+                                        Button { tiers[app["app"]["id"].string] = option } label: { if tier(app) == option { Label(Self.tierLabel(option), systemImage: "checkmark") } else { Text(Self.tierLabel(option)) } }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) { Text(Self.tierLabel(tier(app))); Image(systemName: "chevron.up.chevron.down").font(.caption2) }.foregroundStyle(Theme.inkSecondary)
+                                }
+                                .accessibilityLabel("What Atelier may do in \(app["app"]["name"].string)")
+                                .disabled(sending)
+                            } else {
+                                Text(Self.tierLabel(tier(app))).foregroundStyle(Theme.inkMuted)
+                            }
+                        }
+                        .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 10)
+                    }
+                }
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            Text(can ? "For \(computer), where this session runs: its Atelier desktop app allows what you pick here." : "Allow this in the Atelier desktop app on the computer that runs this session. From here you can only decline.").font(.footnote).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+            if can {
+                Button(control ? "Allow" : "Allow for this session") { respond(Self.allowAnswer(tool: tool, apps: apps, tiers: tiers, always: false)) }.buttonStyle(ClayButtonStyle(busy: sending)).disabled(sending)
+                HStack(spacing: 10) {
+                    Button(control ? "Keep control" : "Don't allow") { respond(.object(["behavior": .string("deny")])) }.buttonStyle(QuietButtonStyle()).disabled(sending)
+                    Button("Always allow") { respond(Self.allowAnswer(tool: tool, apps: apps, tiers: tiers, always: true)) }.buttonStyle(QuietButtonStyle()).disabled(sending)
+                }
+            } else {
+                Button(control ? "Keep control" : "Don't allow") { respond(.object(["behavior": .string("deny")])) }.buttonStyle(QuietButtonStyle()).disabled(sending)
+            }
         }
     }
 }
