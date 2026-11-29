@@ -14,14 +14,14 @@
  * them. Revoking ends the room on the relay, so the recipient's key is worth nothing from that moment.
  */
 import { randomUUID } from 'node:crypto';
-import { SHAREABLE_PROVIDER_TYPES, type ModelInfo, type Price, type ProviderType } from '@atelier/protocol';
+import { PLAN_USAGE_TYPES, SHAREABLE_PLAN_TYPES, SHAREABLE_PROVIDER_TYPES, type ModelInfo, type Price, type ProviderType } from '@atelier/protocol';
 import type { StaticKey } from '../coop/channel.ts';
 import { newInviteSecret, pskFromSecret } from '../coop/invite.ts';
 import { costOf } from '../providers/prices.ts';
 import type { ChatRequest, ProviderAdapter, StreamEvent } from '../providers/types.ts';
 import { blobsOf, makeShareCode, readBlobs, SHARE_CODE_TTL_MS, SHARE_PARALLEL, SHARE_REQUESTS_PER_MINUTE, type SharedModel, type ShareTerms, type ToRecipient, type ToSharer } from './protocol.ts';
 
-/** Provider kinds that may be shared: paid per use with the sharer's own key. Plans are for their subscriber alone. */
+/** Provider kinds that may be shared (protocol: `SHAREABLE_PROVIDER_TYPES`); plans only with the sharer's explicit yes. */
 export const SHAREABLE_TYPES: ReadonlySet<ProviderType> = new Set(SHAREABLE_PROVIDER_TYPES);
 
 export type ShareState = 'pending' | 'active' | 'ended';
@@ -39,6 +39,8 @@ export interface ShareRecord {
   endsAt: number | null;
   maxTokens: number | null;
   maxCostUsd: number | null;
+  /** A plan: requests stop once its allowance is this many percent used. */
+  maxPlanPercent?: number | null;
   usedTokens: number;
   usedCostUsd: number;
   requests: number;
@@ -90,6 +92,8 @@ export interface ShareHostDeps {
   /** The provider's adapter, as this Atelier's own requests use it. */
   adapter(providerId: string): Promise<ProviderAdapter>;
   price(model: ModelInfo, type: ProviderType): Price | null;
+  /** How much of a plan's allowance is used now (its most used window), in percent; null where it doesn't say. */
+  planUsedPercent(providerId: string, type: ProviderType): Promise<number | null>;
   /** Images and files a recipient's request carries, readable by the adapter while it runs. */
   lendBlobs(blobs: Map<string, Uint8Array>): () => void;
   sharerName(): Promise<string>;
@@ -155,10 +159,14 @@ export class ShareHost {
   }
 
   /** A new share and its code, which works once, for five minutes. */
-  async create(input: { providerId: string; label: string; models: string[] | null; durationMs: number | null; maxTokens: number | null; maxCostUsd: number | null }): Promise<{ share: ShareView; code: string; codeExpiresAt: number }> {
+  async create(input: { providerId: string; label: string; models: string[] | null; durationMs: number | null; maxTokens: number | null; maxCostUsd: number | null; maxPlanPercent?: number | null; acceptPlanTerms?: boolean }): Promise<{ share: ShareView; code: string; codeExpiresAt: number }> {
     const provider = this.deps.provider(input.providerId);
     if (!provider) throw new Error('That provider is not configured here.');
     if (!SHAREABLE_TYPES.has(provider.type)) throw new Error(`${provider.name} can't be shared: only providers paid per use with your own key can.`);
+    const plan = SHAREABLE_PLAN_TYPES.includes(provider.type);
+    if (plan && !input.acceptPlanTerms) throw new Error(`Sharing ${provider.name} needs your confirmation that you accept the risk to your plan.`);
+    if (input.maxPlanPercent != null && (!plan || !PLAN_USAGE_TYPES.includes(provider.type) || (await this.deps.planUsedPercent(input.providerId, provider.type)) === null))
+      throw new Error(`${provider.name} doesn’t report how much of its allowance is used, so that limit can’t be kept. Set a token limit instead.`);
     if (provider.local) throw new Error(`${provider.name} runs on this computer or its network: only hosted providers can be shared.`);
     const relayUrl = this.deps.relayUrl();
     if (!relayUrl) throw new Error('Sharing needs the co-op relay, which is turned off here (ATELIER_COOP_RELAY).');
@@ -177,6 +185,7 @@ export class ShareHost {
       endsAt: input.durationMs ? now + input.durationMs : null,
       maxTokens: input.maxTokens,
       maxCostUsd: input.maxCostUsd,
+      maxPlanPercent: input.maxPlanPercent ?? null,
       usedTokens: 0,
       usedCostUsd: 0,
       requests: 0,
@@ -328,7 +337,7 @@ export class ShareHost {
   }
 
   private terms(record: ShareRecord, sharer: string): ShareTerms {
-    return { sharer, provider: this.deps.provider(record.providerId)?.name ?? 'A provider', endsAt: record.endsAt, maxTokens: record.maxTokens, maxCostUsd: record.maxCostUsd, usedTokens: record.usedTokens, usedCostUsd: Math.round(record.usedCostUsd * 10_000) / 10_000 };
+    return { sharer, provider: this.deps.provider(record.providerId)?.name ?? 'A provider', endsAt: record.endsAt, maxTokens: record.maxTokens, maxCostUsd: record.maxCostUsd, maxPlanPercent: record.maxPlanPercent ?? null, usedTokens: record.usedTokens, usedCostUsd: Math.round(record.usedCostUsd * 10_000) / 10_000 };
   }
 
   /** The models a share offers: the provider's (not hidden), those named, and with a spend limit only priced ones. */
@@ -366,7 +375,9 @@ export class ShareHost {
     if (message.t !== 'chat') return;
 
     const id = message.id;
-    const refused = this.refusal(record);
+    const provider0 = this.deps.provider(record.providerId);
+    const planUsed = record.maxPlanPercent != null && provider0 ? await this.deps.planUsedPercent(record.providerId, provider0.type) : null;
+    const refused = this.refusal(record) ?? (record.maxPlanPercent != null && (planUsed === null || planUsed >= record.maxPlanPercent) ? (planUsed === null ? 'The plan’s usage can’t be read right now, so its limit can’t be kept.' : `The plan is ${Math.round(planUsed)}% used; this share stops at ${record.maxPlanPercent}%.`) : null);
     if (refused) {
       if (this.expire(record)) await this.persist();
       return void fail(id, 'provider_quota', refused);

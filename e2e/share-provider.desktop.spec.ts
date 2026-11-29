@@ -16,7 +16,8 @@ test('two desktops: share a hosted provider with a code, redeem it, and end it',
   try {
     // A hosted provider whose one model is entered by hand (nothing here reaches the internet).
     const provider = { id: 'cloud', type: 'openai-compatible', name: 'Cloud API', baseUrl: 'https://api.example.com/v1', headers: {}, enabled: true };
-    sharer = await launchDesktop(await tempConfigDir({ profile: { name: 'Ada' }, providers: [provider], models: { overrides: { 'cloud/big-model': { manual: true, displayName: 'Big Model' } } } }), env);
+    const vibe = { id: 'vibe', type: 'mistral-vibe', name: 'Vibe', baseUrl: 'https://api.mistral.ai', apiKey: 'x', headers: {}, enabled: true };
+    sharer = await launchDesktop(await tempConfigDir({ profile: { name: 'Ada' }, providers: [provider, vibe], models: { overrides: { 'cloud/big-model': { manual: true, displayName: 'Big Model' } } } }), env);
     recipient = await launchDesktop(await tempConfigDir({ profile: { name: 'Ben' } }), env);
     const ada = await sharer.firstWindow();
     const ben = await recipient.firstWindow();
@@ -51,6 +52,16 @@ test('two desktops: share a hosted provider with a code, redeem it, and end it',
     await ada.getByRole('button', { name: 'End share' }).click();
     await expect(settings.getByText('Ended', { exact: true })).toBeVisible();
     await expect(benSettings.getByText(/Ended: The person who shared it ended it\./)).toBeVisible({ timeout: 30_000 });
+
+    // A plan can be shared too, but not without saying yes to the warning about its terms.
+    await ada.evaluate(() => (location.hash = '#/?settings=providers'));
+    await settings.getByRole('button', { name: 'Vibe options' }).click();
+    await ada.getByRole('menuitem', { name: 'Share…' }).click();
+    const planShare = ada.getByRole('dialog', { name: 'Share Vibe' });
+    await expect(planShare.getByRole('note')).toContainText('could limit or close your account');
+    await expect(planShare.getByRole('button', { name: 'Make code' })).toBeDisabled();
+    await planShare.getByRole('checkbox', { name: 'I understand and want to share it' }).click();
+    await expect(planShare.getByRole('button', { name: 'Make code' })).toBeEnabled();
   } finally {
     await sharer?.close();
     await recipient?.close();

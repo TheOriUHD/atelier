@@ -730,6 +730,15 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       return (await registry.resolve(first.ref)).adapter;
     },
     price: (model, type) => settings.effective.pricing[model.ref] ?? listPrice(type, model.modelId),
+    planUsedPercent: async (providerId, type) => {
+      if (type === 'chatgpt') {
+        const limits = (await chatgpt.status().catch(() => null))?.limits;
+        const used = [limits?.primary, limits?.secondary].flatMap((w) => (w && typeof w.usedPercent === 'number' ? [w.usedPercent] : []));
+        return used.length ? Math.max(...used) : null;
+      }
+      if (type === 'mistral-vibe') return (await registry.planUsage(providerId).catch(() => null))?.usedPercent ?? null;
+      return null;
+    },
     lendBlobs: (lent) => {
       for (const [sha, bytes] of lent) lentBlobs.set(sha, { bytes, count: (lentBlobs.get(sha)?.count ?? 0) + 1 });
       return () => {

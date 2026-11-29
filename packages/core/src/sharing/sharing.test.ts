@@ -14,6 +14,7 @@ let stored: ShareRecord[];
 let seen: ChatRequest[];
 let lent: Map<string, Uint8Array>[];
 let now: number;
+let planUsed: number | null = 10;
 const hostKey = generateStaticKey();
 
 const model = (modelId: string, priced = true): ModelInfo => ({ ref: `api/${modelId}`, providerId: 'api', modelId, displayName: modelId, contextLength: 200_000, maxOutput: 8000, capabilities: { tools: 'native', vision: true, pdf: true, reasoning: 'none', caching: false }, tier: 'full', source: 'detected', hidden: modelId === 'secret-model', favorite: false, order: 0, ...(priced ? {} : { unpriced: true }) }) as unknown as ModelInfo;
@@ -43,6 +44,7 @@ const adapter: ProviderAdapter = {
 beforeEach(async () => {
   relay = await startCoopRelay({ port: 0 });
   stored = [];
+  planUsed = 10;
   seen = [];
   lent = [];
   now = Date.now();
@@ -54,10 +56,11 @@ beforeEach(async () => {
     deleteRoom: (url, room, token) => deleteRoom(url, room, token),
     openRoom: openShareRoom,
     staticKey: async () => hostKey,
-    provider: (id) => (id === 'api' ? { name: 'Ada’s Anthropic', type: 'anthropic', enabled: true, local: false } : id === 'plan' ? { name: 'ChatGPT Plan', type: 'chatgpt', enabled: true, local: false } : null),
+    provider: (id) => (id === 'api' ? { name: 'Ada’s Anthropic', type: 'anthropic', enabled: true, local: false } : id === 'plan' ? { name: 'ChatGPT Plan', type: 'chatgpt', enabled: true, local: false } : id === 'claude' ? { name: 'Claude Plan', type: 'claude-code', enabled: true, local: false } : null),
     models: async () => [model('claude-a'), model('claude-b', false), model('secret-model')],
     adapter: async () => adapter,
     price: (m) => ((m as unknown as { unpriced?: boolean }).unpriced ? null : { input: 1, output: 5 }),
+    planUsedPercent: async () => planUsed,
     lendBlobs: (blobs) => (lent.push(blobs), () => undefined),
     sharerName: async () => 'Ada',
     changed: () => undefined,
@@ -168,8 +171,23 @@ describe('sharing a provider', () => {
     again.close();
   });
 
-  it('only shares providers paid per use, and a code that is not redeemed in time stops working', async () => {
-    await expect(host.create({ providerId: 'plan', label: 'x', models: null, durationMs: null, maxTokens: null, maxCostUsd: null })).rejects.toThrow(/can't be shared/);
+  it('shares a plan only with the sharer’s yes, and stops at the share of its allowance they set', async () => {
+    await expect(host.create({ providerId: 'plan', label: 'x', models: null, durationMs: null, maxTokens: null, maxCostUsd: null })).rejects.toThrow(/needs your confirmation/);
+    await expect(host.create({ providerId: 'claude', label: 'x', models: null, durationMs: null, maxTokens: null, maxCostUsd: null, acceptPlanTerms: true })).rejects.toThrow(/can't be shared/);
+    const { code } = await host.create({ providerId: 'plan', label: 'Ben', models: null, durationMs: null, maxTokens: null, maxCostUsd: null, maxPlanPercent: 50, acceptPlanTerms: true });
+    const { link } = await linkFor(await redeem(code));
+    planUsed = 10;
+    expect((await collect(link, request('claude-a', [msg('user', [{ type: 'text', text: 'hi' }])]))).finish.reason).toBe('end');
+    planUsed = 50;
+    const stopped = await collect(link, request('claude-a', [msg('user', [{ type: 'text', text: 'hi' }])]));
+    expect(stopped.finish.error).toMatchObject({ code: 'provider_quota', message: 'The plan is 50% used; this share stops at 50%.' });
+    // A plan that doesn't report its usage can't promise that limit.
+    planUsed = null;
+    await expect(host.create({ providerId: 'plan', label: 'x', models: null, durationMs: null, maxTokens: null, maxCostUsd: null, maxPlanPercent: 20, acceptPlanTerms: true })).rejects.toThrow(/doesn’t report/);
+    link.close();
+  });
+
+  it('never shares Claude Plan or a local server, and a code that is not redeemed in time stops working', async () => {
     // A spend limit needs prices: an unpriced model is left out.
     const { code } = await host.create({ providerId: 'api', label: 'Ben', models: null, durationMs: null, maxTokens: null, maxCostUsd: 5 });
     now += 5 * 60_000 + 1;

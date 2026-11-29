@@ -342,6 +342,10 @@ export const contract = {
         durationMs: z.number().int().positive().max(366 * 86_400_000).nullable(),
         maxTokens: z.number().int().positive().nullable(),
         maxCostUsd: z.number().positive().max(100_000).nullable(),
+        /** A plan: stop once its allowance is this many percent used. */
+        maxPlanPercent: z.number().min(1).max(100).nullable().optional(),
+        /** A plan: the sharer accepts that sharing it may break the plan's terms. Required for plans. */
+        acceptPlanTerms: z.boolean().optional(),
       }),
       output: z.object({ share: ProviderShare, code: z.string(), codeExpiresAt: z.number() }),
     },

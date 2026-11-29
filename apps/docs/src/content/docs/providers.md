@@ -189,8 +189,13 @@ How it works and what it protects:
   off at once, also mid-reply, and closes the relay room: their key is worth nothing after that. A share also ends
   when its time is up, and when you remove the provider. They see why on the provider's row.
 - **What can be shared:** hosted providers you pay per use with your own key (Anthropic, OpenAI, Mistral,
-  OpenAI-compatible APIs such as OpenRouter). Subscriptions (Claude Plan, ChatGPT Plan, GitHub Copilot, Mistral Vibe)
-  can't be: their terms make the plan the subscriber's alone. Servers on your computer or network can't either.
+  OpenAI-compatible APIs such as OpenRouter), and the plans ChatGPT Plan, GitHub Copilot and Mistral Vibe. A plan's
+  terms make it its subscriber's alone, so sharing one may break them and the provider could limit or close the
+  account: the Share dialog says so and makes no code until you confirm. Their requests count against your plan's
+  limits. For ChatGPT Plan and Mistral Vibe you can set **Share of the plan**: their requests stop once the plan's
+  allowance is that many percent used (your own use counts too; of a 5-hour and a weekly window, the fuller one).
+  **Claude Plan can't be shared**: Atelier may run Claude Code only with each person signed in to their own plan.
+  Servers on your computer or network can't be shared either.
 - **Your Atelier has to be running** for theirs to use the share. If it is closed for more than a day, the relay
   forgets the room and the share has to be made again.
 - The spend limit counts with the prices Atelier knows (Settings › Models); models without one are left out of a

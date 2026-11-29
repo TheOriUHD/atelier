@@ -206,8 +206,16 @@ export const ClaudeCodeStatus = z.object({
 });
 export type ClaudeCodeStatus = z.infer<typeof ClaudeCodeStatus>;
 
-/** Provider kinds that can be shared with another Atelier: hosted and paid per use with one's own key. Plans are their subscriber's alone. */
-export const SHAREABLE_PROVIDER_TYPES: readonly ProviderType[] = ['anthropic', 'openai', 'openai-compatible', 'mistral'];
+/**
+ * Provider kinds that can be shared with another Atelier: hosted ones paid per use with one's own key, and the plans
+ * whose sharing the sharer accepts the risk of (`SHAREABLE_PLAN_TYPES`). Never Claude Plan: Atelier may run Claude
+ * Code only with each person signed in to their own plan.
+ */
+export const SHAREABLE_PROVIDER_TYPES: readonly ProviderType[] = ['anthropic', 'openai', 'openai-compatible', 'mistral', 'chatgpt', 'copilot', 'mistral-vibe'];
+/** Subscriptions among them: their terms make the plan its subscriber's, so sharing one needs the sharer's explicit yes. */
+export const SHAREABLE_PLAN_TYPES: readonly ProviderType[] = ['chatgpt', 'copilot', 'mistral-vibe'];
+/** Plans that report how much of their allowance is used, so a share can stop at a share of it. */
+export const PLAN_USAGE_TYPES: readonly ProviderType[] = ['chatgpt', 'mistral-vibe'];
 
 /** A provider shared with another Atelier (core/src/sharing): what it allows and what was used. */
 export const ShareTerms = z.object({
@@ -216,6 +224,8 @@ export const ShareTerms = z.object({
   endsAt: z.number().nullable(),
   maxTokens: z.number().nullable(),
   maxCostUsd: z.number().nullable(),
+  /** A plan: requests stop once its allowance is this many percent used (by anyone). */
+  maxPlanPercent: z.number().nullable().optional(),
   usedTokens: z.number(),
   usedCostUsd: z.number(),
 });
@@ -233,6 +243,7 @@ export const ProviderShare = z.object({
   endsAt: z.number().nullable(),
   maxTokens: z.number().nullable(),
   maxCostUsd: z.number().nullable(),
+  maxPlanPercent: z.number().nullable().optional(),
   usedTokens: z.number(),
   usedCostUsd: z.number(),
   requests: z.number(),

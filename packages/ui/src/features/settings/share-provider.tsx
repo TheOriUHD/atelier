@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Share2, Trash2, X } from 'lucide-react';
-import { SHAREABLE_PROVIDER_TYPES, type ProviderConfig, type ProviderShare, type ShareTerms } from '@atelier/protocol';
+import { PLAN_USAGE_TYPES, PROVIDER_LABELS, SHAREABLE_PLAN_TYPES, SHAREABLE_PROVIDER_TYPES, type ProviderConfig, type ProviderShare, type ShareTerms } from '@atelier/protocol';
 import { Badge, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, DialogFooter, Field, IconButton, Select, TextField, cn, toast } from '../../components/ui/index.ts';
 import { isLocalAddress } from '../../lib/lending.ts';
 import { useModels } from '../../lib/queries.ts';
@@ -39,6 +39,7 @@ const LIMITS = [
   { value: 'none', label: 'No limit' },
   { value: 'tokens', label: 'Tokens' },
   { value: 'spend', label: 'Spend (USD)' },
+  { value: 'plan', label: 'Share of the plan' },
 ] as const;
 type LimitKind = (typeof LIMITS)[number]['value'];
 
@@ -47,8 +48,10 @@ const dollars = (n: number) => `$${n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** What was used against what is allowed, in words. */
-export function usageLine(terms: Pick<ShareTerms, 'usedTokens' | 'usedCostUsd' | 'maxTokens' | 'maxCostUsd' | 'endsAt'>): string {
-  const used = terms.maxCostUsd !== null ? `${dollars(terms.usedCostUsd)} of ${dollars(terms.maxCostUsd)}` : terms.maxTokens !== null ? `${tokens(terms.usedTokens)} of ${tokens(terms.maxTokens)} tokens` : `${tokens(terms.usedTokens)} tokens used`;
+export function usageLine(terms: Pick<ShareTerms, 'usedTokens' | 'usedCostUsd' | 'maxTokens' | 'maxCostUsd' | 'maxPlanPercent' | 'endsAt'>): string {
+  const used = terms.maxPlanPercent != null
+    ? `${tokens(terms.usedTokens)} tokens used, until the plan is ${terms.maxPlanPercent}% used`
+    : terms.maxCostUsd !== null ? `${dollars(terms.usedCostUsd)} of ${dollars(terms.maxCostUsd)}` : terms.maxTokens !== null ? `${tokens(terms.usedTokens)} of ${tokens(terms.maxTokens)} tokens` : `${tokens(terms.usedTokens)} tokens used`;
   return [used, terms.endsAt !== null ? `until ${when(terms.endsAt)}` : null].filter(Boolean).join(' · ');
 }
 
@@ -66,6 +69,9 @@ export function ShareDialog({ config, open, onOpenChange }: { config: ProviderCo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<{ code: string; codeExpiresAt: number } | null>(null);
+  const plan = SHAREABLE_PLAN_TYPES.includes(config.type);
+  const [accepted, setAccepted] = useState(false);
+  const limits = LIMITS.filter((l) => (l.value === 'plan' ? PLAN_USAGE_TYPES.includes(config.type) : l.value === 'spend' ? !plan : true));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!made) return;
@@ -74,8 +80,8 @@ export function ShareDialog({ config, open, onOpenChange }: { config: ProviderCo
   }, [made]);
 
   const value = Number(amount.replace(',', '.'));
-  const amountOk = limit === 'none' || (Number.isFinite(value) && value > 0);
-  const ready = !busy && amountOk && (all || picked.length > 0);
+  const amountOk = limit === 'none' || (Number.isFinite(value) && value > 0 && (limit !== 'plan' || value <= 100));
+  const ready = !busy && amountOk && (all || picked.length > 0) && (!plan || accepted);
   const create = async () => {
     setBusy(true);
     setError(null);
@@ -87,6 +93,8 @@ export function ShareDialog({ config, open, onOpenChange }: { config: ProviderCo
         durationMs: duration === 'none' ? null : Number(duration),
         maxTokens: limit === 'tokens' ? Math.round(value * 1000) : null,
         maxCostUsd: limit === 'spend' ? value : null,
+        maxPlanPercent: limit === 'plan' ? value : null,
+        ...(plan ? { acceptPlanTerms: accepted } : {}),
       });
       setMade({ code: out.code, codeExpiresAt: out.codeExpiresAt });
       void qc.invalidateQueries({ queryKey: SHARES });
@@ -145,15 +153,27 @@ export function ShareDialog({ config, open, onOpenChange }: { config: ProviderCo
                 <Select aria-label="Access for" options={DURATIONS} value={duration} onValueChange={(v) => setDuration(v)} />
               </Field>
               <Field label="Limit">
-                <Select aria-label="Limit" options={LIMITS} value={limit} onValueChange={(v) => setLimit(v)} />
+                <Select aria-label="Limit" options={limits} value={limit} onValueChange={(v) => setLimit(v)} />
               </Field>
             </div>
             {limit !== 'none' && (
-              <Field label={limit === 'tokens' ? 'Thousands of tokens' : 'Most it may spend, in USD'} error={amount && !amountOk ? 'Enter a number above zero.' : undefined}>
-                <TextField inputMode="decimal" value={amount} placeholder={limit === 'tokens' ? '500' : '5'} onChange={(e) => setAmount(e.target.value)} />
+              <Field label={limit === 'tokens' ? 'Thousands of tokens' : limit === 'plan' ? 'Stop once the plan is this many percent used' : 'Most it may spend, in USD'} error={amount && !amountOk ? (limit === 'plan' ? 'Enter a percentage from 1 to 100.' : 'Enter a number above zero.') : undefined}>
+                <TextField inputMode="decimal" value={amount} placeholder={limit === 'tokens' ? '500' : limit === 'plan' ? '50' : '5'} onChange={(e) => setAmount(e.target.value)} />
               </Field>
             )}
             {limit === 'spend' && <p className="-mt-2 text-footnote text-fg-muted">Counted with the prices Atelier knows for these models; models without a price are left out.</p>}
+            {limit === 'plan' && <p className="-mt-2 text-footnote text-fg-muted">Counts your own use too: at that point their requests stop, so the rest stays yours. With weekly and 5-hour windows, the fuller one counts.</p>}
+            {plan && (
+              <div role="note" className="flex flex-col gap-2 rounded-lg bg-warning-subtle px-3 py-2.5">
+                <p className="text-body text-fg">
+                  {PROVIDER_LABELS[config.type]}’s terms make the plan yours alone. Sharing it may break them, and the provider could limit or close your account. Their requests count against your plan’s limits.
+                </p>
+                <label className="flex items-center gap-2 text-body text-fg">
+                  <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} />
+                  {'I understand and want to share it'}
+                </label>
+              </div>
+            )}
             {error && (
               <p role="alert" className="text-body text-danger-text">
                 {error}

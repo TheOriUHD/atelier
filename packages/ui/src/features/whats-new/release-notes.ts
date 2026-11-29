@@ -49,7 +49,7 @@ export const RELEASE_NOTES: readonly ReleaseNotes[] = [
       {
         icon: Users,
         title: 'Share a provider',
-        body: 'Let someone use one of your hosted providers from their own Atelier: ⋯ › Share… makes a code that works once, for five minutes. Your key never leaves your Atelier; you choose the models, how long and a token or spend limit, see what they used, and can end it at once.',
+        body: 'Let someone use one of your hosted providers from their own Atelier: ⋯ › Share… makes a code that works once, for five minutes. Your key never leaves your Atelier; you choose the models, how long and a token, spend or plan-usage limit, see what they used, and can end it at once. ChatGPT Plan, Copilot and Mistral Vibe can be shared too, after a warning about their terms.',
       },
       {
         icon: ListChecks,

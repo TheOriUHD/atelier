@@ -65,6 +65,8 @@ export interface ShareTerms {
   endsAt: number | null;
   maxTokens: number | null;
   maxCostUsd: number | null;
+  /** A plan: requests stop once its allowance is this many percent used. */
+  maxPlanPercent?: number | null;
   usedTokens: number;
   usedCostUsd: number;
 }
