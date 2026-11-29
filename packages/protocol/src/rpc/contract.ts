@@ -44,7 +44,7 @@ import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
 import { REPORT_LIMITS, ReportApp, ReportChat, ReportDiagnostics, ReportImageType, ReportKind, ReportReceipt } from '../reports.ts';
 import { SshAnswer, SshConnectionInput, SshConnectionView, SshPrompt, SshTestResult } from '../ssh.ts';
-import { ClaudeCodeStatus, Effort, ModelInfo, PlanUsage, ProviderStatus, ProviderType } from '../models.ts';
+import { ClaudeCodeStatus, Effort, ModelInfo, PlanUsage, ProviderShare, ProviderStatus, ProviderType, ShareTerms } from '../models.ts';
 import { CoopSettings, CoopState, CoopTrack, ModelsChoice } from '../coop.ts';
 import { DecideInput, DecideResult, DecisionServiceDraft, DecisionServiceTest, DecisionStatus } from '../decisions.ts';
 import { DictationAudio, DictationId, DictationStart, DictationStatus, DictationUpdate } from '../dictation.ts';
@@ -328,6 +328,27 @@ export const contract = {
      * downloads the program as Anthropic publishes it (admins); `signIn` starts Claude Code's own sign-in for the
      * person calling, and `submitCode` passes it the code its page showed where no browser could answer by itself.
      */
+    /**
+     * Sharing a provider with another Atelier (core/src/sharing): `create` gives a code that works once, for five
+     * minutes; requests then run here with this Atelier's credentials, which never leave it. `revoke` ends a share at
+     * once. `redeem` (on the other Atelier) turns a code into a provider; `received` is what such a provider allows.
+     */
+    'shares.list': { input: Empty, output: z.array(ProviderShare) },
+    'shares.create': {
+      input: z.object({
+        providerId: z.string(),
+        label: z.string().max(100),
+        models: z.array(z.string()).min(1).nullable(),
+        durationMs: z.number().int().positive().max(366 * 86_400_000).nullable(),
+        maxTokens: z.number().int().positive().nullable(),
+        maxCostUsd: z.number().positive().max(100_000).nullable(),
+      }),
+      output: z.object({ share: ProviderShare, code: z.string(), codeExpiresAt: z.number() }),
+    },
+    'shares.revoke': { input: z.object({ id: z.string() }), output: Ok },
+    'shares.forget': { input: z.object({ id: z.string() }), output: Ok },
+    'shares.redeem': { input: z.object({ code: z.string().min(10).max(500) }), output: ProviderConfig },
+    'shares.received': { input: z.object({ providerId: z.string() }), output: z.object({ terms: ShareTerms, ended: z.string().optional() }).nullable() },
     'claudeCode.status': { input: Empty, output: ClaudeCodeStatus },
     'claudeCode.install': { input: z.object({ update: z.boolean().optional() }), output: ClaudeCodeStatus },
     'claudeCode.signIn': { input: Empty, output: ClaudeCodeStatus },
@@ -973,6 +994,12 @@ export const LOCKED_PROCEDURES: ReadonlySet<ProcedureName> = PUBLIC_PROCEDURES;
 
 /** Callable by admins only: providers, models, system settings, secrets, users, invites and connectors. */
 export const ADMIN_PROCEDURES: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
+  'shares.list',
+  'shares.create',
+  'shares.revoke',
+  'shares.forget',
+  'shares.redeem',
+  'shares.received',
   'settings.set',
   'settings.reset',
   'limits.everyone',

@@ -165,6 +165,8 @@ export interface AdapterDeps {
   copilot?: CopilotPort;
   /** Claude Plan runs Claude Code through it (claude-code/service.ts); a backend that can start programs has it. */
   claudeCode?: import('../claude-code/service.ts').ClaudeCode;
+  /** Providers shared with this Atelier: each one's channel to its sharer (sharing/recipient.ts). */
+  shared?: { link(providerId: string): Promise<import('../sharing/recipient.ts').SharedLink | null> };
   /**
    * The backend's log, for an outline of a reply that failed or showed nothing: its shape, never its words (Copy
    * diagnostics carries the end of the log).

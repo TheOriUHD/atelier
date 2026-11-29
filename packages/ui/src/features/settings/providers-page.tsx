@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Cloud, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { Cloud, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Share2, Trash2 } from 'lucide-react';
 import { chatGptPlanLabel, PROVIDER_LABELS, type DetectedProvider, type ProviderConfig, type ProviderStatus } from '@atelier/protocol';
 import {
   Badge,
@@ -25,6 +25,7 @@ import { useChatGptStatus } from './chatgpt-sign-in.tsx';
 import { useCopilotStatus } from './copilot-sign-in.tsx';
 import { claudePlanAccount, useClaudePlanStatus } from './claude-plan-sign-in.tsx';
 import { keyHint } from './provider-form.ts';
+import { canShare, ShareDialog, SharesSection, usageLine, useReceivedShare } from './share-provider.tsx';
 import { detectKey, useDetectedProviders, useSecrets } from './provider-queries.ts';
 import { ProviderWizard, plural, useProviderWizard } from './provider-wizard.tsx';
 import { settingEntry } from './search-index.ts';
@@ -57,6 +58,7 @@ export function ProvidersPage() {
           </Button>
         </SettingRow>
       </SettingsSection>
+      <SharesSection />
       <ProviderWizard key={wizard.key} {...wizard.props} />
     </>
   );
@@ -151,6 +153,8 @@ function ProviderRow({
   const account = useChatGptStatus(config.type === 'chatgpt').data;
   const github = useCopilotStatus(config.type === 'copilot').data;
   const claude = useClaudePlanStatus(config.type === 'claude-code').data;
+  const received = useReceivedShare(config).data;
+  const [sharing, setSharing] = useState(false);
   const checked = config.enabled && status && status.checkedAt > 0 && status.ok;
 
   const refresh = async () => {
@@ -175,7 +179,13 @@ function ProviderRow({
           ? claude?.signedIn
             ? claudePlanAccount(claude) || 'Signed in'
             : 'Not signed in'
-          : config.baseUrl.replace(/^https?:\/\//, ''),
+          : config.type === 'shared'
+            ? received
+              ? received.ended
+                ? `Ended: ${received.ended}`
+                : `From ${received.terms.sharer} · ${usageLine(received.terms)}`
+              : 'Shared with you'
+            : config.baseUrl.replace(/^https?:\/\//, ''),
     checked && status.latencyMs != null ? `${Math.round(status.latencyMs)} ms` : null,
     checked ? plural(status.modelCount, 'model') : null,
     // Only servers with limited room (a local GPU) say how much they take.
@@ -223,7 +233,12 @@ function ProviderRow({
               Temporary chats
             </MenuSwitchItem>
           )}
-          {config.type !== 'chatgpt-chat' && config.type !== 'chatgpt' && config.type !== 'copilot' && config.type !== 'claude-code' && (
+          {canShare(config) && (
+            <MenuItem icon={Share2} disabled={!config.enabled} onClick={() => setSharing(true)}>
+              Share…
+            </MenuItem>
+          )}
+          {config.type !== 'chatgpt-chat' && config.type !== 'chatgpt' && config.type !== 'copilot' && config.type !== 'claude-code' && config.type !== 'shared' && (
             <MenuItem icon={Pencil} onClick={onEdit}>
               Edit
             </MenuItem>
@@ -234,6 +249,7 @@ function ProviderRow({
           </MenuItem>
         </MenuContent>
       </Menu>
+      {sharing && <ShareDialog config={config} open={sharing} onOpenChange={setSharing} />}
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
@@ -245,6 +261,8 @@ function ProviderRow({
               ? 'You are signed out of GitHub Copilot and its models leave the model picker. Chats that used it stay in your history.'
               : config.type === 'claude-code'
                 ? 'Its models leave the model picker, and on this computer you are signed out of Claude. Chats that used it stay in your history.'
+                : config.type === 'shared'
+                  ? 'Its models leave the model picker. The person who shared it still sees the share until they end it. Chats that used it stay in your history.'
               : 'Its models leave the model picker and its stored API key is deleted. Chats that used it stay in your history.'
         }
         confirmLabel="Remove"

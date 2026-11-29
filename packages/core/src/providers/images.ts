@@ -44,6 +44,8 @@ export const IMAGE_POLICIES: Record<ProviderType, ImagePolicy> = {
   copilot: { maxSide: 8000, maxBytes: 5 * MB, maxCount: 100, many: { above: 20, side: 2000 }, totalBytes: 24 * MB },
   // Claude Plan: Anthropic's models, through Claude Code.
   'claude-code': { maxSide: 8000, maxBytes: 5 * MB, maxCount: 100, many: { above: 20, side: 2000 }, totalBytes: 24 * MB },
+  // A shared provider: the sharer's adapter fits them to its own provider; these are Anthropic's limits, the strictest.
+  shared: { maxSide: 8000, maxBytes: 5 * MB, maxCount: 100, many: { above: 20, side: 2000 }, totalBytes: 24 * MB },
   // Mistral: 8 images a request, 10 MB each, up to 10,000 pixels a side.
   mistral: { maxSide: 10_000, maxBytes: 10 * MB, maxCount: 8, many: null, totalBytes: null },
   'mistral-vibe': { maxSide: 10_000, maxBytes: 10 * MB, maxCount: 8, many: null, totalBytes: null },

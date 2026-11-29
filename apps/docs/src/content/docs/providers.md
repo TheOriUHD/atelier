@@ -161,6 +161,41 @@ per-token billing. It is not **ChatGPT Chat**; [ChatGPT](/chatgpt/) compares the
 This is unofficial. OpenAI documents the sign-in for its own tools, not as an API, so it can change or stop working.
 :::
 
+## Share a provider with another Atelier
+
+You can let someone use one of your hosted providers from their own Atelier without giving them your key.
+
+1. **Settings › Providers**, the provider's **⋯ › Share…**.
+2. Say who it is for, which models (all, or some), how long (an hour up to 30 days, or until you end it) and, if you
+   like, a limit: a number of tokens, or a most it may spend in USD.
+3. **Make code** shows a long code that starts with `atelier-share:`. Send it to them. It works **once**, and only for
+   **five minutes**.
+4. They open **Settings › Providers › Add provider › Shared with you**, paste it and click **Redeem**. The provider
+   appears as "<provider> (from <your name>)" and its models in their model picker.
+
+How it works and what it protects:
+
+- **Your key never leaves your Atelier.** Their requests come to your Atelier, which sends them to the provider with
+  your key and passes only the reply back. Their settings and secrets hold no key, so there is nothing for them to
+  copy or keep.
+- **Everything goes through Atelier's co-op relay, encrypted end to end** (the same Noise channel as co-op). The relay
+  forwards bytes it can't read. The code's secret never reaches the relay.
+- **One device.** Redeeming pins their Atelier's key and gives it a key of its own; the code stops working at once.
+  Someone else with the same code, later or at the same moment, is refused.
+- **Checked on your side, every request:** the share is active and within its time, the model is one it offers, the
+  token or spend limit isn't used up (a reply is cut to what is left), at most 4 requests run at once and 60 start a
+  minute. A request has to bring every image or file it refers to, so it can never make the model read one of yours.
+- **Ending it:** **Shared with others** (under your providers) lists every share with what it used. **End** cuts them
+  off at once, also mid-reply, and closes the relay room: their key is worth nothing after that. A share also ends
+  when its time is up, and when you remove the provider. They see why on the provider's row.
+- **What can be shared:** hosted providers you pay per use with your own key (Anthropic, OpenAI, Mistral,
+  OpenAI-compatible APIs such as OpenRouter). Subscriptions (Claude Plan, ChatGPT Plan, GitHub Copilot, Mistral Vibe)
+  can't be: their terms make the plan the subscriber's alone. Servers on your computer or network can't either.
+- **Your Atelier has to be running** for theirs to use the share. If it is closed for more than a day, the relay
+  forgets the room and the share has to be made again.
+- The spend limit counts with the prices Atelier knows (Settings › Models); models without one are left out of a
+  share that has a spend limit.
+
 ## Claude Plan
 
 The models in your Claude plan (Pro or Max), with usage counted against the plan instead of per-token billing.

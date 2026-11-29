@@ -2,6 +2,7 @@ import { createChatGptChatAdapter } from './chatgpt-chat.ts';
 import { createChatGptAdapter } from './chatgpt.ts';
 import { createCopilotAdapter } from './copilot.ts';
 import { createClaudeCodeAdapter } from './claude-code.ts';
+import { createSharedAdapter } from './shared.ts';
 import { createAnthropicAdapter } from './anthropic.ts';
 import { createLlamaCppAdapter } from './llamacpp.ts';
 import { createMistralAdapter } from './mistral.ts';
@@ -32,6 +33,8 @@ function createBare(instance: ProviderInstance, deps: AdapterDeps): ProviderAdap
       return createCopilotAdapter(instance, deps);
     case 'claude-code':
       return createClaudeCodeAdapter(instance, deps);
+    case 'shared':
+      return createSharedAdapter(instance, deps);
     case 'mistral':
     case 'mistral-vibe':
       return createMistralAdapter(instance, deps);

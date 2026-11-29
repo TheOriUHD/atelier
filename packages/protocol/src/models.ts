@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'chatgpt-chat', 'copilot', 'claude-code', 'mistral', 'mistral-vibe']);
+export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'chatgpt-chat', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
 export type ProviderType = z.infer<typeof ProviderType>;
 
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
@@ -13,6 +13,7 @@ export const PROVIDER_LABELS: Record<ProviderType, string> = {
   'chatgpt-chat': 'ChatGPT Chat',
   copilot: 'GitHub Copilot',
   'claude-code': 'Claude Plan',
+  shared: 'Shared with you',
   mistral: 'Mistral',
   'mistral-vibe': 'Mistral Vibe',
 };
@@ -37,6 +38,8 @@ export const DEFAULT_BASE_URLS: Record<ProviderType, string> = {
   copilot: 'https://api.githubcopilot.com',
   // Not an address Atelier calls: Claude Code is run on the backend's own machine (claude-code/service.ts).
   'claude-code': 'claude-code://local',
+  // Not called: its requests go to the sharer's Atelier over the co-op relay (sharing/recipient.ts).
+  shared: 'atelier-share://relay',
   mistral: 'https://api.mistral.ai',
   'mistral-vibe': 'https://api.mistral.ai',
 };
@@ -202,6 +205,46 @@ export const ClaudeCodeStatus = z.object({
   perPerson: z.boolean(),
 });
 export type ClaudeCodeStatus = z.infer<typeof ClaudeCodeStatus>;
+
+/** Provider kinds that can be shared with another Atelier: hosted and paid per use with one's own key. Plans are their subscriber's alone. */
+export const SHAREABLE_PROVIDER_TYPES: readonly ProviderType[] = ['anthropic', 'openai', 'openai-compatible', 'mistral'];
+
+/** A provider shared with another Atelier (core/src/sharing): what it allows and what was used. */
+export const ShareTerms = z.object({
+  sharer: z.string(),
+  provider: z.string(),
+  endsAt: z.number().nullable(),
+  maxTokens: z.number().nullable(),
+  maxCostUsd: z.number().nullable(),
+  usedTokens: z.number(),
+  usedCostUsd: z.number(),
+});
+export type ShareTerms = z.infer<typeof ShareTerms>;
+
+/** A share this Atelier gave out, as its settings list it (no relay token, keys or code). */
+export const ProviderShare = z.object({
+  id: z.string(),
+  providerId: z.string(),
+  providerName: z.string(),
+  label: z.string(),
+  models: z.array(z.string()).nullable(),
+  createdAt: z.number(),
+  codeExpiresAt: z.number(),
+  endsAt: z.number().nullable(),
+  maxTokens: z.number().nullable(),
+  maxCostUsd: z.number().nullable(),
+  usedTokens: z.number(),
+  usedCostUsd: z.number(),
+  requests: z.number(),
+  lastUsedAt: z.number().nullable(),
+  state: z.enum(['pending', 'active', 'ended']),
+  endedReason: z.string().optional(),
+  endedAt: z.number().optional(),
+  recipientName: z.string().optional(),
+  /** The recipient's Atelier is connected now. */
+  online: z.boolean(),
+});
+export type ProviderShare = z.infer<typeof ProviderShare>;
 
 export const ProviderStatus = z.object({
   providerId: z.string(),

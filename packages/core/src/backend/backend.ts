@@ -158,6 +158,12 @@ import { resolveSearchConfig, SearchService } from '../search/service.ts';
 import { ChatGptAuth } from '../providers/chatgpt-auth.ts';
 import { CopilotAuth } from '../providers/copilot-auth.ts';
 import { ClaudeCode } from '../claude-code/service.ts';
+import { randomUUID as newShareId } from 'node:crypto';
+import { isLocalServer } from '../providers/scheduler.ts';
+import { ShareHost, type ShareRecord } from '../sharing/host.ts';
+import { redeemShareCode, SharedLink, type SharedLinkRecord } from '../sharing/recipient.ts';
+import { joinShare, openShareRoom } from '../sharing/relay.ts';
+import { createRoom as createRelayRoom, deleteRoom as deleteRelayRoom } from '../coop/channel.ts';
 import { OpenRouterConnect } from '../providers/openrouter-auth.ts';
 import { costOf, listPrice } from '../providers/prices.ts';
 import { GroupRepo } from '../sessions/group-repo.ts';
@@ -626,6 +632,29 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     readBlob: (sha) => blobs.read(sha),
     log: (message) => platform.logger.info(message),
   });
+  // Providers shared with this Atelier (sharing/recipient.ts): one encrypted record each, and its channel once used.
+  const lentBlobs = new Map<string, { bytes: Uint8Array; count: number }>();
+  const sharedRecordId = (providerId: string) => `shared-provider-${providerId}`;
+  const sharedLinks = new Map<string, Promise<SharedLink | null>>();
+  const sharedName = () => (platform.surface === 'desktop' ? 'Atelier' : 'Atelier server');
+  const sharedLink = (providerId: string): Promise<SharedLink | null> => {
+    let link = sharedLinks.get(providerId);
+    if (!link) {
+      link = (async () => {
+        const stored = await secrets.get(sharedRecordId(providerId)).catch(() => undefined);
+        if (!stored) return null;
+        return new SharedLink(JSON.parse(stored) as SharedLinkRecord, {
+          join: joinShare,
+          name: sharedName(),
+          version: APP.version,
+          save: async (record) => void (await secrets.set({ id: sharedRecordId(providerId), label: `Shared provider: ${record.share.provider}`, kind: 'token', value: JSON.stringify(record) })),
+          readBlob: (sha) => blobs.read(sha),
+        });
+      })();
+      sharedLinks.set(providerId, link);
+    }
+    return link;
+  };
   const claudeCodeStatus = async (userId: string) => ({ ...(await claudeCode.status(userId)), perPerson: platform.surface === 'web' });
   const personalRepo = new PersonalProviderRepo(db);
   const personalImages = new PersonalImageRepo(db);
@@ -657,11 +686,13 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     // ATELIER_MODEL_IDLE_TIMEOUT_MS overrides how long such a request may receive nothing (15 minutes).
     adapterDeps: {
       fetch: inspector.wrap(platform.fetch ?? plainHttpFetch(httpFetch, { idleMs: Number(platform.env.ATELIER_MODEL_IDLE_TIMEOUT_MS) || undefined })),
-      readBlob: (sha) => blobs.read(sha),
+      // A shared provider's recipient sends the images and files of its request along; they are read from here while it runs.
+      readBlob: (sha) => { const lent = lentBlobs.get(sha); return lent ? Promise.resolve(lent.bytes) : blobs.read(sha); },
       ...(chatgpt ? { chatgpt } : {}),
       chatgptChat: platform.chatgptChat,
       copilot,
       claudeCode,
+      shared: { link: (id: string) => sharedLink(id) },
       log: (message: string) => platform.logger.info(message),
     },
     // A server reaches people's own model servers and ChatGPT windows through their desktops.
@@ -670,6 +701,49 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     isAdmin: async (userId) => (await accounts.get(userId)).role === 'admin',
   });
   // "Connect with OpenRouter": mints a key in the person's account and saves the provider with it.
+  // Sharing this Atelier's providers with another (sharing/host.ts). The shares, relay tokens and keys are one encrypted record.
+  const SHARES_SECRET = 'provider-shares';
+  let shareKey: Promise<ReturnType<typeof parseStaticKey>> | null = null;
+  const shareHost = new ShareHost({
+    load: async () => JSON.parse((await secrets.get(SHARES_SECRET).catch(() => undefined)) ?? '[]') as ShareRecord[],
+    save: async (records) => void (await secrets.set({ id: SHARES_SECRET, label: 'Shared providers', kind: 'token', value: JSON.stringify(records) })),
+    relayUrl: () => coopRelayUrl(),
+    createRoom: (url) => createRelayRoom(url),
+    deleteRoom: (url, room, token) => deleteRelayRoom(url, room, token),
+    openRoom: openShareRoom,
+    staticKey: () =>
+      (shareKey ??= (async () => {
+        const stored = await secrets.get('share-device-key').catch(() => undefined);
+        if (stored) return parseStaticKey(stored);
+        const made = generateStaticKey();
+        await secrets.set({ id: 'share-device-key', label: 'Sharing key', kind: 'token', value: serializeStaticKey(made) });
+        return made;
+      })()),
+    provider: (id) => {
+      const p = settings.effective.providers.find((c) => c.id === id);
+      return p ? { name: p.name, type: p.type, enabled: p.enabled, local: isLocalServer(p.baseUrl) } : null;
+    },
+    models: async (providerId) => (await registry.listModels()).filter((m) => m.providerId === providerId),
+    adapter: async (providerId) => {
+      const first = (await registry.listModels()).find((m) => m.providerId === providerId);
+      if (!first) throw new Error('The provider has no models now.');
+      return (await registry.resolve(first.ref)).adapter;
+    },
+    price: (model, type) => settings.effective.pricing[model.ref] ?? listPrice(type, model.modelId),
+    lendBlobs: (lent) => {
+      for (const [sha, bytes] of lent) lentBlobs.set(sha, { bytes, count: (lentBlobs.get(sha)?.count ?? 0) + 1 });
+      return () => {
+        for (const sha of lent.keys()) {
+          const entry = lentBlobs.get(sha);
+          if (entry && --entry.count <= 0) lentBlobs.delete(sha);
+        }
+      };
+    },
+    sharerName: async () => (platform.surface === 'desktop' ? ((await accounts.list().catch(() => []))[0]?.name ?? 'Someone') : sharedName()),
+    changed: () => undefined,
+    log: (message) => platform.logger.info(message),
+  });
+  if (coopRelayUrl()) void shareHost.start().catch((e: unknown) => platform.logger.error('shared providers could not start', e));
   const openrouter = new OpenRouterConnect({ fetch: httpFetch, surface: platform.surface, save: (draft) => registry.save(draft) });
   const imageRegistry = new ImageProviderRegistry({
     db,
@@ -2876,6 +2950,13 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (type === 'copilot') await copilot.signOut();
       // On a desktop the one sign-in goes too; a server's people keep theirs for when it is added again.
       if (type === 'claude-code' && platform.surface === 'desktop') await claudeCode.signOut(null);
+      // Its shares end with it; a provider shared with this Atelier forgets its link.
+      await shareHost.providerRemoved(id);
+      if (type === 'shared') {
+        void sharedLinks.get(id)?.then((l) => l?.close()).catch(() => undefined);
+        sharedLinks.delete(id);
+        await secrets.delete(sharedRecordId(id)).catch(() => undefined);
+      }
       await registry.remove(id);
       return { ok: true as const };
     },
@@ -3545,6 +3626,32 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       void registry.syncWithSettings().catch(() => undefined);
       return { ok: true as const };
     },
+    'shares.list': () => shareHost.list(),
+    'shares.create': async (input) => {
+      try {
+        return await shareHost.create(input);
+      } catch (e) {
+        throw appError('share_failed', e instanceof Error ? e.message : 'The share could not be made.');
+      }
+    },
+    'shares.revoke': async ({ id }) => (await shareHost.revoke(id), { ok: true as const }),
+    'shares.forget': async ({ id }) => (await shareHost.forget(id), { ok: true as const }),
+    'shares.redeem': async ({ code }) => {
+      let record: SharedLinkRecord;
+      try {
+        record = await redeemShareCode(code, { relayUrl: coopRelayUrl(), join: joinShare, name: sharedName(), version: APP.version });
+      } catch (e) {
+        throw appError('share_failed', e instanceof Error ? e.message : 'The code could not be redeemed.');
+      }
+      const id = `shared-${newShareId().slice(0, 8)}`;
+      await secrets.set({ id: sharedRecordId(id), label: `Shared provider: ${record.share.provider}`, kind: 'token', value: JSON.stringify(record) });
+      sharedLinks.delete(id);
+      return registry.save({ id, type: 'shared', name: `${record.share.provider} (from ${record.share.sharer})`.slice(0, 120), baseUrl: 'atelier-share://relay', headers: {}, enabled: true });
+    },
+    'shares.received': async ({ providerId }) => {
+      const link = await sharedLink(providerId);
+      return link ? { terms: link.terms.share, ...(link.terms.ended ? { ended: link.terms.ended } : {}) } : null;
+    },
     // Claude Plan: Claude Code's own install and sign-in (claude-code/service.ts). Everyone signs in for themselves.
     'claudeCode.status': async (_input, ctx) => claudeCodeStatus(me(ctx).id),
     'claudeCode.install': async ({ update }, ctx) => {
@@ -4107,6 +4214,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       openrouter.cancel();
       chatgpt.dispose();
       claudeCode.close();
+      shareHost.close();
+      for (const link of sharedLinks.values()) void link.then((l) => l?.close()).catch(() => undefined);
       links.closeAll();
       await chat.stopAll();
       await coopHost?.shutdown();
