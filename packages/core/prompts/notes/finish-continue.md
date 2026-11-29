@@ -1,0 +1,2 @@
+You ended your turn, but the request is not finished and you can go on yourself. What a check of the conversation found: {{reason}}
+Go on now, without repeating what you already reported. Get what you need with your tools (run it, read the logs, look at the files) instead of asking the person, verify by running or observing the real thing, and when an approach failed, find out why before trying the next one. End your turn when it is done and shown to work, or when you need something only the person can do or give: then say exactly what, in one line.

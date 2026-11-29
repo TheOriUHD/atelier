@@ -1345,6 +1345,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     // Co-op guests' own models run on their computers (coop/peer-model.ts).
     models: withPeerModels(registry, (keyId) => coopHost?.peerOf(keyId) ?? null, (keyId) => coopHost?.peerName(keyId) ?? null),
     promptOverrides: () => promptOverrides,
+    finishCheck: platform.env.ATELIER_FINISH_CHECK !== 'off',
     // Whether a connection may follow a conversation was settled when it subscribed, and `syncRemoteAccess` ends the
     // subscriptions of those who lose it. A check here would cost a database read for every streamed token.
     sessionEvent: (sessionId, seq, event) => {

@@ -1055,6 +1055,46 @@ describe('a goal (/goal)', () => {
     expect((await repo.get(s.id))!.goal).toBeUndefined();
   });
 
+  it('without a goal, sends a working turn that stopped short back to work, a few times at most, and leaves answers alone', async () => {
+    const isFinish = (req: ChatRequest) => req.system.some((b) => b.text.includes('stopped too early'));
+    const seen: ChatRequest[] = [];
+    // The check's verdicts are answered by the same script as a goal's.
+    const adapter: ProviderAdapter = (() => {
+      const inner = scripted(['call', 'I changed it. I have not tested it yet.', 'call', 'I ran it: 200 OK.'], []);
+      let checks = 0;
+      return {
+        ...inner,
+        async *stream(req): AsyncIterable<StreamEvent> {
+          seen.push(req);
+          if (isFinish(req)) {
+            yield { type: 'text', delta: checks++ === 0 ? '{"met": false, "needs_person": false, "reason": "Run the probe instead of leaving the test to the person."}' : '{"met": true, "needs_person": false, "reason": "It ran and answered 200."}' };
+            yield { type: 'finish', reason: 'end' };
+            return;
+          }
+          yield* inner.stream(req);
+        },
+      };
+    })();
+    const chat = service({ resolve: async () => ({ adapter, info }) }, undefined, { mcpTools: async () => [probe], finishCheck: true });
+    const s = await repo.create({ mode: 'work' });
+    await chat.send(s.id, [{ type: 'text', text: 'Make the probe answer 200.' }]);
+    await chat.settle(s.id);
+    expect(await texts(s.id)).toEqual(['I changed it. I have not tested it yet.', 'I ran it: 200 OK.']);
+    expect((await notes(s.id)).filter((t) => t.includes('the request is not finished'))).toEqual([expect.stringContaining('Run the probe instead of leaving the test to the person.')]);
+    const check = seen.find(isFinish)!;
+    expect(check.system[0]!.text).toContain('Make the probe answer 200.');
+    expect(seen.filter(isFinish)).toHaveLength(2);
+
+    // A turn that used no tool (an answer) is not checked.
+    const plain = scripted(['Paris.'], []);
+    const asked: ChatRequest[] = [];
+    const chat2 = service({ resolve: async () => ({ adapter: { ...plain, stream: (req) => (asked.push(req), plain.stream(req)) }, info }) }, undefined, { finishCheck: true });
+    const q = await repo.create({ mode: 'work' });
+    await chat2.send(q.id, [{ type: 'text', text: 'Capital of France?' }]);
+    await chat2.settle(q.id);
+    expect(asked.filter(isFinish)).toHaveLength(0);
+  });
+
   it('waits for the person when only they can go on, and keeps the goal', async () => {
     const adapter = scripted(['Please approve the sign-in in your browser.'], ['{"met": false, "needs_person": true, "reason": "Only the person can approve the sign-in."}']);
     const chat = service({ resolve: async () => ({ adapter, info }) });

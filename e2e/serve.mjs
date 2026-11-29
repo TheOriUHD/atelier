@@ -60,6 +60,8 @@ const children = [
       ATELIER_DATA_DIR: dataDir,
       ATELIER_PORT: String(webPort),
       ATELIER_SETUP_TOKEN: 'atelier-e2e-setup-token',
+      // The check at the end of a working turn is one more request to the scripted model: off unless a spec is about it.
+      ATELIER_FINISH_CHECK: 'off',
       // Web search reads result pages from the fake server instead of the internet (e2e/web-search.web.spec.ts).
       ATELIER_SEARCH_BASE: `http://127.0.0.1:${ollamaPort}/engines`,
       ATELIER_COOP_RELAY: `http://127.0.0.1:${relayPort}`,

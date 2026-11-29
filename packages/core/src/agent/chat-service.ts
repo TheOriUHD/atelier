@@ -244,6 +244,11 @@ export interface ChatServiceDeps {
   settings: () => Settings;
   models: ModelResolver;
   promptOverrides: () => Partial<Record<string, string>>;
+  /**
+   * A turn that worked with tools is checked when it ends, and sent back to work if it stopped short of what the
+   * person asked (the `finish-check` prompt). The backend turns it on; `ATELIER_FINISH_CHECK=off` turns it off.
+   */
+  finishCheck?: boolean;
   sessionEvent(sessionId: string, seq: number, event: RunEvent): void;
   sessionChanged(summary: SessionSummary): void;
   recordUsage(entry: { model: ModelInfo; sessionId: string; userId: string | null; mode: string; usage: Usage; participant?: string | null }): void;
@@ -1667,22 +1672,25 @@ export class ChatService {
         await this.addContextMessage(sessionId, note);
         result = await turn();
       }
-      // A goal the person set (`/goal`): a turn that ends goes back to work until a check of the conversation says the
-      // goal is reached or only the person can go on. Rounds that use no tool show the model isn't trying anything:
-      // two of those in a row end it, as does the limit, so a goal that can't be reached doesn't run for ever.
+      // A turn that ends is checked before it is over. With a goal the person set (`/goal`) it goes back to work until
+      // the conversation shows the goal reached or only the person can go on. Without one, a turn that worked with
+      // tools is checked against what the person asked: a model that stops to say "not verified yet", to hand the
+      // person a test or to ask for something it can look up goes on instead, a few times at most. Rounds that use
+      // no tool show the model isn't trying anything: two in a row end it.
       let idleRounds = 0;
       for (let round = 0; result.stopReason === 'end' && !signal.aborted && !session.parentSessionId && round < MAX_GOAL_ROUNDS; round++) {
-        const goal = (await this.requireSession(sessionId)).overrides.goal;
-        if (typeof goal !== 'string' || !goal) break;
-        const verdict = await this.checkGoal(session, resolved, goal, signal);
+        const now = await this.requireSession(sessionId);
+        const goal = typeof now.overrides.goal === 'string' && now.overrides.goal ? now.overrides.goal : null;
+        if (!goal && (round >= MAX_FINISH_ROUNDS || !(await this.finishChecked(now)))) break;
+        const verdict = await this.checkGoal(now, resolved, goal, signal);
         if (signal.aborted || !verdict) break;
         if (verdict.met) {
-          await this.setGoal(sessionId, null);
+          if (goal) await this.setGoal(sessionId, null);
           break;
         }
         if (verdict.needsPerson) break;
         const before = (await this.deps.repo.history(sessionId)).length;
-        await this.addContextMessage(sessionId, renderNote('notes/goal-continue', { goal: escapeTags(goal), reason: escapeTags(verdict.reason) }, this.deps.promptOverrides()));
+        await this.addContextMessage(sessionId, goal ? renderNote('notes/goal-continue', { goal: escapeTags(goal), reason: escapeTags(verdict.reason) }, this.deps.promptOverrides()) : renderNote('notes/finish-continue', { reason: escapeTags(verdict.reason) }, this.deps.promptOverrides()));
         result = await turn();
         const worked = (await this.deps.repo.history(sessionId)).slice(before).some((m) => m.parts.some((p) => p.type === 'tool_call'));
         idleRounds = worked ? 0 : idleRounds + 1;
@@ -2615,10 +2623,23 @@ export class ChatService {
   }
 
   /**
-   * Whether the conversation shows the goal reached, read by the session's own model from the conversation's end (the
-   * `goal-check` prompt). Null when it couldn't be checked: the turn then ends as it would without a goal.
+   * Whether a turn without a goal is checked when it ends: where the model works with tools for the person (Code, a
+   * chat in a folder), outside Plan mode, and only a turn that used a tool (an answer to a question is left alone).
    */
-  private async checkGoal(session: SessionRow, model: ResolvedModel, goal: string, signal: AbortSignal): Promise<{ met: boolean; needsPerson: boolean; reason: string } | null> {
+  private async finishChecked(session: SessionRow): Promise<boolean> {
+    if (!this.deps.finishCheck || session.permissionMode === 'plan') return false;
+    if (session.mode === 'chat' && !this.unified(session)) return false;
+    const history = await this.deps.repo.history(session.id);
+    const from = history.findLastIndex((m) => m.role === 'user' && m.kind === 'normal' && m.parts.some((p) => p.type === 'text'));
+    return history.slice(from + 1).some((m) => m.parts.some((p) => p.type === 'tool_call'));
+  }
+
+  /**
+   * Whether the conversation shows the goal reached (or, without a goal, what the person last asked finished), read
+   * by the session's own model from the conversation's end (the `goal-check` and `finish-check` prompts). Null when
+   * it couldn't be checked: the turn then ends as it is.
+   */
+  private async checkGoal(session: SessionRow, model: ResolvedModel, goal: string | null, signal: AbortSignal): Promise<{ met: boolean; needsPerson: boolean; reason: string } | null> {
     if (!(await this.backgroundAllowed(session.userId))) return null;
     const history = await this.deps.repo.history(session.id);
     const lines: string[] = [];
@@ -2630,9 +2651,16 @@ export class ChatService {
       }
     }
     const end = lines.join('\n\n').slice(-GOAL_CHECK_CHARS);
+    // Without a goal: what the person wrote last (and the message before, which often holds the task itself).
+    const asked = history
+      .filter((m) => m.role === 'user' && m.kind === 'normal')
+      .slice(-2)
+      .map((m) => messageText(m.parts).slice(0, 3000))
+      .filter(Boolean)
+      .join('\n\n');
     try {
       const answer = await collectText(model, {
-        system: [{ text: render(template('goal-check', this.deps.promptOverrides()), { goal: escapeTags(goal) }) }],
+        system: [{ text: render(template(goal ? 'goal-check' : 'finish-check', this.deps.promptOverrides()), { goal: escapeTags(goal ?? asked) }) }],
         user: `<transcript>\n${escapeTags(end)}\n</transcript>`,
         maxOutputTokens: 600,
         signal: AbortSignal.any([signal, AbortSignal.timeout(3 * 60_000)]),
@@ -4058,6 +4086,8 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
 const MAX_CONTINUE_ROUNDS = 4;
 /** Times a turn goes back to work for a goal (`/goal`) before it waits for the person. */
 export const MAX_GOAL_ROUNDS = 25;
+/** Times a turn without a goal is sent back to work by the check of what the person asked. */
+const MAX_FINISH_ROUNDS = 3;
 /** How much of the conversation's end the goal check reads. */
 const GOAL_CHECK_CHARS = 16_000;
 /** Auto mode's quick check, when it may approve: a loaded decision model answers in a fraction of this. */

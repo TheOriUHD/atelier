@@ -17,7 +17,7 @@ test('desktop: a Claude plan model reads and writes files through Atelier’s to
   test.setTimeout(240_000);
   const configDir = await tempConfigDir();
   const repo = await tempRepo({ 'README.md': '# Demo\n\nThe magic word is PLUM.\n' });
-  const app = await launchDesktop(configDir, { ATELIER_CLAUDE_CODE_BIN: process.env.ATELIER_CLAUDE_CODE_BIN ?? '', ATELIER_CLAUDE_CODE_CONFIG_DIR: process.env.ATELIER_CLAUDE_CODE_CONFIG_DIR ?? '' });
+  const app = await launchDesktop(configDir, { ATELIER_CLAUDE_CODE_BIN: process.env.ATELIER_CLAUDE_CODE_BIN ?? '', ATELIER_CLAUDE_CODE_CONFIG_DIR: process.env.ATELIER_CLAUDE_CODE_CONFIG_DIR ?? '', ATELIER_FINISH_CHECK: 'on' });
   try {
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog;

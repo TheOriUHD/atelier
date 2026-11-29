@@ -67,6 +67,7 @@ export const RELEASE_NOTES: readonly ReleaseNotes[] = [
       'Windows: Keep computer awake also holds on PCs with Modern Standby.',
       'iPhone and iPad: computer use can be allowed from the app, not only declined.',
       'After a few summaries the assistant is told it may keep its own notes in a file.',
+      'A working turn is checked when it ends: if the model stopped before finishing or verifying something it could do itself, it goes on.',
     ],
   },
   {

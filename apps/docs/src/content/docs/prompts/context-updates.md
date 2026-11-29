@@ -34,6 +34,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`effort-exhaustive`](#effort-exhaustive) | Max, on a model whose own setting cannot express it (same cadence). |
 | [`effort-normal`](#effort-normal) | Back to the default (Medium) after a different level. |
 | [`effort-thorough`](#effort-thorough) | Extra, on a model whose own setting cannot express it (same cadence). |
+| [`finish-continue`](#finish-continue) | Code and chats that work in a folder: a turn that used tools ended, and the check of the conversation (the `finish-check` prompt, run on the session’s model) says the request is not finished and the model can go on itself. At most three times a turn. |
 | [`folder-moved`](#folder-moved) | Code, and a chat with a folder: the person moved the session to another of their folders. Sent at once, as a note of its own; the system prompt is rebuilt for the next turn. |
 | [`git-snapshot`](#git-snapshot) | Code: the first turn in a git repository, with the branch, default branch, changed files and the last five commit subjects, labelled as repository data that does not update. |
 | [`goal-continue`](#goal-continue) | A turn ended while a `/goal` is set and the check of the conversation (the `goal-check` prompt, run on the session’s model) says it is not reached: the turn goes on, up to 25 times, and not when two rounds in a row used no tool. |
@@ -481,6 +482,17 @@ Ultracode is still on: work in phases, and try to show each result wrong before 
 ````
 
 ## Tool loops
+
+### `finish-continue`
+
+Code and chats that work in a folder: a turn that used tools ended, and the check of the conversation (the `finish-check` prompt, run on the session’s model) says the request is not finished and the model can go on itself. At most three times a turn.
+
+Source: [`packages/core/prompts/notes/finish-continue.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/finish-continue.md)
+
+````text wrap
+You ended your turn, but the request is not finished and you can go on yourself. What a check of the conversation found: {{reason}}
+Go on now, without repeating what you already reported. Get what you need with your tools (run it, read the logs, look at the files) instead of asking the person, verify by running or observing the real thing, and when an approach failed, find out why before trying the next one. End your turn when it is done and shown to work, or when you need something only the person can do or give: then say exactly what, in one line.
+````
 
 ### `goal-continue`
 

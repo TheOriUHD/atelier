@@ -209,6 +209,7 @@ export const NOTE_WHEN: Record<string, { group: string; when: string }> = {
   refresher: { group: 'Long conversations', when: 'Right after a compaction, once per compaction cycle past 60% of the window, and every 30 person turns in Chat; repeats style guidance and lists open tasks.' },
   'after-compaction': { group: 'Long conversations', when: 'On every compaction summary: the announced state restated, the approved plan, recently loaded skills and the files read most recently.' },
   'artifact-state': { group: 'Capabilities', when: 'An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state.' },
+  'finish-continue': { group: 'Tool loops', when: 'Code and chats that work in a folder: a turn that used tools ended, and the check of the conversation (the `finish-check` prompt, run on the session’s model) says the request is not finished and the model can go on itself. At most three times a turn.' },
   'goal-set': { group: 'Tool loops', when: 'The person set a goal with `/goal`.' },
   'goal-continue': { group: 'Tool loops', when: 'A turn ended while a `/goal` is set and the check of the conversation (the `goal-check` prompt, run on the session’s model) says it is not reached: the turn goes on, up to 25 times, and not when two rounds in a row used no tool.' },
   'many-compactions': { group: 'Long conversations', when: 'Sessions with Write: after the third compaction summary of a session and every fifth after that; suggests keeping notes in a Markdown file.' },

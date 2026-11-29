@@ -219,6 +219,16 @@ Type `/` in the message box for commands, skills and your own commands. `@` find
 
 **Side questions.** `/btw what does this function return?` opens a **Side chat** pane and answers there while the session keeps working. It knows the conversation so far and can read the folder and the web, but changes nothing and doesn't reach the session. It runs at Low effort on the session's model, follows the session's mode and rules, and asks in its own pane. Each side chat is a tab; **+** starts another and **×** closes one. They come back after a reload and are deleted with their session. Chats have `/btw` too.
 
+## When a turn ends
+
+A model sometimes stops early: it says it hasn't tested what it built, hands you a test to run, or asks for an error
+message it could read itself. So in Code, and in a chat that works in a folder, a turn that used tools is checked when
+it ends. The session's own model reads the end of the conversation against what you asked. If the work isn't finished
+and the next step is one the model can take itself, it is told what the check found and goes on, at most three times
+a turn. An answer to a question, a turn in Plan mode and a turn that needs something only you can give are left as
+they are. The check is one short request and counts toward usage. `ATELIER_FINISH_CHECK=off` in the environment of the
+app or server turns it off. For work that must not stop until something is true, set a [goal](#goals).
+
 ## Goals
 
 `/goal the tests pass` (also in a chat that works in a folder) sets a goal and sends it as your message. While a goal is

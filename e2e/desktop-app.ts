@@ -22,6 +22,8 @@ export function launchDesktop(configDir: string, env: Record<string, string> = {
       ATELIER_CONFIG_DIR: configDir,
       ATELIER_HIDE_WINDOW: process.env.ATELIER_SHOW_WINDOW ? '' : '1',
       ATELIER_DICTATION_BUILTIN: 'off',
+      // The check at the end of a working turn is one more request to the scripted model: off unless a spec is about it.
+      ATELIER_FINISH_CHECK: 'off',
       ATELIER_SPEECH_HELPER: join(configDir, 'no-speech-helper'),
       ...env,
     },
