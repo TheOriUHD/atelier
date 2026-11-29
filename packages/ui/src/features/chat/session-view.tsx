@@ -6,6 +6,7 @@ import {
   Box,
   ChevronDown,
   FoldVertical,
+  Goal,
   Pencil,
   Pin,
   PinOff,
@@ -332,5 +333,48 @@ export function SessionHeader({
         </>
       )}
     </header>
+  );
+}
+
+/** Words after `/goal` that end the goal instead of setting one. */
+const GOAL_OFF = /^(clear|off|stop|none|reset|done)$/i;
+
+/**
+ * `/goal <what must be true>` (Code and Cowork): sets the session's goal and sends it as a message. From then on a
+ * turn that ends goes back to work until a check of the conversation says the goal is reached, or only the person can
+ * go on. `/goal` alone says what the goal is; `/goal clear` ends it.
+ */
+export function goalCommand(sessionId: string, current: string | undefined, send: (text: string) => void): SlashCommand {
+  return {
+    name: 'goal',
+    description: 'Keep working until something is true',
+    argumentHint: '<what must be true> | clear',
+    icon: Goal,
+    run: (args) => {
+      const goal = args.trim();
+      if (!goal) return void (current ? toast.info(`Goal: ${current}`) : toast.info('No goal is set. Write /goal and what must be true, for example "/goal the tests pass".'));
+      const clear = GOAL_OFF.test(goal);
+      void rpc()
+        .call('chat.goal', { sessionId, goal: clear ? null : goal })
+        .then(() => {
+          if (clear) toast.success('Goal cleared.');
+          else send(goal);
+        })
+        .catch((e: unknown) => toast.error(describeError(e).message));
+    },
+  };
+}
+
+/** Above the message box while a goal is set: what it is, and a button that ends it. */
+export function GoalBar({ sessionId, goal }: { sessionId: string; goal: string }) {
+  return (
+    <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-fill px-3 py-1.5 text-footnote text-fg-secondary" role="status">
+      <Icon icon={Goal} className="shrink-0 text-fg-muted" />
+      <span className="min-w-0 flex-1 truncate" title={goal}>
+        <span className="text-fg-muted">Working until: </span>
+        {goal}
+      </span>
+      <IconButton icon={X} label="Clear the goal" size="xs" onClick={() => void rpc().call('chat.goal', { sessionId, goal: null }).catch((e: unknown) => toast.error(describeError(e).message))} />
+    </div>
   );
 }

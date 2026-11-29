@@ -1667,6 +1667,27 @@ export class ChatService {
         await this.addContextMessage(sessionId, note);
         result = await turn();
       }
+      // A goal the person set (`/goal`): a turn that ends goes back to work until a check of the conversation says the
+      // goal is reached or only the person can go on. Rounds that use no tool show the model isn't trying anything:
+      // two of those in a row end it, as does the limit, so a goal that can't be reached doesn't run for ever.
+      let idleRounds = 0;
+      for (let round = 0; result.stopReason === 'end' && !signal.aborted && !session.parentSessionId && round < MAX_GOAL_ROUNDS; round++) {
+        const goal = (await this.requireSession(sessionId)).overrides.goal;
+        if (typeof goal !== 'string' || !goal) break;
+        const verdict = await this.checkGoal(session, resolved, goal, signal);
+        if (signal.aborted || !verdict) break;
+        if (verdict.met) {
+          await this.setGoal(sessionId, null);
+          break;
+        }
+        if (verdict.needsPerson) break;
+        const before = (await this.deps.repo.history(sessionId)).length;
+        await this.addContextMessage(sessionId, renderNote('notes/goal-continue', { goal: escapeTags(goal), reason: escapeTags(verdict.reason) }, this.deps.promptOverrides()));
+        result = await turn();
+        const worked = (await this.deps.repo.history(sessionId)).slice(before).some((m) => m.parts.some((p) => p.type === 'tool_call'));
+        idleRounds = worked ? 0 : idleRounds + 1;
+        if (idleRounds >= 2) break;
+      }
       if (result.stopReason === 'error') finalStatus = 'error';
       // A usage limit reached before a request: nothing was sent, so the error is a reply of its own, after the last tool results
       // (where a sub-agent's report and the person's transcript look for it).
@@ -2582,6 +2603,49 @@ export class ChatService {
       out.push({ id: s.id, title: s.title, mode: s.mode, status: s.status, folder: (s.workspaceId && folders.get(s.workspaceId)) || null, updatedAt: s.updatedAt });
     }
     return out;
+  }
+
+  /** Sets (or with null clears) the session's goal, and tells the model when one is set. */
+  async setGoal(sessionId: string, goal: string | null): Promise<void> {
+    const session = await this.requireSession(sessionId);
+    const { goal: _old, ...rest } = session.overrides;
+    const summary = await this.deps.repo.update(sessionId, { overrides: goal ? { ...rest, goal } : rest });
+    if (goal) await this.addContextMessage(sessionId, renderNote('notes/goal-set', { goal: escapeTags(goal) }, this.deps.promptOverrides()));
+    this.deps.sessionChanged(summary);
+  }
+
+  /**
+   * Whether the conversation shows the goal reached, read by the session's own model from the conversation's end (the
+   * `goal-check` prompt). Null when it couldn't be checked: the turn then ends as it would without a goal.
+   */
+  private async checkGoal(session: SessionRow, model: ResolvedModel, goal: string, signal: AbortSignal): Promise<{ met: boolean; needsPerson: boolean; reason: string } | null> {
+    if (!(await this.backgroundAllowed(session.userId))) return null;
+    const history = await this.deps.repo.history(session.id);
+    const lines: string[] = [];
+    for (const m of history) {
+      for (const p of m.parts) {
+        if (p.type === 'text' && p.text) lines.push(`[${m.role === 'assistant' ? 'assistant' : 'person'}]\n${p.text}`);
+        else if (p.type === 'tool_call') lines.push(`[assistant called ${p.name}] ${JSON.stringify(p.input ?? {}).slice(0, 300)}`);
+        else if (p.type === 'tool_result') lines.push(`[result${p.isError ? ' (error)' : ''}] ${p.content.map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join(' ').slice(0, 1200)}`);
+      }
+    }
+    const end = lines.join('\n\n').slice(-GOAL_CHECK_CHARS);
+    try {
+      const answer = await collectText(model, {
+        system: [{ text: render(template('goal-check', this.deps.promptOverrides()), { goal: escapeTags(goal) }) }],
+        user: `<transcript>\n${escapeTags(end)}\n</transcript>`,
+        maxOutputTokens: 600,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(3 * 60_000)]),
+        queue: { priority: 'urgent', timeoutMs: 90_000, owner: session.id },
+        onUsage: (usage) => this.deps.recordUsage({ model: model.info, sessionId: session.id, userId: session.userId, mode: session.mode, usage }),
+      });
+      const json = /\{[\s\S]*\}/.exec(answer)?.[0];
+      const parsed = json ? (JSON.parse(json) as { met?: unknown; needs_person?: unknown; reason?: unknown }) : null;
+      if (!parsed || typeof parsed.met !== 'boolean') return null;
+      return { met: parsed.met, needsPerson: parsed.needs_person === true, reason: typeof parsed.reason === 'string' && parsed.reason.trim() ? parsed.reason.trim().slice(0, 1000) : 'It is not shown to be reached yet.' };
+    } catch {
+      return null;
+    }
   }
 
   /** A hidden note to the model on the person's side of the conversation. */
@@ -3992,6 +4056,10 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
 }
 /** Times a turn that ended with open items on its task list goes back to work. */
 const MAX_CONTINUE_ROUNDS = 4;
+/** Times a turn goes back to work for a goal (`/goal`) before it waits for the person. */
+export const MAX_GOAL_ROUNDS = 25;
+/** How much of the conversation's end the goal check reads. */
+const GOAL_CHECK_CHARS = 16_000;
 /** Auto mode's quick check, when it may approve: a loaded decision model answers in a fraction of this. */
 const QUICK_CHECK_MS = 4_000;
 /** The decision model's question about a reply's end. */

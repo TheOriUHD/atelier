@@ -19,7 +19,7 @@ import { ModelPicker } from '../chat/model-picker.tsx';
 import { PlanLimitWarning } from '../chat/plan-usage.tsx';
 import { UsageLimitWarning } from '../chat/usage-limit-warning.tsx';
 import { ContextButton } from '../code/context-popover.tsx';
-import { ScrollToBottom, SessionHeader, clearCommand, loopCommand, modelCommand, useFollowScroll } from '../chat/session-view.tsx';
+import { GoalBar, ScrollToBottom, SessionHeader, clearCommand, goalCommand, loopCommand, modelCommand, useFollowScroll } from '../chat/session-view.tsx';
 import { Transcript } from '../chat/transcript.tsx';
 import type { ActivityStepView } from '../chat/turns.ts';
 import { useSessionConnectors } from '../chat/connector-switches.ts';
@@ -164,6 +164,11 @@ export function WorkPage() {
                     )}
                   </div>
                   {coop.shared && <CoopTyping live={live} coop={coop} />}
+                  {!coop.shared && session?.goal && (
+                    <div className="mx-auto w-full max-w-[calc(var(--at-transcript-max)+48px)] px-6 max-md:px-4">
+                      <GoalBar sessionId={sessionId} goal={session.goal} />
+                    </div>
+                  )}
                   {!atBottom && <ScrollToBottom onClick={followSmooth} working={live.session?.status === 'running'} />}
                   <SelectionReply container={scroller} onReply={(text) => {
                 attachments.addQuote(text);
@@ -192,6 +197,7 @@ export function WorkPage() {
                     workspaceId={workspace?.available ? workspace.id : null}
                     commands={coopCommands(coop, [
                       loopCommand(sessionId, () => listLoops(live.tasks)),
+                      goalCommand(sessionId, session?.goal, (text) => sending.send(text)),
                       clearCommand(() => void navigate({ to: '/work', search: workspace ? { workspace: workspace.id } : {} })),
                       modelCommand(() => setPickingModel(true)),
                       btwCommand((question) => {

@@ -27,6 +27,11 @@ export const SessionSummary = z.object({
   remoteControl: z.boolean().optional(),
   /** Connectors switched off for this session; the rest offer their tools. */
   connectorsOff: z.array(z.string()),
+  /**
+   * `/goal`: what the person wants reached. While it is set, a turn that ends goes back to work until a check of the
+   * conversation says it is reached (or needs the person).
+   */
+  goal: z.string().optional(),
   /** Research: each message asks the model to search broadly and cite its sources (while web search is on). */
   research: z.boolean(),
   /** The image model chosen for this session; absent uses the person's default. */

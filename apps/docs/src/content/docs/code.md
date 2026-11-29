@@ -214,9 +214,30 @@ Type `/` in the message box for commands, skills and your own commands. `@` find
 | `/model` | Opens the model picker. |
 | `/rewind` | Opens [Rewind](#rewind). |
 | `/loop [interval] <prompt>` | Sends a prompt on a schedule ([Loops](/loops/)). |
+| `/goal <what must be true>` | Keeps the session working until that is true ([Goals](#goals)). `/goal` shows it, `/goal clear` ends it. |
 | `/btw <question>` | Asks a side question without interrupting. |
 
 **Side questions.** `/btw what does this function return?` opens a **Side chat** pane and answers there while the session keeps working. It knows the conversation so far and can read the folder and the web, but changes nothing and doesn't reach the session. It runs at Low effort on the session's model, follows the session's mode and rules, and asks in its own pane. Each side chat is a tab; **+** starts another and **×** closes one. They come back after a reload and are deleted with their session. Chats have `/btw` too.
+
+## Goals
+
+`/goal the tests pass` (also in a chat that works in a folder) sets a goal and sends it as your message. While a goal is
+set, **Working until: …** shows above the message box, and a turn that ends is checked instead of simply stopping:
+
+- The session's own model reads the end of the conversation and decides whether it *shows* the goal reached: the thing
+  was run or observed and did what you asked. "It should work now", "I haven't verified it" or a list of what remains
+  does not count.
+- Not reached: the model is told what the check found and goes straight back to work. This repeats up to 25 times.
+- Reached: the goal is cleared and the turn ends.
+- Only you can go on (approving a sign-in in your browser, a decision that is yours): the turn ends and the goal stays,
+  so your next message carries on under it.
+- Two rounds in a row without a single tool call also end the turn (the model has stopped trying things); the goal
+  stays.
+
+**Stop** stops the work but keeps the goal; the **✕** on the bar or `/goal clear` ends it. Each check is one short
+request to the session's model, and counts toward usage like any other. A goal cannot make an impossible thing happen:
+when something outside the session blocks it (a service that refuses the request, a missing permission), the rounds end
+and the last reply says what was tried.
 
 ## Panes
 

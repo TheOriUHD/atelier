@@ -24,7 +24,7 @@ import { Composer, FileDropZone, type ComposerHandle } from '../chat/composer.ts
 import { ModelPicker } from '../chat/model-picker.tsx';
 import { PlanLimitWarning } from '../chat/plan-usage.tsx';
 import { UsageLimitWarning } from '../chat/usage-limit-warning.tsx';
-import { ScrollToBottom, SessionHeader, clearCommand, compactCommand, loopCommand, modelCommand, useFollowScroll, useKeepPlace } from '../chat/session-view.tsx';
+import { GoalBar, ScrollToBottom, SessionHeader, clearCommand, compactCommand, goalCommand, loopCommand, modelCommand, useFollowScroll, useKeepPlace } from '../chat/session-view.tsx';
 import { SelectionReply } from '../chat/selection-reply.tsx';
 import { TRANSCRIPT_VIEWS, TranscriptDetail } from '../chat/parts.tsx';
 import { Transcript } from '../chat/transcript.tsx';
@@ -442,13 +442,14 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                         readOnly={coopReadOnly(coop)}
                         answerModels={answerModels}
                         onTyping={coop.shared ? coop.typing : undefined}
-                        above={coop.shared ? <CoopTyping live={live} coop={coop} /> : undefined}
+                        above={coop.shared ? <CoopTyping live={live} coop={coop} /> : session?.goal ? <GoalBar sessionId={sessionId} goal={session.goal} /> : undefined}
                         streaming={busy}
                         placeholder="Type / for commands"
                         workspaceId={workspaceId}
                         commands={coopCommands(coop, [
                           compactCommand(sessionId),
                           loopCommand(sessionId, () => sessionTasks.open()),
+                          goalCommand(sessionId, session?.goal, (text) => sending.send(text)),
                           clearCommand(() => void navigate({ to: '/code', search: workspace ? { workspace: workspace.id } : {} })),
                           modelCommand(() => setPickingModel(true)),
                           rewindCommand(() => setRewind({ open: true, messageId: null })),

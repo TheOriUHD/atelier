@@ -522,6 +522,8 @@ export const contract = {
     'chat.switchBranch': { input: z.object({ sessionId: z.string(), messageId: z.string() }), output: SessionSnapshot },
     /** Summarizes the conversation so far (Code's `/compact [focus]`; Chat and Cowork only compact automatically). */
     'chat.compact': { input: z.object({ sessionId: z.string(), focus: z.string().optional() }), output: Ok },
+    /** `/goal <what must be true>` sets the session's goal (the message that states it is sent as usual); null clears it. */
+    'chat.goal': { input: z.object({ sessionId: z.string(), goal: z.string().trim().min(1).max(4000).nullable() }), output: Ok },
     /** What fills the context window now (null before a model is chosen), and the tokens the session used. */
     'chat.contextBreakdown': { input: z.object({ sessionId: z.string() }), output: z.object({ context: ContextUsage.nullable(), usage: SessionUsage }) },
     /** The person's messages whose turns changed files, with those files (for Rewind). */

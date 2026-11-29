@@ -3320,6 +3320,13 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       chat.tasks.clearFinished(sessionId);
       return { ok: true as const };
     },
+    'chat.goal': async ({ sessionId, goal }, ctx) => {
+      await sessionOrThrow(sessionId, ctx);
+      // A sub-agent's session works for its parent, whose goal it is.
+      if ((await sessions.getRow(sessionId))?.parentSessionId) throw appError('unsupported', 'A goal is set in the conversation itself.');
+      await chat.setGoal(sessionId, goal);
+      return { ok: true as const };
+    },
     'loops.start': async ({ sessionId, prompt, intervalMs }, ctx) => {
       const session = await sessionOrThrow(sessionId, ctx);
       // A sub-agent's session runs once, for its parent.

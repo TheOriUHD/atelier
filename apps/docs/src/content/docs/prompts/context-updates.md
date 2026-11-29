@@ -36,6 +36,8 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`effort-thorough`](#effort-thorough) | Extra, on a model whose own setting cannot express it (same cadence). |
 | [`folder-moved`](#folder-moved) | Code, and a chat with a folder: the person moved the session to another of their folders. Sent at once, as a note of its own; the system prompt is rebuilt for the next turn. |
 | [`git-snapshot`](#git-snapshot) | Code: the first turn in a git repository, with the branch, default branch, changed files and the last five commit subjects, labelled as repository data that does not update. |
+| [`goal-continue`](#goal-continue) | A turn ended while a `/goal` is set and the check of the conversation (the `goal-check` prompt, run on the session’s model) says it is not reached: the turn goes on, up to 25 times, and not when two rounds in a row used no tool. |
+| [`goal-set`](#goal-set) | The person set a goal with `/goal`. |
 | [`image-models`](#image-models) | A session with GenerateImage: the first turn, and when the image models it can use, or their order, change. |
 | [`instructions-nested`](#instructions-nested) | Code, and a chat working as a task: the first file tool call in or under a folder that has its own instruction file. Rides on a tool result. |
 | [`loop-tick`](#loop-tick) | Code, and a chat working as a task: a /loop sends its prompt again. |
@@ -479,6 +481,29 @@ Ultracode is still on: work in phases, and try to show each result wrong before 
 ````
 
 ## Tool loops
+
+### `goal-continue`
+
+A turn ended while a `/goal` is set and the check of the conversation (the `goal-check` prompt, run on the session’s model) says it is not reached: the turn goes on, up to 25 times, and not when two rounds in a row used no tool.
+
+Source: [`packages/core/prompts/notes/goal-continue.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/goal-continue.md)
+
+````text wrap
+You ended your turn, but the goal the person set is not reached yet: {{goal}}
+What the check of the conversation found: {{reason}}
+Go on now. Don't repeat what you already reported and don't stop to summarize; do the next concrete thing, verify by running or observing it, and change the approach if the same one failed before. Ask with AskUser only for something that only the person can do or give.
+````
+
+### `goal-set`
+
+The person set a goal with `/goal`.
+
+Source: [`packages/core/prompts/notes/goal-set.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/goal-set.md)
+
+````text wrap
+The person set a goal for this conversation with /goal: {{goal}}
+Work until it is reached. Don't end your turn to report progress, to list what remains, or to ask for something you can find out yourself (read the logs, run the thing, look at the files). Reached means you ran or observed it and it did what the goal says, not that it should work. When an approach fails twice, change the approach instead of repeating it. Only when you need something that only the person can do or give, ask for exactly that with AskUser. After every turn a check reads the conversation and sends you back to work while the goal is not reached.
+````
 
 ### `instructions-nested`
 

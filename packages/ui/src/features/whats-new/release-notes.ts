@@ -47,6 +47,11 @@ export const RELEASE_NOTES: readonly ReleaseNotes[] = [
         body: 'Add provider › Claude Plan uses the models of your Claude subscription. Atelier downloads Claude Code, Anthropic’s own program, and runs it in the background; you sign in on Anthropic’s page and your plan’s limits apply. Atelier’s tools, permission cards and sub-agents work as with any model. On a server each person signs in to their own plan under Settings › Your models.',
       },
       {
+        icon: ListChecks,
+        title: '/goal',
+        body: 'Write /goal and what must be true, for example "/goal the tests pass". The session keeps working until the conversation shows it is reached, instead of stopping to say what is left. "Working until: …" shows above the message box; /goal clear ends it.',
+      },
+      {
         icon: MousePointerClick,
         title: 'Artifacts know what you picked',
         body: 'A page with options, a ranking or a form now tells the assistant what you set in it as you go. Pick, then just write "go": no Save button.',

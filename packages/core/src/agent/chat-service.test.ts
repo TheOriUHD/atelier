@@ -996,6 +996,95 @@ describe('ChatService', () => {
   });
 });
 
+describe('a goal (/goal)', () => {
+  const probe: Tool = { name: 'mcp__lab__probe', description: 'Runs the check.', inputSchema: { type: 'object', properties: {} }, readOnly: true, run: async () => ({ content: [{ type: 'text', text: 'probe: 200 OK' }] }) };
+  const isCheck = (req: ChatRequest) => req.system.some((b) => b.text.includes('You check whether a goal has been reached'));
+  const isTitle = (req: ChatRequest) => req.system.some((b) => b.text.includes('short title'));
+  /** The model's turns in order (text, or a tool call first), and the check's verdicts in order. */
+  function scripted(turns: (string | 'call')[], verdicts: string[], seen: ChatRequest[] = []): ProviderAdapter {
+    let turn = 0;
+    let verdict = 0;
+    return {
+      ...echoAdapter([]),
+      async *stream(req): AsyncIterable<StreamEvent> {
+        seen.push(req);
+        if (isTitle(req)) {
+          yield { type: 'text', delta: 'Goal' };
+          yield { type: 'finish', reason: 'end' };
+          return;
+        }
+        if (isCheck(req)) {
+          yield { type: 'text', delta: verdicts[Math.min(verdict++, verdicts.length - 1)]! };
+          yield { type: 'finish', reason: 'end' };
+          return;
+        }
+        const next = turns[Math.min(turn++, turns.length - 1)]!;
+        if (next === 'call') {
+          yield { type: 'tool_call_start', id: `c${turn}`, name: 'mcp__lab__probe' };
+          yield { type: 'tool_call_end', id: `c${turn}`, input: {} };
+          yield { type: 'finish', reason: 'tool_use' };
+          return;
+        }
+        yield { type: 'text', delta: next };
+        yield { type: 'finish', reason: 'end' };
+      },
+    };
+  }
+  const NOT_YET = '{"met": false, "needs_person": false, "reason": "It was not run yet: run the probe."}';
+  const texts = async (id: string) => (await repo.branch(id)).messages.filter((m) => m.role === 'assistant').map((m) => messageText(m.parts)).filter(Boolean);
+  const notes = async (id: string) => (await repo.branch(id)).messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'context' ? [p.text] : [])));
+
+  it('sends a turn that stopped short back to work until the conversation shows the goal reached, then clears it', async () => {
+    const seen: ChatRequest[] = [];
+    const adapter = scripted(['I changed it. I have not verified it yet.', 'call', 'The probe answered 200 OK.'], [NOT_YET, '{"met": true, "needs_person": false, "reason": "The probe returned 200 OK."}'], seen);
+    const chat = service({ resolve: async () => ({ adapter, info }) }, undefined, { mcpTools: async () => [probe] });
+    const s = await repo.create({ mode: 'work' });
+    await chat.setGoal(s.id, 'the probe answers 200');
+    expect((await repo.get(s.id))!.goal).toBe('the probe answers 200');
+    await chat.send(s.id, [{ type: 'text', text: 'the probe answers 200' }]);
+    await chat.settle(s.id);
+
+    expect(await texts(s.id)).toEqual(['I changed it. I have not verified it yet.', 'The probe answered 200 OK.']);
+    const told = await notes(s.id);
+    expect(told.some((t) => t.startsWith('The person set a goal for this conversation with /goal: the probe answers 200'))).toBe(true);
+    expect(told.filter((t) => t.includes('the goal the person set is not reached yet'))).toEqual([expect.stringContaining('It was not run yet: run the probe.')]);
+    // The check read the conversation's end, with the goal in its instructions.
+    const check = seen.find(isCheck)!;
+    expect(check.system[0]!.text).toContain('the probe answers 200');
+    expect(messageText(check.messages[0]!.parts)).toContain('I have not verified it yet.');
+    expect((await repo.get(s.id))!.goal).toBeUndefined();
+  });
+
+  it('waits for the person when only they can go on, and keeps the goal', async () => {
+    const adapter = scripted(['Please approve the sign-in in your browser.'], ['{"met": false, "needs_person": true, "reason": "Only the person can approve the sign-in."}']);
+    const chat = service({ resolve: async () => ({ adapter, info }) });
+    const s = await repo.create({ mode: 'work' });
+    await chat.setGoal(s.id, 'signed in');
+    await chat.send(s.id, [{ type: 'text', text: 'signed in' }]);
+    await chat.settle(s.id);
+    expect(await texts(s.id)).toEqual(['Please approve the sign-in in your browser.']);
+    expect((await repo.get(s.id))!.goal).toBe('signed in');
+  });
+
+  it('gives up for now after two rounds in which nothing was tried, and leaves a turn without a goal alone', async () => {
+    const seen: ChatRequest[] = [];
+    const adapter = scripted(['It is blocked.'], [NOT_YET], seen);
+    const chat = service({ resolve: async () => ({ adapter, info }) }, undefined, { mcpTools: async () => [probe] });
+    const s = await repo.create({ mode: 'work' });
+    await chat.setGoal(s.id, 'the probe answers 200');
+    await chat.send(s.id, [{ type: 'text', text: 'go' }]);
+    await chat.settle(s.id);
+    expect(await texts(s.id)).toEqual(['It is blocked.', 'It is blocked.', 'It is blocked.']);
+    expect((await repo.get(s.id))!.goal).toBe('the probe answers 200');
+
+    await chat.setGoal(s.id, null);
+    const before = seen.filter(isCheck).length;
+    await chat.send(s.id, [{ type: 'text', text: 'again' }]);
+    await chat.settle(s.id);
+    expect(seen.filter(isCheck).length).toBe(before);
+  });
+});
+
 describe('auto-compaction', () => {
   const small: ModelInfo = { ...info, contextLength: 8000, maxOutput: 2000, tier: 'compact' };
   const TASK = 'Go through all twelve logs and report what failed.';

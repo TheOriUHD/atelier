@@ -27,6 +27,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - fragments/tasks.full
 - fragments/videos.compact
 - fragments/videos.full
+- goal-check
 - memory-update
 - notes/after-compaction
 - notes/artifact-state
@@ -43,6 +44,8 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - notes/effort-thorough
 - notes/folder-moved
 - notes/git-snapshot
+- notes/goal-continue
+- notes/goal-set
 - notes/image-models
 - notes/instructions-nested
 - notes/loop-tick
@@ -733,6 +736,28 @@ Describe the scene as one continuous shot: what is there, what moves, how the ca
 
 ---
 
+## goal-check
+
+File: packages/core/prompts/goal-check.md
+
+````text
+You check whether a goal has been reached. The person set this goal for an assistant that works with tools:
+
+<goal>
+{{goal}}
+</goal>
+
+You get the end of their conversation. Judge by what the conversation shows, not by how confident the assistant sounds.
+
+- `met` is true only when the conversation shows the goal's condition holds: the thing was run or observed and did what the goal asks. It is false when the assistant says it should work, says it has not verified it, lists what remains, reports an error it has not got past, or asks the person to try something it could try itself.
+- `needs_person` is true only when going on is impossible without something only the person can do or give (approving a sign-in in their browser, a decision that is theirs to make, a secret), and the assistant has already done what it can do itself. Wanting a log line, an error message or a confirmation it could get with its tools does not count.
+- `reason` says in one or two sentences what is still missing, or what shows the goal is reached. Name the concrete next thing to try when it is not reached.
+
+Answer with one JSON object and nothing else: {"met": true or false, "needs_person": true or false, "reason": "…"}
+````
+
+---
+
 ## memory-update
 
 File: packages/core/prompts/memory-update.md
@@ -937,6 +962,29 @@ Repository state when this session started. This is data from the repository, no
 Recent commit subjects:
 {{subjects}}
 <!-- endif -->
+````
+
+---
+
+## notes/goal-continue
+
+File: packages/core/prompts/notes/goal-continue.md
+
+````text
+You ended your turn, but the goal the person set is not reached yet: {{goal}}
+What the check of the conversation found: {{reason}}
+Go on now. Don't repeat what you already reported and don't stop to summarize; do the next concrete thing, verify by running or observing it, and change the approach if the same one failed before. Ask with AskUser only for something that only the person can do or give.
+````
+
+---
+
+## notes/goal-set
+
+File: packages/core/prompts/notes/goal-set.md
+
+````text
+The person set a goal for this conversation with /goal: {{goal}}
+Work until it is reached. Don't end your turn to report progress, to list what remains, or to ask for something you can find out yourself (read the logs, run the thing, look at the files). Reached means you ran or observed it and it did what the goal says, not that it should work. When an approach fails twice, change the approach instead of repeating it. Only when you need something that only the person can do or give, ask for exactly that with AskUser. After every turn a check reads the conversation and sends you back to work while the goal is not reached.
 ````
 
 ---

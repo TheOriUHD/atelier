@@ -141,6 +141,13 @@ async function chat(req, res) {
     send({ content: 'commit it' });
     return done(4);
   }
+  // The check of a /goal: reached once the assistant has answered the note that sent it back to work (the scripted
+  // model echoes that note as an empty "You said:"), so exactly one round goes back.
+  if (/You check whether a goal has been reached/.test(system)) {
+    const again = /\[assistant\]\nYou said:$/.test(lastUser.replace(/<\/transcript>\s*$/, '').trimEnd());
+    send({ content: JSON.stringify(again ? { met: true, needs_person: false, reason: 'It went back to work and answered.' } : { met: false, needs_person: false, reason: 'It has not been run yet.' }) });
+    return done(12);
+  }
   if (/short title/i.test(system)) {
     send({ content: /markdown/i.test(lastUser) ? 'Sorting algorithms compared' : 'Scripted demo chat' });
     return done(4);
