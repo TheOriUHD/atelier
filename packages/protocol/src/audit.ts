@@ -36,6 +36,8 @@ export const AUDIT_KINDS = [
   'provider.removed',
   'provider.connected',
   'provider.disconnected',
+  'provider.shared',
+  'provider.share_ended',
   'secret.created',
   'secret.rotated',
   'secret.deleted',

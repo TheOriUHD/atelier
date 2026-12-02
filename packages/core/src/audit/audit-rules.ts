@@ -248,6 +248,29 @@ export const AUDIT_RULES = {
   'secrets.delete': rule<'secrets.delete'>({ describe: ({ input }) => ({ kind: 'secret.deleted', target: input.id, summary: `Deleted the secret ${input.id}` }) }),
   'secrets.list': skip('reads only'),
 
+  // Sharing a provider with another Atelier: who shared what, with which limits; never the code.
+  'shares.create': rule<'shares.create'>({
+    describe: ({ input, result }) => ({
+      kind: 'provider.shared',
+      target: input.providerId,
+      summary: `Shared the provider ${result.share.providerName}${input.label ? ` as “${oneLine(input.label)}”` : ''}`,
+      detail: {
+        share: result.share.id,
+        models: input.models ? input.models.join(', ') : 'all',
+        ...(input.durationMs ? { hours: Math.round(input.durationMs / 3_600_000) } : {}),
+        ...(input.maxTokens ? { maxTokens: input.maxTokens } : {}),
+        ...(input.maxCostUsd ? { maxCostUsd: input.maxCostUsd } : {}),
+        ...(input.maxPlanPercent ? { maxPlanPercent: input.maxPlanPercent } : {}),
+        ...(input.acceptPlanTerms ? { acceptedPlanTerms: true } : {}),
+      },
+    }),
+  }),
+  'shares.revoke': rule<'shares.revoke'>({ describe: ({ input }) => ({ kind: 'provider.share_ended', target: input.id, summary: `Ended the provider share ${input.id}` }) }),
+  'shares.forget': rule<'shares.forget'>({ describe: ({ input }) => ({ kind: 'provider.share_ended', target: input.id, summary: `Removed the provider share ${input.id} from the list` }) }),
+  'shares.redeem': rule<'shares.redeem'>({ describe: ({ result }) => ({ kind: 'provider.added', target: result.id, summary: `Added the shared provider ${result.name ?? result.id}` }) }),
+  'shares.list': skip('reads only'),
+  'shares.received': skip('reads only'),
+
   // Providers, text and image
   'providers.save': providerDraft('text'),
   'providers.remove': providerRemoval('text'),
