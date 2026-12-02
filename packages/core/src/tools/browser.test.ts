@@ -60,6 +60,33 @@ describe('Browser tool', () => {
     expect(text(out)).toContain('1280×720 CSS pixels');
   });
 
+  it('runs a batch of clicks without reading between them, and reads the page once at the end', async () => {
+    const { call, calls } = fake({ 'page.click': ({ tab }) => ({ tab, url: page.url, title: page.title }), 'page.read': () => ({ ...page, text: undefined }) });
+    const steps = [65, 74, 83].map((ref) => ({ action: 'click' as const, ref, summary: `Saves ${ref} for later` }));
+    const out = await createBrowserTool({ call, blobs: { put: vi.fn() } }).run({ action: 'batch', tab: 3, steps }, ctx);
+    expect(calls.map((c) => c.method).filter((m) => m !== 'status')).toEqual(['page.click', 'page.click', 'page.click', 'page.read']);
+    expect(calls.filter((c) => c.method === 'page.click').map((c) => (c.params as { ref: number }).ref)).toEqual([65, 74, 83]);
+    expect(text(out)).toMatch(/^1\. Saves 65 for later: done\.\n2\. Saves 74 for later: done\.\n3\. Saves 83 for later: done\.\n\nTab 3 · Cart/);
+  });
+
+  it('stops a batch at the first step that fails, says which did not run, and still shows the page', async () => {
+    const { call, calls } = fake({
+      'page.click': ({ tab, ref }) => {
+        if (ref === 74) throw new Error("Element 74 isn't on the page any more: read the page again.");
+        return { tab, url: page.url, title: page.title };
+      },
+      'page.read': () => ({ ...page, text: undefined }),
+    });
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
+    const out = await tool.run({ action: 'batch', tab: 3, steps: [65, 74, 83].map((ref) => ({ action: 'click' as const, ref })) }, ctx);
+    expect(calls.filter((c) => c.method === 'page.click')).toHaveLength(2);
+    expect(text(out)).toContain("2. click: FAILED: Element 74 isn't on the page any more");
+    expect(text(out)).toContain('Steps 3–3 didn\'t run.');
+    expect(text(out)).toContain('[4] button "Checkout"');
+    expect(await tool.run({ action: 'batch', tab: 3, steps: [{ action: 'open' as never }] }, ctx)).toMatchObject({ isError: true });
+    expect(await tool.run({ action: 'batch', tab: 3, steps: [] }, ctx)).toMatchObject({ isError: true, content: [{ text: 'batch needs steps.' }] });
+  });
+
   it('works in its own tabs without asking, reading or acting, until a rule says otherwise', () => {
     const rules = (ask: string[] = []) => ({ mode: 'default' as const, rules: { allow: [], ask, deny: [] }, cwd: '/', home: '/', projectRoot: null, roots: [], isReadOnly: () => false });
     for (const action of ['read', 'find', 'screenshot', 'tabs', 'open', 'click', 'type']) expect(decide({ name: 'Browser', input: { action, tab: 1 } }, rules()).behavior, action).toBe('allow');

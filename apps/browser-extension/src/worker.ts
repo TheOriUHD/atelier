@@ -329,17 +329,44 @@ if (!firefox) {
   });
 }
 
+async function attach(tab: number): Promise<void> {
+  try {
+    await ext.debugger.attach({ tabId: tab }, '1.3');
+  } catch (error) {
+    // Still attached from before (a restarted worker forgot it): use it.
+    if (!/already attached/i.test(String((error as Error)?.message ?? error))) throw error;
+  }
+  attached.add(tab);
+  // A tab in the background isn't focused: without this, clicks and typing in it are dropped.
+  await ext.debugger.sendCommand({ tabId: tab }, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+}
+
+/** Detaching on its own doesn't fire onDetach: forget the tab here, or the next call goes to a debugger that is gone. */
+function detachLater(tab: number): void {
+  clearTimeout(idleTimers.get(tab));
+  idleTimers.set(
+    tab,
+    setTimeout(() => {
+      idleTimers.delete(tab);
+      attached.delete(tab);
+      void ext.debugger.detach({ tabId: tab }).catch(() => undefined);
+    }, DETACH_AFTER),
+  );
+}
+
 async function cdp(tab: number, method: string, params: object = {}): Promise<unknown> {
   if (stoppedByPerson.has(tab)) throw new Error('The person stopped Atelier in this tab (Cancel on Chrome’s debugging bar): ask them before going on.');
-  if (!attached.has(tab)) {
-    await ext.debugger.attach({ tabId: tab }, '1.3');
-    attached.add(tab);
-    // A tab in the background isn't focused: without this, clicks and typing in it are dropped.
-    await ext.debugger.sendCommand({ tabId: tab }, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+  if (!attached.has(tab)) await attach(tab);
+  detachLater(tab);
+  try {
+    return await ext.debugger.sendCommand({ tabId: tab }, method, params);
+  } catch (error) {
+    // Detached under us (Chrome dropped it, a page crash, an idle detach racing this call): attach again once and retry.
+    if (!/not attached/i.test(String((error as Error)?.message ?? error)) || stoppedByPerson.has(tab)) throw error;
+    attached.delete(tab);
+    await attach(tab);
+    return ext.debugger.sendCommand({ tabId: tab }, method, params);
   }
-  clearTimeout(idleTimers.get(tab));
-  idleTimers.set(tab, setTimeout(() => void ext.debugger.detach({ tabId: tab }).catch(() => undefined), DETACH_AFTER));
-  return ext.debugger.sendCommand({ tabId: tab }, method, params);
 }
 
 async function pointOf(target: BrowserTarget): Promise<{ x: number; y: number }> {

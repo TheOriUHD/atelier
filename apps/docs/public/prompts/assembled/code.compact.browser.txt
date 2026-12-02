@@ -81,7 +81,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 21, 16320 characters of JSON
+# Tools: 21, 17056 characters of JSON
 
 [
   {
@@ -784,7 +784,8 @@ Recent commit subjects:
             "select",
             "screenshot",
             "tabs",
-            "close"
+            "close",
+            "batch"
           ]
         },
         "summary": {
@@ -848,6 +849,73 @@ Recent commit subjects:
         "from": {
           "type": "integer",
           "description": "read: where in the page’s text to go on, from the end of the part before."
+        },
+        "steps": {
+          "type": "array",
+          "description": "batch: up to 30 steps run in order in the tab (each may name its own tab), stopping at the first that fails; the page is read once after the last.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "navigate",
+                  "back",
+                  "click",
+                  "type",
+                  "key",
+                  "scroll",
+                  "select"
+                ]
+              },
+              "summary": {
+                "type": "string"
+              },
+              "tab": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "integer"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "text": {
+                "type": "string"
+              },
+              "replace": {
+                "type": "boolean"
+              },
+              "submit": {
+                "type": "boolean"
+              },
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dy": {
+                "type": "number"
+              },
+              "option": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
