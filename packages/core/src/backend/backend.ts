@@ -635,6 +635,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   // Providers shared with this Atelier (sharing/recipient.ts): one encrypted record each, and its channel once used.
   const lentBlobs = new Map<string, { bytes: Uint8Array; count: number }>();
   const sharedRecordId = (providerId: string) => `shared-provider-${providerId}`;
+  const isSharingSecret = (id: string) => id === 'provider-shares' || id === 'share-device-key' || id.startsWith('shared-provider-');
   const sharedLinks = new Map<string, Promise<SharedLink | null>>();
   const sharedName = () => (platform.surface === 'desktop' ? 'Atelier' : 'Atelier server');
   const sharedLink = (providerId: string): Promise<SharedLink | null> => {
@@ -2927,7 +2928,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       // People's own GitHub tokens are theirs, not the admin's to see or rotate. Connectors' sign-ins are managed on
       // the connector (Sign in, Sign out, Remove).
       // An identity provider's client secret is set on the provider.
-      return (await secrets.list((id) => usage.get(id) ?? [])).filter((s) => !isPersonalSecret(s.id) && s.kind !== 'mcp_oauth' && s.kind !== 'oidc');
+      // Provider sharing's own records and key are kept by Atelier, not set by anyone: not listed either.
+      return (await secrets.list((id) => usage.get(id) ?? [])).filter((s) => !isPersonalSecret(s.id) && s.kind !== 'mcp_oauth' && s.kind !== 'oidc' && !isSharingSecret(s.id));
     },
     'secrets.set': async ({ id, label, kind, value }) => {
       if (isPersonalSecret(id)) throw appError('forbidden', 'That secret belongs to a person.');
