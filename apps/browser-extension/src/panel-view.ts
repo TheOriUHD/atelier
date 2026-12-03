@@ -115,6 +115,7 @@ function inline(text: string): string {
     return href ? `${before}<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${url}</a>` : whole;
   });
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1<em>$2</em>');
+  // eslint-disable-next-line no-control-regex -- \u0000 marks stashed inline code
   return out.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => codes[Number(i)]!);
 }
 
