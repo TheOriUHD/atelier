@@ -24,7 +24,7 @@ describe('Browser tool', () => {
     expect(elementLine({ ref: 12, role: 'textbox', name: 'Search', value: 'usb c', visible: true })).toBe('[12] textbox "Search" = "usb c"');
     expect(elementLine({ ref: 3, role: 'link', name: 'Help', href: 'https://x/help', visible: false, disabled: true })).toBe('[3] link "Help" → https://x/help (disabled) (off screen)');
     expect(pageText({ ...page, truncated: true })).toContain('Tab 3 · Cart · https://shop.example/cart\nElements (1):\n[4] button "Checkout"\n\nText:\nYour cart\n…(the page goes on');
-    expect(pageText({ ...page, truncated: true, textLength: 20_000 }, 6000)).toContain('Text, from character 6000:\nYour cart\n…(characters 6000–6009 of 20000: read with from 6009 for the next part)');
+    expect(pageText({ ...page, truncated: true, textLength: 20_000 }, 6000)).toContain('Text, from character 6000 (characters 6000–6009 of 20000; the rest of the page is not shown yet, so what you look for may be further on: read with from 6009):\nYour cart\n…(characters 6000–6009 of 20000: read with from 6009 for the next part)');
   });
 
   it('opens a page in a tab of its own and reads it at once', async () => {
@@ -49,7 +49,7 @@ describe('Browser tool', () => {
     } });
     const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
     expect(await tool.run({ action: 'type', tab: 3 }, ctx)).toMatchObject({ isError: true, content: [{ text: 'type needs text.' }] });
-    expect(await tool.run({ action: 'key', tab: 3, keys: ['Meta', 't'] }, ctx)).toMatchObject({ isError: true, content: [{ text: 'Meta+t would reach the browser itself' }] });
+    expect(await tool.run({ action: 'key', tab: 3, keys: ['Meta', 't'] }, ctx)).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Meta\+t would reach the browser itself\n/) }] });
   });
 
   it('returns a screenshot as an image in CSS pixels', async () => {
@@ -95,7 +95,8 @@ describe('Browser tool', () => {
     const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
     expect(text(await tool.run({ action: 'click', tab: 3, ref: 4 }, ctx))).toContain('open the same page again (open with its URL)');
     expect(text(await tool.run({ action: 'batch', tab: 3, steps: [{ action: 'click', ref: 4 }] }, ctx))).toContain('This tab stopped taking input.');
-    expect(withRecovery({ action: 'click', tab: 3 }, 'Element 4 is not a button')).toBe('Element 4 is not a button');
+    expect(withRecovery({ action: 'navigate', tab: 3 }, 'Navigation timeout of 20000 ms exceeded')).toContain('try it again');
+    expect(withRecovery({ action: 'click', tab: 3 }, 'Element 4 is not a button')).toContain("One failed step doesn't end the task");
   });
 
   it('works in its own tabs without asking, reading or acting, until a rule says otherwise', () => {

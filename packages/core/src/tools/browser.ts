@@ -155,16 +155,21 @@ export function pageText(page: BrowserPage, from = 0): string {
     const end = from + page.text.length;
     // An extension that reads in parts says how long the text is; an older one only that it was cut.
     const more = page.truncated ? (page.textLength !== undefined ? `\n…(characters ${from}–${end} of ${page.textLength}: read with from ${end} for the next part)` : '\n…(the page goes on: find looks through all of its elements)') : '';
-    lines.push('', from > 0 ? `Text, from character ${from}:` : 'Text:', page.text + more);
+    // Said before the text too: models that don't reach the end of a part conclude the page lacks what is further on.
+    const ahead = page.truncated && page.textLength !== undefined ? ` (characters ${from}–${end} of ${page.textLength}; the rest of the page is not shown yet, so what you look for may be further on: read with from ${end})` : '';
+    lines.push('', from > 0 ? `Text, from character ${from}${ahead}:` : `Text${ahead}:`, page.text + more);
   }
   return lines.join('\n');
 }
 
 const tabLine = (t: BrowserTab) => `Tab ${t.tab} · ${t.title || '(untitled)'} · ${t.url}`;
 
+/** A call the tool itself refuses (a missing field, a bad batch): said as it is, without a hint about retrying. */
+class InputProblem extends Error {}
+
 function need<K extends keyof BrowserInput>(input: BrowserInput, ...keys: K[]): void {
   const missing = keys.filter((k) => input[k] === undefined);
-  if (missing.length) throw new Error(`${input.action} needs ${missing.join(' and ')}.`);
+  if (missing.length) throw new InputProblem(`${input.action} needs ${missing.join(' and ')}.`);
 }
 
 const target = (input: BrowserInput) => ({ tab: input.tab!, ...(input.ref !== undefined ? { ref: input.ref } : {}), ...(input.x !== undefined && input.y !== undefined ? { x: input.x, y: input.y } : {}) });
@@ -260,13 +265,13 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
   /** A batch: each step in turn (shown in its tab), then one read of the tab the last step was in. */
   const batch = async (call: BrowserCall, sessionId: string, input: BrowserInput, seen: (page: BrowserPage) => BrowserPage): Promise<string> => {
     const steps = input.steps ?? [];
-    if (!steps.length) throw new Error('batch needs steps.');
-    if (steps.length > MAX_BATCH_STEPS) throw new Error(`A batch holds at most ${MAX_BATCH_STEPS} steps: split it.`);
+    if (!steps.length) throw new InputProblem('batch needs steps.');
+    if (steps.length > MAX_BATCH_STEPS) throw new InputProblem(`A batch holds at most ${MAX_BATCH_STEPS} steps: split it.`);
     const lines: string[] = [];
     let last: BrowserTab | null = null;
     for (const [i, raw] of steps.entries()) {
       const s = { ...raw, tab: raw.tab ?? input.tab } as BrowserStep;
-      if (!(STEP_ACTIONS as readonly string[]).includes(s.action)) throw new Error(`Step ${i + 1}: "${String(s.action)}" can't be batched (only ${STEP_ACTIONS.join(', ')}).`);
+      if (!(STEP_ACTIONS as readonly string[]).includes(s.action)) throw new InputProblem(`Step ${i + 1}: "${String(s.action)}" can't be batched (only ${STEP_ACTIONS.join(', ')}).`);
       try {
         need(s as BrowserInput, 'tab');
         if (s.tab !== input.tab || i > 0) {
@@ -276,7 +281,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
         last = await act(call, s);
         lines.push(`${i + 1}. ${s.summary ? `${s.summary}: done.` : `${s.action}: done.`}`);
       } catch (error) {
-        lines.push(`${i + 1}. ${s.summary ?? s.action}: FAILED: ${withRecovery(s, error instanceof Error ? error.message : String(error))}`);
+        lines.push(`${i + 1}. ${s.summary ?? s.action}: FAILED: ${error instanceof InputProblem ? error.message : withRecovery(s, error instanceof Error ? error.message : String(error))}`);
         if (i + 1 < steps.length) lines.push(`Steps ${i + 2}–${steps.length} didn't run.`);
         break;
       }
@@ -387,7 +392,8 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
             return textOutput(`Unknown action "${String((input as { action?: unknown }).action)}".`, true);
         }
       } catch (error) {
-        return textOutput(withRecovery(input, error instanceof Error ? error.message : String(error)), true);
+        const message = error instanceof Error ? error.message : String(error);
+        return textOutput(error instanceof InputProblem ? message : withRecovery(input, message), true);
       }
     },
   };
@@ -453,13 +459,16 @@ export function stepLabel(input: BrowserInput, names?: Map<number, string>): str
 }
 
 /**
- * A failure that a tab of its own can't recover from says how to go on, so a model takes another route instead of
- * stopping there: the same page in a new tab.
+ * A failed step says how to go on, so a model takes another route instead of stopping there (models stop at the
+ * first error they aren't told how to get past): a dead tab → the same page in a new one; a page that didn't load →
+ * again, else the rest first; anything else → another way or the rest first.
  */
 export function withRecovery(input: Pick<BrowserInput, 'action' | 'tab'>, message: string): string {
   if (/not attached|cannot access|no tab with id|tab was closed|target closed|detached/i.test(message))
     return `${message}\nThis tab stopped taking input. Go on in a new one: open the same page again (open with its URL), take the refs from that tab, and carry on with the rest of the task there.`;
-  return message;
+  if (/time(d)? ?out|timeout|net::|ERR_[A-Z_]+|failed to load|navigation/i.test(message))
+    return `${message}\nPages sometimes fail to load once: try it again (navigate, or open it in a new tab). If it keeps failing, go on with the rest of the task and come back to it at the end.`;
+  return `${message}\nOne failed step doesn't end the task: try another way, or go on with the rest and come back to it.`;
 }
 
 /** One action that changes something in a tab; where the tab is after it. */

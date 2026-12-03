@@ -491,7 +491,7 @@ Source: [`packages/core/prompts/notes/finish-continue.md`](https://github.com/Th
 
 ````text wrap
 You ended your turn, but the request is not finished and you can go on yourself. What a check of the conversation found: {{reason}}
-Go on now, without repeating what you already reported. Get what you need with your tools (run it, read the logs, look at the files) instead of asking the person, verify by running or observing the real thing, and when an approach failed, find out why before trying the next one. End your turn when it is done and shown to work, or when you need something only the person can do or give: then say exactly what, in one line.
+Go on now; don't recount the steps you already took. Get what you need with your tools (run it, read the logs, look at the files) instead of asking the person, verify by running or observing the real thing, and when an approach failed, find out why before trying the next one. End your turn when it is done and shown to work, or when you need something only the person can do or give: then say exactly what, in one line. Your last reply is what the person reads: when the request asked for a result (a table, a list, an answer for each item), give the whole of it there, complete and updated, not only the part that changed.
 ````
 
 ### `goal-continue`
@@ -503,7 +503,7 @@ Source: [`packages/core/prompts/notes/goal-continue.md`](https://github.com/TheO
 ````text wrap
 You ended your turn, but the goal the person set is not reached yet: {{goal}}
 What the check of the conversation found: {{reason}}
-Go on now. Don't repeat what you already reported and don't stop to summarize; do the next concrete thing, verify by running or observing it, and change the approach if the same one failed before. Ask with AskUser only for something that only the person can do or give.
+Go on now. Don't recount steps you already took and don't stop to summarize midway; do the next concrete thing, verify by running or observing it, and change the approach if the same one failed before. Ask with AskUser only for something that only the person can do or give. When it is reached, your last reply gives the complete result the person asked for (the whole table or list, updated), not only the part that changed.
 ````
 
 ### `goal-set`
