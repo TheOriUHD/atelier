@@ -150,6 +150,7 @@ async function own(tab: number): Promise<void> {
 
 ext.tabs.onRemoved.addListener((tab) => {
   shared.delete(tab);
+  if (panelGroups.delete(tab)) void savePanelGroups();
   if (ours.delete(tab)) void save();
   void forgetPanelChat(tab);
   attached.delete(tab);
@@ -673,21 +674,37 @@ async function forgetPanelChat(tab: number): Promise<void> {
   await ext.storage.session.set({ [PANEL_CHATS]: chats });
 }
 
-/** The app's word for a panel: its connection is open, or why it isn't, or a message of its chat. */
+/** Messages to a panel that came in parts (a chat's snapshot can be longer than one native message), by panel. */
+const partial = new Map<string, string[]>();
+
+/** The app's word for a panel: its connection is open, or why it isn't, or a message of its chat (whole or in parts). */
 function fromApp(panel: BrowserPanelEnvelope['panel']): void {
   const to = panels.get(panel.id);
   if (!to) {
+    partial.delete(panel.id);
     // A panel that closed meanwhile: its connection goes too.
     if (panel.opened) port?.postMessage({ panel: { id: panel.id, close: true } } satisfies BrowserPanelEnvelope);
     return;
   }
   if (panel.opened) to.postMessage({ state: 'open' } satisfies WorkerToPanel);
-  else if (panel.closed) to.postMessage({ state: 'closed', ...(panel.problem ? { problem: panel.problem } : {}) } satisfies WorkerToPanel);
-  else if ('message' in panel) to.postMessage({ rpc: panel.message } satisfies WorkerToPanel);
+  else if (panel.closed) {
+    partial.delete(panel.id);
+    to.postMessage({ state: 'closed', ...(panel.problem ? { problem: panel.problem } : {}) } satisfies WorkerToPanel);
+  } else if (typeof panel.part === 'string') {
+    const parts = partial.get(panel.id) ?? [];
+    parts.push(panel.part);
+    if (!panel.last) return void partial.set(panel.id, parts);
+    partial.delete(panel.id);
+    try {
+      to.postMessage({ rpc: JSON.parse(parts.join('')) } satisfies WorkerToPanel);
+    } catch {
+      // A message that doesn't go together isn't passed on: its call fails as one that got no answer.
+    }
+  } else if ('message' in panel) to.postMessage({ rpc: panel.message } satisfies WorkerToPanel);
 }
 
 /** The person shares the tab they are looking at with the chat they write to from the panel (or starts anew there). */
-async function shareTab(tab: number, session: string | null): Promise<void> {
+async function shareTab(tab: number, session: string | null, title?: string): Promise<void> {
   await remembered;
   const chats = await panelChats();
   const before = chats[String(tab)];
@@ -710,6 +727,105 @@ async function shareTab(tab: number, session: string | null): Promise<void> {
     }
   }
   await save();
+  await panelGroup(tab, session, title ?? null, before ?? null).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------- the panel's tab group
+
+/**
+ * The tab the panel is used in goes in an orange group of its own: "Atelier" until it has a chat, then named after the
+ * chat (Atelier's own tabs for that chat join it). The person's own groups are left alone. When the panel leaves a tab
+ * that never got a chat (it closed, or shows another tab), the group goes again and the tab stays as it was.
+ */
+const PANEL_GROUPS = 'panelGroups';
+/** The groups the panel made, by tab, and the title it gave each (a group the person renamed keeps their name). */
+const panelGroups = new Map<number, { id: number; title: string }>();
+const panelGroupsLoaded = ext.storage.session.get(PANEL_GROUPS).then((stored) => {
+  for (const [tab, group] of Object.entries((stored[PANEL_GROUPS] as Record<string, { id: number; title: string }> | undefined) ?? {})) panelGroups.set(Number(tab), group);
+});
+const savePanelGroups = () => ext.storage.session.set({ [PANEL_GROUPS]: Object.fromEntries(panelGroups) });
+/** The tab each open panel shows, by panel. */
+const showing = new Map<string, number>();
+
+/** The group the panel made for a tab, while it is still there with the tab in it. */
+async function madeGroup(tab: number): Promise<{ id: number; title: string } | null> {
+  await panelGroupsLoaded;
+  const made = panelGroups.get(tab);
+  if (!made) return null;
+  const now = await ext.tabs.get(tab).catch(() => null);
+  if (now && now.groupId === made.id) return made;
+  panelGroups.delete(tab);
+  await savePanelGroups();
+  return null;
+}
+
+/** Groups the tab the panel shows (or names its group after the tab's chat). `before`: the chat the tab had until now. */
+async function panelGroup(tab: number, session: string | null, title: string | null, before: string | null = null): Promise<void> {
+  if (!ext.tabGroups) return;
+  const t = await ext.tabs.get(tab).catch(() => null);
+  if (!t || t.id === undefined) return;
+  const name = session ? groupTitle(title ?? '') : GROUP_TITLE;
+  const made = await madeGroup(tab);
+  if (made) {
+    // A new chat in a tab whose group the last chat's tabs share: the tab leaves them for a group of its own.
+    if (before && before !== session && (await ext.tabs.query({ groupId: made.id })).length > 1) {
+      await ext.tabs.ungroup(tab);
+      panelGroups.delete(tab);
+      if (groups.get(before)?.id === made.id) groups.delete(before);
+      return void (await panelGroup(tab, session, title));
+    }
+    const group = await ext.tabGroups.get(made.id);
+    if (group.title === made.title && made.title !== name) await ext.tabGroups.update(made.id, { title: name });
+    panelGroups.set(tab, { id: made.id, title: group.title === made.title ? name : group.title ?? name });
+    if (session) groups.set(session, { id: made.id, title: name });
+    if (before && before !== session && groups.get(before)?.id === made.id) groups.delete(before);
+    await save();
+    return void (await savePanelGroups());
+  }
+  // In a group of the person's own (or of another chat's tabs): it stays there.
+  if (t.groupId !== undefined && t.groupId >= 0) return;
+  const id = await ext.tabs.group({ tabIds: tab, createProperties: { windowId: t.windowId } });
+  await ext.tabGroups.update(id, { title: name, color: 'orange' });
+  panelGroups.set(tab, { id, title: name });
+  if (session) {
+    groups.set(session, { id, title: name });
+    await save();
+  }
+  await savePanelGroups();
+}
+
+/** The panel no longer shows this tab: a group it made for a tab that got no chat goes (the tab stays). */
+async function leaveTab(tab: number): Promise<void> {
+  if ((await panelChats())[String(tab)]) return;
+  const made = await madeGroup(tab);
+  if (!made) return;
+  panelGroups.delete(tab);
+  await savePanelGroups();
+  await ext.tabs.ungroup(tab).catch(() => undefined);
+}
+
+/** The tab's chat got its name (or a new one): the group follows, unless the person renamed it. */
+async function retitlePanelGroup(tab: number, title: string): Promise<void> {
+  const session = (await panelChats())[String(tab)];
+  const made = await madeGroup(tab);
+  if (!session || !made) return;
+  const name = groupTitle(title);
+  const group = await ext.tabGroups.get(made.id);
+  if (group.title !== made.title || made.title === name) return;
+  await ext.tabGroups.update(made.id, { title: name });
+  panelGroups.set(tab, { id: made.id, title: name });
+  groups.set(session, { id: made.id, title: name });
+  await save();
+  await savePanelGroups();
+}
+
+async function show(panel: string, tab: number): Promise<void> {
+  const before = showing.get(panel);
+  showing.set(panel, tab);
+  if (before !== undefined && before !== tab) await leaveTab(before).catch(() => undefined);
+  const session = (await panelChats())[String(tab)] ?? null;
+  // A tab that has a chat already has its group (or the person moved it): only a tab without one gets "Atelier".
+  if (!session) await panelGroup(tab, null, null).catch(() => undefined);
 }
 
 ext.runtime.onConnect.addListener((panel) => {
@@ -721,7 +837,10 @@ ext.runtime.onConnect.addListener((panel) => {
     if ('rpc' in m) {
       if (port) port.postMessage({ panel: { id, message: m.rpc } } satisfies BrowserPanelEnvelope);
       else panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
-    } else if ('share' in m) void shareTab(m.share.tab, m.share.session);
+    } else if ('showing' in m) void show(id, m.showing.tab);
+    else if ('share' in m) void shareTab(m.share.tab, m.share.session, m.share.title);
+    else if ('title' in m) void retitlePanelGroup(m.title.tab, m.title.title).catch(() => undefined);
+    else if ('reveal' in m) port?.postMessage({ panel: { id, reveal: m.reveal } } satisfies BrowserPanelEnvelope);
     else if ('retry' in m) {
       // The person asked to try again: now, not at the end of the wait between tries.
       if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
@@ -733,6 +852,10 @@ ext.runtime.onConnect.addListener((panel) => {
   });
   panel.onDisconnect.addListener(() => {
     panels.delete(id);
+    partial.delete(id);
+    const tab = showing.get(id);
+    showing.delete(id);
+    if (tab !== undefined) void leaveTab(tab).catch(() => undefined);
     port?.postMessage({ panel: { id, close: true } } satisfies BrowserPanelEnvelope);
   });
   if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);

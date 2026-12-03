@@ -19,6 +19,7 @@ import { useMarkSeen } from '../../lib/mark-seen.ts';
 import { useModels, useProviderType } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useUi } from '../../lib/ui-store.ts';
+import { inExtension } from '../../panel/link.ts';
 import { ArtifactPanel } from '../artifacts/artifact-panel.tsx';
 import { InteractionCard } from '../code/interaction-card.tsx';
 import { SelectionReply } from './selection-reply.tsx';
@@ -126,7 +127,8 @@ export function ChatPage() {
       <div className={cn('flex min-w-0 flex-1 flex-col', artifact && !preview && 'mr-[calc(62%+16px)] max-md:invisible max-md:mr-0', preview && 'mr-[calc(50%+16px)] max-md:invisible max-md:mr-0')}>
         <FileDropZone onFiles={(files) => void attachments.add(files)}>
           {/* Leaving is all it takes: the page's subscription ends with `sessions.leave`, which deletes it. */}
-          {temporary ? (
+          {/* The browser's side panel has its own bar (src/panel): its group in the tab strip names the chat. */}
+          {inExtension ? null : temporary ? (
             <TemporaryBar onLeave={() => void navigate({ to: '/' })} />
           ) : (
             // A folder the person gave it shows; its own sandbox doesn't (it isn't one of theirs).

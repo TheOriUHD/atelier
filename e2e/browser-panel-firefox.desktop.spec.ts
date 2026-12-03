@@ -86,7 +86,7 @@ async function marionette(port: number): Promise<(name: string, params: object) 
 
 test('the Firefox sidebar chats about the person’s tab and works in it', async () => {
   test.skip(!process.env.FIREFOX_E2E || !existsSync(firefoxBin), 'FIREFOX_E2E=1 and Firefox installed');
-  test.skip(!existsSync(join(extensionDir, 'sidepanel.html')), 'Build the add-on first: node apps/browser-extension/scripts/build.mjs --firefox');
+  test.skip(!existsSync(join(extensionDir, 'panel.html')), 'Build the add-on first: node apps/browser-extension/scripts/build.mjs --firefox');
   test.setTimeout(240_000);
 
   const server = createServer((req, res) => {
@@ -134,7 +134,7 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
 
     const tab = (await wd('WebDriver:GetWindowHandle', {})).value as string;
     await wd('WebDriver:Navigate', { url: base });
-    const panelUrl = `moz-extension://${UUID}/sidepanel.html`;
+    const panelUrl = `moz-extension://${UUID}/panel.html`;
     const go = (handle: string) => wd('WebDriver:SwitchToWindow', { handle, focus: true });
     const run = async <T>(script: string): Promise<T> => (await wd('WebDriver:ExecuteScript', { script, args: [] })).value as T;
     // A page can't open the add-on's pages, nor can the remote protocols in a tab: the browser's own window can.
@@ -151,26 +151,36 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
     const tabId = await run<number>(`return browser.tabs.query({}).then((all) => all.find((t) => t.url.startsWith('${base}')).id)`);
     await run(`location.replace(${JSON.stringify(`${panelUrl}?tab=${tabId}`)}); return null;`);
     await expect.poll(() => run<string>('return location.search').catch(() => '')).toBe(`?tab=${tabId}`);
-    const text = (selector: string) => run<string>(`return [...document.querySelectorAll(${JSON.stringify(selector)})].map((n) => n.textContent).join('\\n')`);
-    const send = (message: string) => run(`const box = document.getElementById('message'); box.value = ${JSON.stringify(message)}; box.dispatchEvent(new Event('input')); document.getElementById('composer').requestSubmit();`);
-    const idle = () => run<boolean>(`return document.getElementById('send').dataset.mode === 'send' && !document.querySelector('.working')`);
+    const pageText = () => run<string>('return document.body.innerText');
+    // Typed into the composer as a person types (Enter sends).
+    const send = async (message: string) => {
+      const box = (await wd('WebDriver:FindElement', { using: 'css selector', value: 'textarea[aria-label="Message"]' })).value as object;
+      await wd('WebDriver:ElementSendKeys', { id: Object.values(box)[0], text: `${message}\uE007` });
+    };
+    const idle = () => run<boolean>(`return !document.querySelector('button[aria-label="Stop"]')`);
+    const groupOf = () =>
+      run<string | null>(`return browser.tabs.get(${tabId}).then((t) => (t.groupId >= 0 ? browser.tabGroups.get(t.groupId).then((g) => g.title) : null))`);
 
-    await expect.poll(() => run<boolean>(`return !document.getElementById('message').disabled`), { timeout: 30_000 }).toBe(true);
-    expect(await text('#tab-title')).toBe('Atelier test form');
+    await expect.poll(() => run<boolean>(`return !!document.querySelector('textarea[aria-label="Message"]')`), { timeout: 30_000 }).toBe(true);
+    expect(await run<string>(`return document.querySelector('header').innerText.trim()`)).toBe('Atelier test form');
+    expect(await run<boolean>(`return !!document.querySelector('button[aria-label^="Permission mode: "]')`)).toBe(true);
+    await expect.poll(groupOf).toBe('Atelier');
 
     // Reading the person's tab: shared with the chat by sending.
     await send(call('Browser', { action: 'read', tab: tabId }));
-    await expect.poll(() => text('.item.text'), { timeout: 60_000 }).toContain('Order form');
-    const ref = /\[(\d+)\] textbox "Name"/.exec(await text('.item.text'))?.[1];
-    expect(ref).toBeDefined();
+    await expect.poll(pageText, { timeout: 60_000 }).toContain('Order form');
     await expect.poll(idle, { timeout: 30_000 }).toBe(true);
+    const ref = /\[(\d+)\] textbox "Name"/.exec(await pageText())?.[1];
+    expect(ref).toBeDefined();
+    await expect.poll(groupOf, { timeout: 30_000 }).not.toBe('Atelier');
 
     // Typing in it, inside the page (Firefox has no debugger for extensions).
     await send(call('Browser', { action: 'type', tab: tabId, ref: Number(ref), text: 'Ada' }));
-    await expect.poll(() => text('.item.text'), { timeout: 60_000 }).toContain('"Name" = "Ada"');
+    await expect.poll(pageText, { timeout: 60_000 }).toContain('"Name" = "Ada"');
     await expect.poll(idle, { timeout: 30_000 }).toBe(true);
     await send(call('Browser', { action: 'tabs' }));
-    await expect.poll(() => text('.item.text'), { timeout: 60_000 }).toContain('the person’s own tab, shared with this chat');
+    await expect.poll(pageText, { timeout: 60_000 }).toContain('the person’s own tab, shared with this chat');
+    await expect.poll(idle, { timeout: 30_000 }).toBe(true);
     await go(tab);
     expect(await run<string>(`return document.getElementById('echo').textContent`)).toBe('name=Ada');
 
@@ -182,7 +192,7 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
     await expect.poll(() => run<boolean>(`return browser.sidebarAction.isOpen({})`), { timeout: 15_000 }).toBe(true);
     // The sidebar is a page of the same add-on: its document is reachable from the panel's tab.
     const sidebar = (expression: string) => run<string | null>(`const view = browser.extension.getViews({ type: 'sidebar' })[0]; return view ? (${expression}) : null;`);
-    const sidebarTitle = () => sidebar(`view.document.getElementById('tab-title').textContent`);
+    const sidebarTitle = () => sidebar(`view.document.querySelector('header')?.innerText.trim() ?? ''`);
     // The panel's own tab is in front now: it has no chat.
     await expect.poll(sidebarTitle, { timeout: 15_000 }).toBe('Atelier');
     // Reading the sidebar needs an extension page: the panel's tab, looked at without bringing it to the front.
@@ -193,13 +203,13 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
     await inFront(tab);
     await expect.poll(sidebarTitle, { timeout: 15_000 }).toBe('Atelier test form');
     // On the tab whose chat it is, the sidebar shows that chat.
-    await expect.poll(() => sidebar(`view.document.querySelector('.item.user')?.textContent ?? ''`), { timeout: 15_000 }).toContain('call Browser');
+    await expect.poll(() => sidebar(`view.document.body.innerText`), { timeout: 15_000 }).toContain('call Browser');
     const second = ((await wd('WebDriver:NewWindow', { type: 'tab' })) as { handle: string }).handle;
     await go(second);
     await wd('WebDriver:Navigate', { url: `${base}/other` });
     await inFront(second);
     await expect.poll(sidebarTitle, { timeout: 15_000 }).toBe('Second page');
-    expect(await sidebar(`view.document.getElementById('empty').hidden`)).toBe(false);
+    expect(await sidebar(`view.document.body.innerText`)).not.toContain('call Browser');
   } finally {
     firefox?.kill();
     if (saved !== null) writeFileSync(manifestPath, saved);

@@ -7,6 +7,7 @@ import { toast } from '../../components/ui/index.ts';
 import { SESSION_ROUTE } from '../../app/navigation.ts';
 import { useSteadyPrefs } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
+import { sendHooks } from '../../lib/send-hooks.ts';
 import { useSplitCell } from '../../lib/split-cell.tsx';
 import { lendSsh } from '../../lib/lending.ts';
 import { updatingError } from '../coop/coop.ts';
@@ -42,7 +43,8 @@ export function useStartSession(attachments: ReturnType<typeof useAttachments>) 
       if (session.scratch?.sshHost) await lendSsh(session.scratch.sshHost);
       else if (session.scratch && !(await lendScratch())) return undefined;
       sessionId = (await rpc().call('sessions.create', { ...(prefs ? { thinking: prefs.thinking } : {}), ...session })).id;
-      const parts: Part[] = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : [])];
+      const parts: Part[] = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : []), ...sendHooks.extraParts()];
+      await sendHooks.beforeSend(sessionId);
       await rpc().call('chat.send', { sessionId, parts });
       attachments.clear();
       if (cell) cell.openSession(sessionId);

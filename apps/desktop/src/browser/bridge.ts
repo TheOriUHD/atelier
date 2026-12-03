@@ -14,10 +14,11 @@ import {
   BROWSER_HOST_NAME,
   BROWSER_PROTOCOL_VERSION,
   FIREFOX_EXTENSION_ID,
-  PANEL_EVENTS,
-  PANEL_METHODS,
+  PANEL_PART,
+  panelMayCall,
   type BrowserInput,
   type BrowserPanelEnvelope,
+  type PanelReveal,
   type BrowserMethods,
   type BrowserStatus,
 } from '@atelier/protocol';
@@ -149,6 +150,8 @@ export interface BridgeOptions {
    * the backend sends; `ended` says the connection went. A string instead says why there is none ("Sign in…").
    */
   openPanel?: (deliver: (message: unknown) => void, ended: () => void) => PanelLink | string;
+  /** A side panel asks the app's window to show a chat or a settings page. */
+  revealFromPanel?: (reveal: PanelReveal) => void;
 }
 
 /** One side panel's connection to the backend. */
@@ -157,20 +160,24 @@ export interface PanelLink {
   close(): void;
 }
 
-const PANEL_ALLOWED = new Set<string>(PANEL_METHODS);
-const PANEL_HEARS = new Set<string>(PANEL_EVENTS);
-
-/** Whether a message from the backend goes on to a side panel: answers to its calls, and the events it needs. */
-export function panelHears(message: unknown): boolean {
-  if (!message || typeof message !== 'object') return false;
-  const m = message as { id?: unknown; method?: unknown };
-  if (typeof m.method !== 'string') return m.id !== undefined;
-  return PANEL_HEARS.has(m.method);
+/**
+ * The side panel's messages for the backend, as native messages: one, or its JSON in parts (the browser takes at most
+ * 1 MB from the app in one message, and a chat's snapshot can be longer).
+ */
+export function panelParts(message: unknown): Omit<BrowserPanelEnvelope['panel'], 'id'>[] {
+  const text = JSON.stringify(message);
+  if (text.length <= PANEL_PART) return [{ message }];
+  const parts: Omit<BrowserPanelEnvelope['panel'], 'id'>[] = [];
+  for (let at = 0; at < text.length; at += PANEL_PART) {
+    parts.push({ part: text.slice(at, at + PANEL_PART), ...(at + PANEL_PART >= text.length ? { last: true as const } : {}) });
+  }
+  return parts;
 }
 
 /**
- * Whether a side panel may send this JSON-RPC message: a request for one of PANEL_METHODS, or the cancel of one.
- * Anything else of the person's Atelier stays out of the browser's reach. The refusal to send back, for a request.
+ * Whether a side panel may send this JSON-RPC message: a request for a method the panel may call (panelMayCall), or a
+ * cancel. The person's account, keys, settings and folders stay out of the browser's reach. The refusal to send back,
+ * for a request.
  */
 export function panelGate(message: unknown): { pass: true } | { pass: false; refusal?: object } {
   if (!message || typeof message !== 'object') return { pass: false };
@@ -178,7 +185,7 @@ export function panelGate(message: unknown): { pass: true } | { pass: false; ref
   if (m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { pass: false };
   const request = typeof m.id === 'number' || typeof m.id === 'string';
   if (!request) return { pass: m.method === '$/cancel' };
-  if (PANEL_ALLOWED.has(m.method)) return { pass: true };
+  if (panelMayCall(m.method)) return { pass: true };
   return { pass: false, refusal: { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `${m.method} isn't available from the browser's side panel.` } } };
 }
 
@@ -248,7 +255,7 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
           link = options.openPanel
             ? options.openPanel(
                 (message) => {
-                  if (panelHears(message)) toPanel(id, { message });
+                  for (const part of panelParts(message)) toPanel(id, part);
                 },
                 () => {
                   if (panels.get(id) !== link) return;
@@ -270,6 +277,13 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
         link?.close();
         return;
       }
+      if (panel.reveal && typeof panel.reveal === 'object') {
+        const { session, settings } = panel.reveal;
+        return options.revealFromPanel?.({
+          ...(typeof session === 'string' && /^[\w-]{1,100}$/.test(session) ? { session } : {}),
+          ...(typeof settings === 'string' && /^[\w-]{1,60}$/.test(settings) ? { settings } : {}),
+        });
+      }
       if (!('message' in panel)) return;
       if (!link) return toPanel(id, { closed: true });
       const gate = panelGate(panel.message);
@@ -278,7 +292,8 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
     };
     client.on('data', (chunk: string) => {
       lines += chunk;
-      if (lines.length > 32 * 1024 * 1024) return void client.destroy();
+      // A file sent from the side panel (files.upload) can be up to 46 MB of base64.
+      if (lines.length > 64 * 1024 * 1024) return void client.destroy();
       let end: number;
       while ((end = lines.indexOf('\n')) >= 0) {
         const line = lines.slice(0, end);

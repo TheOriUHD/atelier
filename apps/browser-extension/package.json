@@ -12,7 +12,7 @@
     "build:store": "node scripts/build.mjs --store"
   },
   "dependencies": {
-    "@atelier/client": "workspace:*",
+    "@atelier/ui": "workspace:*",
     "@atelier/protocol": "workspace:*"
   },
   "devDependencies": {

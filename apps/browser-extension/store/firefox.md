@@ -5,7 +5,7 @@ package with `node apps/browser-extension/scripts/build.mjs --firefox --store`:
 
 - `apps/browser-extension/out/atelier-for-firefox-<version>.zip`: the add-on
 - `apps/browser-extension/out/atelier-for-firefox-<version>-source.zip`: the source AMO's reviewers build it from
-  (`npm install && npm run build` gives the same `worker.js` and `panel.js` byte for byte; `store/firefox-source-readme.md` is its README)
+  (`pnpm install --frozen-lockfile && pnpm run build` gives every file of the add-on byte for byte; `store/firefox-source-readme.md` is its README)
 
 Screenshots: `store/images/firefox-1.jpg`, `firefox-2.jpg`, `firefox-3.jpg` (1280×800; `node apps/browser-extension/store/render.mjs`
 draws them from `store/shots.html`). The icon is the manifest's `icon-128.png`.
@@ -130,8 +130,9 @@ Atelier for Firefox is the browser side of the Atelier desktop app (https://atel
 https://github.com/TheOriUHD/atelier, folder apps/browser-extension). It does nothing on its own: it connects through
 native messaging to the host `dev.atelier.browser`, which the Atelier desktop app (0.10.7 or later) registers for
 Firefox, and runs the calls the app sends, only in tabs it opened itself and in a tab the person shares from its sidebar.
-The sidebar (sidepanel.html, panel.js) is a small chat client: its messages go over the same native messaging port to the
-desktop app, which allows it only a short list of chat calls. Without the app it retries the connection once a
+The sidebar (panel.html, assets/) is the Atelier app's own chat interface (React, built by vite): its messages go over the
+same native messaging port to the desktop app, which refuses from it anything about the account, settings, keys and
+folders. Without the app it retries the connection once a
 minute and does nothing else.
 
 To try it: install Atelier from https://atelierhq.dev/download/ (0.10.7 or later; until 0.10.7 is out, set Settings › System ›
@@ -142,7 +143,9 @@ and the answer comes back in the app.
 Permissions:
 - nativeMessaging: its only connection, to the Atelier desktop app on the same computer
 - tabs, tabGroups: opens its own background tabs, groups them per chat, reads their address and title, closes them;
-  shows the title of the tab in front in the sidebar, and uses that tab only once the person shares it by writing there
+  shows the title of the tab in front in the sidebar, and uses that tab only once the person shares it by writing there;
+  that tab goes in an orange group ("Atelier", then the chat's name), taken away again if the sidebar closes before a
+  message was sent
 - scripting: reads a page's text and elements in its own tabs, does clicks and typing there, shows the orange glow and
   the label with its current step, and keeps links that would open a new tab in the same tab
 - webNavigation: notices a new page loading in one of its own tabs, to apply that same-tab rule and show the glow again
@@ -153,7 +156,8 @@ Permissions:
 Data: page content leaves the browser only to the desktop app over native messaging (declared in
 data_collection_permissions); the add-on has no network requests, analytics or remote code of its own.
 
-Source: worker.js and panel.js are the TypeScript in the attached source package bundled by esbuild 0.28.2, not
-minified; panel.js includes zod and zustand from npm (pinned in package.json). Build with `npm install && npm run build`
-(Node 20 or newer); `apps/browser-extension/out/firefox/worker.js` and `panel.js` are then identical to the ones in the
-upload. The README in the package lists what each file does.
+Source: worker.js is the TypeScript in the attached source package bundled by esbuild 0.28.2, not minified. The sidebar
+(panel.html and assets/) is the Atelier app's interface (packages/ui) built by vite 8.3.4, minified; most files in
+assets/ are the code highlighter's languages and the diagram renderer's parts, loaded only when a reply needs them. Build
+with `pnpm install --frozen-lockfile && pnpm run build` (Node 22 or newer, pnpm 11.22.0): every file in
+`apps/browser-extension/out/firefox/` is then identical to the upload. The README in the package says what each part is.

@@ -1,0 +1,24 @@
+// The browser extension's side panel (Chrome's side panel, Firefox's sidebar): the app's own chat, built into the
+// extension by vite.panel.config.ts. See panel-app.tsx.
+import '../styles.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '../lib/queries.ts';
+import { Toaster, TooltipProvider } from '../components/ui/index.ts';
+import { PanelRoot } from './panel-app.tsx';
+import { getTransport } from '../lib/platform.ts';
+
+// Connects at once: the panel shows the chat once the app has answered.
+getTransport();
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <PanelRoot />
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

@@ -1,5 +1,5 @@
-// Builds the extension from one source: the worker and the side panel bundled with esbuild, the panel's page and styles,
-// the manifest and the icon.
+// Builds the extension from one source: the worker bundled with esbuild, the side panel (the app's own chat,
+// packages/ui/src/panel) built by vite, the manifest and the icon.
 //
 //   node scripts/build.mjs                     Atelier for Chrome, unpacked, into dist/ (the desktop app ships it as a
 //                                              resource: Settings › Computer use › Browser shows where, for "Load unpacked")
@@ -11,19 +11,21 @@
 //                                              and the source package reviewers rebuild it from, out/atelier-for-firefox-<v>-source.zip
 //
 // The Firefox build is the same code with a manifest of Firefox's own (store/firefox.md says why each part is there).
-// The panel bundles two of the repository's packages, @atelier/protocol and @atelier/client, from their sources.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const store = process.argv.includes('--store');
 const firefox = process.argv.includes('--firefox');
 const out = join(root, firefox ? (store ? 'out/firefox' : 'dist-firefox') : store ? 'out/store' : 'dist');
-/** The repository's packages the panel uses, from their sources (in the AMO source package laid out the same way). */
+/** The repository's packages the extension uses, from their sources (in the AMO source package laid out the same way). */
 const packages = join(root, '..', '..', 'packages');
+/** The app's UI, whose side panel page (vite.panel.config.ts) the extension carries. */
+const ui = join(packages, 'ui');
 
 /** Atelier for Firefox's add-on id: packages/protocol/src/browser.ts FIREFOX_EXTENSION_ID, which the desktop's host allows. */
 const FIREFOX_ID = 'atelier@atelierhq.dev';
@@ -61,9 +63,9 @@ async function main() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   await build({
-    entryPoints: { worker: join(root, 'src/worker.ts'), panel: join(root, 'src/panel.ts') },
+    entryPoints: { worker: join(root, 'src/worker.ts') },
     outdir: out,
-    alias: { '@atelier/protocol': join(packages, 'protocol', 'src', 'index.ts'), '@atelier/client': join(packages, 'client', 'src', 'index.ts') },
+    alias: { '@atelier/protocol': join(packages, 'protocol', 'src', 'index.ts') },
     // Paths in the bundle's comments are from here, wherever the build is started: the same worker.js from the source package.
     absWorkingDir: root,
     bundle: true,
@@ -73,17 +75,15 @@ async function main() {
     legalComments: 'none',
     logLevel: 'warning',
   });
-  // pnpm keeps a library in node_modules/.pnpm/<name>@<version>/node_modules/<name>, npm in node_modules/<name>: the bundle
-  // names each file's path in a comment, so write it the npm way, and the source package's npm build gives the same panel.js.
-  const panelJs = join(out, 'panel.js');
-  writeFileSync(panelJs, readFileSync(panelJs, 'utf8').replace(/node_modules\/\.pnpm\/[^/\s]+\/node_modules\//g, 'node_modules/'));
+  // The side panel: the app's chat, built by the UI package's own vite (its page panel.html and its assets/).
+  const vite = await import(pathToFileURL(createRequire(join(ui, 'package.json')).resolve('vite')).href);
+  await vite.build({ root: ui, configFile: join(ui, 'vite.panel.config.ts'), logLevel: 'warn' });
+  for (const entry of readdirSync(join(ui, 'dist-panel'))) cpSync(join(ui, 'dist-panel', entry), join(out, entry), { recursive: true });
   const base = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
   const manifest = firefox ? firefoxManifest(base) : base;
   if (store) delete manifest.key;
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   cpSync(join(root, 'icon-128.png'), join(out, 'icon-128.png'));
-  cpSync(join(root, 'src', 'sidepanel.html'), join(out, 'sidepanel.html'));
-  cpSync(join(root, 'src', 'panel.css'), join(out, 'panel.css'));
 
   if (store && !firefox) zip(join(root, 'out', `atelier-for-chrome-${manifest.version}.zip`), out);
   else if (store && firefox) {
@@ -100,9 +100,23 @@ function zip(file, cwd, entries = ['.']) {
 }
 
 /**
- * addons.mozilla.org reviews bundled code from its source: the extension's own files, the two packages of the repository
- * it bundles (@atelier/protocol and @atelier/client), the build script and the pinned esbuild and libraries, laid out as
- * in the repository so the same command builds the same worker.js and panel.js (store/firefox-source-readme.md says how).
+ * The repository's lockfile for the source package: the importers of its members only, and an empty root (its own
+ * package.json has no dependencies). The rest (the libraries and their versions) stays as it is: pnpm installs from it
+ * what these members need, as `--frozen-lockfile` checks.
+ */
+export function lockfileFor(lock, members) {
+  const start = lock.indexOf('\nimporters:\n');
+  const end = lock.indexOf('\npackages:\n');
+  const blocks = lock.slice(start + '\nimporters:\n'.length, end).split(/\n(?=  \S)/);
+  const kept = blocks.filter((block) => members.includes(block.trim().split(':')[0]));
+  return `${lock.slice(0, start)}\nimporters:\n\n  .: {}\n\n${kept.map((b) => b.replace(/^\n+|\n+$/g, '')).join('\n\n')}\n${lock.slice(end)}`;
+}
+
+/**
+ * addons.mozilla.org reviews bundled code from its source: the extension's own files, the repository's packages it
+ * bundles (@atelier/protocol for the worker; the side panel is the app's UI, @atelier/ui with @atelier/client and
+ * @atelier/protocol), the build script and the pinned esbuild, vite and libraries, laid out as in the repository so the
+ * same command builds the same files (store/firefox-source-readme.md says how).
  */
 function sourcePackage(version) {
   const repo = join(root, '..', '..');
@@ -110,20 +124,30 @@ function sourcePackage(version) {
   rmSync(staging, { recursive: true, force: true });
   const ext = join(staging, 'apps', 'browser-extension');
   mkdirSync(join(ext, 'scripts'), { recursive: true });
-  const notTests = (path) => !path.endsWith('.test.ts') && !path.endsWith('.test.tsx');
+  const notTests = (path) => !/\.test\.tsx?$/.test(path) && !path.includes(`${join('src', 'test')}`);
   cpSync(join(root, 'src'), join(ext, 'src'), { recursive: true, filter: notTests });
   for (const file of ['manifest.json', 'icon-128.png', 'tsconfig.json']) cpSync(join(root, file), join(ext, file));
-  // esbuild reads the TypeScript settings, so the build there must see the same ones.
+  // esbuild and vite read the TypeScript settings, so the build there must see the same ones.
   cpSync(join(repo, 'tsconfig.base.json'), join(staging, 'tsconfig.base.json'));
   cpSync(join(root, 'scripts', 'build.mjs'), join(ext, 'scripts', 'build.mjs'));
   for (const name of ['protocol', 'client']) cpSync(join(repo, 'packages', name, 'src'), join(staging, 'packages', name, 'src'), { recursive: true, filter: notTests });
-  // The libraries those packages use, at the versions the repository pins.
-  const pinned = (name, dependency) => JSON.parse(readFileSync(join(repo, 'packages', name, 'package.json'), 'utf8')).dependencies[dependency];
-  const esbuild = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies.esbuild;
+  const uiTo = join(staging, 'packages', 'ui');
+  for (const entry of ['src', 'theme', 'public', 'panel.html', 'vite.panel.config.ts', 'tsconfig.json']) {
+    if (existsSync(join(ui, entry))) cpSync(join(ui, entry), join(uiTo, entry), { recursive: true, filter: notTests });
+  }
+  for (const name of ['protocol', 'client', 'ui']) cpSync(join(repo, 'packages', name, 'package.json'), join(staging, 'packages', name, 'package.json'));
+  cpSync(join(root, 'package.json'), join(ext, 'package.json'));
+  // pnpm, as in the repository, with the repository's lockfile: the same libraries at the same versions in the same
+  // layout, which a build of 500 chunks needs to come out the same (npm's layout orders some chunks differently).
+  const repoPackage = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
   writeFileSync(
     join(staging, 'package.json'),
-    `${JSON.stringify({ name: 'atelier-for-firefox-source', version, private: true, type: 'module', license: 'PolyForm-Noncommercial-1.0.0', scripts: { build: 'node apps/browser-extension/scripts/build.mjs --firefox --store' }, devDependencies: { esbuild, zod: pinned('protocol', 'zod'), zustand: pinned('client', 'zustand') } }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'atelier-for-firefox-source', version, private: true, type: 'module', license: 'PolyForm-Noncommercial-1.0.0', packageManager: repoPackage.packageManager, scripts: { build: 'node apps/browser-extension/scripts/build.mjs --firefox --store' } }, null, 2)}\n`,
   );
+  const members = ['packages/protocol', 'packages/client', 'packages/ui', 'apps/browser-extension'];
+  const workspace = readFileSync(join(repo, 'pnpm-workspace.yaml'), 'utf8').replace(/^packages:\n(?: {2}- .*\n)+/m, `packages:\n${members.map((m) => `  - ${m}\n`).join('')}`);
+  writeFileSync(join(staging, 'pnpm-workspace.yaml'), workspace);
+  writeFileSync(join(staging, 'pnpm-lock.yaml'), lockfileFor(readFileSync(join(repo, 'pnpm-lock.yaml'), 'utf8'), members));
   cpSync(join(root, 'store', 'firefox-source-readme.md'), join(staging, 'README.md'));
   zip(join(root, 'out', `atelier-for-firefox-${version}-source.zip`), staging);
   rmSync(staging, { recursive: true, force: true });

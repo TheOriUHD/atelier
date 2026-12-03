@@ -18,7 +18,7 @@ import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
 import { basename, join, normalize, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
-import { APP, AppTier, artifactRuntimeCsp, blobHeaders, blobResponse, ComputerApp, ComputerMode, shortcutBindings, ShortcutPrefs, toAccelerator, type BrowserMethods, type ControllerMethods, type ShortcutBindings, type ShortcutId } from '@atelier/protocol';
+import { APP, AppTier, artifactRuntimeCsp, blobHeaders, blobResponse, ComputerApp, ComputerMode, shortcutBindings, ShortcutPrefs, toAccelerator, type BrowserMethods, type ControllerMethods, type PanelReveal, type ShortcutBindings, type ShortcutId } from '@atelier/protocol';
 import type { BackendToMain, MainToBackend, MenuCommand } from './bridge.ts';
 
 import { BROWSER_PARTITION, attachGuest, fetchFavicon, hardenWebview, prepareBrowserSession, type BrowserEvents } from './browser.ts';
@@ -1230,7 +1230,7 @@ let browserBridge: BrowserBridge | null = null;
 const browserExtensionDir = app.isPackaged ? join(process.resourcesPath, 'browser-extension') : join(import.meta.dirname, '..', '..', 'browser-extension', 'dist');
 /**
  * The browser extension's side panel: a connection of its own to the backend (or in server mode to the relay), signed in
- * as this app is, like one of its windows. The bridge lets only the panel's own calls through (PANEL_METHODS).
+ * as this app is, like one of its windows. The bridge refuses what the panel may not call (panelMayCall).
  */
 function openPanel(deliver: (message: unknown) => void, ended: () => void): PanelLink | string {
   if (connection?.mode !== 'local' && connection?.mode !== 'server') return 'Open the Atelier app and choose where it runs first.';
@@ -1256,6 +1256,19 @@ function openPanel(deliver: (message: unknown) => void, ended: () => void): Pane
   };
 }
 
+/** The side panel's "Open in Atelier" and "Settings": the app's window comes forward on that chat or settings page. */
+function revealFromPanel(reveal: PanelReveal): void {
+  if (!app.isReady() || !registeredIpc) return;
+  const route = reveal.session ? `#/chat/${reveal.session}` : reveal.settings ? `#/?settings=${reveal.settings}` : '#/';
+  const win = atelierWindows()[0];
+  if (!win) return void createWindow(route);
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+  app.focus({ steal: true });
+  void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(route)}`).catch(() => undefined);
+}
+
 function startBrowser(): void {
   try {
     browserBridge = startBrowserBridge({
@@ -1266,6 +1279,7 @@ function startBrowser(): void {
       register: !process.env.ATELIER_CONFIG_DIR || process.env.ATELIER_BROWSER_REGISTER === '1',
       log: logMain,
       openPanel,
+      revealFromPanel,
     });
   } catch (error) {
     logMain(`Atelier for Chrome couldn't start: ${describe(error)}`);

@@ -55,8 +55,8 @@ tasks the person gives Atelier.
 |---|---|
 | `nativeMessaging` | The extension's only connection: it talks to the Atelier desktop app on the same computer, which registers the native host `dev.atelier.browser`. |
 | `tabs` | Opens its own background tabs, reads their title, address and loading state, navigates them and closes them when the task ends. Of the person's own tabs it uses only the one they share from the side panel (shown in the panel's header), and never closes it. |
-| `sidePanel` | Shows Atelier's chat in Chrome's side panel when the person clicks the toolbar button. |
-| `tabGroups` | Keeps each chat's tabs together in a collapsed orange group named after the chat, apart from the person's tabs. |
+| `sidePanel` | Shows Atelier's chat in Chrome's side panel when the person clicks the toolbar button. The panel's code highlighter runs WebAssembly, which is why the manifest's extension-page policy allows `'wasm-unsafe-eval'`; no code is loaded from anywhere. |
+| `tabGroups` | Keeps each chat's tabs together in an orange group named after the chat, apart from the person's tabs. The tab the person uses the side panel in goes in such a group too ("Atelier", then the chat's name); it is taken out again if they close the panel without sending anything. |
 | `debugger` | Sends trusted clicks, typing and scrolling to pages in its own tabs and takes screenshots of those tabs while they are in the background (the DevTools Protocol's Input and Page domains). Only in its own tabs and the tab shared from the side panel; Chrome shows its "started debugging" bar meanwhile. |
 | `scripting` | Reads a page's text and its links, buttons and fields in its own tabs and the tab shared from the side panel, makes links there that would open a new tab open in the same tab, so nothing comes to the front, and shows the orange glow and the label with its current step in the tab it works in. |
 | `webNavigation` | Notices a new page loading in one of its own tabs, to apply that same-tab rule and show the glow and the label again. |

@@ -165,17 +165,24 @@ by itself within a few hours, or at once with **Update** on `chrome://extensions
 
 #### The side panel
 
-Click the Atelier button in the toolbar to open Atelier in the browser's side panel, next to the page you are on. Write
-there to chat about that page: the first message starts a chat in the Atelier app and shares that one tab with it, so
-the assistant reads it and, when you ask, acts in it instead of opening the page again. Everything above still holds
-for the tabs it opens itself; your shared tab is the one exception, and it never closes it. The reply streams in the
-panel with what it is doing, questions and permission asks show there too, and **Stop** ends the run.
+Click the Atelier button in the toolbar to open Atelier in the browser's side panel, next to the page you are on. It is
+the app's own chat: the message box has **+** (files, research, connectors), the permission mode, the model and its
+effort, and dictation, and replies, steps, questions and permission cards show as they do in the app. **Stop** ends a run.
 
-Each tab keeps its own chat: switch tabs and the panel shows that tab's chat, or an empty one. **+** starts a new chat
-for the tab and stops sharing it with the old one. The chats are normal chats, so you can go on in them in the app,
-where pictures and artifacts also show. The panel needs the Atelier app running and signed in, works the same with a
-server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel. In Firefox the button opens
-Firefox's sidebar with the same panel.
+- **About this tab.** The first message starts a chat and shares the tab you are on with it, so the assistant reads it
+  and, when you ask, acts in it instead of opening the page again. Everything above still holds for the tabs it opens
+  itself; your shared tab is the one exception, and it never closes it.
+- **A tab group.** Using the panel in a tab puts the tab in an orange group named **Atelier**; once the chat has a name,
+  the group takes it, and tabs the assistant opens for that chat join it. Close the panel (or go to another tab) before
+  sending anything and the group goes again; the tab stays where it was. A tab already in a group of your own stays there.
+- **Each tab keeps its chat.** Switch tabs and the panel shows that tab's chat, or a new one. **New session** starts over
+  for the tab and stops sharing it with the old chat. **Recent sessions** lists your chats: pick one to go on with it
+  next to this tab. **⋯ › Open in the Atelier app** shows the chat in the app, where everything else is.
+
+The chats are ordinary chats, in the app's sidebar like any other. The panel needs the Atelier app running and signed
+in, works the same with a server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel.
+Settings, providers, your account and folders stay in the app: the panel can't change them. Pictures and artifacts in a
+chat open in the app. In Firefox the button opens Firefox's sidebar with the same panel.
 
 ### Atelier for Firefox
 

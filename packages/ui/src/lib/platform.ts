@@ -2,6 +2,7 @@
  * Surface-specific plumbing: how the UI reaches the backend and how blobs are addressed.
  * Desktop talks over a MessagePort brokered by the preload; web uses a reconnecting WebSocket.
  */
+import { inExtension, panelTransport } from '../panel/link.ts';
 import { APP, type AppTier, type BrowserStatus, type ComputerApp, type ComputerSettings, type ComputerStatus, type DeviceLending, type RpcMessage, type Transport } from '@atelier/protocol';
 
 export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'lock' | 'report-issue' | 'request-feature';
@@ -398,7 +399,8 @@ function webSocketTransport(): ReconnectingTransport {
 
 let transport: ReconnectingTransport | null = null;
 export function getTransport(): ReconnectingTransport {
-  transport ??= desktop ? desktopTransport(desktop) : webSocketTransport();
+  // The browser extension's side panel reaches the backend through the extension (src/panel/link.ts).
+  transport ??= desktop ? desktopTransport(desktop) : inExtension ? panelTransport() : webSocketTransport();
   return transport;
 }
 

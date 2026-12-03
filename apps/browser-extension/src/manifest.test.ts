@@ -8,15 +8,17 @@ const chrome = manifest as Record<string, unknown> & { permissions: string[] };
 
 describe('the side panel in each browser’s manifest', () => {
   it('Chrome: the toolbar button and the side panel, with the permission it needs', () => {
-    expect(chrome.side_panel).toEqual({ default_path: 'sidepanel.html' });
+    expect(chrome.side_panel).toEqual({ default_path: 'panel.html' });
     expect(chrome.action).toMatchObject({ default_title: 'Open Atelier' });
     expect(chrome.permissions).toContain('sidePanel');
     expect((chrome.description as string).length).toBeLessThanOrEqual(132);
+    // The panel's code highlighter runs WebAssembly; nothing else is loosened.
+    expect(chrome.content_security_policy).toEqual({ extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" });
   });
 
   it('Firefox: the same page as its sidebar, without Chrome’s keys and permissions', () => {
     const firefox = firefoxManifest(chrome) as Record<string, unknown> & { permissions: string[] };
-    expect(firefox.sidebar_action).toEqual({ default_panel: 'sidepanel.html', default_title: 'Atelier', default_icon: chrome.icons, open_at_install: false });
+    expect(firefox.sidebar_action).toEqual({ default_panel: 'panel.html', default_title: 'Atelier', default_icon: chrome.icons, open_at_install: false });
     expect(firefox.side_panel).toBeUndefined();
     expect(firefox.key).toBeUndefined();
     expect(firefox.permissions).not.toContain('sidePanel');

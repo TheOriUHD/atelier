@@ -54,6 +54,7 @@ declare namespace chrome {
     function remove(tabId: number | number[]): Promise<void>;
     function goBack(tabId: number): Promise<void>;
     function group(options: { tabIds: number | number[]; groupId?: number; createProperties?: { windowId?: number } }): Promise<number>;
+    function ungroup(tabIds: number | number[]): Promise<void>;
     const onUpdated: Event<(tabId: number, change: { status?: string; url?: string; title?: string }, tab: Tab) => void>;
     const onRemoved: Event<(tabId: number) => void>;
     const onActivated: Event<(info: { tabId: number; windowId: number }) => void>;

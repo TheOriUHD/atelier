@@ -191,26 +191,75 @@ export interface BrowserFocus {
  * same as one of the app's windows, carried on the extension's native messaging connection as `panel` messages:
  *
  *   extension → app   { panel: { id, open: true } }        a panel opened: the app opens a backend connection for it
- *                     { panel: { id, message } }           a JSON-RPC message from the panel (only PANEL_METHODS)
+ *                     { panel: { id, message } }           a JSON-RPC message from the panel (panelMayCall)
+ *                     { panel: { id, reveal } }            show this chat (or a settings page) in the app's window
  *                     { panel: { id, close: true } }       the panel closed
  *   app → extension   { panel: { id, opened: true } }      ready: its calls go through
  *                     { panel: { id, message } }           a JSON-RPC message to the panel (answers and events)
+ *                     { panel: { id, part, last? } }       a message too long for one native message, in pieces
  *                     { panel: { id, closed: true, problem? } }   no connection (the app isn't signed in), or it ended
+ *
+ * The browser takes at most 1 MB in one message from the app, and a chat's snapshot can be longer: the app sends such a
+ * message as its JSON text in parts of PANEL_PART characters, and the extension puts them together.
  *
  * An app older than this ignores `panel` messages: the panel says so when no `opened` comes.
  */
 export interface BrowserPanelEnvelope {
-  panel: { id: string; open?: true; opened?: true; close?: true; closed?: true; problem?: string; message?: unknown };
+  panel: {
+    id: string;
+    open?: true;
+    opened?: true;
+    close?: true;
+    closed?: true;
+    problem?: string;
+    message?: unknown;
+    part?: string;
+    last?: true;
+    reveal?: PanelReveal;
+  };
 }
 
+/** What the panel asks the app's window to show: a chat, or a page of its settings. */
+export interface PanelReveal {
+  session?: string;
+  settings?: string;
+}
+
+/** Characters of a message's JSON in one part (escaped, at most 6 bytes each: well under the browser's 1 MB). */
+export const PANEL_PART = 120_000;
+
 /**
- * The backend calls a panel may make: start a chat, follow it, send, stop, answer its questions. Nothing else of the
- * person's Atelier (settings, other chats, files, accounts) is reachable from the browser: the app refuses the rest.
+ * The panel is the app's own chat, so it calls what a chat window calls. What it may not: anything about the account and
+ * its sign-in, the server, other people, the person's providers, keys and settings, folders, terminals, git and
+ * plugins. Those stay in the app, where the person sees them; the app refuses them from the browser.
  */
-export const PANEL_METHODS = ['sessions.create', 'sessions.subscribe', 'sessions.unsubscribe', 'artifacts.list', 'chat.send', 'chat.queue', 'chat.stop', 'chat.respond'] as const;
-export type PanelMethod = (typeof PANEL_METHODS)[number];
-/** The backend events a panel hears: its chat's run, and that the chat changed, went or the person was signed out. */
-export const PANEL_EVENTS = ['session.event', 'sessions.changed', 'sessions.removed', 'auth.signedOut', 'lock.changed'] as const;
+const PANEL_DENIED_PREFIXES = [
+  'auth.', 'lock.', 'network.', 'account.', 'devices.', 'users.', 'invites.', 'audit.', 'server.', 'oidc.', 'secrets.',
+  'chatgptChat.', 'chatgpt.', 'copilot.', 'shares.', 'claudeCode.', 'openrouter.', 'privacy.', 'ssh.', 'github.',
+  'codespaces.', 'git.', 'terminals.', 'developer.', 'personalProviders.chatgptChat.',
+];
+const PANEL_ALLOWED_IN_DENIED = new Set([
+  'auth.status', 'lock.status', 'account.get', 'chatgptChat.status', 'chatgpt.status', 'copilot.status', 'claudeCode.status',
+  'openrouter.status', 'personalProviders.chatgptChat.status',
+]);
+const PANEL_DENIED = new Set([
+  'app.launch', 'instructions.set', 'settings.set', 'settings.reset', 'prefs.reset',
+  'providers.detect', 'providers.test', 'providers.save', 'providers.remove',
+  'imageProviders.detect', 'imageProviders.test', 'imageProviders.tryImage', 'imageProviders.trySound', 'imageProviders.save', 'imageProviders.remove', 'imageProviders.parseWorkflow',
+  'personalProviders.detect', 'personalProviders.test', 'personalProviders.save', 'personalProviders.remove', 'personalProviders.probeTools',
+  'personalImageProviders.detect', 'personalImageProviders.test', 'personalImageProviders.save', 'personalImageProviders.remove',
+  'models.probeTools', 'plugins.setEnabled', 'plugins.install', 'plugins.uninstall', 'skills.install', 'skills.uninstall',
+  'workspaces.addLocal', 'workspaces.addSsh', 'workspaces.addCodespace', 'workspaces.trust', 'workspaces.remove',
+  'connectors.save', 'connectors.remove', 'connectors.import', 'mcp.import', 'memory.import',
+  'decisions.testService', 'decisions.saveService', 'decisions.removeService', 'decisions.resetComparison', 'limits.everyone',
+]);
+
+/** Whether the side panel may call this backend method. */
+export function panelMayCall(method: string): boolean {
+  if (PANEL_DENIED.has(method)) return false;
+  if (PANEL_ALLOWED_IN_DENIED.has(method)) return true;
+  return !PANEL_DENIED_PREFIXES.some((prefix) => method.startsWith(prefix));
+}
 
 /** The tab a side-panel chat is about, as its hidden note tells the model. */
 export interface PanelTab {

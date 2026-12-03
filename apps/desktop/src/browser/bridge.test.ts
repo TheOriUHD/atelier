@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BROWSER_EXTENSION_IDS, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, FIREFOX_EXTENSION_ID } from '@atelier/protocol';
-import { browserHomes, hostManifest, hostScript, panelGate, panelHears, startBrowserBridge, type BrowserBridge } from './bridge.ts';
+import { browserHomes, hostManifest, hostScript, panelGate, panelParts, startBrowserBridge, type BrowserBridge } from './bridge.ts';
 import { frame, readFrames } from './host.ts';
 
 const dirs: string[] = [];
@@ -220,21 +220,30 @@ describe('Atelier for Chrome: the host’s framing', () => {
 });
 
 describe('Atelier for Chrome: the side panel’s connection', () => {
-  it('lets through only the panel’s own calls and the events it needs', () => {
-    expect(panelGate({ jsonrpc: '2.0', id: 1, method: 'chat.send', params: {} })).toEqual({ pass: true });
-    expect(panelGate({ jsonrpc: '2.0', id: 'a', method: 'sessions.subscribe', params: {} })).toEqual({ pass: true });
+  it('lets through what a chat window calls, and refuses the account, keys, settings and folders', () => {
+    for (const method of ['chat.send', 'sessions.subscribe', 'sessions.list', 'sessions.update', 'models.list', 'prefs.get', 'settings.get', 'files.upload', 'dictation.start', 'auth.status', 'account.get']) {
+      expect(panelGate({ jsonrpc: '2.0', id: 1, method, params: {} })).toEqual({ pass: true });
+    }
     expect(panelGate({ jsonrpc: '2.0', method: '$/cancel', params: { id: 1 } })).toEqual({ pass: true });
-    // Nothing else of the person's Atelier: settings, other chats, accounts, files.
-    for (const method of ['settings.set', 'sessions.list', 'auth.logout', 'files.upload', 'providers.list']) {
+    for (const method of ['settings.set', 'auth.logout', 'account.changePassword', 'users.create', 'providers.save', 'secrets.list', 'workspaces.addLocal', 'terminals.open', 'git.push', 'server.update', 'plugins.install', 'personalProviders.chatgptChat.open']) {
       expect(panelGate({ jsonrpc: '2.0', id: 3, method, params: {} })).toEqual({ pass: false, refusal: { jsonrpc: '2.0', id: 3, error: { code: -32601, message: expect.stringContaining(method) } } });
     }
     expect(panelGate({ jsonrpc: '2.0', method: 'sessions.typing', params: {} })).toEqual({ pass: false });
     expect(panelGate('chat.send')).toEqual({ pass: false });
     expect(panelGate({ id: 1, method: 'chat.send' })).toEqual({ pass: false });
-    expect(panelHears({ jsonrpc: '2.0', id: 1, result: {} })).toBe(true);
-    expect(panelHears({ jsonrpc: '2.0', method: 'session.event', params: {} })).toBe(true);
-    expect(panelHears({ jsonrpc: '2.0', method: 'settings.changed', params: {} })).toBe(false);
-    expect(panelHears({ jsonrpc: '2.0', method: 'sessions.added', params: {} })).toBe(false);
+  });
+
+  it('sends a message longer than the browser takes in one in parts', () => {
+    const small = { jsonrpc: '2.0', id: 1, result: { ok: true } };
+    expect(panelParts(small)).toEqual([{ message: small }]);
+    const big = { jsonrpc: '2.0', id: 2, result: { text: 'é"\\'.repeat(200_000) } };
+    const parts = panelParts(big);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.slice(0, -1).every((p) => !p.last)).toBe(true);
+    expect(parts.at(-1)!.last).toBe(true);
+    // Each part, as the native message it goes in, stays well under the browser's 1 MB.
+    for (const part of parts) expect(Buffer.byteLength(JSON.stringify({ panel: { id: 'p', ...part } }))).toBeLessThan(1_000_000);
+    expect(JSON.parse(parts.map((p) => p.part).join(''))).toEqual(big);
   });
 
   if (process.platform === 'win32') return;
@@ -247,6 +256,7 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
     const config = join(home, 'c');
     const links: { posted: unknown[]; closed: boolean; deliver: (m: unknown) => void; ended: () => void }[] = [];
     let refuse = '';
+    const revealed: unknown[] = [];
     const bridge = startBrowserBridge({
       configDir: config,
       executable: '/bin/atelier',
@@ -258,6 +268,7 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
         links.push(link);
         return { post: (m) => void link.posted.push(m), close: () => void (link.closed = true) };
       },
+      revealFromPanel: (reveal) => void revealed.push(reveal),
     });
     bridges.push(bridge);
     const token = readFileSync(join(config, 'run', 'browser.token'), 'utf8');
@@ -281,22 +292,32 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
     expect(heard.shift()).toEqual({ panel: { id: 'p1', opened: true } });
     expect(links).toHaveLength(1);
 
-    // A call of its own goes through; anything else is answered with a refusal and never reaches the backend.
+    // A chat's call goes through; a refused one is answered here and never reaches the backend.
     send({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 1, method: 'chat.send', params: { sessionId: 's', parts: [] } } } });
-    send({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 2, method: 'settings.get', params: {} } } });
+    send({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 2, method: 'settings.set', params: {} } } });
     await until(() => heard.length > 0 && links[0]!.posted.length > 0);
     expect(links[0]!.posted).toEqual([{ jsonrpc: '2.0', id: 1, method: 'chat.send', params: { sessionId: 's', parts: [] } }]);
-    expect(heard.shift()).toEqual({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 2, error: { code: -32601, message: expect.stringContaining('settings.get') } } } });
+    expect(heard.shift()).toEqual({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 2, error: { code: -32601, message: expect.stringContaining('settings.set') } } } });
 
-    // From the backend: answers and the chat's events go on; other events stay in the app.
+    // From the backend: answers and events go on, a long one in parts.
     links[0]!.deliver({ jsonrpc: '2.0', id: 1, result: { userMessageId: 'm' } });
-    links[0]!.deliver({ jsonrpc: '2.0', method: 'settings.changed', params: {} });
     links[0]!.deliver({ jsonrpc: '2.0', method: 'session.event', params: { sessionId: 's', seq: 1, event: {} } });
-    await until(() => heard.length >= 2);
-    expect(heard.splice(0)).toEqual([
+    const long = { jsonrpc: '2.0', id: 3, result: { text: 'x'.repeat(300_000) } };
+    links[0]!.deliver(long);
+    await until(() => heard.length >= 5);
+    expect(heard.splice(0, 2)).toEqual([
       { panel: { id: 'p1', message: { jsonrpc: '2.0', id: 1, result: { userMessageId: 'm' } } } },
       { panel: { id: 'p1', message: { jsonrpc: '2.0', method: 'session.event', params: { sessionId: 's', seq: 1, event: {} } } } },
     ]);
+    const pieces = heard.splice(0, 3) as { panel: { part: string; last?: true } }[];
+    expect(pieces.map((p) => !!p.panel.last)).toEqual([false, false, true]);
+    expect(JSON.parse(pieces.map((p) => p.panel.part).join(''))).toEqual(long);
+
+    // "Open in Atelier": the app's window is asked to show the chat; anything odd in it is left out.
+    send({ panel: { id: 'p1', reveal: { session: 'abc-1' } } });
+    send({ panel: { id: 'p1', reveal: { session: '../x', settings: 'computer' } } });
+    await until(() => revealed.length >= 2);
+    expect(revealed).toEqual([{ session: 'abc-1' }, { settings: 'computer' }]);
 
     // The backend connection ends (the app restarts its backend): the panel hears so.
     links[0]!.ended();

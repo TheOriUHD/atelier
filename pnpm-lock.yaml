@@ -94,12 +94,12 @@ importers:
 
   apps/browser-extension:
     dependencies:
-      '@atelier/client':
-        specifier: workspace:*
-        version: link:../../packages/client
       '@atelier/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@atelier/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
     devDependencies:
       esbuild:
         specifier: 0.28.2

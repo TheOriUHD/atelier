@@ -7,6 +7,7 @@
  * wait for turns of their own, unless their author asks them to join the one that runs. Only the author takes one back
  * (the host may remove anyone's).
  */
+import { sendHooks } from '../../lib/send-hooks.ts';
 import type { RefObject } from 'react';
 import { CornerDownLeft, FileText, Merge, X } from 'lucide-react';
 import { messageText, type OutboxMessage, type Part } from '@atelier/protocol';
@@ -155,7 +156,10 @@ export function useSessionSend({
       follow();
       // What the person just set in an artifact's page goes first, so the assistant reads the pick they are writing about.
       void flushArtifactStates()
-        .then(() => rpc().call(busy || shared ? 'chat.queue' : 'chat.send', { sessionId, parts, ...(options.answerWith ? { answerWith: options.answerWith } : {}) }))
+        .then(() => sendHooks.beforeSend(sessionId))
+        .then(() =>
+          rpc().call(busy || shared ? 'chat.queue' : 'chat.send', { sessionId, parts: [...parts, ...sendHooks.extraParts()], ...(options.answerWith ? { answerWith: options.answerWith } : {}) }),
+        )
         .catch((e: unknown) => {
           // Nothing is lost: what couldn't be sent goes back into the box (in co-op, and while the server installs an update).
           if (shared || updatingError(e)) putBack(parts, composer, attachments);

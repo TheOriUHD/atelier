@@ -7,6 +7,7 @@ import { toast } from '../../components/ui/index.ts';
 import { callsTo, model, resetBackend } from '../settings/test-backend.ts';
 import { Composer, type ComposerHandle } from './composer.tsx';
 import { Outbox, useSessionSend } from './outbox.tsx';
+import { sendHooks } from '../../lib/send-hooks.ts';
 import type { Attachments } from './use-attachments.ts';
 
 vi.mock('../../components/ui/index.ts', async (importOriginal) => {
@@ -123,6 +124,21 @@ describe('useSessionSend', () => {
     const idle = hook(false);
     idle.result.current.send('hello');
     await waitFor(() => expect(callsTo('chat.send')).toHaveLength(1));
+  });
+
+  it('lets the browser panel share its tab first and add its note after the message (sendHooks)', async () => {
+    const order: string[] = [];
+    sendHooks.beforeSend = async (sessionId) => void order.push(`before ${sessionId}`);
+    sendHooks.extraParts = () => [{ type: 'context', text: 'the tab' }];
+    try {
+      hook(false).result.current.send('hello');
+      await waitFor(() => expect(callsTo('chat.send')).toHaveLength(1));
+      expect(order).toEqual(['before s1']);
+      expect(callsTo('chat.send')[0]).toEqual({ sessionId: 's1', parts: [{ type: 'image', mime: 'image/png', blob: 'b1' }, { type: 'text', text: 'hello' }, { type: 'context', text: 'the tab' }] });
+    } finally {
+      sendHooks.beforeSend = async () => {};
+      sendHooks.extraParts = () => [];
+    }
   });
 
   it('says an update calmly, and puts what was typed back into the box with its files', async () => {
