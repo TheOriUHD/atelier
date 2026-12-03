@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserMethods } from '@atelier/protocol';
 import { decide } from '../permissions/engine.ts';
-import { createBrowserTool, elementLine, MAX_TABS, pageText, stepLabel, type BrowserSessionCall } from './browser.ts';
+import { createBrowserTool, elementLine, MAX_TABS, pageText, stepLabel, withRecovery, type BrowserSessionCall } from './browser.ts';
 
 const ctx = { sessionId: 's', messageId: 'm', callId: 'c', signal: new AbortController().signal, emit: () => {} };
 const text = (out: { content: { type: string; text?: string }[] }) => out.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n');
@@ -85,6 +85,17 @@ describe('Browser tool', () => {
     expect(text(out)).toContain('[4] button "Checkout"');
     expect(await tool.run({ action: 'batch', tab: 3, steps: [{ action: 'open' as never }] }, ctx)).toMatchObject({ isError: true });
     expect(await tool.run({ action: 'batch', tab: 3, steps: [] }, ctx)).toMatchObject({ isError: true, content: [{ text: 'batch needs steps.' }] });
+  });
+
+  it('says how to go on when a tab stops taking input, in a single action and in a batch', async () => {
+    const dead = () => {
+      throw new Error('Debugger is not attached to the tab with id: 3.');
+    };
+    const { call } = fake({ 'page.click': dead, 'page.read': () => ({ ...page, text: undefined }) });
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
+    expect(text(await tool.run({ action: 'click', tab: 3, ref: 4 }, ctx))).toContain('open the same page again (open with its URL)');
+    expect(text(await tool.run({ action: 'batch', tab: 3, steps: [{ action: 'click', ref: 4 }] }, ctx))).toContain('This tab stopped taking input.');
+    expect(withRecovery({ action: 'click', tab: 3 }, 'Element 4 is not a button')).toBe('Element 4 is not a button');
   });
 
   it('works in its own tabs without asking, reading or acting, until a rule says otherwise', () => {

@@ -276,7 +276,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
         last = await act(call, s);
         lines.push(`${i + 1}. ${s.summary ? `${s.summary}: done.` : `${s.action}: done.`}`);
       } catch (error) {
-        lines.push(`${i + 1}. ${s.summary ?? s.action}: FAILED: ${error instanceof Error ? error.message : String(error)}`);
+        lines.push(`${i + 1}. ${s.summary ?? s.action}: FAILED: ${withRecovery(s, error instanceof Error ? error.message : String(error))}`);
         if (i + 1 < steps.length) lines.push(`Steps ${i + 2}–${steps.length} didn't run.`);
         break;
       }
@@ -387,7 +387,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
             return textOutput(`Unknown action "${String((input as { action?: unknown }).action)}".`, true);
         }
       } catch (error) {
-        return textOutput(error instanceof Error ? error.message : String(error), true);
+        return textOutput(withRecovery(input, error instanceof Error ? error.message : String(error)), true);
       }
     },
   };
@@ -450,6 +450,16 @@ export function stepLabel(input: BrowserInput, names?: Map<number, string>): str
     default:
       return 'Working…';
   }
+}
+
+/**
+ * A failure that a tab of its own can't recover from says how to go on, so a model takes another route instead of
+ * stopping there: the same page in a new tab.
+ */
+export function withRecovery(input: Pick<BrowserInput, 'action' | 'tab'>, message: string): string {
+  if (/not attached|cannot access|no tab with id|tab was closed|target closed|detached/i.test(message))
+    return `${message}\nThis tab stopped taking input. Go on in a new one: open the same page again (open with its URL), take the refs from that tab, and carry on with the rest of the task there.`;
+  return message;
 }
 
 /** One action that changes something in a tab; where the tab is after it. */
