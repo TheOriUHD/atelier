@@ -14,7 +14,10 @@ import {
   BROWSER_HOST_NAME,
   BROWSER_PROTOCOL_VERSION,
   FIREFOX_EXTENSION_ID,
+  PANEL_EVENTS,
+  PANEL_METHODS,
   type BrowserInput,
+  type BrowserPanelEnvelope,
   type BrowserMethods,
   type BrowserStatus,
 } from '@atelier/protocol';
@@ -140,6 +143,43 @@ export interface BridgeOptions {
   register?: boolean;
   log?: (message: string) => void;
   now?: () => number;
+  /**
+   * The extension's side panel (0.4.0 on): a connection of its own to the backend for each open panel, the same as one
+   * of the app's windows gets (main: a MessagePort to the backend, or in server mode to the relay). `deliver` takes what
+   * the backend sends; `ended` says the connection went. A string instead says why there is none ("Sign in…").
+   */
+  openPanel?: (deliver: (message: unknown) => void, ended: () => void) => PanelLink | string;
+}
+
+/** One side panel's connection to the backend. */
+export interface PanelLink {
+  post(message: unknown): void;
+  close(): void;
+}
+
+const PANEL_ALLOWED = new Set<string>(PANEL_METHODS);
+const PANEL_HEARS = new Set<string>(PANEL_EVENTS);
+
+/** Whether a message from the backend goes on to a side panel: answers to its calls, and the events it needs. */
+export function panelHears(message: unknown): boolean {
+  if (!message || typeof message !== 'object') return false;
+  const m = message as { id?: unknown; method?: unknown };
+  if (typeof m.method !== 'string') return m.id !== undefined;
+  return PANEL_HEARS.has(m.method);
+}
+
+/**
+ * Whether a side panel may send this JSON-RPC message: a request for one of PANEL_METHODS, or the cancel of one.
+ * Anything else of the person's Atelier stays out of the browser's reach. The refusal to send back, for a request.
+ */
+export function panelGate(message: unknown): { pass: true } | { pass: false; refusal?: object } {
+  if (!message || typeof message !== 'object') return { pass: false };
+  const m = message as { jsonrpc?: unknown; id?: unknown; method?: unknown };
+  if (m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { pass: false };
+  const request = typeof m.id === 'number' || typeof m.id === 'string';
+  if (!request) return { pass: m.method === '$/cancel' };
+  if (PANEL_ALLOWED.has(m.method)) return { pass: true };
+  return { pass: false, refusal: { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `${m.method} isn't available from the browser's side panel.` } } };
 }
 
 /** How often, at most, the host is registered again while no browser is connected (one installed since the app started). */
@@ -191,6 +231,51 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
     let authed = false;
     let lines = '';
     let me: Connected | null = null;
+    /** This browser's open side panels, each with its connection to the backend. */
+    const panels = new Map<string, PanelLink>();
+    const toPanel = (id: string, body: Omit<BrowserPanelEnvelope['panel'], 'id'>) => {
+      if (!client.destroyed) client.write(`${JSON.stringify({ panel: { id, ...body } } satisfies BrowserPanelEnvelope)}\n`);
+    };
+    const onPanel = (panel: BrowserPanelEnvelope['panel']) => {
+      const id = typeof panel.id === 'string' ? panel.id.slice(0, 100) : '';
+      if (!id) return;
+      if (panel.open) {
+        panels.get(id)?.close();
+        panels.delete(id);
+        if (panels.size >= 20) return toPanel(id, { closed: true, problem: 'Too many Atelier panels are open in this browser.' });
+        let link: PanelLink | string;
+        try {
+          link = options.openPanel
+            ? options.openPanel(
+                (message) => {
+                  if (panelHears(message)) toPanel(id, { message });
+                },
+                () => {
+                  if (panels.get(id) !== link) return;
+                  panels.delete(id);
+                  toPanel(id, { closed: true });
+                },
+              )
+            : 'This Atelier app can’t show its chat in the browser.';
+        } catch (error) {
+          link = error instanceof Error ? error.message : String(error);
+        }
+        if (typeof link === 'string') return toPanel(id, { closed: true, problem: link });
+        panels.set(id, link);
+        return toPanel(id, { opened: true });
+      }
+      const link = panels.get(id);
+      if (panel.close) {
+        panels.delete(id);
+        link?.close();
+        return;
+      }
+      if (!('message' in panel)) return;
+      if (!link) return toPanel(id, { closed: true });
+      const gate = panelGate(panel.message);
+      if (gate.pass) link.post(panel.message);
+      else if (gate.refusal) toPanel(id, { message: gate.refusal });
+    };
     client.on('data', (chunk: string) => {
       lines += chunk;
       if (lines.length > 32 * 1024 * 1024) return void client.destroy();
@@ -225,6 +310,10 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
           if (me) me.usedAt = now();
           continue;
         }
+        if (message.panel && typeof message.panel === 'object') {
+          onPanel(message.panel as BrowserPanelEnvelope['panel']);
+          continue;
+        }
         const id = Number(message.id);
         const waiting = pending.get(id);
         if (!waiting || waiting.to.socket !== client) continue;
@@ -235,6 +324,8 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
       }
     });
     client.on('close', () => {
+      for (const link of panels.values()) link.close();
+      panels.clear();
       if (!me) return;
       const gone = me;
       connections.splice(connections.indexOf(gone), 1);

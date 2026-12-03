@@ -79,6 +79,11 @@ export interface BrowserTab {
   title: string;
   /** In `tabs.list` (0.3.0 on): the name of the tab group it is in, its chat's. */
   group?: string;
+  /**
+   * In `tabs.list` (0.4.0 on): the person's own tab, shared with the chat from Atelier's side panel. It is read and used
+   * like the chat's own tabs, but it isn't Atelier's to close, and it stays out of the chat's tab group.
+   */
+  shared?: boolean;
 }
 
 export interface BrowserPage extends BrowserTab {
@@ -176,4 +181,52 @@ export interface BrowserHello {
 /** Sent by the extension (0.3.0 on) when one of its browser's windows gets the focus: the browser the person is using now. */
 export interface BrowserFocus {
   focus: true;
+}
+
+// ---------------------------------------------------------------- the side panel (0.4.0 on)
+
+/**
+ * The extension's side panel (Chrome's side panel, Firefox's sidebar): Atelier's chat next to the page. Each open panel
+ * is a connection of its own to the desktop app's backend (or, in server mode, to the server it is signed in to), the
+ * same as one of the app's windows, carried on the extension's native messaging connection as `panel` messages:
+ *
+ *   extension → app   { panel: { id, open: true } }        a panel opened: the app opens a backend connection for it
+ *                     { panel: { id, message } }           a JSON-RPC message from the panel (only PANEL_METHODS)
+ *                     { panel: { id, close: true } }       the panel closed
+ *   app → extension   { panel: { id, opened: true } }      ready: its calls go through
+ *                     { panel: { id, message } }           a JSON-RPC message to the panel (answers and events)
+ *                     { panel: { id, closed: true, problem? } }   no connection (the app isn't signed in), or it ended
+ *
+ * An app older than this ignores `panel` messages: the panel says so when no `opened` comes.
+ */
+export interface BrowserPanelEnvelope {
+  panel: { id: string; open?: true; opened?: true; close?: true; closed?: true; problem?: string; message?: unknown };
+}
+
+/**
+ * The backend calls a panel may make: start a chat, follow it, send, stop, answer its questions. Nothing else of the
+ * person's Atelier (settings, other chats, files, accounts) is reachable from the browser: the app refuses the rest.
+ */
+export const PANEL_METHODS = ['sessions.create', 'sessions.subscribe', 'sessions.unsubscribe', 'artifacts.list', 'chat.send', 'chat.queue', 'chat.stop', 'chat.respond'] as const;
+export type PanelMethod = (typeof PANEL_METHODS)[number];
+/** The backend events a panel hears: its chat's run, and that the chat changed, went or the person was signed out. */
+export const PANEL_EVENTS = ['session.event', 'sessions.changed', 'sessions.removed', 'auth.signedOut', 'lock.changed'] as const;
+
+/** The tab a side-panel chat is about, as its hidden note tells the model. */
+export interface PanelTab {
+  tab: number;
+  url: string;
+  title: string;
+}
+
+/**
+ * The note that goes with each message sent from the side panel (a context part: the model reads it, the transcript
+ * doesn't show it): which of the person's tabs they are looking at, now shared with the chat.
+ */
+export function panelNote(tab: PanelTab): string {
+  const title = tab.title.replace(/\s+/g, ' ').trim().slice(0, 200) || 'untitled';
+  return [
+    `The person is writing from Atelier's side panel in their browser, next to their own tab ${tab.tab}: "${title}" (${tab.url.slice(0, 500)}).`,
+    `They shared that tab with this chat. When they mean "this page" or what they are looking at, use the Browser tool on tab ${tab.tab} (read it first; act in it when they ask you to) instead of opening the page again in a tab of your own. It is their tab: don't close it.`,
+  ].join(' ');
 }

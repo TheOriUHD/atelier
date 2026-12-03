@@ -37,7 +37,7 @@ import { parseShortTime, systemHourCycle, type HourCycle } from './clock.ts';
 import { createBundleSwap } from './bundle-swap.ts';
 import { createUpdates, inertUpdater, type Updater } from './updater.ts';
 import { ComputerController } from './computer/controller.ts';
-import { startBrowserBridge, type BrowserBridge } from './browser/bridge.ts';
+import { startBrowserBridge, type BrowserBridge, type PanelLink } from './browser/bridge.ts';
 import { ComputerHelper } from './computer/helper.ts';
 import { createOverlay, type ScreenOverlay } from './computer/overlay.ts';
 import { stepAside, stepBack } from './computer/step-aside.ts';
@@ -1228,6 +1228,34 @@ async function repairOwnShortcuts(): Promise<void> {
 /** Atelier for Chrome and Atelier for Firefox: the Chrome build's folder (for "Load unpacked") and the native host, started with the app. */
 let browserBridge: BrowserBridge | null = null;
 const browserExtensionDir = app.isPackaged ? join(process.resourcesPath, 'browser-extension') : join(import.meta.dirname, '..', '..', 'browser-extension', 'dist');
+/**
+ * The browser extension's side panel: a connection of its own to the backend (or in server mode to the relay), signed in
+ * as this app is, like one of its windows. The bridge lets only the panel's own calls through (PANEL_METHODS).
+ */
+function openPanel(deliver: (message: unknown) => void, ended: () => void): PanelLink | string {
+  if (connection?.mode !== 'local' && connection?.mode !== 'server') return 'Open the Atelier app and choose where it runs first.';
+  if (!backend || !backendReady) return 'Atelier is starting: try again in a moment.';
+  if (!token) return 'Sign in to the Atelier app first.';
+  const { port1, port2 } = new MessageChannelMain();
+  post({ kind: 'connect', token }, [port1]);
+  let open = true;
+  port2.on('message', (event) => deliver(event.data));
+  port2.on('close', () => {
+    if (!open) return;
+    open = false;
+    ended();
+  });
+  port2.start();
+  return {
+    post: (message) => open && port2.postMessage(message),
+    close: () => {
+      if (!open) return;
+      open = false;
+      port2.close();
+    },
+  };
+}
+
 function startBrowser(): void {
   try {
     browserBridge = startBrowserBridge({
@@ -1237,6 +1265,7 @@ function startBrowser(): void {
       // A test run with a config folder of its own leaves the person's browsers alone.
       register: !process.env.ATELIER_CONFIG_DIR || process.env.ATELIER_BROWSER_REGISTER === '1',
       log: logMain,
+      openPanel,
     });
   } catch (error) {
     logMain(`Atelier for Chrome couldn't start: ${describe(error)}`);

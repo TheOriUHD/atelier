@@ -13,6 +13,9 @@ declare namespace chrome {
     }
     const lastError: { message?: string } | undefined;
     function connectNative(application: string): Port;
+    function connect(info: { name: string }): Port;
+    const onConnect: Event<(port: Port) => void>;
+    function getURL(path: string): string;
     function getManifest(): { version: string; name: string };
     const onStartup: Event<() => void>;
     const onInstalled: Event<(details: { reason: string }) => void>;
@@ -23,6 +26,7 @@ declare namespace chrome {
   export namespace windows {
     const WINDOW_ID_NONE: number;
     function getLastFocused(): Promise<{ id?: number; focused: boolean }>;
+    function getCurrent(): Promise<{ id?: number; focused: boolean }>;
     const onFocusChanged: Event<(windowId: number) => void>;
   }
 
@@ -41,16 +45,18 @@ declare namespace chrome {
       status?: 'loading' | 'complete' | 'unloaded';
       groupId: number;
       active: boolean;
+      favIconUrl?: string;
     }
     function create(properties: { url?: string; active?: boolean; windowId?: number }): Promise<Tab>;
     function get(tabId: number): Promise<Tab>;
-    function query(query: { groupId?: number; windowId?: number; active?: boolean }): Promise<Tab[]>;
+    function query(query: { groupId?: number; windowId?: number; active?: boolean; currentWindow?: boolean }): Promise<Tab[]>;
     function update(tabId: number, properties: { url?: string; active?: boolean }): Promise<Tab>;
     function remove(tabId: number | number[]): Promise<void>;
     function goBack(tabId: number): Promise<void>;
     function group(options: { tabIds: number | number[]; groupId?: number; createProperties?: { windowId?: number } }): Promise<number>;
     const onUpdated: Event<(tabId: number, change: { status?: string; url?: string; title?: string }, tab: Tab) => void>;
     const onRemoved: Event<(tabId: number) => void>;
+    const onActivated: Event<(info: { tabId: number; windowId: number }) => void>;
     /** Firefox only: a picture of any tab, a background one too (needs host permission for its page). A data: URL. */
     const captureTab: ((tabId: number, options?: { format?: 'jpeg' | 'png'; quality?: number; scale?: number; rect?: { x: number; y: number; width: number; height: number } }) => Promise<string>) | undefined;
   }
@@ -107,7 +113,22 @@ declare namespace chrome {
       get(keys: string | string[]): Promise<Record<string, unknown>>;
       set(items: Record<string, unknown>): Promise<void>;
     };
+    const onChanged: Event<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void>;
   }
+
+  export namespace action {
+    const onClicked: Event<(tab: tabs.Tab) => void>;
+  }
+
+  /** Chrome only (114 on): the side panel next to the page. */
+  export namespace sidePanel {
+    function setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
+    function getPanelBehavior(): Promise<{ openPanelOnActionClick?: boolean }>;
+    function open(options: { windowId?: number; tabId?: number }): Promise<void>;
+  }
+
+  /** Firefox only: its sidebar, the same panel. Opening and toggling it needs a click of the person's. */
+  export const sidebarAction: { open(): Promise<void>; close(): Promise<void>; toggle(): Promise<void>; isOpen(details: { windowId?: number }): Promise<boolean> } | undefined;
 }
 
 interface Navigator {

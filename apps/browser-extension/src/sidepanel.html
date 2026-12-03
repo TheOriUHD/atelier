@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atelier</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5a9.5 9.5 0 1 0 0 19c1.2 0 1.9-.85 1.9-1.8 0-.5-.2-.95-.55-1.3-.33-.33-.55-.78-.55-1.3 0-1 .8-1.8 1.8-1.8h1.9a5 5 0 0 0 5-5c0-4.3-4.1-7.8-9.5-7.8ZM7.5 12.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2Zm3.3-4.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2Zm4.6.4a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2Z" /></svg></span>
+      <div class="where">
+        <img id="tab-icon" alt="" width="14" height="14" hidden />
+        <span id="tab-title" class="tab-title">This tab</span>
+      </div>
+      <button id="new-chat" type="button" class="icon" aria-label="New chat" title="New chat for this tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+    </header>
+    <div id="status" role="status" hidden></div>
+    <main id="log" aria-live="polite">
+      <div id="empty" class="empty">
+        <h1>Ask about this page</h1>
+        <p>Atelier reads the tab you’re looking at and can work in it for you: fill in a form, compare offers, find what you need.</p>
+        <div class="chips">
+          <button type="button" data-prompt="Summarize this page.">Summarize this page</button>
+          <button type="button" data-prompt="What can I do on this page?">What can I do here?</button>
+        </div>
+      </div>
+    </main>
+    <section id="ask" aria-label="Atelier asks" hidden></section>
+    <form id="composer">
+      <textarea id="message" rows="1" aria-label="Message" placeholder="Ask about this page, or what to do on it…"></textarea>
+      <button id="send" type="submit" aria-label="Send" title="Send" data-mode="send">
+        <svg class="send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        <svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg>
+      </button>
+    </form>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

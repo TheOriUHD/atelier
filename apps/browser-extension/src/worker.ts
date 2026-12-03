@@ -10,9 +10,16 @@
 // Each chat's tabs are in a tab group of their own, named after the chat; they stay open after a reply and close when the
 // chat is deleted (or when the model closes them). The tab a chat works in glows orange and shows, bottom left, what it is
 // doing this moment (overlay.ts).
+//
+// The toolbar button opens Atelier's side panel (Chrome's side panel, Firefox's sidebar: panel.ts), the chat next to the
+// page. Each open panel gets a connection of its own to the desktop app through the same native messaging connection
+// (`panel` messages, packages/protocol/src/browser.ts). Sending from the panel shares the tab the person is looking at
+// with that chat: the one exception to "never the person's tabs", made by the person, and undone when they start a new
+// chat there, close the tab, or the chat is deleted. A shared tab is never closed or regrouped by Atelier.
 
 // The protocol's browser module alone, not the package index, so the worker doesn't carry the app's schemas.
-import { BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, type BrowserMethods, type BrowserRequest, type BrowserSession, type BrowserTab, type BrowserTarget } from '../../../packages/protocol/src/browser.ts';
+import { BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, type BrowserMethods, type BrowserPanelEnvelope, type BrowserRequest, type BrowserSession, type BrowserTab, type BrowserTarget } from '../../../packages/protocol/src/browser.ts';
+import type { PanelToWorker, WorkerToPanel } from './panel-link.ts';
 import { parseChord, reachesTheBrowser } from './keys.ts';
 import { hideOverlay, removeOverlay, showOverlay, type OverlayView } from './overlay.ts';
 import { chooseOption, keepInThisTab, locate, selectAll, snapshot, type Snapshot } from './page.ts';
@@ -52,11 +59,13 @@ function connect(): void {
   const current = port;
   let used = false;
   current.onMessage.addListener((message) => {
+    if ((message as BrowserPanelEnvelope).panel) return fromApp((message as BrowserPanelEnvelope).panel);
     used = true;
     void answer(current, message as BrowserRequest);
   });
   current.onDisconnect.addListener(() => {
     if (port === current) port = null;
+    for (const panel of panels.values()) panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
     // The desktop app that sent the calls quit or restarted: no chat is working in a tab any more. (A connection that
     // never came up, with the app closed, has nothing to end.)
     if (used) void endAllOverlays();
@@ -64,6 +73,8 @@ function connect(): void {
   });
   current.postMessage({ hello: { protocol: BROWSER_PROTOCOL_VERSION, extensionVersion: ext.runtime.getManifest().version, browser: browserName(), engine: firefox ? 'gecko' : 'chromium', input: firefox ? 'page' : 'trusted' } });
   retryIn = 1_000;
+  // Panels open now (opened while the app was away, or before a restart of it) get their connection.
+  for (const id of panels.keys()) current.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
   // Whether this browser is the one in use right now: with several connected, the app works in the one used last.
   void ext.windows
     .getLastFocused()
@@ -115,11 +126,14 @@ async function answer(to: chrome.runtime.Port, request: BrowserRequest): Promise
 
 // ---------------------------------------------------------------- Atelier's own tabs
 
-/** Atelier's tabs, each with the chat it was opened for ('' when the app didn't say). */
+/** Atelier's tabs, each with the chat it was opened for ('' when the app didn't say), and the tabs the person shared. */
 const ours = new Map<number, string>();
+/** The person's own tabs, shared with a chat from the side panel (also in `ours`, under that chat). */
+const shared = new Set<number>();
 /** Each chat's tab group, and the name it was given (a group the person renamed keeps their name). */
 const groups = new Map<string, { id: number; title: string }>();
-const remembered = ext.storage.session.get(['tabs', 'groups']).then((stored) => {
+const remembered = ext.storage.session.get(['tabs', 'groups', 'shared']).then((stored) => {
+  for (const tab of (stored.shared as number[] | undefined) ?? []) shared.add(tab);
   // 0.1.0 kept the tab ids alone.
   for (const entry of (stored.tabs as (number | [number, string])[] | undefined) ?? []) {
     if (Array.isArray(entry)) ours.set(entry[0], entry[1]);
@@ -127,7 +141,7 @@ const remembered = ext.storage.session.get(['tabs', 'groups']).then((stored) => 
   }
   for (const [session, group] of Object.entries((stored.groups as Record<string, { id: number; title: string }> | undefined) ?? {})) groups.set(session, group);
 });
-const save = () => ext.storage.session.set({ tabs: [...ours], groups: Object.fromEntries(groups) });
+const save = () => ext.storage.session.set({ tabs: [...ours], groups: Object.fromEntries(groups), shared: [...shared] });
 
 async function own(tab: number): Promise<void> {
   await remembered;
@@ -135,7 +149,9 @@ async function own(tab: number): Promise<void> {
 }
 
 ext.tabs.onRemoved.addListener((tab) => {
+  shared.delete(tab);
   if (ours.delete(tab)) void save();
+  void forgetPanelChat(tab);
   attached.delete(tab);
   running.delete(tab);
   clearTimeout(thinkingTimers.get(tab));
@@ -144,7 +160,8 @@ ext.tabs.onRemoved.addListener((tab) => {
 
 // Links that would open a tab open in the same one, from the first moment of every page in Atelier's tabs.
 ext.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
-  if (frameId === 0 && ours.has(tabId)) void keepLinksHere(tabId);
+  // Not in a tab the person shared: their links keep working the way they expect.
+  if (frameId === 0 && ours.has(tabId) && !shared.has(tabId)) void keepLinksHere(tabId);
 });
 
 // A new page in a tab a chat works in gets the glow and the steps again (the old page took them with it).
@@ -443,6 +460,10 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
       if (session !== undefined && owner !== session) continue;
       try {
         const t = await ext.tabs.get(id);
+        if (shared.has(id)) {
+          tabs.push({ ...(await describe(id)), shared: true });
+          continue;
+        }
         const group = t.groupId >= 0 ? await ext.tabGroups.get(t.groupId).then((g) => g.title, () => undefined) : undefined;
         tabs.push({ ...(await describe(id)), ...(group ? { group } : {}) });
       } catch {
@@ -455,6 +476,7 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
 
   'tabs.close': async ({ tab }) => {
     await own(tab);
+    if (shared.has(tab)) throw new Error(`Tab ${tab} is the person's own tab, shared from Atelier's side panel: it stays open.`);
     await ext.tabs.remove(tab);
     ours.delete(tab);
     await save();
@@ -463,10 +485,19 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
 
   'tabs.closeSession': async ({ session }) => {
     await remembered;
-    const tabs = [...ours].filter(([, owner]) => owner === session).map(([id]) => id);
+    const all = [...ours].filter(([, owner]) => owner === session).map(([id]) => id);
+    // The person's own tabs aren't closed: they stop being shared, and their panel starts a new chat.
+    const theirs = all.filter((id) => shared.has(id));
+    const tabs = all.filter((id) => !shared.has(id));
+    const overlay = overlays.get(session);
     overlays.delete(session);
     groups.delete(session);
-    for (const id of tabs) ours.delete(id);
+    for (const id of all) ours.delete(id);
+    for (const id of theirs) {
+      shared.delete(id);
+      await forgetPanelChat(id);
+    }
+    if (overlay && theirs.includes(overlay.tab)) await unpaint(overlay.tab);
     await save();
     let closed = 0;
     for (const id of tabs) {
@@ -623,6 +654,98 @@ async function firefoxScreenshot(tab: number, maxWidth: number): Promise<Result<
   const page = await describe(tab);
   return { data: url.slice(url.indexOf(',') + 1), width: Math.round(view.width * scale), height: Math.round(view.height * scale), ...page };
 }
+
+// ---------------------------------------------------------------- the side panel
+
+/** The side panels open now, by the id their connection to the app has. */
+const panels = new Map<string, chrome.runtime.Port>();
+/** Which chat each tab's panel shows (the tab's id as a string), kept for the browser session. */
+const PANEL_CHATS = 'panelChats';
+
+async function panelChats(): Promise<Record<string, string>> {
+  return ((await ext.storage.session.get(PANEL_CHATS))[PANEL_CHATS] as Record<string, string> | undefined) ?? {};
+}
+
+async function forgetPanelChat(tab: number): Promise<void> {
+  const chats = await panelChats();
+  if (!(String(tab) in chats)) return;
+  delete chats[String(tab)];
+  await ext.storage.session.set({ [PANEL_CHATS]: chats });
+}
+
+/** The app's word for a panel: its connection is open, or why it isn't, or a message of its chat. */
+function fromApp(panel: BrowserPanelEnvelope['panel']): void {
+  const to = panels.get(panel.id);
+  if (!to) {
+    // A panel that closed meanwhile: its connection goes too.
+    if (panel.opened) port?.postMessage({ panel: { id: panel.id, close: true } } satisfies BrowserPanelEnvelope);
+    return;
+  }
+  if (panel.opened) to.postMessage({ state: 'open' } satisfies WorkerToPanel);
+  else if (panel.closed) to.postMessage({ state: 'closed', ...(panel.problem ? { problem: panel.problem } : {}) } satisfies WorkerToPanel);
+  else if ('message' in panel) to.postMessage({ rpc: panel.message } satisfies WorkerToPanel);
+}
+
+/** The person shares the tab they are looking at with the chat they write to from the panel (or starts anew there). */
+async function shareTab(tab: number, session: string | null): Promise<void> {
+  await remembered;
+  const chats = await panelChats();
+  const before = chats[String(tab)];
+  if (session) chats[String(tab)] = session;
+  else delete chats[String(tab)];
+  await ext.storage.session.set({ [PANEL_CHATS]: chats });
+  // A tab of Atelier's own stays the chat's that opened it; the person's own becomes this chat's.
+  if (ours.has(tab) && !shared.has(tab)) return;
+  if (session) {
+    ours.set(tab, session);
+    shared.add(tab);
+  } else {
+    ours.delete(tab);
+    shared.delete(tab);
+    // The chat before stops glowing there.
+    for (const [id, overlay] of overlays) {
+      if (overlay.tab !== tab || id !== before) continue;
+      overlays.delete(id);
+      await unpaint(tab);
+    }
+  }
+  await save();
+}
+
+ext.runtime.onConnect.addListener((panel) => {
+  if (panel.name !== 'panel') return;
+  const id = crypto.randomUUID();
+  panels.set(id, panel);
+  panel.onMessage.addListener((message) => {
+    const m = message as PanelToWorker;
+    if ('rpc' in m) {
+      if (port) port.postMessage({ panel: { id, message: m.rpc } } satisfies BrowserPanelEnvelope);
+      else panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+    } else if ('share' in m) void shareTab(m.share.tab, m.share.session);
+    else if ('retry' in m) {
+      // The person asked to try again: now, not at the end of the wait between tries.
+      if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
+      else {
+        retryIn = 1_000;
+        connect();
+      }
+    }
+  });
+  panel.onDisconnect.addListener(() => {
+    panels.delete(id);
+    port?.postMessage({ panel: { id, close: true } } satisfies BrowserPanelEnvelope);
+  });
+  if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
+  else {
+    panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+    retryIn = 1_000;
+    connect();
+  }
+});
+
+// The toolbar button opens the panel: Chrome does that itself once told; Firefox's sidebar is opened (or closed) here.
+if (firefox) ext.action.onClicked.addListener(() => void ext.sidebarAction?.toggle());
+else void ext.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
 
 // ---------------------------------------------------------------- start
 

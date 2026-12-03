@@ -2,7 +2,9 @@
  * Browser (ARCHITECTURE §22): web pages through Atelier for Chrome or Atelier for Firefox, the browser extension, in tabs
  * of Atelier's own that stay in the background. Pages are read as text and as a list of usable elements with refs, so most
  * steps need no screenshot. In Chrome clicks and typing are trusted input (the debugger); in Firefox they happen inside the
- * page, which a few sites ignore (the description says so once, for both). The person's own tabs are never used.
+ * page, which a few sites ignore (the description says so once, for both). The person's own tabs are never used, except
+ * one they share with a chat from the extension's side panel (0.4.0): a note with their message names it, `tabs` lists it
+ * as theirs, and it is never closed (not even to keep to MAX_TABS).
  *
  * A chat's tabs are in a tab group named after it and stay open after the reply, for the person and for the next turn;
  * they close when the model closes them, when a chat has more than MAX_TABS (the one used longest ago), and when the chat
@@ -72,7 +74,7 @@ function describe({ tier }: DescribeContext): string {
   if (tier === 'compact')
     return 'Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll. Tabs stay open after your reply. For research, read several sources, not just the first hit.';
   return [
-    'Works in web pages for the person, in tabs of its own in their browser (Atelier for Chrome or Atelier for Firefox), which stay in the background: never their own tabs, and nothing comes to the front of their screen. You can’t see their own tabs, bookmarks or history.',
+    'Works in web pages for the person, in tabs of its own in their browser (Atelier for Chrome or Atelier for Firefox), which stay in the background: never their own tabs, and nothing comes to the front of their screen. You can’t see their own tabs, bookmarks or history. The exception: when the person writes from Atelier’s side panel next to a page, the tab they are looking at is shared with this chat (a note with their message names it, and tabs lists it as theirs). Read and act in that tab, as they ask, without opening the page again; it stays open: never close it.',
     `- open loads a URL in a new tab and returns its tab number; navigate and back move that tab. Your tabs stay open after your reply, grouped under this chat's name, for the person to look at and for you to come back to: in a later turn, tabs lists them, and navigate reuses one instead of opening the same page again. Close tabs that are of no further use (a dead end, a results page you are done with). A chat keeps at most ${MAX_TABS}: opening another closes the one used longest ago.`,
     '- read returns the page’s text and its usable elements, each with a ref ("[12] button \\"Add to cart\\""). A long page’s text comes in parts: read with from, as the end of a part says, to go on. Act by ref: click, type (with replace to overwrite, submit to press Enter), select (an option of a list, by its text), scroll (dy in pixels, positive is down), key (a chord like ["Enter"] or ["Meta","a"]). find lists only the elements matching a query. Refs last until the page changes: read again after a navigation.',
     '- In Firefox, clicks and typing happen inside the page: almost every site takes them, but one that needs real input (drag and drop, a file picker, some editors, an anti-bot check) can ignore them. When a page doesn’t react, read it again to check, and tell the person if it still doesn’t; they can do that step themselves or use Chrome.',
@@ -162,7 +164,7 @@ export function pageText(page: BrowserPage, from = 0): string {
   return lines.join('\n');
 }
 
-const tabLine = (t: BrowserTab) => `Tab ${t.tab} · ${t.title || '(untitled)'} · ${t.url}`;
+const tabLine = (t: BrowserTab) => `Tab ${t.tab} · ${t.title || '(untitled)'} · ${t.url}${t.shared ? ' · the person’s own tab, shared with this chat' : ''}`;
 
 /** A call the tool itself refuses (a missing field, a bad batch): said as it is, without a hint about retrying. */
 class InputProblem extends Error {}
@@ -178,6 +180,8 @@ const target = (input: BrowserInput) => ({ tab: input.tab!, ...(input.ref !== un
 interface ChatTabs {
   /** Each tab, with when it was used last. */
   tabs: Map<number, number>;
+  /** The person's own tabs among them, shared from the side panel: never closed to keep to MAX_TABS. */
+  shared: Set<number>;
 }
 
 export interface BrowserTool extends Tool<BrowserInput> {
@@ -205,7 +209,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
 
   const chatTabs = (sessionId: string) => {
     let chat = chats.get(sessionId);
-    if (!chat) chats.set(sessionId, (chat = { tabs: new Map() }));
+    if (!chat) chats.set(sessionId, (chat = { tabs: new Map(), shared: new Set() }));
     return chat;
   };
   const used = (sessionId: string, tab: number) => chatTabs(sessionId).tabs.set(tab, now());
@@ -241,6 +245,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
     const chat = chatTabs(sessionId);
     for (const tab of [...chat.tabs.keys()]) if (!tabs.some((t) => t.tab === tab)) chat.tabs.delete(tab);
     for (const t of tabs) if (!chat.tabs.has(t.tab)) chat.tabs.set(t.tab, 0);
+    chat.shared = new Set(tabs.filter((t) => t.shared).map((t) => t.tab));
     return tabs;
   };
   const forget = (sessionId: string, tab: number) => {
@@ -251,9 +256,10 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
   const keepToLimit = async (sessionId: string, opened: number): Promise<string> => {
     const chat = chatTabs(sessionId);
     if (chat.tabs.size <= MAX_TABS) return '';
-    // The extension knows best what is still open (the person may have closed some).
+    // The extension knows best what is still open (the person may have closed some), and which tab is theirs.
     await openTabs(sessionId).catch(() => null);
-    const extra = [...chat.tabs].filter(([tab]) => tab !== opened).sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, chat.tabs.size - MAX_TABS));
+    const mine = [...chat.tabs].filter(([tab]) => !chat.shared.has(tab));
+    const extra = mine.filter(([tab]) => tab !== opened).sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, mine.length - MAX_TABS));
     const closed: number[] = [];
     for (const [tab] of extra) {
       await deps.call(sessionId, 'tabs.close', { tab }).then(() => closed.push(tab), () => undefined);

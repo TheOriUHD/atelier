@@ -120,7 +120,8 @@ export function createLiveSessions(options: LiveSessionsOptions) {
         .call(leave ? 'sessions.leave' : 'sessions.unsubscribe', { id: sessionId })
         .catch(() => {});
     }, ms);
-    entry.release.unref?.();
+    // Node's timers can stay out of the way of exiting; a browser's are plain numbers (the extension's side panel).
+    (entry.release as { unref?: () => void } | undefined)?.unref?.();
   }
 
   return {

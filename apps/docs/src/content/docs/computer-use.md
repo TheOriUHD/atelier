@@ -125,7 +125,8 @@ fields (through Accessibility) and the assistant asks for Full control for the r
 With the **Atelier for Chrome** extension in Chrome, Brave, Edge or Arc, the assistant works in web pages through the
 browser itself instead of its pictures:
 
-- **In tabs of its own.** It opens pages in background tabs, never in your own tabs, in an orange tab group named after
+- **In tabs of its own.** It opens pages in background tabs, never in your own tabs (unless you share one from the
+  side panel, below), in an orange tab group named after
   the chat. Your tab stays in front and the browser doesn't come forward. The tabs stay open after the reply, so you can
   look at what it found and it can go on in them in the next message. It closes the ones it no longer needs, keeps at
   most ten per chat (opening another closes the one used longest ago), and closes all of a chat's tabs when you archive
@@ -161,6 +162,20 @@ link as computer use, while **Computer use** is on in the desktop app. The serve
 The chat tab groups, the glow and the label need Atelier for Chrome 0.2.0 or later; with 0.1.0 the tabs go in one
 orange **Atelier** group, also staying open, and nothing shows in the page. Chrome updates extensions from the store
 by itself within a few hours, or at once with **Update** on `chrome://extensions` (Developer mode).
+
+#### The side panel
+
+Click the Atelier button in the toolbar to open Atelier in the browser's side panel, next to the page you are on. Write
+there to chat about that page: the first message starts a chat in the Atelier app and shares that one tab with it, so
+the assistant reads it and, when you ask, acts in it instead of opening the page again. Everything above still holds
+for the tabs it opens itself; your shared tab is the one exception, and it never closes it. The reply streams in the
+panel with what it is doing, questions and permission asks show there too, and **Stop** ends the run.
+
+Each tab keeps its own chat: switch tabs and the panel shows that tab's chat, or an empty one. **+** starts a new chat
+for the tab and stops sharing it with the old one. The chats are normal chats, so you can go on in them in the app,
+where pictures and artifacts also show. The panel needs the Atelier app running and signed in, works the same with a
+server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel. In Firefox the button opens
+Firefox's sidebar with the same panel.
 
 ### Atelier for Firefox
 

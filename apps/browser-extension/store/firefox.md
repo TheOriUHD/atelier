@@ -5,7 +5,7 @@ package with `node apps/browser-extension/scripts/build.mjs --firefox --store`:
 
 - `apps/browser-extension/out/atelier-for-firefox-<version>.zip`: the add-on
 - `apps/browser-extension/out/atelier-for-firefox-<version>-source.zip`: the source AMO's reviewers build it from
-  (`npm install && npm run build` gives the same `worker.js` byte for byte; `store/firefox-source-readme.md` is its README)
+  (`npm install && npm run build` gives the same `worker.js` and `panel.js` byte for byte; `store/firefox-source-readme.md` is its README)
 
 Screenshots: `store/images/firefox-1.jpg`, `firefox-2.jpg`, `firefox-3.jpg` (1280×800; `node apps/browser-extension/store/render.mjs`
 draws them from `store/shots.html`). The icon is the manifest's `icon-128.png`.
@@ -19,15 +19,16 @@ draws them from `store/shots.html`). The icon is the manifest's `icon-128.png`.
   `personalCommunications`. The add-on sends the pages it works in to the desktop app (native messaging counts as
   transmission in AMO's policy), and from there they go to the model the person chose; such pages can show a person's
   details, payments and messages. Firefox shows these in the install prompt. (The same four were ticked for Chrome.)
-- Permissions: the Chrome build's without `debugger` (Firefox has none for extensions: input happens inside the page).
+- Permissions: the Chrome build's without `debugger` (Firefox has none for extensions: input happens inside the page)
+  and `sidePanel`; Firefox's `sidebar_action` (no permission) shows the same panel, and the toolbar button toggles it.
 
 ## Submit (the steps)
 
 1. Sign in at https://addons.mozilla.org/developers/ (the account that should own the add-on; the developer agreement
    once, if AMO asks).
 2. **Submit a New Add-on** › **On this site** (listed, reviewed by Mozilla) › Firefox (desktop) only, not Android.
-3. **Upload** `atelier-for-firefox-0.3.0.zip`. AMO runs its validator; it should pass with no errors.
-4. **Source code**: answer **Yes** (the worker is bundled) and upload `atelier-for-firefox-0.3.0-source.zip`.
+3. **Upload** `atelier-for-firefox-<version>.zip`. AMO runs its validator; it should pass with no errors.
+4. **Source code**: answer **Yes** (the worker is bundled) and upload `atelier-for-firefox-<version>-source.zip`.
 5. Fill in the listing with the fields below (name, add-on URL, summary, description, categories, support, license,
    privacy policy), add the three screenshots, and paste the **Notes to reviewer**.
 6. **Submit Version**. The status shows **Awaiting review**; AMO emails when it is approved. Listed add-ons are reviewed
@@ -42,8 +43,8 @@ Keep the add-on URL `atelier-for-firefox`: the desktop app's Settings and profil
 
 **Add-on URL:** `atelier-for-firefox`
 
-**Summary** (from the manifest, 250 characters at most): Lets Atelier work in web pages for you, in tabs of its own,
-while you keep using your browser.
+**Summary** (from the manifest, 250 characters at most): Atelier in a side panel: chat about the tab you’re on and let
+Atelier work in it, or in tabs of its own.
 
 **Description:**
 
@@ -51,8 +52,12 @@ Atelier for Firefox connects your browser to Atelier, the AI workspace for your 
 the web for you: look something up across a few sites, compare products, fill in a form you asked it to, or read a page
 you're signed in to.
 
-It works in tabs of its own, in the background, in an orange tab group named after the chat. Your own tabs stay yours: it
-never reads them and never takes the front of your screen. Its tabs stay open after a reply, for you to look at and for
+Click the Atelier button to open Atelier in Firefox's sidebar, next to the page you're on, and ask about that page: your
+first message shares that one tab with the chat, so Atelier can read it and, when you ask, act in it. Each tab keeps its
+own chat, and the chats are ordinary Atelier chats you can go on with in the app.
+
+For everything else it works in tabs of its own, in the background, in an orange tab group named after the chat. Your
+other tabs stay yours: it never reads them and never takes the front of your screen. Its tabs stay open after a reply, for you to look at and for
 the next question, and close when you delete the chat. You keep working while it works, and you can watch: the tab it
 works in glows orange, and a label at the bottom left says what it is doing right now ("Reading page…").
 
@@ -82,10 +87,12 @@ Requires the Atelier desktop app 0.10.7 or later (macOS, Windows or Linux) from 
 **Privacy policy** (AMO takes the text; the same is at https://docs.atelierhq.dev/privacy/#atelier-for-firefox):
 
 Atelier for Firefox lets the Atelier desktop app work in web pages for you. It works only in tabs it opened itself (an
-orange tab group named after the chat), never in your own tabs.
+orange tab group named after the chat), and in the one tab of yours you share with a chat by writing in its sidebar. It
+never closes that tab.
 
 What it reads: the text, links, buttons and fields of a page in those tabs, and a picture of it, when the assistant asks.
-It doesn't read your other tabs, your history or your bookmarks.
+It doesn't read your other tabs, your history or your bookmarks. The sidebar shows the title and icon of the tab in front
+and sends nothing until you write a message.
 
 Where that goes: only to the Atelier desktop app on the same computer, through Firefox's native messaging (a local program
 the app registers; no network port). The app adds it to your conversation, so it reaches the AI model provider you chose
@@ -95,7 +102,8 @@ payment information and messages such pages can show, when you add it: the add-o
 What it sends itself: nothing else. The add-on makes no network requests of its own, carries no analytics and loads no
 code from anywhere.
 
-What it stores: the numbers of its own tabs and its chats' tab groups, in the browser's session storage, which Firefox
+What it stores: the numbers of its own tabs, its chats' tab groups and which chat a shared tab belongs to, in the
+browser's session storage, which Firefox
 clears when it closes.
 
 Your sign-ins: pages in its tabs load with your browser's cookies, so the assistant can see what you see there when you
@@ -112,12 +120,18 @@ Contact: contact@atelierhq.dev
 
 **Version notes (0.3.0):** The first version for Firefox.
 
+**Version notes (0.4.0):** Atelier in Firefox's sidebar: the toolbar button opens a chat about the tab you're on, which
+shares that tab with the chat so Atelier can read it and act in it. Each tab keeps its own chat. Needs an Atelier desktop
+app that knows the panel.
+
 ## Notes to reviewer
 
 Atelier for Firefox is the browser side of the Atelier desktop app (https://atelierhq.dev, source:
 https://github.com/TheOriUHD/atelier, folder apps/browser-extension). It does nothing on its own: it connects through
 native messaging to the host `dev.atelier.browser`, which the Atelier desktop app (0.10.7 or later) registers for
-Firefox, and runs the calls the app sends, only in tabs it opened itself. Without the app it retries the connection once a
+Firefox, and runs the calls the app sends, only in tabs it opened itself and in a tab the person shares from its sidebar.
+The sidebar (sidepanel.html, panel.js) is a small chat client: its messages go over the same native messaging port to the
+desktop app, which allows it only a short list of chat calls. Without the app it retries the connection once a
 minute and does nothing else.
 
 To try it: install Atelier from https://atelierhq.dev/download/ (0.10.7 or later; until 0.10.7 is out, set Settings › System ›
@@ -127,17 +141,19 @@ and the answer comes back in the app.
 
 Permissions:
 - nativeMessaging: its only connection, to the Atelier desktop app on the same computer
-- tabs, tabGroups: opens its own background tabs, groups them per chat, reads their address and title, closes them
+- tabs, tabGroups: opens its own background tabs, groups them per chat, reads their address and title, closes them;
+  shows the title of the tab in front in the sidebar, and uses that tab only once the person shares it by writing there
 - scripting: reads a page's text and elements in its own tabs, does clicks and typing there, shows the orange glow and
   the label with its current step, and keeps links that would open a new tab in the same tab
 - webNavigation: notices a new page loading in one of its own tabs, to apply that same-tab rule and show the glow again
-- storage: remembers which tabs are its own (session storage)
+- storage: remembers which tabs are its own and which chat a shared tab belongs to (session storage)
 - alarms: tries to reach the desktop app again once a minute while it isn't running
 - host access to all sites: the person can ask Atelier to work on any site; the add-on acts only in tabs it opened
 
 Data: page content leaves the browser only to the desktop app over native messaging (declared in
 data_collection_permissions); the add-on has no network requests, analytics or remote code of its own.
 
-Source: worker.js is the TypeScript in the attached source package bundled by esbuild 0.28.2, not minified. Build with
-`npm install && npm run build` (Node 20 or newer); `apps/browser-extension/out/firefox/worker.js` is then identical to the
-one in the upload. The README in the package lists what each file does.
+Source: worker.js and panel.js are the TypeScript in the attached source package bundled by esbuild 0.28.2, not
+minified; panel.js includes zod and zustand from npm (pinned in package.json). Build with `npm install && npm run build`
+(Node 20 or newer); `apps/browser-extension/out/firefox/worker.js` and `panel.js` are then identical to the ones in the
+upload. The README in the package lists what each file does.

@@ -94,6 +94,9 @@ importers:
 
   apps/browser-extension:
     dependencies:
+      '@atelier/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@atelier/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

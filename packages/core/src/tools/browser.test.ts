@@ -206,6 +206,33 @@ describe('Browser tool with Atelier for Chrome 0.2.0', () => {
     expect(open.size).toBe(MAX_TABS);
   });
 
+  it('never closes the person’s own tab, shared from the side panel, and lists it as theirs', async () => {
+    let clock = 0;
+    const open = new Set<number>([7]);
+    const { call, calls } = modern({
+      'tabs.open': ({ url }) => {
+        const tab = nextTab++;
+        open.add(tab);
+        return { tab, url, title: '' };
+      },
+      'tabs.list': () => ({ tabs: [...open].map((tab) => ({ tab, url: page.url, title: tab === 7 ? 'Cart' : '', ...(tab === 7 ? { shared: true } : {}) })) }),
+      'tabs.close': ({ tab }) => {
+        open.delete(tab);
+        return {};
+      },
+    });
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() }, now: () => ++clock });
+    expect(text(await tool.run({ action: 'tabs' }, ctx))).toBe("This chat's tabs:\nTab 7 · Cart · https://shop.example/cart · the person’s own tab, shared with this chat");
+    // The shared tab is the one used longest ago, and still not one of the chat's own to close.
+    await tool.run({ action: 'read', tab: 7 }, ctx);
+    nextTab = 200;
+    for (let i = 0; i < MAX_TABS; i++) await tool.run({ action: 'open', url: `https://example.com/${i}` }, ctx);
+    expect(calls.filter((c) => c.method === 'tabs.close')).toEqual([]);
+    await tool.run({ action: 'open', url: 'https://example.com/more' }, ctx);
+    expect(calls.filter((c) => c.method === 'tabs.close').map((c) => c.params)).toEqual([{ tab: 200 }]);
+    expect(open.has(7)).toBe(true);
+  });
+
   it('lists only this chat’s tabs, and reads a long page in parts', async () => {
     const { call, calls } = modern({
       'tabs.list': ({ session }) => ({ tabs: session === 's' ? [{ tab: 3, url: page.url, title: 'Cart' }] : [] }),
