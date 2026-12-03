@@ -39,8 +39,13 @@ export interface ReleaseNotes {
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
     version: '0.10.15',
-    intro: 'Your Claude plan as a provider, and a round of fixes.',
+    intro: 'Your Claude plan as a provider, tasks that get finished, and a round of fixes.',
     highlights: [
+      {
+        icon: ListChecks,
+        title: 'Tasks get finished',
+        body: 'A chat that works with tools sees the whole request through instead of stopping at "I did part of it". When a turn ends short of what it could still do itself, it is checked and goes on. In the browser it clicks through predictable steps in one go and checks afterwards, so a list of 17 items takes seconds per item instead of a re-read after every click.',
+      },
       {
         icon: KeyRound,
         title: 'Claude Plan',
@@ -72,7 +77,8 @@ export const RELEASE_NOTES: readonly ReleaseNotes[] = [
       'Windows: Keep computer awake also holds on PCs with Modern Standby.',
       'iPhone and iPad: computer use can be allowed from the app, not only declined.',
       'After a few summaries the assistant is told it may keep its own notes in a file.',
-      'A working turn is checked when it ends: if the model stopped before finishing or verifying something it could do itself, it goes on.',
+      'A failed browser step says how to go on (load again, a new tab, the rest first) instead of ending the task.',
+      'Atelier for Chrome 0.3.1: clicks keep working after the tab was idle for a while.',
     ],
   },
   {
