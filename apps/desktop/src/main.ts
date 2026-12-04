@@ -8,7 +8,6 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, net, Not
 import { AppWindows } from './app-windows.ts';
 import { shortcutIcon, windowIconOption } from './app-icon.ts';
 import { fileExists, repairShortcuts, shortcutPaths } from './shortcuts.ts';
-import { ChatGptChatBrowser } from './chatgpt-chat.ts';
 import { connectIdentity } from './connect-identity.ts';
 import { autoUpdater } from 'electron-updater';
 import { execFile } from 'node:child_process';
@@ -65,7 +64,6 @@ import {
   type Device,
 } from './user-data.ts';
 
-const chatgptChatBrowser = new ChatGptChatBrowser();
 const DEV_URL = process.env.ATELIER_DEV_URL;
 const UI_DIR = join(import.meta.dirname, 'ui');
 const isMac = process.platform === 'darwin';
@@ -425,7 +423,7 @@ function startBackend(): void {
     } else if (m.kind === 'req') {
       try {
         const value =
-          m.op === 'chatgptChat' ? await chatgptChatBrowser.request(m.operation, m.value) : m.op === 'encrypt'
+          m.op === 'encrypt'
             ? (await safeStorage.encryptStringAsync(m.value)).toString('base64')
             : (await safeStorage.decryptStringAsync(Buffer.from(m.value, 'base64'))).result;
         child.postMessage({ kind: 'res', id: m.id, ok: true, value } satisfies MainToBackend);
@@ -610,7 +608,7 @@ function createWindow(hash = '', kind: 'app' | 'live' = 'app'): BrowserWindow {
   appWindows.add(win);
   win.on('closed', () => {
     appWindows.remove(win);
-    // The hidden ChatGPT Chat window stays open, so `window-all-closed` wouldn't come and Atelier would run on unseen.
+    // A hidden window of the app may stay open, so `window-all-closed` wouldn't come and Atelier would run on unseen.
     if (!isMac && atelierWindows().length === 0) app.quit();
   });
   // End-to-end runs set ATELIER_HIDE_WINDOW: the page works the same unseen, and no test window takes the screen or focus.
@@ -1181,6 +1179,8 @@ app.whenReady().then(async () => {
   try {
     await startApp();
     logMain(`ready in ${Date.now() - started} ms`);
+    // ChatGPT Chat, removed on 5 December 2026, kept its own chatgpt.com sign-in in this partition: it goes too.
+    void rm(join(app.getPath('userData'), 'Partitions', 'atelier-chatgpt-chat'), { recursive: true, force: true }).catch(() => undefined);
   } catch (error) {
     // Better a message and an exit than a process with no window.
     logMain(`start failed: ${describe(error)}`);

@@ -291,7 +291,7 @@ describe('Connectors page', () => {
   it('in the desktop app on a server, makes a new localhost connector your own, reached through this computer', async () => {
     const lent: unknown[] = [];
     const saved: unknown[] = [];
-    platform.desktop = { lending: { change: async (change: unknown) => (lent.push(change), { scratch: false, ssh: [], connectors: [], http: [], chatgptChat: false, home: true }) } };
+    platform.desktop = { lending: { change: async (change: unknown) => (lent.push(change), { scratch: false, ssh: [], connectors: [], http: [], home: true }) } };
     resetBackend({
       ...connectorsBackend('web'),
       'connectors.save': (input: { name: string; url: string }) => {
@@ -354,7 +354,7 @@ describe('Connectors page', () => {
     beforeEach(() => {
       lent = [];
       saved = [];
-      platform.desktop = { platform: 'win32', lending: { change: async (change: unknown) => (lent.push(change), { scratch: false, ssh: [], connectors: [], http: [], chatgptChat: false, home: true }) } };
+      platform.desktop = { platform: 'win32', lending: { change: async (change: unknown) => (lent.push(change), { scratch: false, ssh: [], connectors: [], http: [], home: true }) } };
       resetBackend({
         ...connectorsBackend('web'),
         'connectors.save': (input: (typeof saved)[number]) => {

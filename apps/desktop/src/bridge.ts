@@ -5,7 +5,6 @@ import type { LinkProblem } from '@atelier/core/device';
 export type BackendRequest =
   | { kind: 'req'; id: number; op: 'encrypt'; value: string }
   | { kind: 'req'; id: number; op: 'decrypt'; value: string }
-  | { kind: 'req'; id: number; op: 'chatgptChat'; operation: 'status' | 'open' | 'hide' | 'disconnect' | 'models' | 'start' | 'poll' | 'stop'; value: string }
   /** Computer use for a session (`method` of ControllerMethods, or `available`); main answers JSON. */
   | { kind: 'req'; id: number; op: 'computer'; sessionId: string; method: string; params: unknown }
   /** Atelier for Chrome (`method` of BrowserMethods); main answers JSON. */

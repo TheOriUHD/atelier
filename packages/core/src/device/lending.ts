@@ -56,7 +56,6 @@ export const LendingChange = z.discriminatedUnion('kind', [
     allowed: z.boolean(),
   }),
   z.object({ kind: z.literal('http'), id: z.string().min(1).max(64), baseUrl: z.url().max(2048).optional(), allowed: z.boolean() }),
-  z.object({ kind: z.literal('chatgptChat'), allowed: z.boolean() }),
   z.object({ kind: z.literal('home'), allowed: z.boolean() }),
 ]);
 export type LendingChange = z.infer<typeof LendingChange>;
@@ -70,8 +69,6 @@ export function applyLending(current: DeviceLending, change: LendingChange): Dev
   switch (change.kind) {
     case 'scratch':
       return { ...current, scratch: change.allowed };
-    case 'chatgptChat':
-      return { ...current, chatgptChat: change.allowed };
     case 'home':
       return { ...current, home: change.allowed };
     case 'ssh': {

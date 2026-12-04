@@ -124,7 +124,6 @@ import type { MemoryHooks } from '../memory/memory-service.ts';
 import type { Checkpoints } from '../checkpoints/checkpoints.ts';
 import { hooksFor, runHooks, type HookInput, type HookOutcome } from '../hooks/hooks.ts';
 import { deferConnectors, shouldDeferConnectors } from '../tools/deferred-connectors.ts';
-import { toolSpecPrompt } from '../providers/prompted-tools.ts';
 import { createWebFetchTool } from '../tools/web-fetch.ts';
 import { createWebSearchTool } from '../tools/web-search.ts';
 import { resolveSearchConfig, SearchService } from '../search/service.ts';
@@ -2226,14 +2225,7 @@ export class ChatService {
       if (!ref) throw new Error('no model');
       // A guest's action is checked by the host's own model: never one that runs on a guest's computer.
       if (guest && parsePeerModelRef(ref)) return { behavior: 'ask', reason: `Auto mode checks guests’ actions with the host’s own model, and this session’s is a guest’s. ${decision.reason}` };
-      let model = await this.deps.models.resolve(ref, session.userId);
-      // Browser chat has one conversation slot, and a review through it would take the slot from the conversation (and
-      // cost a message of the person's plan each time): the small model reviews, and without one the person decides.
-      if (model.adapter.type === 'chatgpt-chat') {
-        const other = await this.smallModel(ref);
-        if (!other || other.adapter.type === 'chatgpt-chat') return { behavior: 'ask', reason: `Auto mode has no other model than ChatGPT Chat to check this action. Set a small model in Settings › Admin › Models, or pick another permission mode. ${decision.reason}` };
-        model = other;
-      }
+      const model = await this.deps.models.resolve(ref, session.userId);
       const conversation = (await this.deps.repo.branch(asker)).messages;
       const agent = session.id === asker ? undefined : (await this.deps.repo.branch(session.id)).messages;
       const overrides = this.deps.promptOverrides();
@@ -3485,7 +3477,7 @@ export class ChatService {
       const def = frozen.get(t.name);
       return def ? { ...t, description: def.description, inputSchema: def.inputSchema } : t;
     });
-    const deferred = shouldDeferConnectors(describedTools, model.adapter.type) ? deferConnectors(describedTools, await this.deps.repo.history(session.id)) : null;
+    const deferred = shouldDeferConnectors(describedTools) ? deferConnectors(describedTools, await this.deps.repo.history(session.id)) : null;
     const tools = deferred?.tools ?? describedTools;
     const toolDefs = (deferred?.available() ?? tools).map(toolDef);
     const system = snapshot.blocks;
@@ -3623,11 +3615,6 @@ export class ChatService {
   private async measure(run: RequestContext, messages: Message[], count = true): Promise<ContextUsage> {
     const { info, adapter } = run.model;
     const size = requestSize(run.system, run.toolDefs, messages);
-    if (adapter.type === 'chatgpt-chat' && run.toolDefs.length) {
-      const promptedChars = toolSpecPrompt(run.toolDefs).length;
-      const toolChars = size.fixed.systemTools + size.fixed.mcpTools;
-      size.fixed.systemTools += Math.max(0, promptedChars - toolChars);
-    }
     const opts = { model: info.ref, charsPerToken: this.calibration.charsPerToken(info.ref), limit: info.contextLength, threshold: run.threshold };
     let usage = contextUsage(size, messages, opts);
     if (count && adapter.countTokens && Math.abs(usage.used - run.threshold) <= run.threshold * 0.15) {
@@ -3856,8 +3843,6 @@ export class ChatService {
       const reply = messages.findLast((m) => m.role === 'assistant' && messageText(m.parts).trim());
       if (!said.length || !reply) return;
       const model = (await this.smallModel(current.info.ref)) ?? current;
-      // Browser chat has one conversation slot, which the person's next message needs.
-      if (model.adapter.type === 'chatgpt-chat') return;
       if (!(await this.backgroundAllowed(session.userId))) return;
       const text = await collectText(model, {
         system: [{ text: template('suggestion', this.deps.promptOverrides()) }],
@@ -3904,10 +3889,8 @@ export class ChatService {
       if (!firstUser) return;
       const userText = messageText(firstUser.parts) || '(attachment)';
       const small = (await this.smallModel(current.info.ref)) ?? current;
-      // Browser chat has one conversation slot; a local title avoids an extra page load ahead of the reply.
       const row = await this.deps.repo.getRow(sessionId);
       const ask = async (model: ResolvedModel) => {
-        if (model.adapter.type === 'chatgpt-chat') return '';
         // Over a usage limit the title is the first words of the message; the person's own turn is what gets the error.
         if (!(await this.backgroundAllowed(row?.userId ?? null))) return '';
         return collectText(model, {

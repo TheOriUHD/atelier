@@ -75,7 +75,6 @@ struct AMProvidersSnapshot {
 
     func remove(_ provider: AMProvider) async -> Bool {
         let ok = await store.attempt {
-            if provider.typeID == "chatgpt-chat" { _ = try? await self.api.call("chatgptChat.disconnect") }
             _ = try await self.api.call("providers.remove", ["id": .string(provider.id)])
         }
         await resource.reload()
@@ -339,7 +338,6 @@ struct AMProviderDetail: View {
 
         Section {
             if provider.editable { Button { onEdit(provider) } label: { Label("Edit", systemImage: "pencil").foregroundStyle(Theme.clay) } }
-            else if provider.typeID == "chatgpt-chat" { AMNote(text: "ChatGPT Chat runs in a browser window of the desktop app. It can be turned off or removed here, but only the desktop app can sign it in.") }
             else { AMNote(text: "Signed in with your account, so there is nothing to edit. Remove it and add it again to sign in as someone else.") }
             ActionRow(title: "Remove provider", symbol: "trash", destructive: true, busy: removing) { confirmRemove = true }
         }
@@ -350,7 +348,6 @@ struct AMProviderDetail: View {
         switch provider.typeID {
         case "chatgpt": "You are signed out of ChatGPT and its models leave the model picker. Chats that used it stay in your history."
         case "copilot": "You are signed out of GitHub Copilot and its models leave the model picker. Chats that used it stay in your history."
-        case "chatgpt-chat": "The private ChatGPT browser session is cleared and its model leaves the picker. Conversations stay in your history."
         default: "Its models leave the model picker and its stored API key is deleted. Chats that used it stay in your history."
         }
     }

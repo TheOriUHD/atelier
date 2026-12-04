@@ -71,7 +71,7 @@ function LentSection() {
   const { error, run } = useWrite();
   const { data: imageServers } = usePersonalImageServers();
   const allowed = lending.allowed;
-  const shown = (['scratch', 'ssh', 'mcp', 'http', 'chatgptChat', 'home'] as const).filter((s) => lending.lends(s));
+  const shown = (['scratch', 'ssh', 'mcp', 'http', 'home'] as const).filter((s) => lending.lends(s));
   if (!lending.server || !allowed || !shown.length) return null;
   const server = connection?.serverUrl ? new URL(connection.serverUrl).host : 'the server';
   const change = (c: LendingChange) => void run(() => changeLending(c));
@@ -105,11 +105,6 @@ function LentSection() {
       {lending.lends('http') && (
         <SettingRow id="system.lendHttp" stacked error={error}>
           <LentList items={allowed.http.map((a) => ({ key: a.id, label: addressLabel(a), remove: () => change({ kind: 'http', id: a.id, allowed: false }) }))} />
-        </SettingRow>
-      )}
-      {lending.lends('chatgptChat') && (
-        <SettingRow id="system.lendChatgptChat" error={error}>
-          {(label) => <Switch {...label} checked={allowed.chatgptChat} onCheckedChange={(on) => change({ kind: 'chatgptChat', allowed: on })} />}
         </SettingRow>
       )}
     </SettingsSection>

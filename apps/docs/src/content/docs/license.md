@@ -81,7 +81,7 @@ The license above covers Atelier's own code. It does not change the terms of any
 
 Model providers, search engines, GitHub and the other services Atelier connects to are named because Atelier works
 with them. Their models and services are under their own terms, which apply to your use of them: your API key, your
-ChatGPT, GitHub Copilot or Le Chat plan, your account. Some integrations are unofficial (a ChatGPT plan, ChatGPT Chat,
+ChatGPT, GitHub Copilot or Le Chat plan, your account. Some integrations are unofficial (a ChatGPT plan,
 GitHub Copilot), and Mistral allows a Mistral Vibe key in other apps only informally; the provider can change or restrict
 them, and Atelier cannot promise they keep working. See [Providers](/providers/) and [ChatGPT](/chatgpt/).
 

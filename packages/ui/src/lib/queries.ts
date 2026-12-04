@@ -18,7 +18,7 @@ export const keys = {
   groups: ['groups'] as const,
   models: ['models'] as const,
   providers: ['providers'] as const,
-  /** The person's own model servers and ChatGPT Chat on their computers (server mode). */
+  /** The person's own model servers on their computers (server mode). */
   personalProviders: ['personalProviders'] as const,
   /** The person's own image servers on their computers (server mode). */
   personalImageProviders: ['personalImageProviders'] as const,

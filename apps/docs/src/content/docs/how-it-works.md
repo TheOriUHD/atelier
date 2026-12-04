@@ -163,7 +163,6 @@ plain-HTTP servers on your network, to avoid fetch's header timeouts) plus small
 | Mistral, Mistral Vibe | `mistral.ts` | Mistral's own chat completions: only the fields it takes, nine-letter tool-call ids, thinking sent back with the reply. For Mistral Vibe also the plan's allowance, from Mistral's billing API. |
 | GitHub Copilot | `copilot.ts` | GitHub's device sign-in, then Copilot's chat or responses endpoints. Unofficial outside GitHub's own clients. |
 | ChatGPT Plan | `chatgpt.ts` | The Responses adapter behind the plan's own sign-in. Unofficial. |
-| ChatGPT Chat | `chatgpt-chat.ts` | Experimental, desktop only. Drives a ChatGPT page in a browser session the desktop app owns; tool calls are written as text. |
 
 The model list, capabilities and context length of each provider are discovered and cached (`model_cache`), then
 merged with your per-model overrides. A model's tool calling is `native`, `prompted` or `none`.

@@ -91,7 +91,7 @@ Never paste API keys, tokens or invite codes into an issue.
 
 Local servers (**Ollama**, **llama.cpp**, and **LM Studio**, vLLM or any other server with an OpenAI-compatible API),
 hosted APIs (**Anthropic**, **OpenAI**, **Mistral**, **OpenRouter**, **OpenCode Zen**), and subscriptions you already have
-(**GitHub Copilot**, **ChatGPT Plan**, **ChatGPT Chat** and **Mistral Vibe**). You can connect several at once; the model
+(**GitHub Copilot**, **ChatGPT Plan** and **Mistral Vibe**). You can connect several at once; the model
 picker groups models by provider. See [Providers](/providers/) and [Models](/models/).
 
 ### Do I need an API key?
@@ -124,11 +124,10 @@ Higher effort levels use more tokens: Max is flagged as consuming about 3.5 time
 
 ### Can I use my ChatGPT subscription?
 
-Yes, in two ways, both unofficial and both able to stop working when OpenAI changes something. **ChatGPT Plan** signs in
-the way OpenAI's Codex does and uses your plan's limits instead of per-token billing; it works in the desktop app and on a
-server (on a server everyone using the provider uses the admin's plan). **ChatGPT Chat** is experimental and
-desktop-only: it drives ChatGPT through a signed-in browser window, runs on ChatGPT's own limits and models, and
-automated access like this may conflict with OpenAI's terms. See [ChatGPT](/chatgpt/).
+Yes, with **ChatGPT Plan**, which is unofficial and can stop working when OpenAI changes something. It signs in the way
+OpenAI's Codex does and uses your plan's limits instead of per-token billing; it works in the desktop app and on a server
+(on a server everyone using the provider uses the admin's plan). **ChatGPT Chat**, which drove the ChatGPT web page, was
+discontinued on 5 December 2026. See [ChatGPT](/chatgpt/).
 
 ### Can I use my GitHub Copilot subscription?
 
@@ -184,8 +183,7 @@ messages automatically before a conversation outgrows the window, and the contex
 Yes: every model has Low, Medium, High, Extra and Max, starting at the one marked Recommended. Where a model has its own
 setting for a level (Ollama's `think` option, a provider's reasoning levels), Atelier uses it; where it can't express a
 level (a model that doesn't think, or one with only an on/off switch), Atelier asks the model for it in a short note.
-ChatGPT Chat uses ChatGPT's own stops instead. In Code the last stop is **Ultracode** (not on ChatGPT Chat); an admin can
-switch it off. See [Effort](/effort/).
+In Code the last stop is **Ultracode**; an admin can switch it off. See [Effort](/effort/).
 
 ### Can I use different models for different tasks?
 

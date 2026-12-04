@@ -111,8 +111,7 @@ why and not to find another way).
   broadly: an action your request clearly leads to counts. With any other provider (a local server, OpenRouter and other
   OpenAI-compatible APIs) it keeps the stricter reading, because small models judge less reliably.
 - After **3 blocks in a row or 20 in a session**, or when the reviewer cannot answer (an error, a timeout, a reply it
-  cannot read), you are asked instead. A **ChatGPT Chat** session can't review its own actions (it has one conversation slot), so
-  the small model does, and with no other model the action asks you.
+  cannot read), you are asked instead.
 - Broad allow rules (`Bash(*)`, interpreters such as `python`, `node`, `bash`, `npx`, any sub-agent) are set aside while
   Auto is on, so a rule cannot hand the agent unreviewed code execution. Ask rules still ask you; deny rules still deny.
   Deleting outside the folder always asks you. A hook that answers `allow` skips the prompt, except for dangerous commands.
@@ -322,8 +321,6 @@ computer. Turning off the home folder in the desktop app (**Settings › System*
 - In server mode your sign-in token is kept in the operating system's secure storage and goes only to your server. The
   window sees it once, when you sign in, and hands it to the main process; after that only the main and background
   processes hold it, and attachments are fetched by the background process.
-- **ChatGPT Chat** keeps a browser session with your chatgpt.com sign-in in its own storage in the app's profile folder.
-  Treat that folder like a browser profile.
 
 ## The terminal app
 
@@ -487,9 +484,8 @@ not a filter: a determined person or a model that follows instructions poorly ca
 - **A model that is manipulated or wrong.** Prompt-injection defenses are best-effort. Auto mode is a reviewer model, not a
   boundary. Bypass mode removes the safety net by design.
 - **Commands you approve.** A command you allow runs as you with the network open.
-- **ChatGPT Plan and ChatGPT Chat are unofficial.** Neither is an API OpenAI offers to other apps: Plan signs in the way
-  OpenAI's Codex does and uses its endpoints; Chat drives a chatgpt.com browser session. They can break
-  without notice, and your ChatGPT account and plan limits are the ones at stake.
+- **ChatGPT Plan is unofficial.** It is not an API OpenAI offers to other apps: it signs in the way OpenAI's Codex does and
+  uses its endpoints. It can break without notice, and your ChatGPT account and plan limits are the ones at stake.
 - **A Mistral Vibe key outside Vibe** is allowed by Mistral only informally, so that can change. On a server, everyone who
   can use the provider spends the admin's plan.
 - **Unsigned Windows builds** on first install, and Windows and Linux builds being less exercised than macOS.

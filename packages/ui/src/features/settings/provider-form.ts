@@ -43,7 +43,6 @@ export const PROVIDER_DESCRIPTIONS: Record<ProviderType, string> = {
   anthropic: 'Claude models through the Anthropic API.',
   openai: 'GPT models through the OpenAI API.',
   chatgpt: 'The models in your ChatGPT plan, signed in with your account.',
-  'chatgpt-chat': 'Experimental: use ChatGPT itself through a private browser session.',
   copilot: 'The models in your GitHub Copilot plan, signed in with GitHub.',
   'claude-code': 'The models in your Claude plan, signed in with Claude. Runs Claude Code.',
   shared: 'Models someone shared with you from their Atelier, with a share code.',

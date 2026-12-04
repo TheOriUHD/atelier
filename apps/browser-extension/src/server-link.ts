@@ -39,7 +39,7 @@ export interface ExtensionHello {
   protocol: 2;
   app: string;
   services: ['browser'];
-  lending: { scratch: false; ssh: []; connectors: []; http: []; chatgptChat: false; home: false };
+  lending: { scratch: false; ssh: []; connectors: []; http: []; home: false };
   home: '';
   sep: '/';
   os: string;
@@ -52,7 +52,7 @@ export function extensionHello(input: { version: string; os: string; installId: 
     protocol: 2,
     app: input.version,
     services: ['browser'],
-    lending: { scratch: false, ssh: [], connectors: [], http: [], chatgptChat: false, home: false },
+    lending: { scratch: false, ssh: [], connectors: [], http: [], home: false },
     home: '',
     sep: '/',
     os: input.os,

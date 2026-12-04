@@ -1,6 +1,6 @@
 /**
  * Personal providers (ARCHITECTURE §8): model servers on one of a person's own computers (Ollama, llama.cpp, LM Studio
- * or another OpenAI-compatible server) and that computer's ChatGPT Chat window. A server reaches them through the
+ * or another OpenAI-compatible server). A server reaches them through the
  * desktop app there (device services, §21). Only their owner sees and uses their models, and only while that computer
  * is connected; the admin's providers stay shared.
  */
@@ -15,7 +15,7 @@ import { ProviderConfig } from './settings.ts';
 export const DEVICE_ONLY_PLATFORMS: readonly string[] = ['ios'];
 export const isDeviceOnlyPlatform = (platform: string | null | undefined): boolean => platform != null && DEVICE_ONLY_PLATFORMS.includes(platform);
 
-export const PersonalProviderType = ProviderType.extract(['ollama', 'llamacpp', 'openai-compatible', 'chatgpt-chat']);
+export const PersonalProviderType = ProviderType.extract(['ollama', 'llamacpp', 'openai-compatible']);
 export type PersonalProviderType = z.infer<typeof PersonalProviderType>;
 
 const Options = ProviderConfig.pick({ parallelRequests: true, modelsAtOnce: true, vramGiB: true });

@@ -34,7 +34,6 @@ server, use one of those to see it.
 | **Mistral Vibe** | The models in your Le Chat Pro or Team plan. Paste the key you create for Vibe in Le Chat; uses the plan's Vibe allowance, no per-token cost. |
 | **ChatGPT Plan** | The models in your ChatGPT plan. Sign in with your account; no per-token cost. Unofficial. |
 | **GitHub Copilot** | The models in your Copilot plan. Sign in with a code from GitHub. Unofficial. |
-| **ChatGPT Chat** | Experimental. ChatGPT itself, driven through a signed-in browser window. Desktop app only. |
 | **OpenRouter** | Hundreds of hosted models, some of them free, through one OpenRouter account. Connect in one click. |
 | **OpenCode Zen** | Hosted models through an OpenCode Console key. |
 
@@ -53,14 +52,13 @@ sets up for you.
 | Mistral, Mistral Vibe | Chat completions (`/v1/chat/completions`), Mistral's own variant | Required | Hosted | No | Native | Per model: levels, an on/off switch, or none | If the model takes images, and then PDFs too | Mistral: list prices built in. Mistral Vibe: uses your plan's Vibe allowance |
 | ChatGPT Plan | Responses, on ChatGPT's Codex backend | Sign-in | Hosted | No (browser on the desktop, device code on a server) | Native | The levels your account lists | Yes | Unofficial; uses your plan, no per-token price |
 | Claude Plan | None of its own: runs Claude Code, Anthropic's program, on the backend's machine | Sign-in | Hosted | No (browser on the desktop, a pasted code on a server) | Native | The levels Claude Code lists per model | Yes, and PDFs | Uses your Claude plan, no per-token price; each person signs in for themselves |
-| ChatGPT Chat | None: drives a signed-in chatgpt.com page in a hidden window | Sign-in | Hosted | Yes | Prompted, always | ChatGPT's own stops (Instant, Medium, High and, on higher plans, Extra High and Pro) | Images and PDFs | Experimental and fragile; one conversation slot |
 | GitHub Copilot | Chat completions, or Responses for models that only take it | Sign-in | Hosted | No (device code) | Native; models without tool calls are left out | The levels each model reports; **Copilot Auto** uses three tiers | If the model reports vision | Unofficial; uses your Copilot plan |
 | OpenRouter | Chat completions | Required, or Connect | Hosted | No | Native; **No tools** for models OpenRouter lists without tools | Where the model advertises reasoning | From OpenRouter's metadata | **Free** models with a daily limit; models hidden until you choose |
 | OpenCode Zen | Chat completions | Required | Hosted | No | As OpenAI-compatible | As OpenAI-compatible | As OpenAI-compatible | Its free models may only work inside OpenCode |
 
 "Optional" keys are sent as a bearer token only when you enter one. Every model also gets the Low to Max effort scale; where
 the provider's own setting cannot express a level, Atelier asks the model for it in a short note (see [Effort](/effort/)).
-The exceptions are ChatGPT Chat, whose stops replace the scale, and Ultracode, which only Code offers.
+The exception is Ultracode, which only Code offers.
 
 ### How current this is
 
@@ -72,7 +70,7 @@ side:
   with it in a release.
 - **The list prices built in** for Anthropic, OpenAI and Mistral, and OpenAI's catalog of model limits. **Settings ›
   Usage › Prices** overrides a price.
-- **The unofficial integrations** (ChatGPT Plan, ChatGPT Chat, GitHub Copilot) can stop working whenever the service
+- **The unofficial integrations** (ChatGPT Plan, GitHub Copilot) can stop working whenever the service
   changes, without notice.
 
 How each provider is tested, against the live service or recorded responses, and when the live checks last ran, is in
@@ -150,7 +148,7 @@ Use this for LM Studio, vLLM, a gateway, or any server that offers `/v1/chat/com
 ## ChatGPT Plan
 
 The models in your ChatGPT plan, signed in the way OpenAI's Codex signs in, so usage counts against your plan instead of
-per-token billing. It is not **ChatGPT Chat**; [ChatGPT](/chatgpt/) compares the two and assesses the risks.
+per-token billing. [ChatGPT](/chatgpt/) has the details and assesses the risks.
 
 - **Desktop app:** **Add provider › ChatGPT Plan › Sign in with ChatGPT** opens your browser; Atelier receives the sign-in on
   `localhost:1455` and the provider is added when it finishes. The browser sign-in times out after 5 minutes.
@@ -244,13 +242,13 @@ exercised only up to the page's address.
 
 ## ChatGPT Chat
 
-An experimental second way to use a ChatGPT plan: Atelier drives the chatgpt.com page in a browser window you sign in to
-once. It exists only in the desktop app, is fragile by nature, and may conflict with OpenAI's terms. Read
-[ChatGPT](/chatgpt/) before you add it.
+ChatGPT Chat, which drove the chatgpt.com page in a hidden window of the desktop app, was discontinued on 5 December 2026:
+OpenAI merged ChatGPT's chat and work, so there is no free chat usage left for it to run on. Use
+[ChatGPT Plan](#chatgpt-plan) instead.
 
 ## Your own models on a server
 
-On a server, everyone can add the model servers on their own computer and their own ChatGPT Chat in
+On a server, everyone can add the model servers on their own computer in
 **Settings › Your models**, from the desktop app on that computer. They are not providers for everyone: only that person
 sees and uses them, while the app there is connected. See
 [Local models](/local-models/#your-computers-models-on-a-server).
@@ -485,12 +483,11 @@ latency, number of models, for local servers its request limit, and the key's la
   Disabled. Warnings show under the name.
 - **Switch:** turns the provider on or off. Switching re-checks it. A disabled provider keeps its settings and key; its models
   leave the picker and Settings › Admin › Models, and a conversation that still uses one says "*Name* is disabled."
-- **⋯ menu:** **Test connection**, **Edit** (not for the sign-in providers), **Remove**. ChatGPT Chat's menu also has **Open
-  ChatGPT session** and **Temporary chats**.
+- **⋯ menu:** **Test connection**, **Edit** (not for the sign-in providers), **Remove**.
 - **Remove** asks first. The provider's models leave the picker and its stored API key is deleted; chats that used it stay
-  in your history. For ChatGPT Plan and GitHub Copilot it signs you out and deletes the stored sign-in; for ChatGPT Chat it
-  clears the private browser session. Overrides, defaults and aliases that name the provider's models stay in settings; a
-  default that points at a removed model shows as "no longer available".
+  in your history. For ChatGPT Plan and GitHub Copilot it signs you out and deletes the stored sign-in. Overrides,
+  defaults and aliases that name the provider's models stay in settings; a default that points at a removed model shows as
+  "no longer available".
 
 If a provider is unreachable, its models stay in the picker from the last successful listing, and a conversation using one fails
 with a "Cannot reach…" message until the server is back.
@@ -508,7 +505,6 @@ address counts as local when it is a loopback, link-local or private-network IP 
 - Titles, summaries and sub-agents stay on the model that is loaded: a small model on the same server is not used while that
   server holds only one model, because that would swap models.
 - While a request waits, the status row says "Waiting in line for the model · 1 request ahead" (or "Waiting for the model").
-- ChatGPT Chat always has exactly one request at a time.
 
 ## Cost
 
@@ -539,7 +535,6 @@ The project tests against real servers for only some providers:
 | OpenAI | Recorded responses only. |
 | OpenAI-compatible, OpenRouter, OpenCode Zen, GitHub Copilot, ChatGPT Plan | Unit tests against recorded or hand-made responses; the optional live checks in the repository can target an OpenAI-compatible endpoint, but they are not part of the regular runs. Copilot Auto has not been tried on a Free or Student account. |
 | Mistral, Mistral Vibe | Unit tests against recorded or hand-made responses, and live checks against Mistral's service (model list, streaming, reasoning, images, tool calls, a reply cut at the output limit, Vibe's allowance), last run 2026-11-14. With `MISTRAL_API_KEY` or `MISTRAL_VIBE_API_KEY` in `.env.local` (and optionally `ATELIER_LIVE_MISTRAL_MODEL`, `ATELIER_LIVE_MISTRAL_VIBE_MODEL`), the live checks stream text and thinking, read an image, call a tool with another provider's call id and, for Vibe, read the allowance. |
-| ChatGPT Chat | Driven against the real chatgpt.com page for formatting, continuing a chat, temporary chats, model and effort selection, and tool calls. A long Code session on it has not been run end to end. |
 
 ChatGPT's and Copilot's sign-ins are not documented by their owners as APIs, and Mistral allows Vibe keys in other apps
 only informally. Treat all three as able to break without notice.

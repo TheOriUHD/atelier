@@ -148,9 +148,6 @@ export const ProviderDraft = ProviderConfig.omit({ apiKey: true }).extend({
 });
 export type ProviderDraft = z.infer<typeof ProviderDraft>;
 
-/** A personal ChatGPT Chat provider's computer; without an id, the desktop app the call comes from. */
-const PersonalChatGpt = z.object({ providerId: z.string().optional() });
-
 const SignedIn = z.object({ token: z.string(), user: UserSummary });
 const Credentials = z.object({ username: Username, password: z.string().min(1).max(256) });
 const NewAccount = z.object({ username: Username, name: z.string().trim().min(1).max(80), password: Password });
@@ -305,10 +302,6 @@ export const contract = {
      * "Sign in with ChatGPT": desktop browser OAuth or a server device code, through the sign-in OpenAI's Codex uses.
      * `signIn` returns the address to open and, on servers, a code to enter; its result shows in `status`.
      */
-    'chatgptChat.status': { input: Empty, output: z.object({ available: z.boolean(), signedIn: z.boolean() }) },
-    'chatgptChat.open': { input: Empty, output: Ok },
-    'chatgptChat.hide': { input: Empty, output: Ok },
-    'chatgptChat.disconnect': { input: Empty, output: Ok },
     'chatgpt.status': { input: Empty, output: ChatGptStatus },
     'chatgpt.signIn': { input: Empty, output: z.object({ url: z.string(), userCode: z.string().optional() }) },
     'chatgpt.cancel': { input: Empty, output: Ok },
@@ -397,10 +390,9 @@ export const contract = {
       output: z.object({ items: z.array(GeneratedImage), next: z.number().nullable(), totalBytes: z.number() }),
     },
     /**
-     * The caller's personal providers (personal-providers.ts): their own model servers and ChatGPT Chat, on their
-     * computers. `detect`, `test` and adding one run on the desktop app the call comes from, which lends the address
-     * (or its ChatGPT window) first, under the draft's id. The ChatGPT Chat calls go to that provider's computer, or
-     * without one to the calling desktop (signing in before it is added).
+     * The caller's personal providers (personal-providers.ts): their own model servers, on their computers. `detect`,
+     * `test` and adding one run on the desktop app the call comes from, which lends the address first, under the
+     * draft's id.
      */
     'personalProviders.list': { input: Empty, output: z.array(PersonalProvider) },
     'personalProviders.detect': { input: Empty, output: z.array(LocalServer) },
@@ -409,10 +401,6 @@ export const contract = {
     'personalProviders.remove': { input: Id, output: Ok },
     'personalProviders.refresh': { input: z.object({ id: z.string().optional() }), output: z.array(PersonalProvider) },
     'personalProviders.probeTools': { input: z.object({ ref: z.string() }), output: z.object({ native: z.boolean(), detail: z.string() }) },
-    'personalProviders.chatgptChat.status': { input: PersonalChatGpt, output: z.object({ available: z.boolean(), signedIn: z.boolean() }) },
-    'personalProviders.chatgptChat.open': { input: PersonalChatGpt, output: Ok },
-    'personalProviders.chatgptChat.hide': { input: PersonalChatGpt, output: Ok },
-    'personalProviders.chatgptChat.disconnect': { input: PersonalChatGpt, output: Ok },
     /**
      * The caller's own image servers on their computers, any signed-in person's and only their own rows. `detect`, `test`
      * and adding one run on the desktop app the call comes from, which lends the address first, under the draft's id.
@@ -1013,10 +1001,6 @@ export const ADMIN_PROCEDURES: ReadonlySet<ProcedureName> = new Set<ProcedureNam
   'secrets.list',
   'secrets.set',
   'secrets.delete',
-  'chatgptChat.status',
-  'chatgptChat.open',
-  'chatgptChat.hide',
-  'chatgptChat.disconnect',
   'chatgpt.status',
   'chatgpt.signIn',
   'chatgpt.cancel',

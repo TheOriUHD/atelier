@@ -1,4 +1,3 @@
-import { createChatGptChatAdapter } from './chatgpt-chat.ts';
 import { createChatGptAdapter } from './chatgpt.ts';
 import { createCopilotAdapter } from './copilot.ts';
 import { createClaudeCodeAdapter } from './claude-code.ts';
@@ -25,8 +24,6 @@ function createBare(instance: ProviderInstance, deps: AdapterDeps): ProviderAdap
       return createOpenAIAdapter(instance, deps);
     case 'openai-compatible':
       return createOpenAICompatibleAdapter(instance, deps);
-    case 'chatgpt-chat':
-      return createChatGptChatAdapter(instance, deps);
     case 'chatgpt':
       return createChatGptAdapter(instance, deps);
     case 'copilot':

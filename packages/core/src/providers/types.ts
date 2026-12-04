@@ -103,8 +103,6 @@ export interface ProviderInstance {
   vramGiB?: number;
   parallelRequests?: number;
   modelsAtOnce?: number;
-  /** ChatGPT Chat: whether it chats in temporary chats (default). */
-  temporaryChat?: boolean;
 }
 
 /** A discovered model before user state (hidden, favorite, order) is applied. */
@@ -160,7 +158,6 @@ export interface AdapterDeps {
    * on a server).
    */
   chatgpt?: ChatGptPort;
-  chatgptChat?: import('./chatgpt-chat.ts').ChatGptChatPort;
   /** The GitHub Copilot provider needs it; every backend has it. */
   copilot?: CopilotPort;
   /** Claude Plan runs Claude Code through it (claude-code/service.ts); a backend that can start programs has it. */

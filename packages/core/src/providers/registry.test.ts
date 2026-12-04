@@ -471,7 +471,6 @@ describe('personal providers', () => {
         fetched.push([userId, deviceId, providerId]);
         return offline;
       },
-      chatgptChat: () => ({ request: async () => '{"signedIn":true}' }),
       toolCalling: async (userId) => tools[userId] ?? {},
       setToolCalling: async (userId, ref, value) => void (tools[userId] = { ...tools[userId], [ref]: value }),
     };

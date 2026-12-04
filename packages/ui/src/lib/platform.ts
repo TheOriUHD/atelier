@@ -18,7 +18,6 @@ export type LendingChange =
   /** An address the server may reach from here (a model or image server, or a connector, on this computer or its network). */
   | { kind: 'http'; id: string; allowed: true; baseUrl: string }
   | { kind: 'http'; id: string; allowed: false }
-  | { kind: 'chatgptChat'; allowed: boolean }
   | { kind: 'home'; allowed: boolean };
 
 export interface ConnectionChoice {

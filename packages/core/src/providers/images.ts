@@ -37,8 +37,6 @@ export interface ImagePolicy {
 export const IMAGE_POLICIES: Record<ProviderType, ImagePolicy> = {
   anthropic: { maxSide: 8000, maxBytes: 5 * MB, maxCount: 100, many: { above: 20, side: 2000 }, totalBytes: 24 * MB },
   openai: { maxSide: null, maxBytes: 20 * MB, maxCount: 500, many: null, totalBytes: 40 * MB },
-  // ChatGPT's own page: up to 10 files in a message and 20 MB each (the adapter enforces the rest).
-  'chatgpt-chat': { maxSide: null, maxBytes: 20 * MB, maxCount: 10, many: null, totalBytes: null },
   chatgpt: { maxSide: null, maxBytes: 20 * MB, maxCount: 500, many: null, totalBytes: 40 * MB },
   // Copilot fronts Anthropic's models as well as OpenAI's: the stricter of the two.
   copilot: { maxSide: 8000, maxBytes: 5 * MB, maxCount: 100, many: { above: 20, side: 2000 }, totalBytes: 24 * MB },

@@ -43,9 +43,7 @@ links to the section with the details.
   folder ([The chat sandbox](/self-hosting/#the-chat-sandbox)).
 - On a server, `localhost` in a provider's address is the server or its container, not your computer
   ([Local models](/local-models/#pick-a-server)).
-- Also only in the desktop app: [ChatGPT Chat](/chatgpt/#chatgpt-chat) (on a server, each person adds it as their own model
-  from their desktop app); connectors that run a program (stdio), an
-  admin's on the desktop's own backend and, on a server, your own through your desktop app
+- Also only in the desktop app: connectors that run a program (stdio), an admin's on the desktop's own backend and, on a server, your own through your desktop app
   ([Connectors](/connectors/#your-own-connectors-on-a-server));
   [Import from Claude Code](/connectors/#import-from-claude-code-and-mcpjson); **Keep computer awake**
   ([Code](/code/#keeping-it-running)); **Open in › New window**, **Cursor**, **VS Code** and **Finder**
@@ -67,11 +65,11 @@ per model in **Settings › Admin › Models** ([Models](/models/#the-model-pick
 - **Vision.** Only a model with vision receives images; others get a note that one was attached. A server that reports
   nothing, such as LM Studio, starts with vision off: set **Vision** to **Supported** ([Vision and PDFs](/models/#vision-and-pdfs)).
 - **PDFs** go as files to models that take them (the Anthropic and OpenAI models Atelier knows, Mistral models that take
-  images, ChatGPT Chat). Every other model gets the text layer, and a scan without one gives no text
+  images). Every other model gets the text layer, and a scan without one gives no text
   ([What a model receives](/chat/#what-a-model-receives)).
 - **Reasoning.** Every model shows Low to Max. Where its own setting lacks a level, the model is asked for it in a note; a
   model that can only switch thinking on or off gets a **Thinking** switch ([Reasoning and effort](/models/#reasoning-and-effort)).
-- **Ultracode** is in Code only, for every model except ChatGPT Chat, while an admin allows it. A model without the
+- **Ultracode** is in Code only, for every model, while an admin allows it. A model without the
   Agent tool works in phases without sub-agents, and small models may start few or none ([Ultracode](/effort/#ultracode)).
 - **The compact prompt tier**, which most local models get, leaves out TaskStop, ChangeDirectory, SendMessage,
   ListSessions, MemoryView, ChatRead, Time and Usage, and computer use's ComputerApps and OpenApp. To fit 16,000
@@ -85,8 +83,7 @@ per model in **Settings › Admin › Models** ([Models](/models/#the-model-pick
 - **Auto mode's reviewer** is the session's own model. With a hosted model (Anthropic, OpenAI, Mistral, Mistral Vibe,
   ChatGPT Plan, GitHub Copilot) it reads "asked for" broadly; local models and every OpenAI-compatible provider,
   OpenRouter and OpenCode Zen included, keep the stricter reading
-  ([What the reviewer sees](/permissions/#what-the-reviewer-sees-and-decides)). ChatGPT Chat can't review its own
-  actions: the **Small model** does, and without one you are asked ([Which model reviews](/permissions/#which-model-reviews)).
+  ([What the reviewer sees](/permissions/#what-the-reviewer-sees-and-decides)).
 
 ## Per operating system
 
@@ -146,9 +143,7 @@ Linux (`.deb` and AppImage, x86-64 and ARM64) ([Install](/install/#where-the-dow
 ## Unofficial or outside services
 
 - **ChatGPT Plan** is unofficial: it signs in the way OpenAI's Codex does, so it can change or stop working. On a server
-  everyone who can use it uses the admin's plan ([ChatGPT](/chatgpt/#the-two-compared)).
-- **ChatGPT Chat** is experimental and desktop-only. It drives chatgpt.com in a hidden window, and automated use may
-  conflict with OpenAI's terms ([ChatGPT Chat](/chatgpt/#chatgpt-chat)).
+  everyone who can use it uses the admin's plan ([ChatGPT](/chatgpt/)).
 - **GitHub Copilot** is unofficial: Atelier sends the editor headers Copilot's own plugin sends. **Copilot Auto** has not
   been tried on a Free or Student account ([GitHub Copilot](/providers/#github-copilot)).
 - **Mistral Vibe.** Mistral allows a Vibe key in other apps only informally, and the allowance is read from a billing

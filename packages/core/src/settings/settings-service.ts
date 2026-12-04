@@ -4,7 +4,7 @@
  */
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
-import { APP, SettingsSchema, type Settings, type SettingsLayer, type SettingsSnapshot } from '@atelier/protocol';
+import { APP, RETIRED_PROVIDER_TYPES, SettingsSchema, type Settings, type SettingsLayer, type SettingsSnapshot } from '@atelier/protocol';
 import type { WorkspaceFs } from '../fs/workspace-fs.ts';
 import { deepMerge, deleteAt, isPlainObject, leafPaths, setAt, type JsonPath } from '../util/json-path.ts';
 
@@ -32,6 +32,14 @@ function validate(raw: Record<string, unknown>): Pick<LayerState, 'valid' | 'err
   const bad = new Set(check.error.issues.map((i) => String(i.path[0] ?? '')));
   const valid = bad.has('') ? {} : Object.fromEntries(Object.entries(raw).filter(([key]) => !bad.has(key)));
   return { valid, error: check.error.issues.map((i) => `${i.path.join('.') || 'settings'}: ${i.message}`).join('; ') };
+}
+
+/** The file without providers of a type Atelier no longer has (RETIRED_PROVIDER_TYPES); the same object when it has none. */
+export function withoutRetiredProviders(raw: Record<string, unknown>): Record<string, unknown> {
+  const providers = raw.providers;
+  if (!Array.isArray(providers)) return raw;
+  const kept = providers.filter((p) => !(isPlainObject(p) && typeof p.type === 'string' && RETIRED_PROVIDER_TYPES.includes(p.type)));
+  return kept.length === providers.length ? raw : { ...raw, providers: kept };
 }
 
 export class SettingsService extends EventEmitter<{ change: [SettingsSnapshot] }> {
@@ -157,8 +165,11 @@ export class SettingsService extends EventEmitter<{ change: [SettingsSnapshot] }
     const text = await fs.read(path);
     if (text === null || text.trim() === '') return { path, fs, raw: {}, valid: {}, error: null };
     try {
-      const raw: unknown = JSON.parse(text);
-      if (!isPlainObject(raw)) return { path, fs, raw: {}, valid: {}, error: 'Settings file must contain a JSON object', unreadable: true };
+      const parsed: unknown = JSON.parse(text);
+      if (!isPlainObject(parsed)) return { path, fs, raw: {}, valid: {}, error: 'Settings file must contain a JSON object', unreadable: true };
+      const raw = withoutRetiredProviders(parsed);
+      // Written back once, so the file's provider list matches what applies (rows in Settings write by index).
+      if (raw !== parsed) await fs.write(path, JSON.stringify(raw, null, 2) + '\n').catch(() => undefined);
       return { path, fs, raw, ...validate(raw) };
     } catch (error) {
       return { path, fs, raw: {}, valid: {}, error: `Invalid JSON: ${(error as Error).message}`, unreadable: true };

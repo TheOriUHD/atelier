@@ -1,13 +1,13 @@
 ---
 title: Effort, Thinking and Ultracode
-description: How the effort control works, what each level asks of each kind of model, the Thinking switch, provider-fixed stops, and Ultracode's parallel sub-agents.
+description: How the effort control works, what each level asks of each kind of model, the Thinking switch, and Ultracode's parallel sub-agents.
 ---
 
 Effort is how hard the model works on a request: how long it thinks, how much it checks, how many steps it takes. You set it next to the model picker in Chat and Code. Higher levels give better results on hard problems but take longer and use more tokens. In Code the last stop is **Ultracode**, which adds parallel sub-agents.
 
 ## The levels
 
-Every model offers the same five levels, Low to Max, plus Ultracode in Code (except where a provider fixes its own stops, [below](#models-with-their-own-stops)). What each level sends depends on what the model can do ([below](#what-a-level-sends-to-each-kind-of-model)). The table shows the popover's help for a level the model's own setting has; for a level it doesn't, the help says what the model is asked instead.
+Every model offers the same five levels, Low to Max, plus Ultracode in Code. What each level sends depends on what the model can do ([below](#what-a-level-sends-to-each-kind-of-model)). The table shows the popover's help for a level the model's own setting has; for a level it doesn't, the help says what the model is asked instead.
 
 | Level | Help text in the popover |
 |---|---|
@@ -54,7 +54,6 @@ There is no per-person default level.
 | **llama.cpp** | What the model's chat template reads: `enable_thinking` on or off, or a `reasoning_effort` of low, medium or high. Atelier reads which one from the server. |
 | **GitHub Copilot** | The **Auto** model uses the level to pick its routing profile: Low saves, Medium balances, High and above ask for the best. Other models get a reasoning effort as the OpenAI-compatible row. |
 | **Mistral**, **Mistral Vibe** | A `reasoning_effort` per model. Mistral Large 4 takes low, medium or high; Extra, Max and Ultracode ask for high. GLM 5.3 and GLM 5.3 Flash take low, high or max, and a level in between moves to the next lower one (Medium sends low, Extra high). Medium 3.5, Small 4 and the Vibe models only think on or off: every level sends `high`, and the **Thinking** switch off sends `none`. Models without reasoning, and DeepSeek V4.1 Flash, which reasons by itself, get nothing. A reasoning model Atelier doesn't know gets high. The thinking shows as it streams. |
-| **ChatGPT Chat** | ChatGPT's own stops, below. |
 
 The output limit of a reply also grows with the level: 32,000 tokens up to Medium, 64,000 at High, the model's own maximum at Extra and above (never more than the model allows). On Anthropic budget models the thinking budget comes out of it.
 
@@ -86,20 +85,6 @@ Some models can only think on or off. For those (Ollama thinking models without 
 
 With the switch on, every level from Low to High sends the model "think", and the level's words do the rest. Models with levels of their own (gpt-oss on Ollama, Anthropic and OpenAI models) have no switch.
 
-## Models with their own stops
-
-Some providers fix the stops themselves. **ChatGPT Chat** reads the models and the stops of ChatGPT's own picker from the page (today **Instant**, **Medium**, **High**, **Extra High** and **Pro**, depending on the model and your plan). These replace the Low to Max scale:
-
-| ChatGPT's stop | Stores as |
-|---|---|
-| Instant | Low |
-| Medium | Medium |
-| High | High |
-| Extra High | Extra |
-| Pro | Max |
-
-A stop your plan locks isn't shown. The slider's names, help texts and warnings are ChatGPT's. Pro warns **Pro has its own, much smaller allowance than the other settings.** It is drawn like Ultracode, but only as a look: Pro sends Max and has none of Ultracode's behavior, and it doesn't depend on the admin's Ultracode switch. **Ultracode isn't offered** with these models. Atelier sets the page to the model and stop before each message when it differs. See [ChatGPT](/chatgpt/).
-
 ## Ultracode
 
 Ultracode is the last stop in **Code**. It is a way of working at Extra, not a level of its own.
@@ -120,7 +105,6 @@ Plan mode and the permission rules apply as usual: sub-agents ask you through th
 - A model whose own setting has no Extra runs at the nearest level it has (or with Thinking on) and is also asked for Extra's rigor in the note.
 - A model without the Agent tool gets the notes without their sub-agent parts: it works in phases and checks its own work.
 - Small models may start few sub-agents or none.
-- ChatGPT Chat doesn't offer Ultracode.
 - Chat has no Ultracode; a session that carries it there runs at Max.
 
 **Who switches it off.** An admin can turn Ultracode off with the **Ultracode** switch in **Settings › Admin › Code › Effort** (on by default). The stop disappears, and sessions that had chosen it run at Extra and are told in a short note that Ultracode is off.

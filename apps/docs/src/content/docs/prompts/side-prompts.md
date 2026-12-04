@@ -18,7 +18,7 @@ never reads about a tool it does not have. The conditions and the rest of the as
 
 ## Auto mode reviewer
 
-In Auto permission mode, a model reviews each action that would otherwise ask. It uses the session’s own model (a small model for ChatGPT Chat), reads the conversation and the proposed action, and answers allow or block. See [Permissions](/permissions/).
+In Auto permission mode, a model reviews each action that would otherwise ask. It uses the session’s own model, reads the conversation and the proposed action, and answers allow or block. See [Permissions](/permissions/).
 
 Source: [`packages/core/prompts/auto-mode.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/auto-mode.md)
 

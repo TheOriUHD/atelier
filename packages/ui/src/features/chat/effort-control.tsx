@@ -2,7 +2,7 @@
  * The effort control in the composer footer (design/components.md › EffortControl): a chip with the level's name next to
  * the model, opening a popover with the level, a (?) help, "Faster"/"Smarter" and the slider. In Code its last stop is
  * Ultracode, with a violet name and the charged field in the slider; a provider's last stop can be drawn the same way
- * (`effortStops[].featured`, ChatGPT Chat's Pro). Cmd/Ctrl+Shift+E (or the person's own shortcut) opens it.
+ * (`effortStops[].featured`). Cmd/Ctrl+Shift+E (or the person's own shortcut) opens it.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleHelp, TriangleAlert } from 'lucide-react';
@@ -50,7 +50,7 @@ export function EffortControl({ model, mode, effort, onChange, ultracode = true,
   // Ultracode's field keeps its canvas and context between openings of the popover.
   const field = useFieldSlot();
   const current = shownEffort(pending ?? effort, model, mode, { ultracode });
-  // A provider that fixes the stops (ChatGPT Chat's picker) names them, explains them and warns about them itself.
+  // A provider that fixes the stops names them, explains them and warns about them itself.
   const stop = (level: Effort) => model?.effortStops?.find((candidate) => candidate.effort === level);
   const labelOf = (level: Effort) => stop(level)?.label ?? EFFORT_LABELS[level];
   const warningOf = (level: Effort) => stop(level)?.warning ?? WARNINGS[level];

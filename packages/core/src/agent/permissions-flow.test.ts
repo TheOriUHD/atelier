@@ -1315,19 +1315,6 @@ describe('auto mode', () => {
     });
   });
 
-  it('never reviews through the ChatGPT Chat page, which would take the conversation’s slot: the person decides', async () => {
-    const chat = service({ ...reviewed(['ALLOW']), type: 'chatgpt-chat' }, [bashTool as Tool]);
-    const s = await repo.create({ mode: 'code', userId: null, permissionMode: 'auto' });
-    await chat.send(s.id, [{ type: 'text', text: 'run the tests' }]);
-    await until(() => lastPending() !== null);
-    expect(reviews).toEqual([]);
-    expect(runs).toBe(0);
-    expect((lastPending()!.payload as PermissionRequest).reason).toMatch(/^Auto mode has no other model than ChatGPT Chat to check this action/);
-    chat.respond(s.id, lastPending()!.id, { behavior: 'allow' });
-    await chat.settle(s.id);
-    expect(runs).toBe(1);
-  });
-
   it('tells the model why a call was blocked, and asks the person after three blocks in a row', async () => {
     const chat = service(reviewed(['BLOCK [Test]: not asked for', 'BLOCK', 'BLOCK'], 4), [bashTool as Tool]);
     const s = await repo.create({ mode: 'code', userId: null, permissionMode: 'auto' });

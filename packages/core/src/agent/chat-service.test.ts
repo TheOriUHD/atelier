@@ -204,18 +204,7 @@ describe('ChatService', () => {
     expect(await collectText({ adapter, info }, { system: [], user: 'Hello', maxOutputTokens: 100, signal: new AbortController().signal })).toBe('Corrected final answer');
   });
 
-  it('uses a local title instead of occupying the ChatGPT Chat browser for helper work', async () => {
-    const adapter: ProviderAdapter = { ...echoAdapter(seen), type: 'chatgpt-chat' };
-    const chat = service(undefined, adapter);
-    const s = await repo.create({ mode: 'chat' });
-    await chat.send(s.id, [{ type: 'text', text: 'Hello' }]);
-    await chat.settle(s.id);
-    await until(() => events.some((e) => e.event.type === 'title'));
-    expect(seen).toHaveLength(1);
-    expect((await chat.snapshot(s.id)).session.title).toBe('Hello');
-  });
-
-  it('keeps a browser greeting below its window and loads connector schemas only when requested', async () => {
+  it('keeps a greeting with many large connectors below its window and loads connector schemas only when requested', async () => {
     let executions = 0;
     const connectors: Tool[] = Array.from({ length: 100 }, (_, i) => ({
       name: `mcp__docs__tool_${i}`,
@@ -226,8 +215,13 @@ describe('ChatService', () => {
     }));
     const adapter: ProviderAdapter = {
       ...echoAdapter([]),
-      type: 'chatgpt-chat',
       async *stream(req) {
+        // The title is asked for without tools; only the conversation's requests count here.
+        if (!req.tools?.length) {
+          yield { type: 'text', delta: 'Documents' };
+          yield { type: 'finish', reason: 'end' };
+          return;
+        }
         seen.push(req);
         if (seen.length === 2) {
           yield { type: 'tool_call_start', id: 'load', name: 'ToolSearch' };

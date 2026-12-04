@@ -1,7 +1,7 @@
 /**
- * Atelier's own windows, as opposed to the other windows the app holds: the screen overlay, the hidden ChatGPT Chat
- * browser and the identity sign-in window. Those must never be what opening Atelier shows, and a hidden one must never
- * keep Atelier running after its last real window closed.
+ * Atelier's own windows, as opposed to the other windows the app holds: the screen overlay and the identity sign-in
+ * window. Those must never be what opening Atelier shows, and a hidden one must never keep Atelier running after its
+ * last real window closed.
  */
 interface Tracked {
   isDestroyed(): boolean;

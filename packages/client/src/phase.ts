@@ -10,7 +10,7 @@ export interface PhaseStep {
 
 export const PHASE_TEXTS: Record<RunPhase, readonly PhaseStep[]> = {
   retrying: [{ after: 0, text: 'Waiting to reconnect' }],
-  // A model whose own service thinks before it answers (ChatGPT's higher effort settings, which can take minutes).
+  // A model whose own service thinks before it answers and sends nothing meanwhile, which can take minutes.
   thinking: [
     { after: 0, text: 'Thinking' },
     { after: 120, text: 'Still thinking, a high effort setting can take a few minutes' },

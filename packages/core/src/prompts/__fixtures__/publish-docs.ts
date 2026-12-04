@@ -150,7 +150,7 @@ function sidePage(): string {
 Besides the conversation’s own system prompt, Atelier asks models a few single-purpose questions. Each has a prompt of
 its own, printed here verbatim.
 ${READING_GUIDE}
-${verbatim('auto-mode', 'Auto mode reviewer', 'In Auto permission mode, a model reviews each action that would otherwise ask. It uses the session’s own model (a small model for ChatGPT Chat), reads the conversation and the proposed action, and answers allow or block. See [Permissions](/permissions/).')}
+${verbatim('auto-mode', 'Auto mode reviewer', 'In Auto permission mode, a model reviews each action that would otherwise ask. It uses the session’s own model, reads the conversation and the proposed action, and answers allow or block. See [Permissions](/permissions/).')}
 
 ${verbatim('coop-navigator', 'Co-op navigator', 'In a co-op session where someone turned on the navigator, their model looks over each edit the agent makes and adds a short note to the edit’s result when something seems wrong. See [Co-op](/co-op/).')}
 

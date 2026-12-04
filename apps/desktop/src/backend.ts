@@ -49,7 +49,6 @@ if (!hasRunner) console.error(`No runner build in ${runnerDir ?? '(unset)'}; run
 // `electron` external, so it is loaded the way the process itself does).
 const { net } = createRequire(import.meta.url)('electron') as typeof import('electron');
 const backend = await createBackend({
-  chatgptChat: { request: (operation, value = '') => new Promise<string>((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); send({ kind: 'req', id, op: 'chatgptChat', operation, value }); }) },
   webFetch: createWebFetch(net),
   surface: 'desktop',
   configDir: localConfigDir(),

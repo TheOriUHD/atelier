@@ -3,7 +3,7 @@ import { expect, test, type ElectronApplication } from '@playwright/test';
 import { launchDesktop } from './desktop-app.ts';
 import { tempConfigDir } from './fixtures.ts';
 
-/** A window like the ChatGPT Chat browser: hidden, kept open by closing to hidden, and focused once, as a sign-in does. */
+/** A hidden window of the app (like the identity sign-in): kept open by closing to hidden, and focused once, as a sign-in does. */
 const addHiddenWindow = (app: ElectronApplication) =>
   app.evaluate(({ app: electronApp, BrowserWindow }) => {
     const hidden = new BrowserWindow({ show: false, title: 'hidden' });

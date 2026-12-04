@@ -35,7 +35,7 @@ project ›**, **Remove from project** and **Delete**. A former Cowork task keep
 [Sessions](/sessions/#the-session-menu). On a phone-sized window the sidebar slides in over the page.
 
 A chat is titled from your first message by the [small model](/models/) (the chat's own model
-when none is set). If neither answers, or with ChatGPT Chat, the title is the first words of your message.
+when none is set). If neither answers, the title is the first words of your message.
 
 Links to the old Cowork page still work: `/work` leads to the chat home and `/work/<id>` to that conversation.
 
@@ -141,7 +141,7 @@ and a file that failed to upload is left out of the message.
 | File | What the model gets |
 |---|---|
 | **Images** (PNG, JPEG, GIF, WebP) | The image, if the model can see. A model without vision gets only the note "An image was attached, but this model cannot view images.", and the tile shows a warning. |
-| **PDF** | The file itself, for models that take PDFs natively (the Anthropic and OpenAI models Atelier knows, Mistral models that take images, and ChatGPT Chat). For every other model, the PDF's text layer, page by page. A scan with no text layer yields no text. |
+| **PDF** | The file itself, for models that take PDFs natively (the Anthropic and OpenAI models Atelier knows, Mistral models that take images). For every other model, the PDF's text layer, page by page. A scan with no text layer yields no text. |
 | **Text and code** (`.txt`, `.md`, `.csv`, `.json`, `.html`, `.py`, `.svg` and similar) | The text, inside a document block with the file name. Text beyond 400,000 characters is cut off. |
 | **Anything else** (Word, Excel and PowerPoint files, archives, audio, video) | In a chat that has a folder or its sandbox, and in Code, the file in that folder (below), which the model opens, unpacks or converts with its tools. Otherwise nothing readable: the model is told "Attached file … cannot be read by this model." |
 
@@ -159,8 +159,6 @@ Limits:
   request and 24 MB in all (and 2,000 pixels each past 20); the OpenAI API takes 20 MB each, 500 per request and 40 MB in all;
   Mistral and Mistral Vibe take 8 per request, up to 10,000 pixels and 10 MB each; Ollama and llama.cpp have no count limit
   and get images up to 4,096 pixels and 25 MB each.
-- **ChatGPT Chat** (the experimental browser-session provider, desktop only) takes the last 10 files of a message, 20 MB
-  each. See [ChatGPT](/chatgpt/).
 
 ### Reply to a passage
 
@@ -207,7 +205,6 @@ The context figure turns amber from 75% of the window and red above 90%. What th
 | **Compacting conversation…** | See [Long conversations](#long-conversations). |
 | **Connection interrupted. Retry 3 of 10** | See below. |
 | **No output for a minute, it may be writing a long call**, then **Still no output, the model may have stalled. Stop ends the turn** (2 minutes after the first line) and **No output for ten minutes, the model has probably stalled** (10 minutes after it) | The model's server has sent nothing; a model writing a long tool call is silent too. Press **Stop** to end the turn. The message clears with the next output. |
-| **Thinking**, then **Still thinking, a high effort setting can take a few minutes** (after 2 minutes) and **Still thinking, this is taking much longer than usual** (after 10) | A model whose own service thinks before it answers (ChatGPT Chat at its higher settings). |
 
 **Retries.** When the connection to a model drops, or the provider answers busy or unavailable, Atelier retries the same
 request by itself, up to 10 times, and says **Connection interrupted. Retry n of 10**. After a dropped connection the waits are 5, 10, 15 and 30 seconds, then 1, 2, 4, 8, 16 and 32 minutes, about 64 minutes in all; after a busy or rate-limited answer they are 0.5, 1, 2, 4, 8, 15 and 30 seconds, then 1, 2 and 4 minutes, or the time the provider asks for. A reply that comes back empty is asked for again twice. **Stop** ends it. Errors that retrying cannot fix (a rejected key, a missing model) are shown at once, and so is a

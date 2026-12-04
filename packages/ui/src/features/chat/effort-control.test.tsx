@@ -119,8 +119,8 @@ describe('EffortControl', () => {
   it('shows the stops a provider fixes, under their own names and warnings, without Ultracode', async () => {
     const picker: ModelInfo = {
       ...opus,
-      ref: 'chatgpt-chat/gpt-6',
-      providerId: 'chatgpt-chat',
+      ref: 'picker/gpt-6',
+      providerId: 'picker',
       modelId: 'gpt-6',
       displayName: 'GPT-6',
       effortLevels: undefined,
@@ -264,8 +264,8 @@ describe('EffortControl', () => {
   describe('a provider’s last stop drawn like Ultracode', () => {
     const picker = (featured: Record<string, boolean> = { max: true }): ModelInfo => ({
       ...opus,
-      ref: 'chatgpt-chat/gpt-6',
-      providerId: 'chatgpt-chat',
+      ref: 'picker/gpt-6',
+      providerId: 'picker',
       modelId: 'gpt-6',
       displayName: 'GPT-6',
       effortLevels: undefined,

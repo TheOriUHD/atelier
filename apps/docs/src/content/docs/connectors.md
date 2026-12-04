@@ -288,10 +288,6 @@ and escaped so it cannot pose as an Atelier instruction; for models with a small
 A conversation keeps the tool definitions it first saw, so a server that rewrites its tools mid-conversation doesn't
 break the cache; the set refreshes when tools are added or removed.
 
-A conversation through **ChatGPT Chat**, the experimental desktop-only way to use a ChatGPT plan, lists
-connector tools on request: the model sees only each tool's name and the start of its description until it asks for the
-ones it needs (`ToolSearch`, three at a time), which keeps the prompt small.
-
 Results come back as text (up to 100,000 characters, then `[Output truncated: showing 100000 of N characters.]`; an empty
 one reads `(no output)`). PNG, JPEG, GIF and WebP images are passed on as images; audio, other media and resource links are
 summarized as a line. Anything that looks like a credential the connector was given is masked (`••••`) in its output,

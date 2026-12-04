@@ -225,7 +225,7 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
       expect(panelGate({ jsonrpc: '2.0', id: 1, method, params: {} })).toEqual({ pass: true });
     }
     expect(panelGate({ jsonrpc: '2.0', method: '$/cancel', params: { id: 1 } })).toEqual({ pass: true });
-    for (const method of ['settings.set', 'auth.logout', 'account.changePassword', 'users.create', 'providers.save', 'secrets.list', 'workspaces.addLocal', 'terminals.open', 'git.push', 'server.update', 'plugins.install', 'personalProviders.chatgptChat.open']) {
+    for (const method of ['settings.set', 'auth.logout', 'account.changePassword', 'users.create', 'providers.save', 'secrets.list', 'workspaces.addLocal', 'terminals.open', 'git.push', 'server.update', 'plugins.install', 'personalProviders.save']) {
       expect(panelGate({ jsonrpc: '2.0', id: 3, method, params: {} })).toEqual({ pass: false, refusal: { jsonrpc: '2.0', id: 3, error: { code: -32601, message: expect.stringContaining(method) } } });
     }
     expect(panelGate({ jsonrpc: '2.0', method: 'sessions.typing', params: {} })).toEqual({ pass: false });

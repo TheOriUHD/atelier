@@ -48,8 +48,6 @@ export const ProviderConfig = z.object({
   vramGiB: z.number().positive().max(1_048_576).optional(),
   /** Models the server keeps loaded at once. Unset: 1 for a server on this computer or the local network, no limit for a hosted API. */
   modelsAtOnce: z.number().int().min(1).max(16).optional(),
-  /** ChatGPT Chat only: chat in ChatGPT's temporary chats, which stay out of the account's history and memory. Unset: on. */
-  temporaryChat: z.boolean().optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderConfig>;
 

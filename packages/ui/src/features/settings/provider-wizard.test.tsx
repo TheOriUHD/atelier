@@ -37,36 +37,12 @@ describe('provider memory budget', () => {
   });
 });
 
-describe('ChatGPT Chat in the provider list', () => {
-  function pick(status: { available: boolean; signedIn: boolean }, plan: { available: boolean }) {
-    resetBackend({
-      'settings.get': () => snapshot({ providers: [] }),
-      'secrets.list': () => [],
-      'chatgpt.status': () => ({ ...plan, signedIn: false, signingIn: false }),
-      'chatgptChat.status': () => status,
-    });
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TooltipProvider><ProviderWizard open onOpenChange={() => {}} /></TooltipProvider></QueryClientProvider>);
-  }
-
-  it('is offered where a ChatGPT window can be driven, the desktop app', async () => {
-    pick({ available: true, signedIn: false }, { available: true });
-    expect(await screen.findByText('ChatGPT Chat')).toBeTruthy();
-  });
-
-  it('is not offered on a server, even when the ChatGPT Plan can sign in there', async () => {
-    pick({ available: false, signedIn: false }, { available: true });
-    await screen.findByText('ChatGPT Plan');
-    expect(screen.queryByText('ChatGPT Chat')).toBeNull();
-  });
-});
-
 describe('Mistral in the provider list', () => {
   function choose(label: string) {
     resetBackend({
       'settings.get': () => snapshot({ providers: [] }),
       'secrets.list': () => [],
       'chatgpt.status': () => ({ available: false, signedIn: false, signingIn: false }),
-      'chatgptChat.status': () => ({ available: false, signedIn: false }),
       'providers.save': (draft: ProviderConfig) => draft,
     });
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TooltipProvider><ProviderWizard open onOpenChange={() => {}} /></TooltipProvider></QueryClientProvider>);

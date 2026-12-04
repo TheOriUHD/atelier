@@ -53,7 +53,6 @@ a default exists.
 - the **summaries** written when a long conversation is compacted,
 - **memory** updates and imports,
 - the answers WebFetch extracts from a page,
-- Auto mode's **review** of actions, when the conversation's own model is ChatGPT Chat (see [ChatGPT](/chatgpt/)).
 
 Unset, it reads **Same as the chat**: each conversation's own model does the work. If the small model is gone, hidden or its
 provider is off, titles, summaries and page answers use the conversation's model; memory tries the small model, the
@@ -151,7 +150,6 @@ built-in **catalog** (for Anthropic, OpenAI and Mistral ids, which do not descri
 | ChatGPT Plan | Your account's `context_window`, else the catalog, else 272,000 | The catalog's, else 128,000 | Native | Yes for images; PDFs where the catalog says so | The catalog's levels, else the ones your account lists |
 | GitHub Copilot | The model's window, capped by its prompt limit plus output | The model's output limit, else 16,384 | Native | The model's `vision` | The model's reported levels |
 | Mistral, Mistral Vibe | `/v1/models` `max_context_length`, else the catalog, else 32,768 | The catalog's, else 32,768, never more than the context | Native; prompted if the list says the model has no function calling | The list's `vision` or the catalog's; PDFs for models with vision | The catalog's levels or on/off switch; High only for a reasoning model the catalog doesn't know |
-| ChatGPT Chat | 128,000, fixed | 32,768 | Prompted | Yes | ChatGPT's own stops |
 | A model added by id, or one not yet discovered | 200,000 for Anthropic and OpenAI, else 32,768 | 32,000 for those, else 8,192 | Native | Vision for those two only | Effort for those two only |
 
 The catalog also supplies display names for known ids. A server that is offline when Atelier starts still has its models
@@ -226,7 +224,7 @@ Atelier writes its instructions to the model in two sizes:
   window. Over the budget, Atelier trims the skill list, then connector tool descriptions, then long instruction files. Eight
   tools are not offered at all (TaskStop, ChangeDirectory, SendMessage, ListSessions, MemoryView, ChatRead, Time, Usage), nor computer use's ComputerApps and OpenApp.
 
-The tier is chosen automatically: Anthropic and OpenAI models, ChatGPT Plan, GitHub Copilot and ChatGPT Chat are **Full**.
+The tier is chosen automatically: Anthropic and OpenAI models, ChatGPT Plan and GitHub Copilot are **Full**.
 Anything else is **Full** only when its id matches a known strong family, and **Compact** otherwise:
 `deepseek-` v3, v4, r1, r2, chat or reasoner; `kimi-k2`; `qwen3` 235b, 480b, max or plus (and the coder variants);
 `glm-4.5` and later (not Air); `gpt-oss-120b`; `gemini-…-pro`; `grok-3` and later; `mistral-large`; `mistral-medium`;
@@ -254,8 +252,7 @@ and to running ones at their next message, is never cut by the compact budget, a
   and 5 MB for Anthropic, 10,000 pixels and 10 MB for Mistral), and the oldest are left out beyond a provider's image count
   (8 a request for Mistral), with a note to the model.
 - **PDFs** go to the model as files when it supports them (for example Anthropic and OpenAI models, Mistral models that
-  take images, and ChatGPT Chat). For
-  any other model Atelier extracts the text and puts it in the message, and a file type it cannot read becomes "[Attached
+  take images). For any other model Atelier extracts the text and puts it in the message, and a file type it cannot read becomes "[Attached
   file *name* (*type*) cannot be read by this model.]"
 
 ## Reasoning and effort
@@ -267,10 +264,8 @@ that means for the effort control:
   asked in a short note ("Max: apply the most rigor you can, verify everything").
 - A model that can only switch thinking on or off gets a **Thinking** switch in the effort popover, on by default. It
   disappears from Extra upwards, where thinking is always on.
-- A model's **Recommended** level starts the control. Claude models have their own; every other model starts at Medium, except
-  ChatGPT Chat models, which start at Medium in Chat and at High in Code.
-- Ultracode is offered in Code, for every model except ChatGPT Chat, while the admin allows it. ChatGPT Chat replaces the
-  scale with ChatGPT's own stops.
+- A model's **Recommended** level starts the control. Claude models have their own; every other model starts at Medium.
+- Ultracode is offered in Code, for every model, while the admin allows it.
 
 The warnings at Max and Ultracode are on [Effort](/effort/).
 
@@ -279,7 +274,7 @@ The warnings at Max and Ultracode are on [Effort](/effort/).
 A **Temperature** override applies only where the provider lets Atelier set it. Ollama, llama.cpp and OpenAI-compatible
 servers take it. Anthropic accepts it only on models 4.6 and older and only with thinking off. OpenAI accepts it only for known
 models that do not reason. Mistral takes it up to 1.5, its maximum. ChatGPT Plan's backend sets sampling itself, so it is
-dropped, and so is **Max output**. ChatGPT Chat has no such control. Leave it empty unless you have a reason.
+dropped, and so is **Max output**. Leave it empty unless you have a reason.
 
 ## When to override
 

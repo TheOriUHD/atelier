@@ -1099,7 +1099,7 @@ describe('a desktop lending itself to a server', () => {
       const { token } = await desktop.call('auth.login', { username: 'ada', password: 'correct horse', clientKind: 'desktop' });
       const device = { id: '6f1c0a52-4a8e-4d7a-9f53-1d2a3b4c5d6e', name: 'Laptop', platform: process.platform };
       await desktop.call('devices.register', device);
-      expect((await desktop.call('app.info', {})).deviceLink).toEqual({ protocol: 2, services: ['runner', 'scratch', 'ssh', 'mcp', 'home', 'http', 'ws', 'chatgptChat', 'computer', 'browser'] });
+      expect((await desktop.call('app.info', {})).deviceLink).toEqual({ protocol: 2, services: ['runner', 'scratch', 'ssh', 'mcp', 'home', 'http', 'ws', 'computer', 'browser'] });
 
       const scratchBase = join(home, 'laptop-scratch');
       let link: { receive(text: string): void } | null = null;
@@ -1504,7 +1504,8 @@ describe('a person’s own models on their desktop', () => {
         token,
         device,
       );
-      reply({ t: 'hello', hello: { protocol: 2, app: '0.2.8', services: ['runner', 'http', 'chatgptChat'], lending: { scratch: false, ssh: [], http: [{ id: ID, baseUrl: BASE }] }, home: '/Users/bob', sep: '/', os: 'darwin', arch: 'arm64' } });
+      // An older desktop still says it lends ChatGPT Chat, which is gone: the link takes the rest of its hello.
+      reply({ t: 'hello', hello: { protocol: 2, app: '0.2.8', services: ['runner', 'http', 'chatgptChat'], lending: { scratch: false, ssh: [], http: [{ id: ID, baseUrl: BASE }], chatgptChat: true }, home: '/Users/bob', sep: '/', os: 'darwin', arch: 'arm64' } });
 
       expect(await desktop.call('personalProviders.detect', {})).toEqual([{ type: 'openai-compatible', baseUrl: BASE, label: 'LM Studio' }]);
       // Added from the laptop's own window; a browser has no computer of its own to add them from.

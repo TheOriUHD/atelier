@@ -43,11 +43,11 @@ export const DEVICE_LINK_PROTOCOL = 2;
  * one), `ssh` (SSH hosts reached with the device's own ssh, keys and runner builds), `http` (addresses on the device or
  * its network: personal model servers and connectors), `ws` (WebSockets to those same addresses, for an image server's
  * progress), `mcp` (personal connectors that run a program there), `home` (the person's own instructions, skills and
- * Claude Code settings in its home folder), `chatgptChat` (the ChatGPT window of the desktop app there), `computer`
+ * Claude Code settings in its home folder), `computer`
  * (computer use there: the person turns it on and allows each app on that computer, never the server), `browser`
  * (Atelier for Chrome there: the browser extension the person installed on that computer, working in tabs of its own).
  */
-export const DeviceService = z.enum(['runner', 'scratch', 'ssh', 'http', 'ws', 'mcp', 'home', 'chatgptChat', 'computer', 'browser']);
+export const DeviceService = z.enum(['runner', 'scratch', 'ssh', 'http', 'ws', 'mcp', 'home', 'computer', 'browser']);
 export type DeviceService = z.infer<typeof DeviceService>;
 
 /** A personal connector the person allowed to run here, by what runs: see `connectorFingerprintInput`. */
@@ -61,18 +61,17 @@ export type LentAddress = z.infer<typeof LentAddress>;
 /**
  * What the person allowed this device to do for this server, set only from the device's own windows (its
  * `lending.json`): scratch folders, the SSH hosts it may connect to, personal connectors it may run, addresses it may
- * reach, its ChatGPT window, and (on unless turned off, as the app's own backend reads them) its home folder's config.
+ * reach, and (on unless turned off, as the app's own backend reads them) its home folder's config.
  */
 export const DeviceLending = z.object({
   scratch: z.boolean(),
   ssh: z.array(SshHost).max(500),
   connectors: z.array(LentConnector).max(200).default([]),
   http: z.array(LentAddress).max(200).default([]),
-  chatgptChat: z.boolean().default(false),
   home: z.boolean().default(true),
 });
 export type DeviceLending = z.infer<typeof DeviceLending>;
-export const NO_LENDING: DeviceLending = { scratch: false, ssh: [], connectors: [], http: [], chatgptChat: false, home: true };
+export const NO_LENDING: DeviceLending = { scratch: false, ssh: [], connectors: [], http: [], home: true };
 
 /**
  * What a personal connector's fingerprint is taken of: the program, its arguments and the names (not values) of its
@@ -199,13 +198,6 @@ export const DeviceRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('providers.detect') }),
   /** The image servers answering on the device's default local ports (ComfyUI, Forge, SwarmUI …): `DetectedImageServer[]`. */
   z.object({ op: z.literal('images.detect') }),
-  /** One call to the desktop app's ChatGPT window there (a personal ChatGPT Chat provider); its answer is a string. */
-  z.object({
-    op: z.literal('chatgptChat'),
-    operation: z.enum(['status', 'open', 'hide', 'disconnect', 'models', 'start', 'poll', 'stop']),
-    /** What `start` sends: the prompt and its files (base64), at most 48 MiB. */
-    value: z.string().max(64 * 1024 * 1024).optional(),
-  }),
   /** Everything the person's own config in the home folder there brings, at once: a `HomeScan`. */
   z.object({ op: z.literal('home.scan') }),
   /** One file there that the scan didn't hold (a file an instruction file imports): its text, or null. */
@@ -231,7 +223,6 @@ export const REQUEST_SERVICE: Record<DeviceRequest['op'], DeviceService> = {
   'providers.detect': 'http',
   // Not `http`: a desktop that only lists that would drop the unknown request and leave the server waiting for an answer.
   'images.detect': 'ws',
-  chatgptChat: 'chatgptChat',
   'home.scan': 'home',
   'home.read': 'home',
   'mcp.import': 'mcp',

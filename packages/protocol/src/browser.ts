@@ -259,12 +259,12 @@ export const PANEL_PART = 120_000;
  */
 const PANEL_DENIED_PREFIXES = [
   'auth.', 'lock.', 'network.', 'account.', 'devices.', 'users.', 'invites.', 'audit.', 'server.', 'oidc.', 'secrets.',
-  'chatgptChat.', 'chatgpt.', 'copilot.', 'shares.', 'claudeCode.', 'openrouter.', 'privacy.', 'ssh.', 'github.',
-  'codespaces.', 'git.', 'terminals.', 'developer.', 'personalProviders.chatgptChat.',
+  'chatgpt.', 'copilot.', 'shares.', 'claudeCode.', 'openrouter.', 'privacy.', 'ssh.', 'github.',
+  'codespaces.', 'git.', 'terminals.', 'developer.',
 ];
 const PANEL_ALLOWED_IN_DENIED = new Set([
-  'auth.status', 'lock.status', 'account.get', 'chatgptChat.status', 'chatgpt.status', 'copilot.status', 'claudeCode.status',
-  'openrouter.status', 'personalProviders.chatgptChat.status',
+  'auth.status', 'lock.status', 'account.get', 'chatgpt.status', 'copilot.status', 'claudeCode.status',
+  'openrouter.status',
 ]);
 const PANEL_DENIED = new Set([
   'app.launch', 'instructions.set', 'settings.set', 'settings.reset', 'prefs.reset',

@@ -6,7 +6,6 @@ import { ArtifactRepo } from '../artifacts/artifact-repo.ts';
 import { createArtifactTool } from '../tools/artifact.ts';
 import { describeTool } from '../tools/types.ts';
 import type { ChatRequest, ProviderAdapter, StreamEvent } from '../providers/types.ts';
-import { withPromptedTools } from '../providers/prompted-tools.ts';
 import { BUSY_RETRY_DELAYS_MS, callWrittenAsText, EMPTY_REPLY_MESSAGE, NETWORK_RETRY_DELAYS_MS, retryWaitMs, runTurn } from './loop.ts';
 
 const model: ModelInfo = {
@@ -225,26 +224,6 @@ describe('runTurn', () => {
     expect((await repo.branch(sessionId)).messages.at(-1)!.parts).toEqual([{ type: 'text', text: 'A cool homelab.' }]);
     expect(events.some(event => event.type === 'part' && event.index === 0 && event.part.type === 'text' && event.part.text === 'A cool homelab')).toBe(true);
     expect(seen).toHaveLength(1);
-  });
-
-  it('executes only the confirmed revised browser call and continues with its result', async () => {
-    const seen: ChatRequest[] = [];
-    const run = vi.fn(async (_input: unknown) => ({ content: [{ type: 'text' as const, text: 'saved' }] }));
-    const call = (value: string) => `Saving. <tool_call>${JSON.stringify({ name: 'save', arguments: { value } })}</tool_call>`;
-    const source = scripted([
-      [{ type: 'text', delta: call('provisional') }, { type: 'text_snapshot', text: call('confirmed') }, { type: 'finish', reason: 'end' }],
-      [{ type: 'text', delta: 'Do' }, { type: 'text_snapshot', text: 'Done.' }, { type: 'finish', reason: 'end' }],
-    ], seen);
-    const result = await runTurn({ sessionId, repo, adapter: withPromptedTools({ ...source, type: 'chatgpt-chat' }), model, system: [], tools: [{ name: 'save', description: 'save', inputSchema: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] }, readOnly: false, run }], effort: null, signal: new AbortController().signal, emit: () => {}, prepare: history(500) });
-    expect(result.stopReason).toBe('end');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0]![0]).toEqual({ value: 'confirmed' });
-    const stored = (await repo.branch(sessionId)).messages;
-    expect(stored.map(message => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
-    expect(stored[1]!.parts).toEqual([{ type: 'text', text: 'Saving. ' }, expect.objectContaining({ type: 'tool_call', name: 'save', input: { value: 'confirmed' } })]);
-    expect(stored.at(-1)!.parts).toEqual([{ type: 'text', text: 'Done.' }]);
-    expect(JSON.stringify(stored)).not.toContain('provisional');
-    expect(seen).toHaveLength(2);
   });
 
   it('streams, executes a tool call, then continues to a final answer', async () => {

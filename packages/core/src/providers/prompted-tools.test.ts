@@ -196,34 +196,6 @@ describe('withPromptedTools', () => {
     expect(finishOf(events).reason).toBe('tool_use');
   });
 
-  it('only emits tools from the confirmed browser snapshot, never a provisional call', async () => {
-    const { adapter } = fakeAdapter([
-      { type: 'text', delta: 'Checking. <tool_call>{"name":"x","arguments":{"a":1}}</tool_call>' },
-      { type: 'text_snapshot', text: 'Checking. <tool_call>{"name":"x","arguments":{"a":2}}</tool_call>' },
-      { type: 'finish', reason: 'end' },
-    ]);
-    const stream = withPromptedTools({ ...adapter, type: 'chatgpt-chat' }).stream(chatRequest({ tools: TOOLS }))[Symbol.asyncIterator]();
-    expect(await stream.next()).toMatchObject({ value: { type: 'text_snapshot', text: 'Checking. ' } });
-    expect(await stream.next()).toMatchObject({ value: { type: 'text_snapshot', text: 'Checking. ' } });
-    const final: StreamEvent[] = [];
-    for (let next = await stream.next(); !next.done; next = await stream.next()) final.push(next.value);
-    expect(calls(final)).toEqual([expect.objectContaining({ input: { a: 2 } })]);
-    expect(final.find(event => event.type === 'tool_call_start')).toMatchObject({ name: 'x' });
-    expect(finishOf(final).reason).toBe('tool_use');
-  });
-
-  it.each(['end', 'aborted', 'error'] as const)('does not preserve a retracted browser tool call on %s', async reason => {
-    const { adapter } = fakeAdapter([
-      { type: 'text', delta: '<tool_call>{"name":"x","arguments":{"a":1}}</tool_call>' },
-      ...(reason === 'end' ? [{ type: 'text_snapshot' as const, text: 'No tool needed.' }] : []),
-      { type: 'finish', reason },
-    ]);
-    const events = await collect(withPromptedTools({ ...adapter, type: 'chatgpt-chat' }).stream(chatRequest({ tools: TOOLS })));
-    expect(calls(events)).toEqual([]);
-    expect(finishOf(events).reason).toBe(reason);
-    expect(events.filter(e => e.type === 'text_snapshot').at(-1)).toEqual({ type: 'text_snapshot', text: reason === 'end' ? 'No tool needed.' : '' });
-  });
-
   it('leaves the finish reason alone without calls and delegates countTokens on the prompted request', async () => {
     const { adapter } = fakeAdapter([
       { type: 'text', delta: 'plain' },

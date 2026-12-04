@@ -2,7 +2,7 @@
  * What this desktop lends a server beyond runners for trusted folders (ARCHITECTURE §21): a folder for each session
  * started without one, SSH hosts reached with this computer's ssh, keys, known hosts and runner builds, requests and
  * WebSockets to addresses on this computer or its network (personal model and image servers, and connectors), the
- * person's own connectors that run a program here, their config in its home folder, and the app's ChatGPT window. Each
+ * person's own connectors that run a program here, and their config in its home folder. Each
  * needs the person's say-so on this computer (`lending.json`), so a server can't make it do more than they allowed here.
  */
 import { mkdir, realpath } from 'node:fs/promises';
@@ -56,8 +56,6 @@ export interface DeviceServicesOptions {
   ssh: string;
   /** A private folder for ssh's askpass script and its logs. */
   sshDir: string;
-  /** One call to the app's ChatGPT window (main's ChatGptChatBrowser); absent where there is none. */
-  chatgptChat?: (operation: Extract<DeviceRequest, { op: 'chatgptChat' }>['operation'], value: string) => Promise<string>;
   /** One computer-use call to main's controller here (absent where there is none); main decides what each session may do. */
   computer?: (sessionId: string, method: string, params: unknown) => Promise<unknown>;
   /** One call to Atelier for Chrome here (absent where there is none): the extension works only in tabs of its own. */
@@ -238,7 +236,7 @@ export function deviceServices(o: DeviceServicesOptions) {
   const sockets = new Map<string, Set<{ recheck(): Promise<void> }>>();
 
   return {
-    services: ['runner', 'scratch', 'ssh', 'http', 'ws', 'mcp', 'home', ...(o.chatgptChat ? ['chatgptChat'] : []), ...(o.computer ? ['computer'] : []), ...(o.browser ? ['browser'] : [])],
+    services: ['runner', 'scratch', 'ssh', 'http', 'ws', 'mcp', 'home', ...(o.computer ? ['computer'] : []), ...(o.browser ? ['browser'] : [])],
 
     async hello(): Promise<DeviceHello> {
       // The extension installs it relays, so the server offers a browser also signed in there directly once.
@@ -311,10 +309,6 @@ export function deviceServices(o: DeviceServicesOptions) {
           return detectLocalServers(fetchHere);
         case 'images.detect':
           return detectImageServers(fetchHere);
-        case 'chatgptChat':
-          if (!o.chatgptChat) throw new Refusal('unsupported', `${o.deviceName}'s desktop app has no ChatGPT window.`);
-          if (!(await o.lending()).chatgptChat) throw new Refusal('refused', `ChatGPT Chat isn't allowed on ${o.deviceName}: add it in the desktop app there.`);
-          return o.chatgptChat(request.operation, request.value ?? '');
         case 'computer':
           if (!o.computer) throw new Refusal('unsupported', `${o.deviceName}'s desktop app can't use the computer.`);
           return o.computer(request.sessionId, request.method, request.params);

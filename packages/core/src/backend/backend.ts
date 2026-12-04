@@ -153,7 +153,6 @@ import { createAdapter } from '../providers/index.ts';
 import { ProviderRegistry } from '../providers/registry.ts';
 import { PersonalImageRepo, type PersonalImageAccess } from '../images/personal.ts';
 import { PersonalProviderRepo, type PersonalAccess } from '../providers/personal.ts';
-import type { ChatGptChatPort } from '../providers/chatgpt-chat.ts';
 import type { ProviderFetch } from '../providers/types.ts';
 import { isPersonalSecret, SecretStore, type Cipher } from '../secrets/secret-store.ts';
 import { createExcerptReader } from '../search/excerpt.ts';
@@ -204,7 +203,6 @@ export interface Platform {
   logger: Logger;
   /** Network access for provider adapters; wrapped for the request inspector. */
   fetch?: ProviderFetch;
-  chatgptChat?: import('../providers/chatgpt-chat.ts').ChatGptChatPort;
   /**
    * Network access that looks like a browser's, for search engines' result pages: the desktop passes Chromium's own
    * stack (Node's `fetch` is treated as a bot by some engines). Plain `fetch` when absent.
@@ -349,7 +347,7 @@ const NOT_OVER_NETWORK: ReadonlySet<keyof AppContract['procedures']> = new Set<k
 ]);
 
 /** What a server takes from its people's desktop devices (ARCHITECTURE §21, device services). */
-const SERVER_DEVICE_SERVICES: readonly DeviceService[] = ['runner', 'scratch', 'ssh', 'mcp', 'home', 'http', 'ws', 'chatgptChat', 'computer', 'browser'];
+const SERVER_DEVICE_SERVICES: readonly DeviceService[] = ['runner', 'scratch', 'ssh', 'mcp', 'home', 'http', 'ws', 'computer', 'browser'];
 
 
 /** How long one computer-use call through a person's desktop may take: a batch of steps waits on apps there. */
@@ -702,21 +700,14 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const claudeCodeStatus = async (userId: string) => ({ ...(await claudeCode.status(userId)), perPerson: platform.surface === 'web' });
   const personalRepo = new PersonalProviderRepo(db);
   const personalImages = new PersonalImageRepo(db);
-  /** A desktop's ChatGPT window, through its link; `start` carries the prompt and its files, so it may take longer. */
-  const deviceChatGpt = (userId: string, deviceId: string): ChatGptChatPort => ({
-    request: async (operation, value) =>
-      z.string().parse(await links.request(userId, deviceId, { op: 'chatgptChat', operation, ...(value !== undefined ? { value } : {}) }, operation === 'start' ? 300_000 : 60_000)),
-  });
   const personalAccess: PersonalAccess = {
     repo: personalRepo,
     imageServer: async (id) => !!(await personalImages.get(id)),
-    lends: (userId, deviceId, providerId, type) => {
+    lends: (userId, deviceId, providerId) => {
       const info = links.info(userId, deviceId);
-      if (!info) return false;
-      return type === 'chatgpt-chat' ? info.services.includes('chatgptChat') && info.lending.chatgptChat : info.services.includes('http') && info.lending.http.some((a) => a.id === providerId);
+      return !!info && info.services.includes('http') && info.lending.http.some((a) => a.id === providerId);
     },
     fetch: (userId, deviceId, providerId) => deviceFetch(links, userId, deviceId, providerId),
-    chatgptChat: deviceChatGpt,
     toolCalling: async (userId) => Object.fromEntries(Object.entries((await prefs.get(userId)).personalModels).map(([ref, o]) => [ref, o.toolCalling])),
     setToolCalling: async (userId, ref, value) => emitToUser(userId, 'prefs.changed', await prefs.set(userId, ['personalModels', ref, 'toolCalling'], value)),
   };
@@ -733,13 +724,12 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       // A shared provider's recipient sends the images and files of its request along; they are read from here while it runs.
       readBlob: (sha) => { const lent = lentBlobs.get(sha); return lent ? Promise.resolve(lent.bytes) : blobs.read(sha); },
       ...(chatgpt ? { chatgpt } : {}),
-      chatgptChat: platform.chatgptChat,
       copilot,
       claudeCode,
       shared: { link: (id: string) => sharedLink(id) },
       log: (message: string) => platform.logger.info(message),
     },
-    // A server reaches people's own model servers and ChatGPT windows through their desktops.
+    // A server reaches people's own model servers through their desktops.
     ...(platform.surface === 'web' ? { personal: personalAccess } : {}),
     // Hidden models are for admins; everyone else is refused one sent by name (providers/registry.ts).
     isAdmin: async (userId) => (await accounts.get(userId)).role === 'admin',
@@ -1888,14 +1878,6 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     const deviceId = callerDevice(ctx, service);
     if (!deviceId) throw appError('unsupported', 'Models on your computer are added from the desktop app there, signed in to this server.');
     return deviceId;
-  };
-  /** A personal ChatGPT Chat's computer, or (adding one) the desktop the call comes from. */
-  const personalChatGpt = async (ctx: Ctx, providerId: string | undefined): Promise<{ userId: string; deviceId: string }> => {
-    const userId = me(ctx).id;
-    if (!providerId) return { userId, deviceId: personalDevice(ctx, 'chatgptChat') };
-    const row = await personalRepo.get(providerId);
-    if (!row || row.userId !== userId || row.type !== 'chatgpt-chat') throw appError('not_found', 'That ChatGPT Chat is gone.');
-    return { userId, deviceId: row.deviceId };
   };
   /** What a desktop said when it couldn't or wouldn't, as the person reads it. */
   const deviceRefusal = (e: unknown): never => {
@@ -3123,10 +3105,10 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const added = new Set((await registry.personalProviders(me(ctx).id)).filter((p) => p.deviceId === deviceId).map((p) => `${p.type}|${p.baseUrl}`));
       return found.filter((s) => !added.has(`${s.type}|${s.baseUrl}`));
     },
-    'personalProviders.test': (draft, ctx) => modelOp(() => registry.testPersonal(me(ctx).id, personalDevice(ctx, draft.type === 'chatgpt-chat' ? 'chatgptChat' : 'http'), draft)),
+    'personalProviders.test': (draft, ctx) => modelOp(() => registry.testPersonal(me(ctx).id, personalDevice(ctx, 'http'), draft)),
     'personalProviders.save': async (draft, ctx) => {
       const existing = await personalRepo.get(draft.id);
-      const deviceId = existing?.userId === me(ctx).id ? null : personalDevice(ctx, draft.type === 'chatgpt-chat' ? 'chatgptChat' : 'http');
+      const deviceId = existing?.userId === me(ctx).id ? null : personalDevice(ctx, 'http');
       return modelOp(() => registry.savePersonal(me(ctx).id, deviceId, draft));
     },
     'personalProviders.remove': async ({ id }, ctx) => {
@@ -3138,27 +3120,6 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const providerId = parseModelRef(ref)?.providerId;
       if (!providerId || !isPersonalProviderId(providerId)) throw appError('forbidden', 'Only your own models can be tested here.');
       return modelOp(() => registry.probeTools(ref, me(ctx).id));
-    },
-    'personalProviders.chatgptChat.status': async ({ providerId }, ctx) => {
-      const where = await personalChatGpt(ctx, providerId).catch(() => null);
-      if (!where) return { available: false, signedIn: false };
-      const answer = await deviceChatGpt(where.userId, where.deviceId).request('status').catch(() => null);
-      return answer ? { available: true, ...(JSON.parse(answer) as { signedIn: boolean }) } : { available: false, signedIn: false };
-    },
-    'personalProviders.chatgptChat.open': async ({ providerId }, ctx) => {
-      const where = await personalChatGpt(ctx, providerId);
-      await deviceChatGpt(where.userId, where.deviceId).request('open').catch(deviceRefusal);
-      return { ok: true as const };
-    },
-    'personalProviders.chatgptChat.hide': async ({ providerId }, ctx) => {
-      const where = await personalChatGpt(ctx, providerId).catch(() => null);
-      if (where) await deviceChatGpt(where.userId, where.deviceId).request('hide').catch(() => undefined);
-      return { ok: true as const };
-    },
-    'personalProviders.chatgptChat.disconnect': async ({ providerId }, ctx) => {
-      const where = await personalChatGpt(ctx, providerId);
-      await deviceChatGpt(where.userId, where.deviceId).request('disconnect').catch(deviceRefusal);
-      return { ok: true as const };
     },
 
     // ---------------------------------------------------------------- your chats
@@ -3677,20 +3638,6 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'github.repos': (_input, ctx) => githubOp(() => codespaces.repos(me(ctx).id)),
     'search.status': () => search.status(),
     // Remote clients use device codes: localhost callbacks would reach the client's machine, not this backend.
-    'chatgptChat.status': async () => platform.chatgptChat ? { available: true, ...JSON.parse(await platform.chatgptChat.request('status')) as { signedIn: boolean } } : { available: false, signedIn: false },
-    'chatgptChat.open': async () => {
-      if (!platform.chatgptChat) throw new Error('ChatGPT Chat requires the desktop app.');
-      await platform.chatgptChat.request('open');
-      return { ok: true };
-    },
-    'chatgptChat.hide': async () => {
-      await platform.chatgptChat?.request('hide');
-      return { ok: true };
-    },
-    'chatgptChat.disconnect': async () => {
-      await platform.chatgptChat?.request('disconnect');
-      return { ok: true };
-    },
     'chatgpt.status': () => chatgpt.status(),
     'chatgpt.signIn': async () => {
       try {

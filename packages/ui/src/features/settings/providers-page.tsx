@@ -11,7 +11,6 @@ import {
   MenuContent,
   MenuItem,
   MenuSeparator,
-  MenuSwitchItem,
   MenuTrigger,
   Spinner,
   Switch,
@@ -145,7 +144,6 @@ function ProviderRow({
 }) {
   const qc = useQueryClient();
   const enabled = useSetting<boolean>(['providers', index, 'enabled'], { toast: true });
-  const temporary = useSetting<boolean>(['providers', index, 'temporaryChat'], { toast: true });
   const [refreshing, setRefreshing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const health = providerHealth(config, status);
@@ -201,7 +199,8 @@ function ProviderRow({
       <div className={cn('min-w-0 flex-1', !config.enabled && 'opacity-60')}>
         <div className="flex items-center gap-2">
           <span className="truncate text-body-strong text-fg">{config.name}</span>
-          <Badge>{PROVIDER_LABELS[config.type]}</Badge>
+          {/* An older server can still list a type this app no longer has (ChatGPT Chat): it shows as itself. */}
+          <Badge>{PROVIDER_LABELS[config.type] ?? config.type}</Badge>
         </div>
         <p className="truncate text-footnote text-fg-muted">{meta.join(' · ')}</p>
         {config.enabled && status?.error && <p className="mt-0.5 text-footnote text-danger-text">{status.error}</p>}
@@ -223,22 +222,12 @@ function ProviderRow({
           <MenuItem icon={RefreshCw} disabled={!config.enabled} onClick={() => void refresh()}>
             Test connection
           </MenuItem>
-          {config.type === 'chatgpt-chat' && <MenuItem onClick={() => void rpc().call('chatgptChat.open', {}).catch((error: unknown) => toast.error(describeError(error).message))}>Open ChatGPT session</MenuItem>}
-          {config.type === 'chatgpt-chat' && (
-            <MenuSwitchItem
-              checked={config.temporaryChat !== false}
-              onCheckedChange={(on) => void temporary.set(on).then((ok) => (ok ? refresh() : undefined))}
-              description="Keeps these chats out of your ChatGPT history and memory."
-            >
-              Temporary chats
-            </MenuSwitchItem>
-          )}
           {canShare(config) && (
             <MenuItem icon={Share2} disabled={!config.enabled} onClick={() => setSharing(true)}>
               Share…
             </MenuItem>
           )}
-          {config.type !== 'chatgpt-chat' && config.type !== 'chatgpt' && config.type !== 'copilot' && config.type !== 'claude-code' && config.type !== 'shared' && (
+          {config.type in PROVIDER_LABELS && config.type !== 'chatgpt' && config.type !== 'copilot' && config.type !== 'claude-code' && config.type !== 'shared' && (
             <MenuItem icon={Pencil} onClick={onEdit}>
               Edit
             </MenuItem>
@@ -255,7 +244,7 @@ function ProviderRow({
         onOpenChange={setRemoving}
         title={`Remove ${config.name}?`}
         description={
-          config.type === 'chatgpt-chat' ? 'The private ChatGPT browser session is cleared and its model leaves the picker. Your Atelier conversations stay in your history.' : config.type === 'chatgpt'
+          config.type === 'chatgpt'
             ? 'You are signed out of ChatGPT and its models leave the model picker. Chats that used it stay in your history.'
             : config.type === 'copilot'
               ? 'You are signed out of GitHub Copilot and its models leave the model picker. Chats that used it stay in your history.'
@@ -268,7 +257,6 @@ function ProviderRow({
         confirmLabel="Remove"
         onConfirm={async () => {
           try {
-            if (config.type === 'chatgpt-chat') await rpc().call('chatgptChat.disconnect', {});
             await rpc().call('providers.remove', { id: config.id });
             void qc.invalidateQueries({ queryKey: keys.chatgpt });
             void qc.invalidateQueries({ queryKey: keys.copilot });

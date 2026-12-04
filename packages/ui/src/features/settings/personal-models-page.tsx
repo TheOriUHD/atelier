@@ -1,11 +1,11 @@
 /**
- * Settings › Models on your computers (ARCHITECTURE §8, personal providers): the person's own model servers and ChatGPT
- * Chat on their computers. Only they see and use these models, and only while that computer is connected to the
- * server. They are added from the desktop app there, which first lends the server the address (or its ChatGPT window).
+ * Settings › Models on your computers (ARCHITECTURE §8, personal providers): the person's own model servers on their
+ * computers. Only they see and use these models, and only while that computer is connected to the server. They are
+ * added from the desktop app there, which first lends the server the address.
  */
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, MoreHorizontal, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { DEFAULT_BASE_URLS, newPersonalProviderId, PROVIDER_LABELS, type LocalServer, type PersonalProvider, type PersonalProviderDraft } from '@atelier/protocol';
 import {
   Badge,
@@ -31,7 +31,6 @@ import {
 import { changeLending, useLending } from '../../lib/lending.ts';
 import { keys } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
-import { ChatGptChatSteps, type ChatGptChatWindow } from './chatgpt-chat-sign-in.tsx';
 import { ClaudePlanSetup, claudePlanAccount, useClaudePlanStatus } from './claude-plan-sign-in.tsx';
 import { ITEM_ROW_CLASS, ItemTile } from './item-row.tsx';
 import { HEALTH_DOT_CLASS, PersonalImageServers, serverHealth } from './personal-image-servers.tsx';
@@ -43,7 +42,7 @@ export function usePersonalProviders() {
   return useQuery({ queryKey: keys.personalProviders, queryFn: () => rpc().call('personalProviders.list', {}) });
 }
 
-type ServerType = Exclude<PersonalProvider['type'], 'chatgpt-chat'>;
+type ServerType = PersonalProvider['type'];
 const SERVER_TYPES: readonly ServerType[] = ['ollama', 'llamacpp', 'openai-compatible'];
 
 /** A model server found or entered here: its address is lent to the server, which checks it through this computer and saves it. */
@@ -60,32 +59,14 @@ async function addServer(server: { type: ServerType; name: string; baseUrl: stri
   }
 }
 
-/** The ChatGPT window of this desktop, through the server. Signing in there allows it to be used for the server. */
-const DESKTOP_WINDOW: ChatGptChatWindow = {
-  key: 'personal',
-  status: () => rpc().call('personalProviders.chatgptChat.status', {}),
-  open: async () => {
-    await changeLending({ kind: 'chatgptChat', allowed: true });
-    return rpc().call('personalProviders.chatgptChat.open', {});
-  },
-  hide: () => rpc().call('personalProviders.chatgptChat.hide', {}),
-};
-
 export function PersonalModelsPage() {
   const lending = useLending();
   const { data: providers } = usePersonalProviders();
   const { data: devices } = useQuery({ queryKey: keys.devices, queryFn: () => rpc().call('account.devices', {}), enabled: lending.server });
   const here = devices?.find((d) => d.current)?.id;
   const addsHere = lending.lends('http');
-  const chatgptHere = lending.lends('chatgptChat') && !providers?.some((p) => p.type === 'chatgpt-chat' && p.deviceId === here);
   const [adding, setAdding] = useState<{ key: number; open: boolean }>({ key: 0, open: false });
-  const [chatgpt, setChatgpt] = useState(false);
   const list = settingEntry('personalModels.providers');
-  // Signing in allowed this computer's ChatGPT window for the server; leaving without adding it takes that back.
-  const leaveChatgpt = () => {
-    setChatgpt(false);
-    if (!providers?.some((p) => p.type === 'chatgpt-chat' && p.deviceId === here)) void changeLending({ kind: 'chatgptChat', allowed: false }).catch(() => null);
-  };
 
   return (
     <>
@@ -98,33 +79,10 @@ export function PersonalModelsPage() {
             Add model server
           </Button>
         </SettingRow>
-        {chatgptHere && (
-          <SettingRow id="personalModels.chatgptChat">
-            <Button leadingIcon={MessageSquare} onClick={() => setChatgpt(true)}>
-              Add ChatGPT Chat
-            </Button>
-          </SettingRow>
-        )}
       </SettingsSection>
       <ClaudePlanSection />
       <PersonalImageServers here={here} />
       <AddServerDialog key={adding.key} open={adding.open} onOpenChange={(open) => setAdding((a) => ({ ...a, open }))} />
-      <Dialog open={chatgpt} onOpenChange={(open) => (open ? setChatgpt(true) : leaveChatgpt())}>
-        <DialogContent title="Add ChatGPT Chat">
-          {chatgpt && (
-            <ChatGptChatSteps
-              window={DESKTOP_WINDOW}
-              onBack={leaveChatgpt}
-              add={async () => {
-                const added = await rpc().call('personalProviders.save', { id: newPersonalProviderId(), type: 'chatgpt-chat', name: 'ChatGPT Chat', baseUrl: DEFAULT_BASE_URLS['chatgpt-chat'] });
-                await DESKTOP_WINDOW.hide();
-                toast.success(`Added ${added.name}`);
-                setChatgpt(false);
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </>
   );
 }
@@ -136,7 +94,6 @@ function FoundHere() {
   const [busy, setBusy] = useState<string | null>(null);
   const entry = settingEntry('personalModels.detect');
   const add = async (server: LocalServer) => {
-    if (server.type === 'chatgpt-chat') return;
     setBusy(server.baseUrl);
     try {
       const added = await addServer({ type: server.type, name: server.label, baseUrl: server.baseUrl });
@@ -184,7 +141,7 @@ function PersonalRow({ provider: p, here }: { provider: PersonalProvider; here: 
   const failed = (e: unknown) => void toast.error(describeError(e).message);
   const meta = [
     `On ${p.deviceName}${here ? ' (this computer)' : ''}`,
-    p.type === 'chatgpt-chat' ? null : p.baseUrl.replace(/^https?:\/\//, ''),
+    p.baseUrl.replace(/^https?:\/\//, ''),
     p.online && p.status?.ok ? plural(p.status.modelCount, 'model') : null,
     p.enabled && !p.online ? 'Not connected' : null,
   ].filter(Boolean);
@@ -204,7 +161,7 @@ function PersonalRow({ provider: p, here }: { provider: PersonalProvider; here: 
   );
   return (
     <div className={ITEM_ROW_CLASS}>
-      <ItemTile icon={p.type === 'chatgpt-chat' ? MessageSquare : Server}>
+      <ItemTile icon={Server}>
         <span className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-surface">
           {checking ? <Spinner className="size-3" label="Checking" /> : <span role="img" aria-label={state.label} className={cn('size-2 rounded-full', HEALTH_DOT_CLASS[state.tone])} />}
         </span>
@@ -212,7 +169,7 @@ function PersonalRow({ provider: p, here }: { provider: PersonalProvider; here: 
       <div className={cn('min-w-0 flex-1', (!p.enabled || !p.online) && 'opacity-60')}>
         <div className="flex items-center gap-2">
           <span className="truncate text-body-strong text-fg">{p.name}</span>
-          <Badge>{PROVIDER_LABELS[p.type]}</Badge>
+          <Badge>{PROVIDER_LABELS[p.type] ?? p.type}</Badge>
         </div>
         <p className="truncate text-footnote text-fg-muted">{meta.join(' · ')}</p>
         {p.enabled && p.online && p.status?.error && <p className="mt-0.5 text-footnote text-danger-text">{p.status.error}</p>}
@@ -228,11 +185,6 @@ function PersonalRow({ provider: p, here }: { provider: PersonalProvider; here: 
           <MenuItem icon={RefreshCw} disabled={!p.enabled || !p.online} onClick={() => void check()}>
             Test connection
           </MenuItem>
-          {p.type === 'chatgpt-chat' && (
-            <MenuItem disabled={!p.online} onClick={() => void rpc().call('personalProviders.chatgptChat.open', { providerId: p.id }).catch(failed)}>
-              Open ChatGPT session
-            </MenuItem>
-          )}
           <MenuSeparator />
           <MenuItem icon={Trash2} danger onClick={() => setRemoving(true)}>
             Remove
@@ -243,18 +195,13 @@ function PersonalRow({ provider: p, here }: { provider: PersonalProvider; here: 
         open={removing}
         onOpenChange={setRemoving}
         title={`Remove ${p.name}?`}
-        description={
-          p.type === 'chatgpt-chat'
-            ? 'The private ChatGPT browser session on that computer is cleared and its model leaves your model picker. Your conversations stay in your history.'
-            : 'Its models leave your model picker. Chats that used it stay in your history.'
-        }
+        description="Its models leave your model picker. Chats that used it stay in your history."
         confirmLabel="Remove"
         onConfirm={async () => {
           try {
-            if (p.type === 'chatgpt-chat' && p.online) await rpc().call('personalProviders.chatgptChat.disconnect', { providerId: p.id }).catch(() => null);
             await rpc().call('personalProviders.remove', { id: p.id });
             // This computer stops lending what only it was for.
-            if (here) await changeLending(p.type === 'chatgpt-chat' ? { kind: 'chatgptChat', allowed: false } : { kind: 'http', id: p.id, allowed: false });
+            if (here) await changeLending({ kind: 'http', id: p.id, allowed: false });
             void qc.invalidateQueries({ queryKey: keys.personalProviders });
           } catch (e) {
             failed(e);

@@ -132,7 +132,6 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
       ...(config.vramGiB !== undefined ? { vramGiB: config.vramGiB } : {}),
       ...(config.parallelRequests !== undefined ? { parallelRequests: config.parallelRequests } : {}),
       ...(config.modelsAtOnce !== undefined ? { modelsAtOnce: config.modelsAtOnce } : {}),
-      ...(config.temporaryChat !== undefined ? { temporaryChat: config.temporaryChat } : {}),
     };
   }
 
@@ -168,7 +167,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     const reported = this.reported.get(config.id) ?? {};
     const fallback = defaultLimits(config.baseUrl);
     return {
-      parallel: config.type === 'chatgpt-chat' ? 1 : config.parallelRequests ?? reported.parallel ?? fallback.parallel,
+      parallel: config.parallelRequests ?? reported.parallel ?? fallback.parallel,
       modelsAtOnce: config.modelsAtOnce ?? reported.modelsAtOnce ?? fallback.modelsAtOnce,
     };
   }
@@ -562,7 +561,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
 
   /** Its computer is connected and lends it. */
   private online(row: PersonalRow): boolean {
-    return this.deps.personal?.lends(row.userId, row.deviceId, row.id, row.type) ?? false;
+    return this.deps.personal?.lends(row.userId, row.deviceId, row.id) ?? false;
   }
 
   private personalKey(row: PersonalRow): Promise<string | undefined> {
@@ -572,7 +571,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
   /** Requests go out from the person's computer, never through the request inspector (they are the person's own). */
   private personalDeps(row: PersonalRow): AdapterDeps {
     const personal = this.requirePersonal();
-    return { ...this.deps.adapterDeps, fetch: personal.fetch(row.userId, row.deviceId, row.id), chatgptChat: personal.chatgptChat(row.userId, row.deviceId) };
+    return { ...this.deps.adapterDeps, fetch: personal.fetch(row.userId, row.deviceId, row.id) };
   }
 
   /** The person's own models, under their computer's name; `available` false while it isn't connected. */

@@ -36,6 +36,20 @@ describe('SettingsService', () => {
     expect(s.effective.server.signup).toBe('open');
   });
 
+  it('drops a provider of a type Atelier no longer has, from what applies and from the file, and keeps the others', async () => {
+    const ollama = { id: 'local', type: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434' };
+    const old = { id: 'browser', type: 'chatgpt-chat', name: 'ChatGPT Chat', baseUrl: 'https://chatgpt.com', temporaryChat: false };
+    await writeFile(join(home, 'settings.json'), JSON.stringify({ providers: [old, ollama] }));
+    const s = new SettingsService(fs, home);
+    await s.load();
+    expect(s.snapshot().errors).toEqual([]);
+    expect(s.effective.providers.map((p) => p.id)).toEqual(['local']);
+    expect(JSON.parse(await readFile(join(home, 'settings.json'), 'utf8'))).toEqual({ providers: [ollama] });
+    // Rows write by index: the first is Ollama now, in the file as in what applies.
+    await s.set('global', ['providers', 0, 'enabled'], false);
+    expect(s.effective.providers[0]).toMatchObject({ id: 'local', enabled: false });
+  });
+
   it('keeps the newest settings when a file change reloads while another write is under way', async () => {
     // A reload that read the file before the second write must not land after it and bring the first state back.
     class HeldReads extends NodeWorkspaceFs {

@@ -327,10 +327,6 @@ export const AUDIT_RULES = {
   }),
   'openrouter.status': skip('reads only'),
   'openrouter.cancel': skip('abandons a sign-in that has not finished'),
-  'chatgptChat.status': skip('reads only'),
-  'chatgptChat.open': skip('shows the sign-in window on the desktop'),
-  'chatgptChat.hide': skip('hides the sign-in window on the desktop'),
-  'chatgptChat.disconnect': rule<'chatgptChat.disconnect'>({ describe: () => ({ kind: 'provider.disconnected', target: 'chatgpt-chat', summary: 'Disconnected ChatGPT Chat' }) }),
 
   // Connectors, plugins and skills
   'mcp.signIn': rule<'mcp.signIn'>({ describe: ({ input }) => ({ kind: 'connector.signed_in', target: input.name, summary: `Started signing in connector ${input.name}` }) }),

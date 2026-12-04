@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
-export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'chatgpt-chat', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
+export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
 export type ProviderType = z.infer<typeof ProviderType>;
+
+/**
+ * Provider types Atelier no longer has. A saved provider of one of these is dropped when settings are read (and from
+ * the settings file), so it never makes the whole provider list invalid; its models show as unavailable like any
+ * removed provider's. `chatgpt-chat` drove chatgpt.com's own chat in a hidden window, until 5 December 2026.
+ */
+export const RETIRED_PROVIDER_TYPES: readonly string[] = ['chatgpt-chat'];
 
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
   ollama: 'Ollama',
@@ -10,7 +17,6 @@ export const PROVIDER_LABELS: Record<ProviderType, string> = {
   openai: 'OpenAI',
   'openai-compatible': 'OpenAI-compatible',
   chatgpt: 'ChatGPT Plan',
-  'chatgpt-chat': 'ChatGPT Chat',
   copilot: 'GitHub Copilot',
   'claude-code': 'Claude Plan',
   shared: 'Shared with you',
@@ -34,7 +40,6 @@ export const DEFAULT_BASE_URLS: Record<ProviderType, string> = {
   openai: 'https://api.openai.com',
   'openai-compatible': 'http://localhost:1234/v1',
   chatgpt: 'https://chatgpt.com/backend-api/codex',
-  'chatgpt-chat': 'https://chatgpt.com',
   copilot: 'https://api.githubcopilot.com',
   // Not an address Atelier calls: Claude Code is run on the backend's own machine (claude-code/service.ts).
   'claude-code': 'claude-code://local',
@@ -143,7 +148,7 @@ export const ModelInfo = z.object({
   /** The level the effort control starts at and marks "Recommended", per mode; Medium where unset. */
   recommendedEffort: z.object({ chat: Effort, work: Effort, code: Effort }).optional(),
   /**
-   * Stops a provider fixes for the effort control (ChatGPT Chat's own picker): exactly these, lowest first, each with its
+   * Stops a provider fixes for the effort control: exactly these, lowest first, each with its
    * own name, help and warning. They replace the usual Low to Max scale, and Ultracode is not offered. `effort` is the
    * level the stop stands for, which is what the session stores. `featured` draws the stop like Ultracode (the violet
    * name and the charged field across the slider) while it is chosen; it is only a look, and only the last stop has it.

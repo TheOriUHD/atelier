@@ -25,12 +25,11 @@ it('restores loaded schemas from the current branch rather than another conversa
   expect(deferConnectors([connector], []).available()).not.toContain(connector);
 });
 
-it('defers connectors in every model when their definitions are large, and always in ChatGPT Chat', () => {
+it('defers connectors in every model when their definitions are large', () => {
   const small = [connector];
   const big = Array.from({ length: 40 }, (_, i) => ({ ...connector, name: `mcp__cad__tool${i}`, description: 'x'.repeat(DEFER_CONNECTORS_OVER / 30) }));
-  expect(shouldDeferConnectors(small, 'openai')).toBe(false);
-  expect(shouldDeferConnectors(small, 'chatgpt-chat')).toBe(true);
-  expect(shouldDeferConnectors(big, 'openai')).toBe(true);
+  expect(shouldDeferConnectors(small)).toBe(false);
+  expect(shouldDeferConnectors(big)).toBe(true);
   // Built-in tools don't count, however long.
-  expect(shouldDeferConnectors([{ ...connector, name: 'Bash', description: 'x'.repeat(DEFER_CONNECTORS_OVER * 2) }], 'openai')).toBe(false);
+  expect(shouldDeferConnectors([{ ...connector, name: 'Bash', description: 'x'.repeat(DEFER_CONNECTORS_OVER * 2) }])).toBe(false);
 });

@@ -797,14 +797,6 @@ export const SETTINGS_INDEX = [
     available: () => !isLocal(),
   },
   {
-    id: 'system.lendChatgptChat',
-    page: 'system',
-    label: 'ChatGPT Chat on this computer',
-    description: 'Your ChatGPT Chat models answer through the ChatGPT window of this app.',
-    keywords: ['chatgpt chat', 'browser', 'window', 'server', 'lend', 'allow'],
-    available: () => !isLocal(),
-  },
-  {
     id: 'system.lendHome',
     page: 'system',
     label: 'Your instructions and skills from this computer',
@@ -839,8 +831,8 @@ export const SETTINGS_INDEX = [
     id: 'personalModels.providers',
     page: 'personal-models',
     label: 'Models on your computers',
-    description: 'Model servers and ChatGPT Chat on your own computers. Only you see their models, and only while that computer is connected.',
-    keywords: ['personal', 'my models', 'local models', 'ollama', 'llama.cpp', 'lm studio', 'chatgpt chat', 'comfyui', 'forge', 'swarmui', 'invokeai', 'image server', 'image generation', 'computer', 'desktop', 'offline'],
+    description: 'Model servers on your own computers. Only you see their models, and only while that computer is connected.',
+    keywords: ['personal', 'my models', 'local models', 'ollama', 'llama.cpp', 'lm studio', 'comfyui', 'forge', 'swarmui', 'invokeai', 'image server', 'image generation', 'computer', 'desktop', 'offline'],
   },
   {
     id: 'personalModels.add',
@@ -848,14 +840,6 @@ export const SETTINGS_INDEX = [
     label: 'Add model server',
     description: 'Ollama, llama.cpp, LM Studio or another OpenAI-compatible server on this computer or its network.',
     keywords: ['personal', 'my models', 'local', 'connect', 'base url', 'address', 'ollama', 'llama.cpp', 'lm studio', 'openai-compatible'],
-  },
-  {
-    id: 'personalModels.chatgptChat',
-    page: 'personal-models',
-    label: 'ChatGPT Chat on this computer',
-    description: 'Your own ChatGPT, through the ChatGPT window of the desktop app here. Experimental.',
-    keywords: ['chatgpt chat', 'browser', 'window', 'personal', 'my models', 'subscription'],
-    available: () => !!desktop,
   },
   {
     id: 'providers.detect',
@@ -1298,7 +1282,7 @@ export const SETTINGS_INDEX = [
     id: 'ultracode.enabled',
     page: 'admin-code',
     label: 'Ultracode',
-    description: `The last effort level in Code, on every model except ChatGPT Chat, which brings its own stops: the model plans, has up to ${ULTRACODE_MAX_SUBAGENTS} sub-agents per request investigate and check its work, and uses far more tokens. Off: sessions that chose it run at Extra.`,
+    description: `The last effort level in Code, on every model: the model plans, has up to ${ULTRACODE_MAX_SUBAGENTS} sub-agents per request investigate and check its work, and uses far more tokens. Off: sessions that chose it run at Extra.`,
     keywords: ['effort', 'sub-agents', 'agents', 'orchestration', 'tokens', 'cost', 'budget', 'extra'],
   },
   {

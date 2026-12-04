@@ -68,7 +68,7 @@ Not sure whether it is the right one? There are plain, sourced comparisons with 
 - **Attachments**: drop, paste or add (`⌘U` / `Ctrl+U`) images, PDFs and text files.
 - **Web search**: built in and on by default; the **Research** switch makes a conversation search broadly and cite its sources.
 - **Memory**: lasting preferences and facts about you carry across chats. You can read and delete every entry and tell Atelier what to change; editing by hand is an admin setting. Temporary chats are left out.
-- **Reasoning effort**: Low to Max, changeable mid-conversation (a model with no setting of its own is guided by a short note; ChatGPT Chat takes the steps of ChatGPT's own picker). Models that can only think on or off get a **Thinking** switch.
+- **Reasoning effort**: Low to Max, changeable mid-conversation (a model with no setting of its own is guided by a short note). Models that can only think on or off get a **Thinking** switch.
 - **Editable history**: retry a reply or edit your message and the earlier versions stay, one click away.
 - **Long chats stay usable**: conversations are compacted automatically before they outgrow the context window, and the line it leaves opens the summary.
 - **Context meter**: how full the window is; a popover shows what a ChatGPT or Mistral Vibe plan has left or what a session cost on a hosted API, and in Code breaks the window down by category.
@@ -309,7 +309,6 @@ In a split view, keys act in the session you are working in.
 | **Mistral Vibe** | the same API with the Vibe key of a Le Chat Pro or Team plan; the plan's monthly allowance shows in the context popover | ⚠️ recorded responses only; Mistral allows Vibe keys in other apps only informally |
 | **OpenRouter**, **OpenCode Zen** and other OpenAI-compatible endpoints | chat completions | ⚠️ recorded responses only |
 | **ChatGPT Plan** | sign-in as OpenAI's Codex does, desktop or web (device code); your plan's usage windows show in the context popover | ⚠️ unofficial: not documented by OpenAI as an API, so it can change or stop working |
-| **ChatGPT Chat** *(experimental, desktop only)* | a signed-in chatgpt.com browser window that Atelier drives: ChatGPT's own models and thinking levels, images and PDFs, tools through a prompt | ⚠️ unofficial and fragile: it follows ChatGPT's web page, and automated access may conflict with OpenAI's terms |
 
 <br>
 

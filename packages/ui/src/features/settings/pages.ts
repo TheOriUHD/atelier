@@ -97,7 +97,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: 'folders', label: 'Folders', icon: FolderClosed, group: 'Settings' },
   // GitHub and the codespaces that become folders.
   { id: 'cloud', label: 'Cloud', icon: Cloud, group: 'Settings' },
-  // The person's own model servers and ChatGPT Chat on their computers, reached through the desktop app there.
+  // The person's own model servers on their computers, reached through the desktop app there.
   {
     id: 'personal-models',
     label: 'Your models',

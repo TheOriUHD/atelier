@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Your models: the person's own model servers and ChatGPT Chat on their computers, and their image and sound servers
+// MARK: - Your models: the person's own model servers on their computers, and their image and sound servers
 
 enum PersonalProviderKind: Equatable {
     case text, image
@@ -47,7 +47,7 @@ enum PersonalHealth: Equatable {
 }
 
 enum PersonalProviderText {
-    private static let typeLabels = ["ollama": "Ollama", "llamacpp": "llama.cpp", "openai-compatible": "OpenAI-compatible", "chatgpt-chat": "ChatGPT Chat",
+    private static let typeLabels = ["ollama": "Ollama", "llamacpp": "llama.cpp", "openai-compatible": "OpenAI-compatible",
                                      "comfyui": "ComfyUI", "a1111": "AUTOMATIC1111", "swarmui": "SwarmUI", "invokeai": "InvokeAI", "openai-images": "OpenAI-compatible images",
                                      "openai-speech": "OpenAI-compatible speech", "fish-audio": "Fish Speech", "acestep": "ACE-Step"]
     private static let presetLabels = ["comfyui": "ComfyUI", "forge": "Forge", "a1111": "AUTOMATIC1111", "sdnext": "SD.Next", "swarmui": "SwarmUI", "invokeai": "InvokeAI", "drawthings": "Draw Things",
@@ -64,7 +64,7 @@ enum PersonalProviderText {
     static func meta(_ provider: JSON, kind: PersonalProviderKind) -> String {
         let status = provider["status"]
         let models = provider["online"].bool && status["ok"].bool ? PersonalUsage.count(status["modelCount"].int, "model", "models") : nil
-        let address = provider["type"].string == "chatgpt-chat" ? nil : provider["baseUrl"].string.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
+        let address = provider["baseUrl"].string.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
         return ["On \(provider["deviceName"].string)", address, models, provider["enabled"].bool && !provider["online"].bool ? "Not connected" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -144,7 +144,7 @@ struct PersonalModelsSettings: View {
             case (.loaded(let text), _):
                 let images = model.images.value ?? []
                 if text.isEmpty && images.isEmpty {
-                    EmptyState(title: "Nothing on your computers yet", symbol: "desktopcomputer", message: "Model servers such as Ollama, llama.cpp or LM Studio, ChatGPT Chat, and image or sound servers on your own computers show up here. Only you see their models, and only while that computer is connected.").personalPlainRow()
+                    EmptyState(title: "Nothing on your computers yet", symbol: "desktopcomputer", message: "Model servers such as Ollama, llama.cpp or LM Studio, and image or sound servers on your own computers show up here. Only you see their models, and only while that computer is connected.").personalPlainRow()
                 } else {
                     if !text.isEmpty { providerSection("Models on your computers", footer: "Only you see their models, and only while that computer is connected.", list: text, kind: .text) }
                     if !images.isEmpty { providerSection("Image and sound servers", footer: "ComfyUI, Forge, Kokoro and other servers on your own computers. Only you see their models, and only while that computer is connected.", list: images, kind: .image) }
@@ -172,7 +172,7 @@ struct PersonalModelsSettings: View {
     private func row(_ provider: JSON, kind: PersonalProviderKind) -> some View {
         let health = PersonalHealth.of(provider)
         return HStack(spacing: 12) {
-            IconTile(symbol: provider["type"].string == "chatgpt-chat" ? "bubble.left.and.text.bubble.right" : kind == .image ? "photo" : "server.rack", tint: health == .connected ? Theme.clay : Theme.inkSecondary)
+            IconTile(symbol: kind == .image ? "photo" : "server.rack", tint: health == .connected ? Theme.clay : Theme.inkSecondary)
                 .overlay(alignment: .bottomTrailing) { Circle().fill(health.color).frame(width: 9, height: 9).overlay(Circle().stroke(Theme.surface, lineWidth: 1.5)).offset(x: 3, y: 3) }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
@@ -209,7 +209,7 @@ struct PersonalProviderPage: View {
                 let health = PersonalHealth.of(provider)
                 Section {
                     HStack(spacing: 12) {
-                        IconTile(symbol: provider["type"].string == "chatgpt-chat" ? "bubble.left.and.text.bubble.right" : kind == .image ? "photo" : "server.rack", size: 40)
+                        IconTile(symbol: kind == .image ? "photo" : "server.rack", size: 40)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(provider["name"].string).font(.system(.title3, design: .serif, weight: .medium)).foregroundStyle(Theme.ink)
                             HStack(spacing: 6) { StatusBadge(text: PersonalProviderText.typeLabel(provider, kind: kind)); StatusBadge(text: health.label, tone: health.tone) }
@@ -220,7 +220,7 @@ struct PersonalProviderPage: View {
                 } footer: { Text("Only you see this server, and only while that computer is connected.") }
                 Section("Details") {
                     ValueRow(title: "Computer", value: provider["deviceName"].string, subtitle: provider["online"].bool ? "Connected" : "Not connected")
-                    if provider["type"].string != "chatgpt-chat" { ValueRow(title: "Address", value: provider["baseUrl"].string.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression), mono: true, copyable: true) }
+                    ValueRow(title: "Address", value: provider["baseUrl"].string.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression), mono: true, copyable: true)
                     ValueRow(title: "API key", value: provider["hasKey"].bool ? "Set" : "None")
                     if provider["online"].bool, provider["status"]["ok"].bool {
                         ValueRow(title: "Models", value: "\(provider["status"]["modelCount"].int)")
@@ -234,7 +234,7 @@ struct PersonalProviderPage: View {
                 if kind == .text { modelsSection(provider) }
                 Section {
                     ActionRow(title: "Test connection", symbol: "arrow.triangle.2.circlepath", busy: checking) { check() }.disabled(!provider["enabled"].bool || !provider["online"].bool)
-                    if provider["type"].string != "chatgpt-chat" { ActionRow(title: "Change settings", symbol: "slider.horizontal.3") { editing = true } }
+                    ActionRow(title: "Change settings", symbol: "slider.horizontal.3") { editing = true }
                 } footer: {
                     if !provider["online"].bool { Text("Open the Atelier desktop app on \(provider["deviceName"].string), signed in to this server, to test it.") }
                 }
@@ -253,7 +253,6 @@ struct PersonalProviderPage: View {
             Button("Remove", role: .destructive) { personalAction(store) { try await model.remove(id, kind: kind); store.notify("Removed"); dismiss() } }
         } message: {
             Text(kind == .image ? "Its models leave your image model list. Images you made with it stay in your chats."
-                 : provider?["type"].string == "chatgpt-chat" ? "The private ChatGPT browser session on that computer is cleared and its model leaves your model picker. Your conversations stay in your history."
                  : "Its models leave your model picker. Chats that used it stay in your history.")
         }
     }

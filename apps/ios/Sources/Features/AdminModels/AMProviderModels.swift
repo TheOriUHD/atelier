@@ -9,7 +9,6 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     case ollama, llamacpp, anthropic, openai
     case openaiCompatible = "openai-compatible"
     case chatgpt
-    case chatgptChat = "chatgpt-chat"
     case copilot, mistral
     case mistralVibe = "mistral-vibe"
 
@@ -23,7 +22,6 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         case .openai: "OpenAI"
         case .openaiCompatible: "OpenAI-compatible"
         case .chatgpt: "ChatGPT Plan"
-        case .chatgptChat: "ChatGPT Chat"
         case .copilot: "GitHub Copilot"
         case .mistral: "Mistral"
         case .mistralVibe: "Mistral Vibe"
@@ -38,7 +36,6 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         case .anthropic: "Claude models through the Anthropic API."
         case .openai: "GPT models through the OpenAI API."
         case .chatgpt: "The models in your ChatGPT plan, signed in with your account."
-        case .chatgptChat: "Experimental: use ChatGPT itself through a private browser session."
         case .copilot: "The models in your GitHub Copilot plan, signed in with GitHub."
         case .mistral: "Mistral's models through its API, priced per token."
         case .mistralVibe: "The models in your Le Chat Pro or Team plan, with your Vibe key."
@@ -53,7 +50,6 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         case .openai: "https://api.openai.com"
         case .openaiCompatible: "http://localhost:1234/v1"
         case .chatgpt: "https://chatgpt.com/backend-api/codex"
-        case .chatgptChat: "https://chatgpt.com"
         case .copilot: "https://api.githubcopilot.com"
         case .mistral, .mistralVibe: "https://api.mistral.ai"
         }
@@ -62,7 +58,7 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     /// Hosted services run elsewhere; the others run on a computer you control.
     var hosted: Bool {
         switch self {
-        case .anthropic, .openai, .chatgpt, .chatgptChat, .copilot, .mistral, .mistralVibe: true
+        case .anthropic, .openai, .chatgpt, .copilot, .mistral, .mistralVibe: true
         case .ollama, .llamacpp, .openaiCompatible: false
         }
     }
@@ -71,11 +67,11 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     var keyRequired: Bool { self == .anthropic || self == .openai || self == .mistral || self == .mistralVibe }
 
     /// Sign-in providers have no form: signing in is the whole setup.
-    var signsIn: Bool { self == .chatgpt || self == .copilot || self == .chatgptChat }
+    var signsIn: Bool { self == .chatgpt || self == .copilot }
 
     var symbol: String { hosted ? "cloud" : "server.rack" }
 
-    /// The types the wizard offers on a phone. ChatGPT Chat drives a browser window on a desktop, so it is not among them.
+    /// The types the wizard offers on a phone.
     static let choosable: [AMProviderType] = [.ollama, .llamacpp, .openaiCompatible, .anthropic, .openai, .mistral, .mistralVibe]
 }
 
@@ -120,7 +116,6 @@ struct AMProvider: Identifiable, Equatable, Sendable {
     let parallelRequests: Int?
     let modelsAtOnce: Int?
     let vramGiB: Double?
-    let temporaryChat: Bool?
 
     init(json: JSON) {
         id = json["id"].string
@@ -135,7 +130,6 @@ struct AMProvider: Identifiable, Equatable, Sendable {
         parallelRequests = json["parallelRequests"].intOrNil
         modelsAtOnce = json["modelsAtOnce"].intOrNil
         vramGiB = json["vramGiB"].doubleOrNil
-        temporaryChat = json["temporaryChat"].boolOrNil
     }
 
     var type: AMProviderType? { AMProviderType(rawValue: typeID) }

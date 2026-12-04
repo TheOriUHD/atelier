@@ -9,9 +9,8 @@ import { textOutput } from './types.ts';
  */
 export const DEFER_CONNECTORS_OVER = 24_000;
 
-/** Whether a session's connector tools are deferred: always in ChatGPT Chat's browser prompts, elsewhere when large. */
-export function shouldDeferConnectors(tools: Pick<DescribedTool, 'name' | 'description' | 'inputSchema'>[], adapterType: string): boolean {
-  if (adapterType === 'chatgpt-chat') return true;
+/** Whether a session's connector tools are deferred: when their definitions are large. */
+export function shouldDeferConnectors(tools: Pick<DescribedTool, 'name' | 'description' | 'inputSchema'>[]): boolean {
   let chars = 0;
   for (const tool of tools) if (tool.name.startsWith('mcp__')) chars += tool.name.length + tool.description.length + JSON.stringify(tool.inputSchema).length;
   return chars > DEFER_CONNECTORS_OVER;

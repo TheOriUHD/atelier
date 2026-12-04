@@ -2,12 +2,12 @@
  * Utility process entry for server mode: there is no local backend. Each renderer connection is relayed
  * to the server named in argv, and the device link lends this machine to the person's sessions there
  * (ARCHITECTURE §21): its runner for trusted folders, and what they allowed here (scratch folders, SSH hosts, model
- * servers, its ChatGPT window).
+ * servers).
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DeviceInfo, runnerBinaryName } from '@atelier/protocol';
-import type { BackendRequest, BackendToMain, MainToBackend } from './bridge.ts';
+import type { BackendToMain, MainToBackend } from './bridge.ts';
 import { createDeviceLink, deviceServices, diagnose, readLending, readTrustedFolders, type LinkProblem } from '@atelier/core/device';
 import { createRelay } from './relay.ts';
 
@@ -39,15 +39,9 @@ const relay = createRelay(serverUrl, undefined, {
       });
   },
 }, device.id);
-// Calls to main's ChatGPT window, for a personal ChatGPT Chat on the server (main answers them as for the local backend).
+// Calls main answers (computer use, the browser extension), as for the local backend.
 let nextId = 1;
 const pending = new Map<number, { resolve: (v: string) => void; reject: (e: Error) => void }>();
-const chatgptChat = (operation: Extract<BackendRequest, { op: 'chatgptChat' }>['operation'], value: string) =>
-  new Promise<string>((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    process.parentPort.postMessage({ kind: 'req', id, op: 'chatgptChat', operation, value } satisfies BackendToMain);
-  });
 
 /** Computer use for the server's sessions: main's controller, which keeps this server's grants apart from other backends'. */
 const computer = (sessionId: string, method: string, params: unknown) =>
@@ -76,7 +70,6 @@ const services = deviceServices({
   ssh: process.env.ATELIER_SSH ?? 'ssh',
   sshDir: process.env.ATELIER_SSH_DIR!,
   trustedFolders,
-  chatgptChat,
   computer,
   browser,
 });

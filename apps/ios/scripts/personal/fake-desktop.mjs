@@ -54,7 +54,7 @@ export async function connectFakeDesktop(port, user, password) {
       return answer(JSON.stringify({ system: { python_version: '3.12' }, devices: [] }));
     }
   };
-  send({ t: 'hello', hello: { protocol: 2, app: '0.2.8', services: ['runner', 'http', 'ws', 'chatgptChat'], lending: { scratch: false, ssh: [], http: [{ id: TEXT_ID, baseUrl: TEXT_BASE }, { id: IMAGE_ID, baseUrl: IMAGE_BASE }], chatgptChat: false, connectors: [], home: false }, home: '/Users/probe', sep: '/', os: 'darwin', arch: 'arm64' } });
+  send({ t: 'hello', hello: { protocol: 2, app: '0.2.8', services: ['runner', 'http', 'ws'], lending: { scratch: false, ssh: [], http: [{ id: TEXT_ID, baseUrl: TEXT_BASE }, { id: IMAGE_ID, baseUrl: IMAGE_BASE }], connectors: [], home: false }, home: '/Users/probe', sep: '/', os: 'darwin', arch: 'arm64' } });
   await new Promise((r) => setTimeout(r, 400));
   return { call, token: login.result.token, device, close: () => { link.close(); rpcSocket.close(); } };
 }

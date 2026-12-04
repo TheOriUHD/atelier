@@ -126,12 +126,11 @@ pick another. If Ollama runs but has no models, pull one (for example `ollama pu
 | **Mistral Vibe** | A Le Chat Pro or Team plan and a key for Vibe | Create the key in Le Chat under **Code › Vibe CLI** and paste it; uses the plan's Vibe allowance instead of per-token billing. On a server, everyone using the provider spends the admin's plan. |
 | **ChatGPT Plan** | A ChatGPT plan; you sign in | Uses your plan's limits instead of per-token billing. Unofficial. Desktop on this computer: your browser opens. On a server: a one-time code to enter on OpenAI's page within 15 minutes, and everyone using the provider uses the admin's plan. |
 | **GitHub Copilot** | A Copilot plan; you sign in with GitHub | A code to enter at `github.com/login/device`; counts against the plan's allowance. Unofficial. |
-| **ChatGPT Chat** | A ChatGPT account | Experimental. ChatGPT itself, driven through a signed-in browser window. Desktop app only: on a server, each person adds it as their own model from their desktop app. |
 | **OpenRouter** | An OpenRouter account or key | **Connect with OpenRouter** creates a key for you. Models marked free are limited to 50 requests a day (1,000 once you have bought 10 credits). |
 | **OpenCode Zen** | An OpenCode Console key | Billing may be required; its free models may only work inside OpenCode itself. |
 
 [Providers](/providers/) covers every field, [Local models](/local-models/) the local servers,
-[ChatGPT](/chatgpt/) the two ChatGPT options, and [Models](/models/) how models are listed, hidden and overridden.
+[ChatGPT](/chatgpt/) ChatGPT Plan, and [Models](/models/) how models are listed, hidden and overridden.
 
 ![Settings › Admin › Providers, with a detected provider, a connected Ollama server and Add provider](/img/providers-2496.webp)
 
@@ -222,8 +221,7 @@ an admin changed it). See [Tasks](/chat/#tasks).
   skills, and `@` mentions a file in Code. See [Shortcuts](/shortcuts/).
 - The **model picker** lists the visible models by provider.
 - The **effort** control (⌘⇧E or Ctrl+Shift+E) sets how hard the model works. Every model has the same stops (Low,
-  Medium, High, Extra, Max), starting at the one marked Recommended for that model; ChatGPT Chat takes the stops of
-  ChatGPT's own picker. Higher stops think and check more, take longer and use more tokens; Max warns that it uses about
+  Medium, High, Extra, Max), starting at the one marked Recommended for that model. Higher stops think and check more, take longer and use more tokens; Max warns that it uses about
   3.5 times more. In Code the last stop is **Ultracode**, where the model plans and has sub-agents investigate and check
   in parallel; an admin can switch it off. Models that can only turn thinking on or off get a **Thinking** switch in the
   same popover. See [Effort](/effort/).

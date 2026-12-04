@@ -125,7 +125,7 @@ import UIKit
                 "lending": [
                     "scratch": false, "ssh": [Any](), "connectors": [Any](),
                     "http": [["id": identity.providerID, "baseUrl": Self.lentBaseURL]],
-                    "chatgptChat": false, "home": false,
+                    "home": false,
                 ],
                 "home": "/", "sep": "/", "os": "ios", "arch": "arm64",
             ] as [String: Any],

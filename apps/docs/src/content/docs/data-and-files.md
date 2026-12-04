@@ -100,7 +100,7 @@ The desktop app keeps a few small files of its own in Electron's user data folde
 | `trusted-folders.json` | The folders you trusted here, as a JSON list of absolute paths. A server you are signed in to can start work only inside these. |
 | `updates.json` | The update channel and whether Atelier checks by itself: `{"channel":"stable","automatic":true}`. `channel` is `stable` or `beta`; `automatic` is **Settings › System › Check for updates automatically**. A missing or unreadable file means stable and automatic. |
 | `update-staging/` | macOS only: a downloaded update waiting for you to quit Atelier. |
-| `Partitions/atelier-browser`, `Partitions/atelier-chatgpt-chat` | The Code Browser pane's cookies and storage, and the ChatGPT Chat provider's browser session. The second holds your chatgpt.com sign-in, so it is as sensitive as a browser profile. |
+| `Partitions/atelier-browser` | The Code Browser pane's cookies and storage. |
 | the rest | Chromium's own profile (caches, local storage, preferences). |
 
 Uninstalling Atelier removes the app only. Your `~/.atelier` folder and this profile stay.
@@ -133,7 +133,7 @@ Every key is optional. This is the complete list with the default used when a ke
 
 | Key | Default | Notes |
 |---|---|---|
-| `providers` | `[]` | One object per provider: `id`, `type` (`ollama`, `llamacpp`, `anthropic`, `openai`, `openai-compatible`, `chatgpt`, `chatgpt-chat`, `copilot`, `mistral`, `mistral-vibe`), `name`, `baseUrl`, `apiKey` (usually `${secret:…}`), `headers`, `enabled` (`true`), and optional `parallelRequests` (1 to 64), `vramGiB`, `modelsAtOnce` (1 to 16) and, for ChatGPT Chat, `temporaryChat`. |
+| `providers` | `[]` | One object per provider: `id`, `type` (`ollama`, `llamacpp`, `anthropic`, `openai`, `openai-compatible`, `chatgpt`, `copilot`, `mistral`, `mistral-vibe`), `name`, `baseUrl`, `apiKey` (usually `${secret:…}`), `headers`, `enabled` (`true`), and optional `parallelRequests` (1 to 64), `vramGiB` and `modelsAtOnce` (1 to 16). |
 | `models.defaults` | `{}` | `chat`, `work`, `code`, `small`: model references like `ollama/qwen3`. **Default model for everyone** is stored as `chat`; Code follows it until `code` is set. `work` was Cowork's and is no longer used. |
 | `models.aliases` | `{}` | What `opus`, `sonnet`, `haiku` and `fable` stand for. |
 | `models.overrides` | `{}` | Per model: `hidden`, `displayName`, `favorite`, `order`, `contextLength`, `maxOutputTokens`, `temperature` (0 to 2), `toolCalling` (`native`, `prompted`, `none`), `vision`, `promptTier`, `manual`. |

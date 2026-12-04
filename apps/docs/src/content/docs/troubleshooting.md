@@ -171,19 +171,14 @@ instead, until the app restarts.
 - **Out of memory or a crash** at the server: a context window too large for the memory. Lower **Context length** in
   **Edit overrides…**, or give Ollama an **Available VRAM (GB)** in the provider's settings so Atelier sizes the
   window from the model's architecture. Smaller quantizations use less memory.
-- ChatGPT Chat at high effort settings shows "Thinking", then "Still thinking, a high effort setting can
-  take a few minutes", and can stay on it for minutes. That is ChatGPT's own thinking time.
 
 A context window under 16,000 tokens shows a note under the Code message box ("This model's … window is small for Code: long
 tasks compact often. Raise it in Settings › Admin › Models.").
 
 ### ChatGPT
 
-- "ChatGPT Chat requires the desktop app." It runs only in the desktop app: a server can't offer it to everyone. With the
-  desktop app connected to a server, add it for yourself in **Settings › Your models**.
-- "Open the ChatGPT session to sign in." Use the provider's ⋯ menu › **Open ChatGPT session**.
 - ChatGPT Plan on a server signs in with a one-time code shown in the dialog (valid 15 minutes); everyone on the server then uses the admin's plan.
-- Both are unofficial; see [ChatGPT](/chatgpt/).
+- It is unofficial; see [ChatGPT](/chatgpt/).
 
 ## Web search
 
@@ -229,7 +224,6 @@ Every prompt says why. Common reasons:
 | *Tool* changes *.git/*, which configures tools or the agent itself. | A protected file in Auto mode, sent for review. |
 | Auto mode wants your OK … / Auto mode paused after 3 blocked actions in a row. | The reviewer was unsure, or blocked too often. Approving resumes Auto. |
 | Auto mode couldn't check this action (…) | The reviewing model failed or timed out. |
-| Auto mode has no other model than ChatGPT Chat to check this action. Set a small model in Settings › Admin › Models, or pick another permission mode. | ChatGPT Chat never reviews itself. |
 | A PreToolUse hook asks for your approval. | A hook you or the project configured. |
 | **Trust this workspace?** | A folder new to your list. |
 

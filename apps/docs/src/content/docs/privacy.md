@@ -14,7 +14,7 @@ no cookies of their own.
 |---|---|---|---|
 | **Model providers** | The address of each provider you added: for example `api.anthropic.com`, `api.openai.com`, `api.mistral.ai`, `openrouter.ai`, `opencode.ai`, `api.githubcopilot.com`, `chatgpt.com`, or your own Ollama, llama.cpp or LM Studio server | The system prompt, the conversation, tool definitions, **tool results** (file contents and command output the agent read), attachments, your memory and instructions, and your key or token in a header | Not adding a hosted provider. Local servers on your own network send nothing outside it. |
 | **Small-model jobs** | The small model's provider (without one, the chat's own) | Titles, compaction summaries, memory updates and answers about fetched pages: the content of those conversations or pages | Choose the small model in **Settings › Admin › Models**; memory switches in **Settings › Memory** |
-| **Auto mode review** | The provider of the session's own model (the small model's for ChatGPT Chat) | Your last 10 messages, the arguments of the last 30 tool calls (plain lookups such as Read and Grep left out), and the call to judge. No tool results. | Use another permission mode |
+| **Auto mode review** | The provider of the session's own model | Your last 10 messages, the arguments of the last 30 tool calls (plain lookups such as Read and Grep left out), and the call to judge. No tool results. | Use another permission mode |
 | Provider health and model lists | Each enabled provider | A request for its model list and status. No conversation. At start, when a provider is added or edited, on **Test connection**, and when you recalculate models in **Settings › Admin › Models**. | Disable or remove the provider |
 | Detecting local servers | `localhost` ports 11434 (Ollama), 8080 (llama.cpp) and 1234 (LM Studio) on the backend's own machine | A plain request; nothing leaves the machine | It runs when you open **Settings › Admin › Providers** or the first-run model step |
 | **Web search** (built in) | `duckduckgo.com` (the html and lite pages), `search.brave.com`, `www.bing.com`; `en.wikipedia.org` as a floor; for news, Bing News and `news.google.com`; for programming, `api.stackexchange.com`, `hn.algolia.com` and GitHub's repository search on `api.github.com` | The query text (at most 400 characters, never a credential), and the backend's IP address | **Settings › Admin › Capabilities › Web search**, or use your own SearXNG, Brave Search API or Tavily |
@@ -29,7 +29,6 @@ no cookies of their own.
 | **Provider sign-ins** | ChatGPT Plan: `auth.openai.com`, `chatgpt.com`. GitHub Copilot: `github.com`, `api.github.com`. OpenRouter: `openrouter.ai`. Connectors with OAuth: the connector's own sign-in server | The sign-in exchange; for ChatGPT Plan also a usage request for the limits display | Do not sign in |
 | Mistral Vibe allowance | The provider's base URL (`api.mistral.ai`): `/v1/billing/budget` and `/v1/billing/subscription` | Your Vibe key, to read how much of the plan's allowance is used, its plan name and whether pay-as-you-go is on. While an admin has a conversation on a Mistral Vibe model open or opens the context ring's popover, and when the Usage tool runs; a reading is kept for 30 seconds. | Do not add Mistral Vibe |
 | ChatGPT Plan model list | `registry.npmjs.org`, besides `chatgpt.com` | A GET of the `@openai/codex` package's latest metadata, to learn the current Codex version the model list is asked with, at most every 6 hours. Nothing about you. | Do not use ChatGPT Plan |
-| **ChatGPT Chat** | `chatgpt.com`, in a hidden browser window | Your messages and attachments typed into the page, plus everything the chatgpt.com page itself loads | Do not use that provider. **Remove** it from **Settings › Admin › Providers** to clear its browser session |
 | Code Browser pane | The pages you open in it, and their icons | Ordinary page requests | Do not open pages in it |
 | **Atelier for Chrome** and **Atelier for Firefox** | The pages the assistant opens in its own tabs of your browser, and a tab you share from its side panel | Ordinary page loads from your browser, with its cookies for those sites. What the extension reads there goes to the desktop app on this computer, or to the Atelier server you signed the browser in to, then to your model as a tool result | Remove the extension, or don't add it ([Chrome](#atelier-for-chrome), [Firefox](#atelier-for-firefox)) |
 | Finding servers on your network | The private /24 networks of this computer, port 7340 (first-run screen only) | `GET /api/health` | It runs only on the **Connect to a server** form |
@@ -61,7 +60,7 @@ That includes everything in a long conversation, again on each turn (providers m
   `user-agent: GitHubCopilotChat/…`), because its API refuses clients it does not know.
 - Which model is used where: the chat's model answers; the **Small model** (**Settings › Admin › Models**; unset means the
   chat's own) writes titles and compaction summaries, runs memory updates and answers questions about fetched pages; Auto
-  mode's reviewer is the session's own model, or the small model when the session runs on ChatGPT Chat.
+  mode's reviewer is the session's own model.
 
 ## Dictation
 
@@ -122,14 +121,6 @@ folder of the feed. It does so when its backend starts, after you sign in to a s
   result.
 - A GitHub Copilot provider signs in with GitHub's device flow and exchanges the token for Copilot access; the token is
   stored encrypted.
-
-## ChatGPT Chat
-
-ChatGPT Chat is an experimental, desktop-only provider that types your messages into a chatgpt.com page in a hidden window
-and reads the replies back. What the page loads and sends is chatgpt.com's own behavior, outside Atelier. Its conversations
-are ChatGPT's **temporary chats** by default (they stay out of your ChatGPT history and memory); the provider's ⋯ menu in
-**Settings › Admin › Providers** has a **Temporary chats** switch to turn that off. The window's cookies and sign-in are
-kept in the app's profile folder. See [ChatGPT](/chatgpt/).
 
 ## Atelier for Chrome
 

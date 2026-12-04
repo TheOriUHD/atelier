@@ -1,5 +1,5 @@
 /**
- * A line above the message box once a subscription's limit is nearly used up (a ChatGPT window, Mistral Vibe's monthly
+ * A line above the message box once a subscription's limit is nearly used up (a ChatGPT plan, Mistral Vibe's monthly
  * allowance; every mode); the limits themselves are in the context ring's popover. Only admins can read them.
  */
 import { useEffect, useRef, useState } from 'react';

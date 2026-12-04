@@ -1,13 +1,12 @@
 /**
- * Personal providers (ARCHITECTURE §8): a person's own model servers and ChatGPT Chat on one of their computers, kept
+ * Personal providers (ARCHITECTURE §8): a person's own model servers on one of their computers, kept
  * per account. The registry reaches them through that computer's device link (device services, §21); their API key,
  * if any, is the person's own secret `provider-user-<user>-<provider>`.
  */
 import { and, eq } from 'drizzle-orm';
-import type { PersonalProviderType, ToolSupport } from '@atelier/protocol';
+import type { ToolSupport } from '@atelier/protocol';
 import type { Db } from '../store/db.ts';
 import { devices, personalProviders } from '../store/schema.ts';
-import type { ChatGptChatPort } from './chatgpt-chat.ts';
 import type { ProviderFetch } from './types.ts';
 
 export type PersonalProviderRow = typeof personalProviders.$inferSelect;
@@ -52,12 +51,10 @@ export interface PersonalAccess {
   repo: PersonalProviderRepo;
   /** Whether someone's own image server has this id: a desktop lends addresses by id, whatever uses them. */
   imageServer(id: string): Promise<boolean>;
-  /** The computer is connected and lends what the provider needs there: its address, or its ChatGPT window. */
-  lends(userId: string, deviceId: string, providerId: string, type: PersonalProviderType): boolean;
+  /** The computer is connected and lends the provider's address there. */
+  lends(userId: string, deviceId: string, providerId: string): boolean;
   /** `fetch` from the computer to the address it lent as `providerId`. Never through the request inspector. */
   fetch(userId: string, deviceId: string, providerId: string): ProviderFetch;
-  /** The ChatGPT window of the desktop app there. */
-  chatgptChat(userId: string, deviceId: string): ChatGptChatPort;
   /** How the person's own models call tools (their prefs' `personalModels`), and recording a test's result. */
   toolCalling(userId: string): Promise<Record<string, ToolSupport | undefined>>;
   setToolCalling(userId: string, ref: string, value: ToolSupport): Promise<void>;

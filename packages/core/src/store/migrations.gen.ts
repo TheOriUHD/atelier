@@ -272,5 +272,12 @@ export const migrations: { name: string; statements: string[] }[] = [
     "statements": [
       "ALTER TABLE `devices` ADD `sign_in_id` text;"
     ]
+  },
+  {
+    "name": "20261205090000_drop_chatgpt_chat",
+    "statements": [
+      "-- ChatGPT Chat (a ChatGPT browser window on the person's computer) was removed: its personal providers and their cached models go.\nDELETE FROM `model_cache` WHERE `provider_id` IN (SELECT `id` FROM `personal_providers` WHERE `type` = 'chatgpt-chat');",
+      "DELETE FROM `personal_providers` WHERE `type` = 'chatgpt-chat';"
+    ]
   }
 ];

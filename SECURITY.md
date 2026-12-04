@@ -23,7 +23,7 @@ does not protect against; in particular:
 
 - Auto permission mode reduces prompts, it is not a security boundary.
 - A model provider you connect sees what you send it, and a model can be wrong or be steered by text it reads.
-- ChatGPT Plan and ChatGPT Chat are unofficial ways to use a ChatGPT subscription and can change or stop working.
+- ChatGPT Plan is an unofficial way to use a ChatGPT subscription and can change or stop working.
 
 ## Supported versions
 

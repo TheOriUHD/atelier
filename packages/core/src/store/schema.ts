@@ -605,7 +605,7 @@ export const personalImageProviders = sqliteTable(
   (t) => [index('personal_image_providers_user').on(t.userId)],
 );
 
-/** A person's own model servers and ChatGPT Chat on one of their computers (providers/personal.ts); ids never clash with the admin's. */
+/** A person's own model servers on one of their computers (providers/personal.ts); ids never clash with the admin's. */
 export const personalProviders = sqliteTable(
   'personal_providers',
   {
@@ -614,7 +614,7 @@ export const personalProviders = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     deviceId: text('device_id').notNull(),
-    type: text('type', { enum: ['ollama', 'llamacpp', 'openai-compatible', 'chatgpt-chat'] }).notNull(),
+    type: text('type', { enum: ['ollama', 'llamacpp', 'openai-compatible'] }).notNull(),
     name: text('name').notNull(),
     baseUrl: text('base_url').notNull(),
     /** parallelRequests, modelsAtOnce, vramGiB. */

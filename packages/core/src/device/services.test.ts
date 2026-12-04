@@ -450,38 +450,6 @@ describe('finding image servers here for a server', () => {
   });
 });
 
-describe('the ChatGPT window lent to a server', () => {
-  it('passes calls to it only once the person allows it here', async () => {
-    const calls: string[][] = [];
-    const lent = deviceServices({
-      deviceName: 'Laptop',
-      lending: async () => lending,
-      scratchDir: join(dir, 'scratch'),
-      runnerDir: null,
-      ssh: 'ssh',
-      sshDir: join(dir, 'ssh'),
-      chatgptChat: async (operation, value) => (calls.push([operation, value]), '{"signedIn":true}'),
-    });
-    expect(lent.services).toContain('chatgptChat');
-    await expect(lent.request({ op: 'chatgptChat', operation: 'open' })).rejects.toMatchObject({ code: 'refused' });
-    expect(calls).toEqual([]);
-    lending = { ...NO_LENDING, chatgptChat: true };
-    expect(await lent.request({ op: 'chatgptChat', operation: 'status' })).toBe('{"signedIn":true}');
-    await lent.request({ op: 'chatgptChat', operation: 'start', value: '{"id":"1"}' });
-    expect(calls).toEqual([
-      ['status', ''],
-      ['start', '{"id":"1"}'],
-    ]);
-  });
-
-  it('isn’t offered where there is no ChatGPT window', async () => {
-    const lent = services();
-    expect(lent.services).not.toContain('chatgptChat');
-    lending = { ...NO_LENDING, chatgptChat: true };
-    await expect(lent.request({ op: 'chatgptChat', operation: 'status' })).rejects.toMatchObject({ code: 'unsupported' });
-  });
-});
-
 describe("a person's connectors run here", () => {
   /** The MCP mock server the core tests use, over stdio. */
   const server = join(import.meta.dirname, '../mcp/__fixtures__/stdio-server.ts');

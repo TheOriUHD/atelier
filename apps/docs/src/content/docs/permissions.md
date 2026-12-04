@@ -325,8 +325,6 @@ With a **hosted model** (the providers **Anthropic**, **OpenAI**, **Mistral**, *
 
 The session's own model, so a one-model local server never has to swap models; a sub-agent's actions are reviewed by that sub-agent's model. Every review is an extra request to that model: up to 400 tokens of answer, counted against your account or plan limits. On a busy local server a review jumps ahead in the queue and waits at most 90 seconds there and 10 minutes overall.
 
-A session on **ChatGPT Chat** can't review its own actions, because a review would take the conversation's single slot. The **Small model** (**Settings › Admin › Models**) reviews instead; without one, or when that is ChatGPT Chat too, you are asked: **Auto mode has no other model than ChatGPT Chat to check this action. Set a small model in Settings › Admin › Models, or pick another permission mode.**
-
 ### When it stops and asks you
 
 Auto mode fails closed: whenever it can't be sure, you get the prompt, never a silent allow.

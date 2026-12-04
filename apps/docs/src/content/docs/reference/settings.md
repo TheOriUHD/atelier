@@ -159,9 +159,8 @@ see are hidden in the app.
 | Setting | What it does |
 |---|---|
 | **Found on this computer** *(only where it works)* | Model servers answering on their default ports here (Ollama, llama.cpp, LM Studio). |
-| **Models on your computers** | Model servers and ChatGPT Chat on your own computers. Only you see their models, and only while that computer is connected. |
+| **Models on your computers** | Model servers on your own computers. Only you see their models, and only while that computer is connected. |
 | **Add model server** | Ollama, llama.cpp, LM Studio or another OpenAI-compatible server on this computer or its network. |
-| **ChatGPT Chat on this computer** *(only where it works)* | Your own ChatGPT, through the ChatGPT window of the desktop app here. Experimental. |
 
 ## Settings › Skills
 
@@ -185,7 +184,6 @@ Desktop app only.
 | **SSH hosts reached from here** *(only where it works)* | Hosts the server may connect to from this computer, with its ssh, keys and known hosts. Choosing a host here adds it. |
 | **Connectors that run a program here** *(only where it works)* | Your connectors the server may start on this computer. Adding or importing one here adds it; a changed program asks again. |
 | **Addresses reached from here** *(only where it works)* | Model servers and connectors on this computer or its network that the server may reach through it. |
-| **ChatGPT Chat on this computer** *(only where it works)* | Your ChatGPT Chat models answer through the ChatGPT window of this app. |
 | **Your instructions and skills from this computer** *(only where it works)* | Sessions in folders on this computer use your ~/.claude/CLAUDE.md, ~/.atelier/ATELIER.md, skills, agents, commands and Claude Code settings here. |
 | **Copy diagnostics** | Puts a plain-text summary on the clipboard to paste into a bug report: version, system, the last lines of the app log and the last error. Atelier sends nothing by itself, and the text leaves out keys, addresses, message text, file paths and names. |
 | **Data folder** | Where Atelier keeps its data on this computer. |
@@ -299,7 +297,7 @@ Admins only.
 | **Ask rules** | Tool calls that match always ask first, in every mode. |
 | **Deny rules** | Tool calls that match are blocked, in every mode. |
 | **Additional directories** | Folders sessions may use besides their workspace. Reaching anywhere else asks first. |
-| **Ultracode** | The last effort level in Code, on every model except ChatGPT Chat, which brings its own stops: the model plans, has up to 24 sub-agents per request investigate and check its work, and uses far more tokens. Off: sessions that chose it run at Extra. |
+| **Ultracode** | The last effort level in Code, on every model: the model plans, has up to 24 sub-agents per request investigate and check its work, and uses far more tokens. Off: sessions that chose it run at Extra. |
 | **Claude Code compatibility** | Also read what projects and your home folder keep for Claude Code: CLAUDE.md and rules, .claude/settings.json permission rules and hooks, and the skills, commands, agents and plugins in .claude folders. |
 | **Hooks** | Commands that run at points of every Code session and chat task on this computer, in Claude Code’s settings format. Projects bring their own in .atelier or .claude settings; people’s own devices run only those. |
 | **Keep checkpoints for** | How long file versions are kept for rewinding Code sessions. |

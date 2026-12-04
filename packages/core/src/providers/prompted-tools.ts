@@ -246,27 +246,13 @@ async function* streamPrompted(
   validatorFor: ValidatorFor,
 ): AsyncGenerator<StreamEvent> {
   const tools = request.toolChoice === 'none' ? [] : (request.tools ?? []);
-  const revisable = adapter.type === 'chatgpt-chat';
-  let parser = new PromptedToolParser(tools, validatorFor);
-  let raw = '';
+  const parser = new PromptedToolParser(tools, validatorFor);
   for await (const event of adapter.stream(promptedRequest(request))) {
-    if (revisable && (event.type === 'text' || event.type === 'text_snapshot')) {
-      raw = event.type === 'text' ? raw + event.delta : event.text;
-      parser = new PromptedToolParser(tools, validatorFor);
-      const preview = [...parser.push(raw)].filter((part): part is Extract<StreamEvent, { type: 'text' }> => part.type === 'text').map(part => part.delta).join('');
-      yield { type: 'text_snapshot', text: preview };
-    } else if (event.type === 'text') {
+    if (event.type === 'text') {
       yield* parser.push(event.delta);
     } else if (event.type === 'finish') {
       const failed = event.reason === 'error' || event.reason === 'aborted';
-      if (revisable) {
-        // Browser text can change after a complete-looking call; only the confirmed reply may call tools.
-        parser = new PromptedToolParser(tools, validatorFor);
-        const parsed = [...parser.push(raw), ...parser.end(event.reason)];
-        const text = parsed.filter((part): part is Extract<StreamEvent, { type: 'text' }> => part.type === 'text').map(part => part.delta).join('');
-        yield { type: 'text_snapshot', text };
-        if (!failed) for (const part of parsed) if (part.type !== 'text') yield part;
-      } else yield* parser.end(event.reason);
+      yield* parser.end(event.reason);
       yield parser.callCount > 0 && !failed ? { ...event, reason: 'tool_use' } : event;
       return;
     } else {
