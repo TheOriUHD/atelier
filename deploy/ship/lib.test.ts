@@ -18,6 +18,7 @@ import {
   nextReleaseProblem,
   parseNotarizationStatus,
   parseUpdateFile,
+  stableAlsoToBeta,
   parseVersion,
   readAppVersion,
   releaseNotes,
@@ -270,5 +271,18 @@ describe('the one-line installer', () => {
     expect(() => renderInstaller(template, '0.2.2', { 'evil; rm -rf /': sha('a') })).toThrow(/Unexpected installer file/);
     expect(() => renderInstaller(template, '0.2.2"; rm -rf /; "', { 'atelier-setup-linux-amd64': sha('a') })).toThrow(/cannot be a version/);
     expect(() => renderInstaller('no markers', '0.2.2', { 'atelier-setup-linux-amd64': sha('a') })).toThrow(/lacks/);
+  });
+});
+
+describe('a release on the beta channel', () => {
+  it('goes to the beta feed when the beta there is older, or there is none', () => {
+    expect(stableAlsoToBeta('0.10.15', '0.10.15-beta.4')).toBe(true);
+    expect(stableAlsoToBeta('0.10.16', '0.10.16-beta.1')).toBe(true);
+    expect(stableAlsoToBeta('0.10.16', '0.10.15')).toBe(true);
+    expect(stableAlsoToBeta('0.10.16', null)).toBe(true);
+  });
+  it('leaves a newer beta in place', () => {
+    expect(stableAlsoToBeta('0.10.16', '0.10.17-beta.1')).toBe(false);
+    expect(stableAlsoToBeta('0.10.16', '0.10.16')).toBe(false);
   });
 });

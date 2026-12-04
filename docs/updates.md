@@ -15,7 +15,7 @@ Cloudflare gives the Worker a free HTTPS address on `workers.dev`.
 | Part | Role |
 |---|---|
 | `electron-builder` | Builds the installers and writes `latest.yml` (Windows), `latest-mac.yml` and `latest-linux.yml`. |
-| The bucket | Holds `stable/` and `beta/`: the packages and those update files. |
+| The bucket | Holds `stable/` and `beta/`: the packages and those update files. A stable release goes to `beta/` too when the beta there is older, so apps on the beta channel (which read only `beta/`) never stay behind a release. |
 | The Worker | Serves them with byte ranges (updates resume) and a download page at `/`. |
 | The app | Asks `<feed>/<channel>/latest.yml` at start and every 5 minutes (unless the person switched off Settings › System › Check for updates automatically), downloads a newer version, installs on quit. |
 

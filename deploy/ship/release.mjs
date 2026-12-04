@@ -45,6 +45,7 @@ import {
   nextReleaseProblem,
   parseNotarizationStatus,
   parseUpdateFile,
+  stableAlsoToBeta,
   parseVersion,
   readAppVersion,
   releaseNotes,
@@ -297,6 +298,12 @@ async function main() {
       githubRelease({ tag, version, repo, prerelease, publish, notesFile, extra: [...(installerFiles ? [join(installerFiles, 'install.sh')] : []), ...(cliFiles ? [join(cliFiles, 'install-cli.sh'), join(cliFiles, 'install-cli.ps1')] : [])], log: log('github') }),
     ),
     once('feed', `update feed (${channel})`, () => exec('node', ['deploy/cloudflare/publish.mjs', publish, channel], { log: log('feed') })),
+    // Apps on the beta channel read only the beta feed: a release newer than its last beta goes there too.
+    ...(prerelease ? [] : [once('feed-beta', 'update feed (beta, when its newest beta is older)', async () => {
+      const beta = await betaFeedVersion();
+      if (!stableAlsoToBeta(version, beta)) return void console.log(`  the beta feed has ${beta}, newer than ${version}: left as it is`);
+      await exec('node', ['deploy/cloudflare/publish.mjs', publish, 'beta'], { log: log('feed-beta') });
+    })]),
   ]);
   if (!prerelease) {
     // Independent of each other: the docs build doesn't need the download list.
@@ -920,9 +927,20 @@ async function publishInstaller({ version, prerelease, dir, log }) {
 /** The live check's requests say who they are, so the feed's download counts leave them out (deploy/cloudflare/src/stats.js). */
 const LIVE_CHECK = { 'user-agent': 'atelier-release-check' };
 
+/** The version the beta feed offers now (from its macOS update file), or null when it has none. */
+async function betaFeedVersion() {
+  const res = await fetch(`${CONFIG.feed}/beta/latest-mac.yml`, { headers: LIVE_CHECK }).catch(() => null);
+  return res?.ok ? parseUpdateFile(await res.text()).version : null;
+}
+
 async function verifyLive({ version, tag, channel, repo, publish, installerFiles, cliFiles }) {
   const problems = [];
   const names = readdirSync(publish);
+  // A release must reach the beta channel too, unless a newer beta is there.
+  if (channel === 'stable') {
+    const beta = await betaFeedVersion();
+    if (beta !== version && stableAlsoToBeta(version, beta)) problems.push(`feed: the beta feed offers ${beta ?? 'nothing'}, older than ${version}`);
+  }
   // The update feed: each update file names this version; each package is there at its size, with its signature.
   for (const file of names.filter((n) => /^latest.*\.yml$/.test(n))) {
     const res = await fetch(`${CONFIG.feed}/${channel}/${file}`, { headers: LIVE_CHECK }).catch(() => null);

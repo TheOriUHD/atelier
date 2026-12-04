@@ -39,6 +39,15 @@ export function compareVersions(a, b) {
 }
 
 /** `APP.version` in packages/protocol/src/app.ts. */
+/**
+ * Whether a stable release also goes to the beta feed: when the beta feed's newest is older (or there is none). The
+ * desktop app on the beta channel reads only the beta feed, so without this it stayed on the last beta after a newer
+ * release (0.10.15-beta.4 after 0.10.15). A beta newer than the release (0.10.17-beta.1 before a 0.10.16 fix) stays.
+ */
+export function stableAlsoToBeta(version, betaVersion) {
+  return !betaVersion || compareVersions(version, betaVersion) > 0;
+}
+
 export function readAppVersion(source) {
   return /^ {2}version: '([^']*)',$/m.exec(source)?.[1] ?? null;
 }
