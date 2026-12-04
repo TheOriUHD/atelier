@@ -10,8 +10,9 @@
 import { z } from 'zod';
 import { McpImportEntry } from './mcp.ts';
 import { SshHost } from './ssh.ts';
+import { wsAuthJson } from './ws-auth.ts';
 
-export const DEVICE_LINK_PATH = '/api/devices/link';
+export { DEVICE_LINK_PATH, DEVICE_LINK_PING_MS, isExtensionOrigin, RPC_SOCKET_PATH, WS_PROTOCOL, wsAuthProtocol } from './ws-auth.ts';
 /** Request headers naming the device, next to `Authorization: Bearer <token>`. */
 export const DEVICE_HEADERS = { id: 'x-atelier-device-id', name: 'x-atelier-device-name', platform: 'x-atelier-device-platform' } as const;
 
@@ -19,11 +20,20 @@ export const DEVICE_HEADERS = { id: 'x-atelier-device-id', name: 'x-atelier-devi
 export const DeviceInfo = z.object({ id: z.uuid(), name: z.string().min(1).max(120), platform: z.string().min(1).max(40) });
 export type DeviceInfo = z.infer<typeof DeviceInfo>;
 
-/**
- * The server pings the device this often and the device answers. Each end drops a link that stays quiet for
- * two pings: the device connects again, and the server shows its workspaces as unavailable meanwhile.
- */
-export const DEVICE_LINK_PING_MS = 10_000;
+/** Device platforms of the browser extension signed in to a server by itself. */
+export const EXTENSION_PLATFORMS = ['chrome-extension', 'firefox-extension'] as const;
+export const isExtensionPlatform = (platform: string): boolean => (EXTENSION_PLATFORMS as readonly string[]).includes(platform);
+
+/** A browser extension's socket signs in through its subprotocol list (`ws-auth.ts`): what it carries, checked. */
+export const WsAuth = z.object({ token: z.string().min(1).max(512), device: DeviceInfo.optional() });
+export type WsAuth = z.infer<typeof WsAuth>;
+
+/** The sign-in in a `Sec-WebSocket-Protocol` request header, if it carries one that parses. */
+export function wsAuthOf(header: string | undefined | null): WsAuth | null {
+  const parsed = WsAuth.safeParse(wsAuthJson(header));
+  return parsed.success ? parsed.data : null;
+}
+
 
 /** The link version this build speaks. */
 export const DEVICE_LINK_PROTOCOL = 2;
@@ -265,6 +275,22 @@ export const DeviceHello = z.object({
   sep: z.enum(['/', '\\']),
   os: z.string().max(40),
   arch: z.string().max(40),
+  /**
+   * The browser extension signed in by itself: its install (the same in both of its connections, to the desktop app and
+   * to the server), the desktop app on its computer when it is also connected to one (so the server knows the browser
+   * sits there), and whether sessions written from elsewhere may use it (`remote`, on unless the person turned it off;
+   * off, it serves only chats written from it).
+   */
+  extension: z
+    .object({
+      installId: z.uuid(),
+      browser: z.enum(['chrome', 'firefox']),
+      hostDeviceId: z.uuid().optional(),
+      remote: z.boolean(),
+    })
+    .optional(),
+  /** A desktop app: the extension installs it lends as `browser` now, so one also linked directly isn't offered twice. */
+  browserInstalls: z.array(z.uuid()).max(8).optional(),
 });
 export type DeviceHello = z.infer<typeof DeviceHello>;
 

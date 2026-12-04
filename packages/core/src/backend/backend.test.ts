@@ -2275,3 +2275,235 @@ describe('account.pairStart', () => {
     expect(await code(stranger.call('account.pairStart', {}))).not.toBe('ok');
   });
 });
+
+describe('Atelier for Chrome and Firefox signed in to a server by themselves', () => {
+  it('signs in as a browser that may only do what the side panel may, is a device of its own, and is the browser its chats use', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'atelier-extension-'));
+    // The model calls Browser once per message (what `next` says), then answers.
+    let next: Record<string, unknown> = { action: 'tabs' };
+    let calls = 0;
+    const toolCall = () =>
+      sse(
+        [
+          { data: { choices: [{ index: 0, delta: { role: 'assistant', content: null, tool_calls: [{ index: 0, id: `call_${calls}`, type: 'function', function: { name: 'Browser', arguments: JSON.stringify(next) } }] }, finish_reason: null }] } },
+          { data: { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] } },
+          { data: { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } } },
+        ],
+        true,
+      );
+    const text = () => sse([{ data: { choices: [{ index: 0, delta: { content: 'done' }, finish_reason: 'stop' }] } }, { data: { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } } }], true);
+    const server = await createBackend({
+      surface: 'web',
+      configDir: home,
+      dataDir: home,
+      cipher: { encrypt: async (s) => s, decrypt: async (s) => s },
+      env: {},
+      logger: { info: () => {}, error: () => {} },
+      fetch: async (url, init) => {
+        if (!String(url).endsWith('/chat/completions')) return jsonResponse({ data: [] });
+        const body = JSON.parse(String(init.body)) as { messages: { role: string }[] };
+        calls++;
+        return streamResponse(body.messages.at(-1)?.role === 'tool' ? text() : toolCall());
+      },
+    });
+    try {
+      const open = (clientKind: 'web' | 'desktop' | 'extension', token?: string, deviceId?: string) => {
+        const [clientSide, serverSide] = createMemoryTransportPair();
+        server.connect(serverSide, { ...(token ? { token } : {}), client: { clientKind, ip: '10.0.0.5', userAgent: 'Mozilla/5.0 Chrome/150', ...(deviceId ? { deviceId } : {}) } });
+        return createRpcClient(contract, clientSide);
+      };
+      const ada = open('web');
+      await ada.call('auth.setup', { username: 'ada', name: 'Ada', password: 'correct horse', clientKind: 'web' });
+      await ada.call('settings.set', { layer: 'global', path: ['providers'], value: [{ id: 'fake', type: 'openai-compatible', name: 'Fake', baseUrl: 'http://fake.test/v1', headers: {}, enabled: true }] });
+
+      // Each browser signs in the way the terminal app does: a code the person approves on the server's page.
+      const signInBrowser = async (deviceName: string, platform: string) => {
+        const ext = open('extension');
+        const start = await ext.call('auth.terminalStart', { deviceName, platform });
+        await ada.call('auth.terminalDecide', { code: start.code, approve: true });
+        const polled = await ext.call('auth.terminalPoll', { pollToken: start.pollToken });
+        if (polled.state !== 'approved') throw new Error(polled.state);
+        return polled.token;
+      };
+      const laptopToken = await signInBrowser('Chrome on Laptop', 'chrome-extension');
+      const workToken = await signInBrowser('Firefox on Work', 'firefox-extension');
+      const sessionsList = await ada.call('account.sessions', {});
+      expect(sessionsList.filter((s) => s.clientKind === 'extension')).toHaveLength(2);
+
+      const laptop = { id: '1f1c0a52-4a8e-4d7a-9f53-1d2a3b4c5d6e', name: 'Chrome on Laptop', platform: 'chrome-extension' };
+      const work = { id: '2f1c0a52-4a8e-4d7a-9f53-1d2a3b4c5d6e', name: 'Firefox on Work', platform: 'firefox-extension' };
+
+      // Its sign-in only does what the side panel may.
+      const fromLaptop = open('extension', laptopToken, laptop.id);
+      expect(await code(fromLaptop.call('sessions.list', {}))).toBe('ok');
+      expect(await code(fromLaptop.call('settings.set', { layer: 'global', path: ['providers'], value: [] }))).toBe('forbidden');
+      expect(await code(fromLaptop.call('account.sessions', {}))).toBe('forbidden');
+      // An extension's socket counts only with an extension's sign-in, and an extension's sign-in links only as a browser.
+      const desktop = open('desktop');
+      const { token: desktopToken } = await desktop.call('auth.login', { username: 'ada', password: 'correct horse', clientKind: 'desktop' });
+      expect(await code(open('extension', desktopToken).call('sessions.list', {}))).toBe('unauthenticated');
+      const quiet = { send: () => {}, close: () => {} };
+      expect(await server.linkDevice(quiet, desktopToken, laptop)).toBeNull();
+      expect(await server.linkDevice(quiet, laptopToken, { ...laptop, platform: 'darwin' })).toBeNull();
+
+      // Both browsers link; each answers the Browser tool's calls, which are counted per browser.
+      const asked: Record<string, string[]> = { [laptop.id]: [], [work.id]: [] };
+      const closed: string[] = [];
+      const linkBrowser = async (device: typeof laptop, token: string, installId: string, browser: 'chrome' | 'firefox', services = ['browser', 'runner']) => {
+        let link: { receive(text: string): void } | null = null;
+        const reply = (frame: object) => link!.receive(JSON.stringify(frame));
+        link = await server.linkDevice(
+          {
+            send: (frame) => {
+              if (frame.t !== 'req' || frame.request.op !== 'browser') return;
+              asked[device.id]!.push(frame.request.method);
+              const value = frame.request.method === 'status' ? { connected: true, browser, extensionVersion: '0.5.0' } : frame.request.method === 'tabs.list' ? { tabs: [] } : {};
+              reply({ t: 'res', id: frame.id, ok: true, value });
+            },
+            close: () => closed.push(device.id),
+          },
+          token,
+          device,
+        );
+        expect(link).not.toBeNull();
+        reply({ t: 'hello', hello: { protocol: 2, app: '0.5.0', services, lending: { scratch: false, ssh: [] }, home: '', sep: '/', os: 'darwin', arch: '', extension: { installId, browser, remote: true } } });
+      };
+      await linkBrowser(laptop, laptopToken, 'a1b2c3d4-0000-4000-8000-000000000001', 'chrome');
+      await linkBrowser(work, workToken, 'a1b2c3d4-0000-4000-8000-000000000002', 'firefox');
+      const devicesNow = await ada.call('account.devices', {});
+      expect(devicesNow.map((d) => [d.name, d.platform, d.online, d.services])).toEqual(
+        expect.arrayContaining([
+          ['Chrome on Laptop', 'chrome-extension', true, ['browser']],
+          ['Firefox on Work', 'firefox-extension', true, ['browser']],
+        ]),
+      );
+
+      // Written from the work browser's side panel: that browser.
+      const fromWork = open('extension', workToken, work.id);
+      const session = await fromWork.call('sessions.create', { mode: 'chat', model: 'fake/m' });
+      await fromWork.call('chat.send', { sessionId: session.id, parts: [{ type: 'text', text: 'what tabs do you have?' }] });
+      await vi.waitFor(() => expect(asked[work.id]).toContain('tabs.list'), { timeout: 10_000 });
+      expect(asked[laptop.id]).not.toContain('tabs.list');
+
+      // The person asks for the laptop's: the model names it, and the chat stays there.
+      next = { action: 'tabs', browser: 'chrome on laptop' };
+      await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(2), { timeout: 10_000 });
+      await new Promise((r) => setTimeout(r, 200));
+      await ada.call('chat.send', { sessionId: session.id, parts: [{ type: 'text', text: 'use my laptop' }] });
+      await vi.waitFor(() => expect(asked[laptop.id]).toContain('tabs.list'), { timeout: 10_000 });
+
+      // Removing the laptop's browser from the account signs it out and closes its link.
+      await ada.call('account.removeDevice', { id: laptop.id });
+      expect(closed).toContain(laptop.id);
+      expect(await code(fromLaptop.call('sessions.list', {}))).toBe('unauthenticated');
+      expect(await code(open('extension', laptopToken).call('sessions.list', {}))).toBe('unauthenticated');
+      expect(await code(fromWork.call('sessions.list', {}))).toBe('ok');
+    } finally {
+      await server.dispose();
+      await rm(home, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('counts a browser once when both its desktop app and its own sign-in link it, and prefers the browser of the computer the person writes from', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'atelier-extension-'));
+    let next: Record<string, unknown> = { action: 'browsers' };
+    let calls = 0;
+    const results: string[] = [];
+    const toolCall = () =>
+      sse(
+        [
+          { data: { choices: [{ index: 0, delta: { role: 'assistant', content: null, tool_calls: [{ index: 0, id: `call_${calls}`, type: 'function', function: { name: 'Browser', arguments: JSON.stringify(next) } }] }, finish_reason: null }] } },
+          { data: { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] } },
+          { data: { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } } },
+        ],
+        true,
+      );
+    const text = () => sse([{ data: { choices: [{ index: 0, delta: { content: 'done' }, finish_reason: 'stop' }] } }, { data: { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } } }], true);
+    const server = await createBackend({
+      surface: 'web',
+      configDir: home,
+      dataDir: home,
+      cipher: { encrypt: async (s) => s, decrypt: async (s) => s },
+      env: {},
+      logger: { info: () => {}, error: () => {} },
+      fetch: async (url, init) => {
+        if (!String(url).endsWith('/chat/completions')) return jsonResponse({ data: [] });
+        const body = JSON.parse(String(init.body)) as { messages: { role: string; content: unknown }[] };
+        calls++;
+        const last = body.messages.at(-1);
+        if (last?.role === 'tool') results.push(typeof last.content === 'string' ? last.content : JSON.stringify(last.content));
+        return streamResponse(last?.role === 'tool' ? text() : toolCall());
+      },
+    });
+    try {
+      const open = (clientKind: 'web' | 'desktop' | 'extension', token?: string, deviceId?: string) => {
+        const [clientSide, serverSide] = createMemoryTransportPair();
+        server.connect(serverSide, { ...(token ? { token } : {}), client: { clientKind, ip: '10.0.0.5', userAgent: 'Mozilla/5.0 Chrome/150', ...(deviceId ? { deviceId } : {}) } });
+        return createRpcClient(contract, clientSide);
+      };
+      const ada = open('web');
+      await ada.call('auth.setup', { username: 'ada', name: 'Ada', password: 'correct horse', clientKind: 'web' });
+      await ada.call('settings.set', { layer: 'global', path: ['providers'], value: [{ id: 'fake', type: 'openai-compatible', name: 'Fake', baseUrl: 'http://fake.test/v1', headers: {}, enabled: true }] });
+      const ext = open('extension');
+      const start = await ext.call('auth.terminalStart', { deviceName: 'Chrome on MacBook', platform: 'chrome-extension' });
+      await ada.call('auth.terminalDecide', { code: start.code, approve: true });
+      const polled = await ext.call('auth.terminalPoll', { pollToken: start.pollToken });
+      if (polled.state !== 'approved') throw new Error(polled.state);
+      const login = async () => (await open('desktop').call('auth.login', { username: 'ada', password: 'correct horse', clientKind: 'desktop' })).token;
+
+      const macbook = { id: '3f1c0a52-4a8e-4d7a-9f53-1d2a3b4c5d6e', name: 'MacBook', platform: 'darwin' };
+      const studio = { id: '4f1c0a52-4a8e-4d7a-9f53-1d2a3b4c5d6e', name: 'Studio', platform: 'darwin' };
+      const chrome = { id: '5f1c0a52-4a8e-4d7a-9f53-1d2a3b4c5d6e', name: 'Chrome on MacBook', platform: 'chrome-extension' };
+      const macbookInstall = 'a1b2c3d4-0000-4000-8000-00000000000a';
+      const asked: Record<string, string[]> = { [macbook.id]: [], [studio.id]: [], [chrome.id]: [] };
+      const link = async (device: typeof macbook, token: string, hello: object) => {
+        let linked: { receive(text: string): void } | null = null;
+        linked = await server.linkDevice(
+          {
+            send: (frame) => {
+              if (frame.t !== 'req' || frame.request.op !== 'browser') return;
+              asked[device.id]!.push(frame.request.method);
+              const value = frame.request.method === 'status' ? { connected: true, browser: 'chrome', extensionVersion: '0.5.0' } : frame.request.method === 'tabs.list' ? { tabs: [] } : {};
+              linked!.receive(JSON.stringify({ t: 'res', id: frame.id, ok: true, value }));
+            },
+            close: () => {},
+          },
+          token,
+          device,
+        );
+        expect(linked).not.toBeNull();
+        linked!.receive(JSON.stringify({ t: 'hello', hello: { protocol: 2, app: '0.5.0', lending: { scratch: false, ssh: [] }, home: '', sep: '/', os: 'darwin', arch: '', ...hello } }));
+      };
+      // The MacBook's desktop app relays its Chrome, which is also signed in by itself; the Studio relays another Chrome.
+      await link(macbook, await login(), { services: ['browser', 'runner'], browserInstalls: [macbookInstall] });
+      await link(studio, await login(), { services: ['browser', 'runner'], browserInstalls: ['a1b2c3d4-0000-4000-8000-00000000000b'] });
+      await link(chrome, polled.token, { services: ['browser'], extension: { installId: macbookInstall, browser: 'chrome', remote: true, hostDeviceId: macbook.id } });
+
+      // Written from the MacBook: two browsers, not three, and the MacBook's is the one in use (over its direct link).
+      const fromMacbook = open('desktop', await login(), macbook.id);
+      const session = await fromMacbook.call('sessions.create', { mode: 'chat', model: 'fake/m' });
+      await fromMacbook.call('chat.send', { sessionId: session.id, parts: [{ type: 'text', text: 'which browsers do I have?' }] });
+      await vi.waitFor(() => expect(results).toHaveLength(1), { timeout: 10_000 });
+      expect(results[0]).toContain('"Chrome on MacBook" (signed in directly, on the device they write from): this chat works in it');
+      expect(results[0]).toContain('"Browser on Studio" (through the desktop app)');
+      expect(results[0]!.match(/^- /gm)).toHaveLength(2);
+
+      next = { action: 'tabs' };
+      await new Promise((r) => setTimeout(r, 200));
+      await fromMacbook.call('chat.send', { sessionId: session.id, parts: [{ type: 'text', text: 'what tabs?' }] });
+      await vi.waitFor(() => expect(asked[chrome.id]).toContain('tabs.list'), { timeout: 10_000 });
+      expect(asked[macbook.id]).not.toContain('tabs.list');
+      expect(asked[studio.id]).not.toContain('tabs.list');
+
+      // A new chat written from the Studio works in the Studio's browser, with no complaint about the other one.
+      const fromStudio = open('desktop', await login(), studio.id);
+      const other = await fromStudio.call('sessions.create', { mode: 'chat', model: 'fake/m' });
+      await new Promise((r) => setTimeout(r, 200));
+      await fromStudio.call('chat.send', { sessionId: other.id, parts: [{ type: 'text', text: 'what tabs here?' }] });
+      await vi.waitFor(() => expect(asked[studio.id]).toContain('tabs.list'), { timeout: 10_000 });
+    } finally {
+      await server.dispose();
+      await rm(home, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

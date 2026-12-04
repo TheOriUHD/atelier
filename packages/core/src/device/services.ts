@@ -241,7 +241,20 @@ export function deviceServices(o: DeviceServicesOptions) {
     services: ['runner', 'scratch', 'ssh', 'http', 'ws', 'mcp', 'home', ...(o.chatgptChat ? ['chatgptChat'] : []), ...(o.computer ? ['computer'] : []), ...(o.browser ? ['browser'] : [])],
 
     async hello(): Promise<DeviceHello> {
-      return { protocol: DEVICE_LINK_PROTOCOL, app: APP.version, services: this.services, lending: await o.lending(), home, sep, os: process.platform, arch: process.arch };
+      // The extension installs it relays, so the server offers a browser also signed in there directly once.
+      const status = o.browser ? ((await o.browser('status', {}).catch(() => null)) as { installIds?: unknown } | null) : null;
+      const installs = Array.isArray(status?.installIds) ? status.installIds.filter((id): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 8) : [];
+      return {
+        protocol: DEVICE_LINK_PROTOCOL,
+        app: APP.version,
+        services: this.services,
+        lending: await o.lending(),
+        home,
+        sep,
+        os: process.platform,
+        arch: process.arch,
+        ...(installs.length ? { browserInstalls: installs } : {}),
+      };
     },
 
     /** The person opened "Import from Claude Code" in a window here: the server may read its connectors for a while. */

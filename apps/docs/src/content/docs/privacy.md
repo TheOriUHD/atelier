@@ -31,7 +31,7 @@ no cookies of their own.
 | ChatGPT Plan model list | `registry.npmjs.org`, besides `chatgpt.com` | A GET of the `@openai/codex` package's latest metadata, to learn the current Codex version the model list is asked with, at most every 6 hours. Nothing about you. | Do not use ChatGPT Plan |
 | **ChatGPT Chat** | `chatgpt.com`, in a hidden browser window | Your messages and attachments typed into the page, plus everything the chatgpt.com page itself loads | Do not use that provider. **Remove** it from **Settings › Admin › Providers** to clear its browser session |
 | Code Browser pane | The pages you open in it, and their icons | Ordinary page requests | Do not open pages in it |
-| **Atelier for Chrome** and **Atelier for Firefox** | The pages the assistant opens in its own tabs of your browser, and a tab you share from its side panel | Ordinary page loads from your browser, with its cookies for those sites. What the extension reads there goes to the desktop app on this computer, then to your model as a tool result | Remove the extension, or don't add it ([Chrome](#atelier-for-chrome), [Firefox](#atelier-for-firefox)) |
+| **Atelier for Chrome** and **Atelier for Firefox** | The pages the assistant opens in its own tabs of your browser, and a tab you share from its side panel | Ordinary page loads from your browser, with its cookies for those sites. What the extension reads there goes to the desktop app on this computer, or to the Atelier server you signed the browser in to, then to your model as a tool result | Remove the extension, or don't add it ([Chrome](#atelier-for-chrome), [Firefox](#atelier-for-firefox)) |
 | Finding servers on your network | The private /24 networks of this computer, port 7340 (first-run screen only) | `GET /api/health` | It runs only on the **Connect to a server** form |
 | Your Atelier server | The server you connected the desktop app or the terminal app to | Everything you do in the app | Choose **Run on this computer** (in the terminal: **Only this computer**) |
 | **Terminal app update check** | `updates.atelierhq.dev/<stable or beta>/atelier-cli.json`, at most once a day, only for a copy the installer put there; `atelier update` also asks the server's `/updates` when connected | A GET; your IP. An update then fetches its `.sig` and the package. | `ATELIER_NO_UPDATE_CHECK=1` |
@@ -141,16 +141,23 @@ when you delete or archive the chat.
 - **What it reads:** the text, links, buttons and fields of a page in those tabs, and a screenshot of it, when the
   assistant asks. It doesn't read your other tabs, your history or your bookmarks. The side panel shows the title
   and icon of the tab in front, and sends nothing until you write a message.
-- **Where that goes:** only to the Atelier desktop app on the same computer, through Chrome's native messaging (a local
+- **Where that goes:** to the Atelier desktop app on the same computer, through Chrome's native messaging (a local
   program the app registers; no network port), like the messages you write in the side panel. The app adds it to the
   conversation, so it reaches your model provider like
   any tool result. When you dictate in the side panel, the microphone's sound goes the same way to the app, which turns
   it into words (on this computer, or with the provider you chose for dictation), only while you dictate.
-- **What it sends itself:** nothing. The extension makes no network requests of its own, carries no analytics and loads
+- **Signed in to a server:** only if you [sign the browser in](/computer-use/#signed-in-to-a-server-by-itself) to an
+  Atelier server, the same goes to that server directly, over a WebSocket to the address you entered (`/api/devices/link`
+  for its sessions' calls, `/api/ws` for the side panel's chats), with the sign-in the server gave it. Sessions of yours
+  on that server can then use this browser from your other devices, unless you turn that off in the extension's settings.
+- **What it sends itself:** nothing else. The extension makes no other network requests, carries no analytics and loads
   no code from anywhere. An artifact or visual in a side panel chat is shown in a sandboxed frame from the Atelier app on
-  this computer (`127.0.0.1`), as in the app's own window.
+  this computer (`127.0.0.1`), as in the app's own window, or from the server's own address when the panel chats there.
 - **What it stores:** the numbers of its own tabs and which chat a shared tab belongs to, in the browser's session storage, which the browser clears when it
-  closes.
+  closes. Signed in to a server: the server's address, this browser's name and its sign-in token, and a random id for
+  this installation (so a server can tell it is the same browser the desktop app relays), in the extension's local
+  storage until you sign out. The desktop app on this computer tells it its own name and server, kept there too, to
+  suggest a name and address.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.
@@ -165,18 +172,24 @@ archive the chat.
 - **What it reads:** the text, links, buttons and fields of a page in those tabs, and a picture of it, when the assistant
   asks. It doesn't read your other tabs, your history or your bookmarks. The side panel shows the title
   and icon of the tab in front, and sends nothing until you write a message.
-- **Where that goes:** only to the Atelier desktop app on the same computer, through Firefox's native messaging (a local
+- **Where that goes:** to the Atelier desktop app on the same computer, through Firefox's native messaging (a local
   program the app registers; no network port). The app adds it to the conversation, so it reaches the model provider you
   chose like any tool result. This is why Firefox asks you, when you add it, to allow it to send website content, and the
   personal details, payment information and messages such pages can show: the extension can't work without it. When you
   dictate in the sidebar, the microphone's sound goes the same way to the app, which turns it into words, only while you
   dictate.
-- **What it sends itself:** nothing else. The extension makes no network requests of its own, carries no analytics and
+- **Signed in to a server:** only if you [sign the browser in](/computer-use/#signed-in-to-a-server-by-itself) to an
+  Atelier server, the same goes to that server directly, over a WebSocket to the address you entered, with the sign-in
+  the server gave it. Sessions of yours on that server can then use this browser from your other devices, unless you
+  turn that off in the add-on's settings.
+- **What it sends itself:** nothing else. The extension makes no other network requests, carries no analytics and
   loads no code from anywhere; its source is public. An artifact or visual in a sidebar chat is shown in a sandboxed
-  frame from the Atelier app on this computer (`127.0.0.1`), as in the app's own window.
+  frame from the Atelier app on this computer (`127.0.0.1`), as in the app's own window, or from the server's own
+  address when the sidebar chats there.
 - **What it stores:** the numbers of its own tabs, its chats' tab groups and which chat a shared tab belongs to, in the
   browser's session storage, which the
-  browser clears when it closes.
+  browser clears when it closes. Signed in to a server: the server's address, this browser's name, its sign-in token
+  and a random id for this installation, in the add-on's local storage until you sign out.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.

@@ -108,7 +108,7 @@ import { Loops, type LoopTick } from './loops.ts';
 import { approvedMode, createExitPlanModeTool } from '../tools/exit-plan-mode.ts';
 import { createAddConnectorTool, type AddedConnector, type NewConnector } from '../tools/add-connector.ts';
 import { createComputerTools, type ComputerCall } from '../tools/computer.ts';
-import { browserConnected, createBrowserTool, type BrowserSessionCall, type BrowserTool } from '../tools/browser.ts';
+import { browserConnected, createBrowserTool, type BrowserChoices, type BrowserSessionCall, type BrowserTool } from '../tools/browser.ts';
 import { keepRecentGenerated, keepRecentScreenshots } from './screenshots.ts';
 import { credentialPath } from '../permissions/sensitive.ts';
 import { flavorOfSep } from '../paths.ts';
@@ -288,7 +288,7 @@ export interface ChatServiceDeps {
     where?(session: SessionRow): Promise<{ deviceId: string; name: string } | null>;
   };
   /** Atelier for Chrome on the person's computer (ARCHITECTURE §22): web pages in tabs of its own; offered while connected. */
-  browser?: { call: BrowserSessionCall };
+  browser?: { call: BrowserSessionCall; browsers?: BrowserChoices };
   /** Image generation (ARCHITECTURE §23): the tools a session gets when it has an image model, and what it's told about them. */
   images?: {
     generate: GenerateImageDeps['generate'];
@@ -724,7 +724,7 @@ export class ChatService {
       where: async (sessionId) => (this.deps.computer?.where ? this.deps.computer.where(await this.requireSession(sessionId)) : null),
     });
     this.browserTool = this.deps.browser
-      ? createBrowserTool({ call: this.deps.browser.call, blobs: this.deps.blobs, title: async (id) => (await this.deps.repo.getRow(id))?.title ?? '' })
+      ? createBrowserTool({ call: this.deps.browser.call, ...(this.deps.browser.browsers ? { browsers: this.deps.browser.browsers } : {}), blobs: this.deps.blobs, title: async (id) => (await this.deps.repo.getRow(id))?.title ?? '' })
       : null;
     this.addConnector = createAddConnectorTool({
       approve: (sessionId, request, signal) => this.interactions.ask<PermissionAnswer>(sessionId, 'permission', request, signal, { behavior: 'deny', message: 'The response was stopped.' }),

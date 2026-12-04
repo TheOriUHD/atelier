@@ -467,14 +467,21 @@ const BROWSERS: [RegExp, string][] = [
 ];
 const first = (ua: string, list: [RegExp, string][]) => list.find(([re]) => re.test(ua))?.[1];
 
-/** "Chrome on macOS", "Atelier Desktop on Windows". */
-function clientName(session: Pick<AuthSessionSummary, 'clientKind' | 'userAgent'>): string {
-  const app = session.clientKind === 'desktop' ? 'Atelier Desktop' : session.clientKind === 'cli' ? 'Atelier CLI' : (first(session.userAgent, BROWSERS) ?? 'Browser');
+/** "Chrome on macOS", "Atelier Desktop on Windows", "Atelier for Chrome on macOS". */
+export function clientName(session: Pick<AuthSessionSummary, 'clientKind' | 'userAgent'>): string {
+  const app =
+    session.clientKind === 'desktop'
+      ? 'Atelier Desktop'
+      : session.clientKind === 'cli'
+        ? 'Atelier CLI'
+        : session.clientKind === 'extension'
+          ? `Atelier for ${/Firefox\//.test(session.userAgent) ? 'Firefox' : 'Chrome'}`
+          : (first(session.userAgent, BROWSERS) ?? 'Browser');
   const os = first(session.userAgent, SYSTEMS);
   return os ? `${app} on ${os}` : app;
 }
 
-const PLATFORMS: Record<string, string> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };
+const PLATFORMS: Record<string, string> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux', 'chrome-extension': 'Atelier for Chrome', 'firefox-extension': 'Atelier for Firefox' };
 
 function SessionsSection() {
   const qc = useQueryClient();
@@ -554,14 +561,15 @@ function DevicesSection() {
     <SettingsSection id="account.devices" title={entry.label} description={entry.description}>
       {devices?.length === 0 ? (
         <p className="pb-3 text-body text-fg-muted">
-          No devices yet. The Atelier desktop app adds the computer it runs on when you sign in there.
+          No devices yet. The Atelier desktop app adds the computer it runs on when you sign in there, and Atelier for Chrome
+          or Firefox adds its browser when you sign in to this server from it.
         </p>
       ) : (
         <DataTable
           label={entry.label}
           columns={[
             { label: 'Name' },
-            { label: 'Platform', className: 'w-28' },
+            { label: 'Platform', className: 'w-36' },
             { label: 'Added', className: 'w-28' },
             { label: 'Last seen', className: 'w-32' },
             { label: 'Actions', hidden: true, className: 'w-12' },
@@ -589,7 +597,12 @@ function DevicesSection() {
               </Cell>
               <Cell className="text-right">
                 {!d.current && (
-                  <IconButton icon={Trash2} label={`Remove ${d.name}`} size="sm" onClick={() => void remove(d.id)} />
+                  <IconButton
+                    icon={Trash2}
+                    label={d.platform.endsWith('-extension') ? `Remove ${d.name} and sign it out` : `Remove ${d.name}`}
+                    size="sm"
+                    onClick={() => void remove(d.id)}
+                  />
                 )}
               </Cell>
             </TableRow>

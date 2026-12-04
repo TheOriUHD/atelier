@@ -16,10 +16,29 @@
 // (`panel` messages, packages/protocol/src/browser.ts). Sending from the panel shares the tab the person is looking at
 // with that chat: the one exception to "never the person's tabs", made by the person, and undone when they start a new
 // chat there, close the tab, or the chat is deleted. A shared tab is never closed or regrouped by Atelier.
+//
+// The extension can also sign in to an Atelier server by itself (options.html, server-link.ts): it is then a device of
+// that account, and the server's sessions, written from any of the person's devices, work in this browser over its
+// device link. Both connections can be up at once; each only sees the tabs of its own chats (`tabSource`). A side panel
+// chats on one of them: the desktop app while it is there, else the server (the person can choose in the panel).
 
 // The protocol's browser module alone, not the package index, so the worker doesn't carry the app's schemas.
-import { BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, type BrowserMethods, type BrowserPanelEnvelope, type BrowserRequest, type BrowserSession, type BrowserTab, type BrowserTarget } from '../../../packages/protocol/src/browser.ts';
+import {
+  BROWSER_HOST_NAME,
+  BROWSER_PROTOCOL_VERSION,
+  PANEL_BLOB_MAX,
+  PANEL_BLOB_METHOD,
+  type BrowserHostInfo,
+  type BrowserMethods,
+  type BrowserPanelEnvelope,
+  type BrowserRequest,
+  type BrowserSession,
+  type BrowserTab,
+  type BrowserTarget,
+} from '../../../packages/protocol/src/browser.ts';
+import { RPC_SOCKET_PATH } from '../../../packages/protocol/src/ws-auth.ts';
 import type { PanelToWorker, WorkerToPanel } from './panel-link.ts';
+import { createServerLink, extensionHello, signedProtocols, socketUrl, type ServerSignIn, type ServerState, type Source } from './server-link.ts';
 import { parseChord, reachesTheBrowser } from './keys.ts';
 import { hideOverlay, removeOverlay, showOverlay, type OverlayView } from './overlay.ts';
 import { chooseOption, keepInThisTab, locate, selectAll, snapshot, type Snapshot } from './page.ts';
@@ -46,9 +65,20 @@ const DETACH_AFTER = 20_000;
 let port: chrome.runtime.Port | null = null;
 let retryIn = 1_000;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+/** The desktop app has said something on this connection (it is there, not only its host script starting). */
+let appHeard = false;
+
+/** This install, the same on both connections: the server offers a browser it reaches directly and through the app once. */
+let installId: string | null = null;
+const installIdReady = ext.storage.local.get('installId').then(async (stored) => {
+  installId = typeof stored.installId === 'string' ? stored.installId : crypto.randomUUID();
+  if (stored.installId !== installId) await ext.storage.local.set({ installId });
+  return installId;
+});
 
 function connect(): void {
   if (port) return;
+  if (!installId) return void installIdReady.then(connect);
   clearTimeout(retryTimer);
   try {
     port = ext.runtime.connectNative(BROWSER_HOST_NAME);
@@ -59,22 +89,32 @@ function connect(): void {
   const current = port;
   let used = false;
   current.onMessage.addListener((message) => {
+    if (!appHeard) void ext.storage.session.set({ appState: { connected: true } }).catch(() => undefined);
+    appHeard = true;
     if ((message as BrowserPanelEnvelope).panel) return fromApp((message as BrowserPanelEnvelope).panel);
+    if ((message as BrowserHostInfo).host) return void heardHost((message as BrowserHostInfo).host);
     used = true;
     void answer(current, message as BrowserRequest);
   });
   current.onDisconnect.addListener(() => {
     if (port === current) port = null;
-    for (const panel of panels.values()) panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+    if (appHeard) void ext.storage.session.set({ appState: { connected: false } }).catch(() => undefined);
+    appHeard = false;
+    // Panels chatting through the app: on the server now if this browser is signed in to one, else waiting for the app.
+    for (const [id, panel] of panels) {
+      if (panelOn.get(id) !== 'app') continue;
+      if (signIn) void openPanelOn(id, 'server');
+      else panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+    }
     // The desktop app that sent the calls quit or restarted: no chat is working in a tab any more. (A connection that
     // never came up, with the app closed, has nothing to end.)
     if (used) void endAllOverlays();
     scheduleRetry();
   });
-  current.postMessage({ hello: { protocol: BROWSER_PROTOCOL_VERSION, extensionVersion: ext.runtime.getManifest().version, browser: browserName(), engine: firefox ? 'gecko' : 'chromium', input: firefox ? 'page' : 'trusted' } });
+  current.postMessage({ hello: { protocol: BROWSER_PROTOCOL_VERSION, extensionVersion: ext.runtime.getManifest().version, browser: browserName(), engine: firefox ? 'gecko' : 'chromium', input: firefox ? 'page' : 'trusted', installId } });
   retryIn = 1_000;
-  // Panels open now (opened while the app was away, or before a restart of it) get their connection.
-  for (const id of panels.keys()) current.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
+  // Panels open now that chat through the app (opened while it was away, or before a restart of it) get their connection.
+  for (const id of panels.keys()) if (panelOn.get(id) === 'app') current.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
   // Whether this browser is the one in use right now: with several connected, the app works in the one used last.
   void ext.windows
     .getLastFocused()
@@ -103,16 +143,23 @@ function browserName(): string {
 }
 
 async function answer(to: chrome.runtime.Port, request: BrowserRequest): Promise<void> {
-  // A call in a tab (not the overlay's own) counts as the step under way until it returns.
-  const tab = request.method.startsWith('overlay.') ? undefined : (request.params as { tab?: unknown } | undefined)?.tab;
-  const inTab = typeof tab === 'number' ? tab : undefined;
-  if (inTab !== undefined) running.set(inTab, (running.get(inTab) ?? 0) + 1);
   try {
-    const result = await handle(request.method, request.params as never);
-    to.postMessage({ id: request.id, result });
+    to.postMessage({ id: request.id, result: await run(request.method, request.params, 'app') });
   } catch (error) {
     to.postMessage({ id: request.id, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/** One call from either connection; a call in a tab (not the overlay's own) counts as the step under way until it returns. */
+async function run(method: BrowserRequest['method'], params: unknown, from: Source): Promise<unknown> {
+  const tab = method.startsWith('overlay.') ? undefined : (params as { tab?: unknown } | undefined)?.tab;
+  const inTab = typeof tab === 'number' ? tab : undefined;
+  if (from === 'server') await refuseStopped(params);
+  if (inTab !== undefined) running.set(inTab, (running.get(inTab) ?? 0) + 1);
+  try {
+    return await handle(method, params as never, from);
   } finally {
+    if (from === 'server') showRemoteUse();
     if (inTab !== undefined) {
       const left = (running.get(inTab) ?? 1) - 1;
       if (left > 0) running.set(inTab, left);
@@ -128,12 +175,18 @@ async function answer(to: chrome.runtime.Port, request: BrowserRequest): Promise
 
 /** Atelier's tabs, each with the chat it was opened for ('' when the app didn't say), and the tabs the person shared. */
 const ours = new Map<number, string>();
+/**
+ * Which connection each of those tabs belongs to: the desktop app's (`app`, the default) or the server's this browser
+ * signed in to (`server`). Each side only sees and uses its own chats' tabs.
+ */
+const tabSource = new Map<number, Source>();
 /** The person's own tabs, shared with a chat from the side panel (also in `ours`, under that chat). */
 const shared = new Set<number>();
 /** Each chat's tab group, and the name it was given (a group the person renamed keeps their name). */
 const groups = new Map<string, { id: number; title: string }>();
-const remembered = ext.storage.session.get(['tabs', 'groups', 'shared']).then((stored) => {
+const remembered = ext.storage.session.get(['tabs', 'groups', 'shared', 'sources']).then((stored) => {
   for (const tab of (stored.shared as number[] | undefined) ?? []) shared.add(tab);
+  for (const [tab, source] of (stored.sources as [number, Source][] | undefined) ?? []) tabSource.set(tab, source);
   // 0.1.0 kept the tab ids alone.
   for (const entry of (stored.tabs as (number | [number, string])[] | undefined) ?? []) {
     if (Array.isArray(entry)) ours.set(entry[0], entry[1]);
@@ -141,16 +194,19 @@ const remembered = ext.storage.session.get(['tabs', 'groups', 'shared']).then((s
   }
   for (const [session, group] of Object.entries((stored.groups as Record<string, { id: number; title: string }> | undefined) ?? {})) groups.set(session, group);
 });
-const save = () => ext.storage.session.set({ tabs: [...ours], groups: Object.fromEntries(groups), shared: [...shared] });
+const save = () => ext.storage.session.set({ tabs: [...ours], groups: Object.fromEntries(groups), shared: [...shared], sources: [...tabSource] });
+const sourceOf = (tab: number): Source => tabSource.get(tab) ?? 'app';
 
-async function own(tab: number): Promise<void> {
+async function own(tab: number, source: Source): Promise<void> {
   await remembered;
-  if (!ours.has(tab)) throw new Error(`Tab ${tab} isn't one of Atelier's tabs: open a page with open first (the person's own tabs aren't used).`);
+  if (!ours.has(tab) || sourceOf(tab) !== source) throw new Error(`Tab ${tab} isn't one of Atelier's tabs: open a page with open first (the person's own tabs aren't used).`);
 }
 
 ext.tabs.onRemoved.addListener((tab) => {
+  if (sourceOf(tab) === 'server') showRemoteUse();
   shared.delete(tab);
   if (panelGroups.delete(tab)) void savePanelGroups();
+  tabSource.delete(tab);
   if (ours.delete(tab)) void save();
   void forgetPanelChat(tab);
   attached.delete(tab);
@@ -434,19 +490,22 @@ type Result<M extends keyof BrowserMethods> = BrowserMethods[M]['result'];
 
 const READ_DEFAULTS = { maxChars: 6_000, maxElements: 120 };
 
-async function handle<M extends keyof BrowserMethods>(method: M, params: Params<M>): Promise<Result<M>> {
-  return (await calls[method](params as never)) as Result<M>;
+async function handle<M extends keyof BrowserMethods>(method: M, params: Params<M>, from: Source): Promise<Result<M>> {
+  const call = calls[method] as ((params: Params<M>, from: Source) => Promise<Result<M>>) | undefined;
+  if (!call) throw new Error(`Atelier for ${firefox ? 'Firefox' : 'Chrome'} doesn't know "${String(method)}": update it.`);
+  return call(params, from);
 }
 
-const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Result<M>> } = {
+const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) => Promise<Result<M>> } = {
   status: async () => ({ connected: true, browser: browserName(), extensionVersion: ext.runtime.getManifest().version }),
 
-  'tabs.open': async ({ url, session }) => {
+  'tabs.open': async ({ url, session }, source) => {
     await remembered;
     // A chat's tabs stay together: a new one opens in the window its group is in.
     const group = session ? await sessionGroup(session.id) : null;
     const created = await ext.tabs.create({ url, active: false, ...(group ? { windowId: group.windowId } : {}) });
     ours.set(created.id!, session?.id ?? '');
+    tabSource.set(created.id!, source);
     await save();
     await intoGroup(created, session).catch(() => undefined);
     await waitLoaded(created.id!, LOAD_TIMEOUT, url === 'about:blank' ? '' : 'about:blank');
@@ -454,11 +513,11 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
     return describe(created.id!);
   },
 
-  'tabs.list': async ({ session } = {}) => {
+  'tabs.list': async ({ session } = {}, source) => {
     await remembered;
     const tabs: BrowserTab[] = [];
     for (const [id, owner] of [...ours]) {
-      if (session !== undefined && owner !== session) continue;
+      if ((session !== undefined && owner !== session) || sourceOf(id) !== source) continue;
       try {
         const t = await ext.tabs.get(id);
         if (shared.has(id)) {
@@ -475,18 +534,19 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
     return { tabs };
   },
 
-  'tabs.close': async ({ tab }) => {
-    await own(tab);
+  'tabs.close': async ({ tab }, source) => {
+    await own(tab, source);
     if (shared.has(tab)) throw new Error(`Tab ${tab} is the person's own tab, shared from Atelier's side panel: it stays open.`);
     await ext.tabs.remove(tab);
     ours.delete(tab);
+    tabSource.delete(tab);
     await save();
     return {};
   },
 
-  'tabs.closeSession': async ({ session }) => {
+  'tabs.closeSession': async ({ session }, source) => {
     await remembered;
-    const all = [...ours].filter(([, owner]) => owner === session).map(([id]) => id);
+    const all = [...ours].filter(([id, owner]) => owner === session && sourceOf(id) === source).map(([id]) => id);
     // The person's own tabs aren't closed: they stop being shared, and their panel starts a new chat.
     const theirs = all.filter((id) => shared.has(id));
     const tabs = all.filter((id) => !shared.has(id));
@@ -518,8 +578,8 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
     return {};
   },
 
-  'overlay.step': async ({ session, tab, step }) => {
-    await own(tab);
+  'overlay.step': async ({ session, tab, step }, source) => {
+    await own(tab, source);
     const previous = overlays.get(session.id);
     const overlay: Overlay = { session: session.id, tab, at: Date.now(), view: { step: stepText(step), state: 'working' } };
     overlays.set(session.id, overlay);
@@ -543,41 +603,41 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
     return {};
   },
 
-  'page.navigate': async ({ tab, url }) => {
-    await own(tab);
+  'page.navigate': async ({ tab, url }, source) => {
+    await own(tab, source);
     await ext.tabs.update(tab, { url });
     await new Promise((r) => setTimeout(r, 100));
     await waitLoaded(tab);
     return describe(tab);
   },
 
-  'page.back': async ({ tab }) => {
-    await own(tab);
+  'page.back': async ({ tab }, source) => {
+    await own(tab, source);
     await ext.tabs.goBack(tab);
     await new Promise((r) => setTimeout(r, 100));
     await waitLoaded(tab);
     return describe(tab);
   },
 
-  'page.read': async ({ tab, text = true, elements = true, maxChars, maxElements, from }) => {
-    await own(tab);
+  'page.read': async ({ tab, text = true, elements = true, maxChars, maxElements, from }, source) => {
+    await own(tab, source);
     const page: Snapshot = await inPage(tab, snapshot, [{ text, elements, maxChars: maxChars ?? READ_DEFAULTS.maxChars, maxElements: maxElements ?? READ_DEFAULTS.maxElements, from }]);
     return { tab, ...page };
   },
 
-  'page.find': async ({ tab, query, maxElements }) => {
-    await own(tab);
+  'page.find': async ({ tab, query, maxElements }, source) => {
+    await own(tab, source);
     const page: Snapshot = await inPage(tab, snapshot, [{ text: false, elements: true, maxChars: 0, maxElements: maxElements ?? 40, query }]);
     return { tab, ...page };
   },
 
-  'page.click': async (params) => {
-    await own(params.tab);
+  'page.click': async (params, source) => {
+    await own(params.tab, source);
     return click(params, params.count ?? 1);
   },
 
-  'page.type': async ({ text, replace, submit, ...target }) => {
-    await own(target.tab);
+  'page.type': async ({ text, replace, submit, ...target }, source) => {
+    await own(target.tab, source);
     const hasTarget = target.ref !== undefined || (target.x !== undefined && target.y !== undefined);
     if (hasTarget) await click(target);
     if (replace) await inPage(target.tab, selectAll, [target.ref ?? null]);
@@ -588,14 +648,14 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
     return settle(target.tab);
   },
 
-  'page.key': async ({ tab, keys }) => {
-    await own(tab);
+  'page.key': async ({ tab, keys }, source) => {
+    await own(tab, source);
     await press(tab, keys);
     return settle(tab);
   },
 
-  'page.scroll': async ({ dy, ...target }) => {
-    await own(target.tab);
+  'page.scroll': async ({ dy, ...target }, source) => {
+    await own(target.tab, source);
     if (firefox) {
       await inPage(target.tab, pageScroll, [{ ...(target.ref !== undefined ? { ref: target.ref } : {}), ...(target.x !== undefined && target.y !== undefined ? { x: target.x, y: target.y } : {}), dy }]);
       return settle(target.tab);
@@ -608,16 +668,16 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>) => Promise<Resul
     return settle(target.tab);
   },
 
-  'page.select': async ({ option, ...target }) => {
-    await own(target.tab);
+  'page.select': async ({ option, ...target }, source) => {
+    await own(target.tab, source);
     if (target.ref === undefined) throw new Error('Name the list (ref) to choose from.');
     const chosen = await inPage(target.tab, chooseOption, [target.ref, option]);
     if (chosen === null) throw new Error(`Element ${target.ref} isn't a list with an option "${option}": read the page again.`);
     return settle(target.tab);
   },
 
-  'page.screenshot': async ({ tab, maxWidth = 1280 }) => {
-    await own(tab);
+  'page.screenshot': async ({ tab, maxWidth = 1280 }, source) => {
+    await own(tab, source);
     if (firefox) return firefoxScreenshot(tab, maxWidth);
     const metrics = (await cdp(tab, 'Page.getLayoutMetrics')) as { cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number } };
     const view = metrics.cssVisualViewport;
@@ -656,10 +716,279 @@ async function firefoxScreenshot(tab: number, maxWidth: number): Promise<Result<
   return { data: url.slice(url.indexOf(',') + 1), width: Math.round(view.width * scale), height: Math.round(view.height * scale), ...page };
 }
 
+// ---------------------------------------------------------------- the server this browser signed in to
+
+/** The sign-in, from the extension's local storage (written by the settings page, options.html). */
+let signIn: ServerSignIn | null = null;
+/** The computer this browser is on, as the desktop app there said (BrowserHostInfo). */
+let host: BrowserHostInfo['host'] | null = null;
+
+const OS: Record<string, string> = { mac: 'darwin', win: 'win32', linux: 'linux', cros: 'chromeos', android: 'android', openbsd: 'openbsd' };
+
+const serverLink = createServerLink({
+  openSocket: (url, protocols) => new WebSocket(url, protocols) as never,
+  hello: async () =>
+    extensionHello({
+      version: ext.runtime.getManifest().version,
+      os: OS[(await ext.runtime.getPlatformInfo()).os] ?? 'unknown',
+      installId: installId ?? (await installIdReady),
+      firefox,
+      hostDeviceId: host?.deviceId,
+      remote: signIn?.remote ?? true,
+    }),
+  call: (method, params) => run(method as BrowserRequest['method'], params, 'server'),
+  // An extension API call on every ping keeps the worker (Firefox's background page) from being suspended.
+  keepAlive: () => void ext.runtime.getPlatformInfo().catch(() => undefined),
+  onState: (state) => void reportServer(state),
+  onRefused: () => void forgetSignIn(),
+});
+
+async function reportServer(state: ServerState): Promise<void> {
+  await ext.storage.session.set({ serverState: state }).catch(() => undefined);
+}
+
+async function forgetSignIn(): Promise<void> {
+  const stored = await ext.storage.local.get('server');
+  if ((stored.server as ServerSignIn | undefined)?.token === signIn?.token) await ext.storage.local.set({ server: null });
+  signIn = null;
+}
+
+function useSignIn(next: unknown): void {
+  const valid = next && typeof next === 'object' && typeof (next as ServerSignIn).url === 'string' && typeof (next as ServerSignIn).token === 'string' ? (next as ServerSignIn) : null;
+  const before = signIn;
+  signIn = valid;
+  serverLink.use(valid, firefox);
+  if (valid && before && valid.remote !== before.remote && valid.token === before.token) serverLink.sayHello();
+  // Signed out: panels chatting on the server go to the app.
+  if (!valid) for (const id of panels.keys()) if (panelOn.get(id) === 'server') void openPanelOn(id, 'app');
+}
+
+const signInLoaded = ext.storage.local.get(['server', 'host']).then((stored) => {
+  host = (stored.host as BrowserHostInfo['host'] | undefined) ?? null;
+  useSignIn(stored.server);
+});
+ext.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && 'server' in changes) useSignIn(changes.server?.newValue);
+});
+
+/** The desktop app on this computer said what it is: kept (the settings page names the browser after it) and told to the server. */
+async function heardHost(said: BrowserHostInfo['host']): Promise<void> {
+  if (typeof said?.deviceId !== 'string' || typeof said.computer !== 'string') return;
+  const changed = host?.deviceId !== said.deviceId;
+  host = { deviceId: said.deviceId, computer: said.computer.slice(0, 80), server: typeof said.server === 'string' ? said.server : null };
+  await ext.storage.local.set({ host });
+  if (changed) serverLink.sayHello();
+}
+
+/** A stored file for a panel chatting on the server: from its /api/blobs with this browser's sign-in. */
+async function serverBlob(request: { id?: unknown; params?: unknown }): Promise<object> {
+  const id = request.id ?? null;
+  const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
+  const sha = (request.params as { sha256?: unknown } | undefined)?.sha256;
+  if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) return fail(-32602, 'A stored file is named by its sha256.');
+  if (!signIn) return fail(-32004, 'This browser isn’t signed in to the server.');
+  try {
+    const response = await fetch(`${signIn.url}/api/blobs/${sha}`, { headers: { Authorization: `Bearer ${signIn.token}` }, credentials: 'omit' });
+    if (!response.ok) return fail(-32004, 'That file isn’t stored here.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > PANEL_BLOB_MAX) return fail(-32005, 'That file is too large to show in the browser: open the chat in Atelier.');
+    let binary = '';
+    for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+    return { jsonrpc: '2.0', id, result: { mime: response.headers.get('content-type') ?? 'application/octet-stream', dataBase64: btoa(binary) } };
+  } catch {
+    return fail(-32004, 'Can’t reach the server for that file.');
+  }
+}
+
+// ---------------------------------------------------------------- sessions from the person's other devices
+
+/**
+ * The server's chats working in this browser that aren't this browser's own side panel chats (written on the person's
+ * phone or another computer): the toolbar button shows how many, and the settings page lists them with **Stop**, which
+ * closes their tabs and refuses their calls until the browser closes (`stoppedSessions`, session storage).
+ */
+const stopped = new Set<string>();
+const stoppedLoaded = ext.storage.session.get('stoppedSessions').then((stored) => {
+  for (const session of (stored.stoppedSessions as string[] | undefined) ?? []) stopped.add(session);
+});
+
+/** The chat a call of the server's is for: named in it (`session`), or the chat whose tab it acts in. */
+function sessionOfCall(params: unknown): string | null {
+  const p = (params ?? {}) as { session?: unknown; tab?: unknown };
+  if (typeof p.session === 'string') return p.session;
+  if (p.session && typeof p.session === 'object' && typeof (p.session as { id?: unknown }).id === 'string') return (p.session as { id: string }).id;
+  return typeof p.tab === 'number' ? ours.get(p.tab) || null : null;
+}
+
+async function refuseStopped(params: unknown): Promise<void> {
+  await Promise.all([remembered, stoppedLoaded]);
+  const session = sessionOfCall(params);
+  if (session && stopped.has(session))
+    throw new Error(
+      `The person stopped this chat from using this browser (in ${firefox ? 'Atelier for Firefox' : 'Atelier for Chrome'}’s settings). Don’t use it again unless they ask: name another of their browsers with \`browser\`, or tell them.`,
+    );
+}
+
+interface RemoteUse {
+  session: string;
+  title: string;
+  tabs: number;
+}
+
+async function remoteUse(): Promise<RemoteUse[]> {
+  await remembered;
+  const mine = new Set(Object.values(await panelChats()));
+  const tabs = new Map<string, number>();
+  for (const [tab, session] of ours) if (session && sourceOf(tab) === 'server' && !shared.has(tab) && !mine.has(session)) tabs.set(session, (tabs.get(session) ?? 0) + 1);
+  return [...tabs].map(([session, count]) => ({ session, title: groups.get(session)?.title || 'A chat', tabs: count }));
+}
+
+let remoteShown = '';
+let remoteTimer: ReturnType<typeof setTimeout> | undefined;
+/** The toolbar button and the settings page say which chats from elsewhere work here (soon after a change). */
+function showRemoteUse(): void {
+  clearTimeout(remoteTimer);
+  remoteTimer = setTimeout(() => {
+    void remoteUse().then(async (list) => {
+      const key = JSON.stringify(list);
+      if (key === remoteShown) return;
+      remoteShown = key;
+      await ext.storage.session.set({ remoteUse: list }).catch(() => undefined);
+      const n = list.length;
+      await ext.action.setBadgeText({ text: n ? String(n) : '' }).catch(() => undefined);
+      if (n) await ext.action.setBadgeBackgroundColor({ color: '#D97757' }).catch(() => undefined);
+      const title = n ? `Atelier: ${n === 1 ? 'a chat' : `${n} chats`} from your other devices ${n === 1 ? 'is' : 'are'} working in this browser` : (ext.runtime.getManifest().action?.default_title ?? 'Open Atelier');
+      await ext.action.setTitle({ title }).catch(() => undefined);
+    });
+  }, 300);
+}
+
+/** **Stop** on the settings page: those chats' tabs close, and their calls are refused from now on. */
+async function stopRemote(sessions: string[]): Promise<void> {
+  await Promise.all([remembered, stoppedLoaded]);
+  for (const session of sessions) stopped.add(session);
+  await ext.storage.session.set({ stoppedSessions: [...stopped], stopRemote: null }).catch(() => undefined);
+  const closing = [...ours].filter(([tab, session]) => sessions.includes(session) && sourceOf(tab) === 'server' && !shared.has(tab)).map(([tab]) => tab);
+  if (closing.length) await ext.tabs.remove(closing).catch(() => undefined);
+  showRemoteUse();
+}
+
+ext.storage.onChanged.addListener((changes, area) => {
+  const asked = changes.stopRemote?.newValue;
+  if (area === 'session' && Array.isArray(asked) && asked.every((s) => typeof s === 'string')) void stopRemote(asked as string[]);
+  // A side panel took up a chat (or let it go): its tabs count as this browser's own then.
+  if (area === 'session' && PANEL_CHATS in changes) showRemoteUse();
+});
+void remembered.then(showRemoteUse);
+
 // ---------------------------------------------------------------- the side panel
 
 /** The side panels open now, by the id their connection to the app has. */
 const panels = new Map<string, chrome.runtime.Port>();
+/** Which connection each panel chats on, and its socket when that is the server. */
+const panelOn = new Map<string, Source>();
+const panelSockets = new Map<string, WebSocket>();
+const panelRetry = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** The connections a panel can chat on now: the app while it is there, the server while this browser is signed in. */
+const panelChoices = (): Source[] => [...(port ? (['app'] as const) : []), ...(signIn ? (['server'] as const) : [])];
+
+/** Where a new panel chats: the person's choice if it is there, else the desktop app if it is, else the server. */
+async function panelSource(): Promise<Source> {
+  await signInLoaded;
+  const chosen = (await ext.storage.local.get('chatsOn')).chatsOn;
+  if (chosen === 'server' && signIn) return 'server';
+  if (!signIn) return 'app';
+  if (chosen === 'app' && port) return 'app';
+  // The app connection may still be starting: a moment for it to say something.
+  for (let i = 0; i < 10 && port && !appHeard; i++) await new Promise((r) => setTimeout(r, 100));
+  return port && appHeard ? 'app' : 'server';
+}
+
+/** Opens the panel's connection on `source`, ending the one it had. */
+async function openPanelOn(id: string, source: Source): Promise<void> {
+  const panel = panels.get(id);
+  if (!panel) return;
+  const before = panelOn.get(id);
+  panelOn.set(id, source);
+  clearTimeout(panelRetry.get(id));
+  panelSockets.get(id)?.close(1000);
+  panelSockets.delete(id);
+  partial.delete(id);
+  if (before === 'app' && source !== 'app') port?.postMessage({ panel: { id, close: true } } satisfies BrowserPanelEnvelope);
+  // The tab's chat was the other side's: the panel starts anew there, and the tab is no longer shared with it.
+  const tab = showing.get(id);
+  if (before && before !== source && tab !== undefined) {
+    await forgetPanelChat(tab);
+    if (shared.has(tab)) {
+      shared.delete(tab);
+      ours.delete(tab);
+      tabSource.delete(tab);
+      await save();
+    }
+  }
+  if (source === 'app') {
+    if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
+    else {
+      panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+      retryIn = 1_000;
+      connect();
+    }
+    return;
+  }
+  const using = signIn;
+  if (!using) return void panel.postMessage({ state: 'closed', problem: 'This browser isn’t signed in to a server: sign in in Atelier’s settings for this extension.' } satisfies WorkerToPanel);
+  let socket: WebSocket;
+  try {
+    socket = new WebSocket(socketUrl(using.url, RPC_SOCKET_PATH), signedProtocols(using, firefox));
+  } catch {
+    return void panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+  }
+  panelSockets.set(id, socket);
+  socket.onopen = () => {
+    if (panelSockets.get(id) !== socket) return;
+    // The server serves its own artifact pages, as it does to the web app.
+    panel.postMessage({ state: 'open', artifacts: `${using.url}/`, on: 'server', choices: panelChoices() } satisfies WorkerToPanel);
+  };
+  socket.onmessage = (event) => {
+    if (panelSockets.get(id) !== socket || typeof event.data !== 'string') return;
+    try {
+      panel.postMessage({ rpc: JSON.parse(event.data) } satisfies WorkerToPanel);
+    } catch {
+      // Not JSON: not a message.
+    }
+  };
+  socket.onclose = () => {
+    if (panelSockets.get(id) !== socket) return;
+    panelSockets.delete(id);
+    if (!panels.has(id) || panelOn.get(id) !== 'server') return;
+    panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+    // Again in a moment, on the app if it is there now and the person didn't choose the server.
+    panelRetry.set(
+      id,
+      setTimeout(() => void panelSource().then((next) => (panels.has(id) ? openPanelOn(id, next) : undefined)), 3_000),
+    );
+  };
+}
+
+/** A message from a panel for its chat's backend. */
+function fromPanel(id: string, rpc: unknown): void {
+  const panel = panels.get(id);
+  if (!panel) return;
+  if (panelOn.get(id) === 'server') {
+    const socket = panelSockets.get(id);
+    if (!socket || socket.readyState !== WebSocket.OPEN) return void panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+    const asked = rpc as { method?: unknown } | null;
+    if (asked && typeof asked === 'object' && asked.method === PANEL_BLOB_METHOD) {
+      void serverBlob(asked as { id?: unknown; params?: unknown }).then((answer) => panels.get(id) === panel && panel.postMessage({ rpc: answer } satisfies WorkerToPanel));
+      return;
+    }
+    socket.send(JSON.stringify(rpc));
+    return;
+  }
+  if (port) port.postMessage({ panel: { id, message: rpc } } satisfies BrowserPanelEnvelope);
+  else panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
+}
 /** Which chat each tab's panel shows (the tab's id as a string), kept for the browser session. */
 const PANEL_CHATS = 'panelChats';
 
@@ -679,7 +1008,8 @@ const partial = new Map<string, string[]>();
 
 /** The app's word for a panel: its connection is open, or why it isn't, or a message of its chat (whole or in parts). */
 function fromApp(panel: BrowserPanelEnvelope['panel']): void {
-  const to = panels.get(panel.id);
+  // A panel chatting on the server meanwhile: the app's word is no longer for it.
+  const to = panelOn.get(panel.id) === 'app' ? panels.get(panel.id) : undefined;
   if (!to) {
     partial.delete(panel.id);
     // A panel that closed meanwhile: its connection goes too.
@@ -689,10 +1019,12 @@ function fromApp(panel: BrowserPanelEnvelope['panel']): void {
   if (panel.opened) {
     // Where the app serves the artifact pages: only ever its own address on this computer.
     const artifacts = typeof panel.artifacts === 'string' && /^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(panel.artifacts) ? panel.artifacts : undefined;
-    to.postMessage({ state: 'open', ...(artifacts ? { artifacts } : {}) } satisfies WorkerToPanel);
+    to.postMessage({ state: 'open', ...(artifacts ? { artifacts } : {}), on: 'app', choices: panelChoices() } satisfies WorkerToPanel);
   }
   else if (panel.closed) {
     partial.delete(panel.id);
+    // The app has no connection for it (signed out there): the server's, if this browser is signed in to one.
+    if (signIn) return void openPanelOn(panel.id, 'server');
     to.postMessage({ state: 'closed', ...(panel.problem ? { problem: panel.problem } : {}) } satisfies WorkerToPanel);
   } else if (typeof panel.part === 'string') {
     const parts = partial.get(panel.id) ?? [];
@@ -708,7 +1040,7 @@ function fromApp(panel: BrowserPanelEnvelope['panel']): void {
 }
 
 /** The person shares the tab they are looking at with the chat they write to from the panel (or starts anew there). */
-async function shareTab(tab: number, session: string | null, title?: string): Promise<void> {
+async function shareTab(tab: number, session: string | null, title: string | undefined, source: Source): Promise<void> {
   await remembered;
   const chats = await panelChats();
   const before = chats[String(tab)];
@@ -719,9 +1051,11 @@ async function shareTab(tab: number, session: string | null, title?: string): Pr
   if (ours.has(tab) && !shared.has(tab)) return;
   if (session) {
     ours.set(tab, session);
+    tabSource.set(tab, source);
     shared.add(tab);
   } else {
     ours.delete(tab);
+    tabSource.delete(tab);
     shared.delete(tab);
     // The chat before stops glowing there.
     for (const [id, overlay] of overlays) {
@@ -838,16 +1172,21 @@ ext.runtime.onConnect.addListener((panel) => {
   panels.set(id, panel);
   panel.onMessage.addListener((message) => {
     const m = message as PanelToWorker;
-    if ('rpc' in m) {
-      if (port) port.postMessage({ panel: { id, message: m.rpc } } satisfies BrowserPanelEnvelope);
-      else panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
-    } else if ('showing' in m) void show(id, m.showing.tab);
-    else if ('share' in m) void shareTab(m.share.tab, m.share.session, m.share.title);
+    if ('rpc' in m) fromPanel(id, m.rpc);
+    else if ('showing' in m) void show(id, m.showing.tab);
+    else if ('share' in m) void shareTab(m.share.tab, m.share.session, m.share.title, panelOn.get(id) ?? 'app');
     else if ('title' in m) void retitlePanelGroup(m.title.tab, m.title.title).catch(() => undefined);
-    else if ('reveal' in m) port?.postMessage({ panel: { id, reveal: m.reveal } } satisfies BrowserPanelEnvelope);
-    else if ('retry' in m) {
+    else if ('reveal' in m) {
+      if (panelOn.get(id) === 'server' && signIn) void revealOnServer(signIn.url, m.reveal);
+      else port?.postMessage({ panel: { id, reveal: m.reveal } } satisfies BrowserPanelEnvelope);
+    } else if ('chatsOn' in m) {
+      // The person chose where the panel chats: kept for the next panels too.
+      void ext.storage.local.set({ chatsOn: m.chatsOn }).then(() => openPanelOn(id, m.chatsOn));
+    } else if ('retry' in m) {
       // The person asked to try again: now, not at the end of the wait between tries.
-      if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
+      if (panelOn.get(id) === 'server') void openPanelOn(id, 'server');
+      else if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
+      else if (signIn) void openPanelOn(id, 'server');
       else {
         retryIn = 1_000;
         connect();
@@ -857,18 +1196,24 @@ ext.runtime.onConnect.addListener((panel) => {
   panel.onDisconnect.addListener(() => {
     panels.delete(id);
     partial.delete(id);
+    clearTimeout(panelRetry.get(id));
+    panelRetry.delete(id);
+    panelSockets.get(id)?.close(1000);
+    panelSockets.delete(id);
     const tab = showing.get(id);
     showing.delete(id);
     if (tab !== undefined) void leaveTab(tab).catch(() => undefined);
-    port?.postMessage({ panel: { id, close: true } } satisfies BrowserPanelEnvelope);
+    if (panelOn.get(id) === 'app') port?.postMessage({ panel: { id, close: true } } satisfies BrowserPanelEnvelope);
+    panelOn.delete(id);
   });
-  if (port) port.postMessage({ panel: { id, open: true } } satisfies BrowserPanelEnvelope);
-  else {
-    panel.postMessage({ state: 'offline' } satisfies WorkerToPanel);
-    retryIn = 1_000;
-    connect();
-  }
+  void panelSource().then((source) => (panels.has(id) ? openPanelOn(id, source) : undefined));
 });
+
+/** A chat (or a settings page) from a panel chatting on the server: in the server's web app, in a tab of its own. */
+async function revealOnServer(server: string, reveal: { session?: string; settings?: string }): Promise<void> {
+  const path = reveal.session && /^[\w-]{1,100}$/.test(reveal.session) ? `/#/chat/${reveal.session}` : reveal.settings && /^[\w-]{1,60}$/.test(reveal.settings) ? `/#/?settings=${reveal.settings}` : '/';
+  await ext.tabs.create({ url: `${server}${path}`, active: true });
+}
 
 // The toolbar button opens the panel: Chrome does that itself once told; Firefox's sidebar is opened (or closed) here.
 if (firefox) ext.action.onClicked.addListener(() => void ext.sidebarAction?.toggle());
@@ -882,6 +1227,7 @@ ext.runtime.onInstalled.addListener(connect);
 ext.alarms.create('connect', { periodInMinutes: 1 });
 ext.alarms.onAlarm.addListener(() => {
   connect();
+  serverLink.nudge();
   void sweepOverlays();
 });
 connect();

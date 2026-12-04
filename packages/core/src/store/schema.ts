@@ -35,7 +35,7 @@ export const authSessions = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    clientKind: text('client_kind', { enum: ['web', 'desktop', 'cli', 'mobile'] }).notNull(),
+    clientKind: text('client_kind', { enum: ['web', 'desktop', 'cli', 'mobile', 'extension'] }).notNull(),
     deviceId: text('device_id'),
     userAgent: text('user_agent').notNull().default(''),
     ip: text('ip').notNull().default(''),
@@ -179,6 +179,8 @@ export const devices = sqliteTable(
     platform: text('platform').notNull(),
     createdAt: integer('created_at').notNull(),
     lastSeenAt: integer('last_seen_at').notNull(),
+    /** The browser extension's own sign-in (auth_sessions.id): removing the device signs it out. Null for apps. */
+    signInId: text('sign_in_id'),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );

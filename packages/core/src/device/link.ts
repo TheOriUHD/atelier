@@ -273,6 +273,14 @@ export function createDeviceLink(options: DeviceLinkOptions) {
       stopWatch = undefined;
     },
     /** The person changed what this computer lends the server: tell it. */
+    /** Something the hello says changed (the browser extensions this computer relays): it is said again. */
+    helloChanged(): void {
+      void options.services
+        ?.hello()
+        .then((hello) => send({ t: 'hello', hello }))
+        .catch(() => undefined);
+    },
+
     lendingChanged(): void {
       void options.services?.lendingChanged?.();
       void options.services

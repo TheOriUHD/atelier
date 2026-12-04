@@ -46,7 +46,7 @@ describe('the terminal sign-in page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('heading', { name: 'Sign in Atelier CLI on Ada’s MacBook · terminal?' })).toBeTruthy();
     expect(screen.getByText('192.168.20.14')).toBeTruthy();
-    expect(screen.getByText(/Only approve a terminal you just started yourself/)).toBeTruthy();
+    expect(screen.getByText(/Only approve a terminal you just started signing in yourself/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(await screen.findByRole('heading', { name: 'Your terminal is signed in' })).toBeTruthy();
     expect(callsTo('auth.terminalDecide')).toEqual([{ code: 'K7QF-3MZD', approve: true }]);

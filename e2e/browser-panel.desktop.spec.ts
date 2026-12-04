@@ -344,3 +344,62 @@ test('through a server: the panel’s chat is the server’s, sent and streamed 
     await stopServer(server);
   }
 });
+
+test('the same browser through its desktop app and signed in by itself: one browser for the server, the computer’s own', async () => {
+  test.setTimeout(180_000);
+  test.skip(!existsSync(join(extensionDir, 'options.html')), 'Build the extension first: node apps/browser-extension/scripts/build.mjs');
+  const server = await startServer(await tempConfigDir());
+  const configDir = await tempConfigDir();
+  const home = await mkdtemp(join(tmpdir(), 'atelier-e2e-home-'));
+  const app = await launchDesktop(configDir, { HOME: home, ATELIER_BROWSER_REGISTER: '1', ATELIER_COMPUTER_HELPER: resolve('e2e/fake-computer.mjs'), FAKE_COMPUTER_LOG: join(configDir, 'computer.log') });
+  let context: BrowserContext | null = null;
+  try {
+    const window = await app.firstWindow();
+    await connectDesktop(window);
+    // A server's sessions use this computer's browser through its app where the person turned computer use on.
+    await window.evaluate(() => (location.hash = '#/?settings=computer'));
+    const settings = window.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('switch', { name: 'Enable computer use' }).click();
+    await expect(settings.getByRole('switch', { name: 'Enable computer use' })).toHaveAttribute('aria-checked', 'true');
+    await settings.getByRole('button', { name: 'Close' }).click();
+    const launched = await launchChromium(configDir);
+    context = launched.context;
+    const browsersLine = async (text: RegExp) => {
+      const box = window.getByRole('textbox', { name: 'Message' });
+      await expect(window.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, { timeout: 60_000 });
+      await box.fill(call('Browser', { action: 'browsers' }));
+      await box.press('Enter');
+      await expect(window.getByText(text).last()).toBeAttached({ timeout: 30_000 });
+    };
+    // The settings page knows the app (and its computer's name, for the browser's own).
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${EXTENSION_ID}/options.html`);
+    await expect(options.getByText(/^Connected \(.+\)$/)).toBeVisible({ timeout: 30_000 });
+
+    // Through the desktop app only: the app's browser, on the computer the person writes from.
+    await browsersLine(/"Browser on [^"]+" \(through the desktop app, on the device they write from\): this chat works in it/);
+    const computer = /^Connected \((.+)\)$/.exec((await options.getByText(/^Connected \(.+\)$/).textContent())!)![1]!;
+    await expect(options.getByRole('textbox', { name: 'Server address' })).toHaveValue(/127\.0\.0\.1/);
+    await expect(options.getByRole('textbox', { name: 'This browser’s name' })).toHaveValue(new RegExp(` on ${computer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    const approvalOpens = context.waitForEvent('page');
+    await options.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const code = (await options.locator('.font-mono').textContent({ timeout: 30_000 }))!.trim();
+    const web = await approvalOpens;
+    await web.getByLabel('Username').fill('admin');
+    await web.getByLabel('Password').fill(PASSWORD);
+    await web.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(web.getByRole('textbox', { name: 'Code' })).toHaveValue(code, { timeout: 30_000 });
+    await web.getByRole('button', { name: 'Continue' }).click();
+    await web.getByRole('button', { name: 'Approve' }).click();
+    await expect(options.getByText('Connected', { exact: true })).toBeVisible({ timeout: 30_000 });
+
+    // Both links now: still one browser, reached over its own link, and still the computer's own.
+    await browsersLine(/"[^"]+ on [^"]+" \(signed in directly, on the device they write from\): this chat works in it/);
+    // One line in each answer: the app's relay, then the same browser over its own link (not both).
+    await expect(window.getByRole('main').getByRole('listitem')).toHaveCount(2);
+  } finally {
+    await context?.close();
+    await app.close();
+    await stopServer(server);
+  }
+});

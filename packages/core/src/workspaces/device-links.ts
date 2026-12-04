@@ -42,6 +42,10 @@ interface Pending {
 
 interface Link {
   socket: LinkSocket;
+  /** The sign-in the device linked with: signing it out closes the link. */
+  signInId: string | null;
+  /** Only these services, whatever the device says (the browser extension's own sign-in lends only `browser`). */
+  only: readonly DeviceService[] | null;
   channels: Map<string, Channel>;
   /** Pings sent since the device last sent anything. */
   unanswered: number;
@@ -99,12 +103,25 @@ export class DeviceLinks {
     private readonly onHomeChanged: (userId: string, deviceId: string) => void = () => {},
   ) {}
 
-  /** A device connected. Replaces this account's older link of the device; returns where its frames and close go. */
-  attach(userId: string, deviceId: string, socket: LinkSocket): { receive(text: string): void; closed(): void } {
+  /**
+   * A device connected. Replaces this account's older link of the device; returns where its frames and close go.
+   * `signInId` is the sign-in it linked with; `only` limits what it may lend.
+   */
+  attach(userId: string, deviceId: string, socket: LinkSocket, options: { signInId?: string; only?: readonly DeviceService[] } = {}): { receive(text: string): void; closed(): void } {
     const key = linkKey(userId, deviceId);
     this.links.get(key)?.socket.close();
     let markReady!: () => void;
-    const link: Link = { socket, channels: new Map(), unanswered: 0, hello: null, ready: new Promise((r) => (markReady = r)), requests: new Map(), nextRequest: 1 };
+    const link: Link = {
+      socket,
+      signInId: options.signInId ?? null,
+      only: options.only ?? null,
+      channels: new Map(),
+      unanswered: 0,
+      hello: null,
+      ready: new Promise((r) => (markReady = r)),
+      requests: new Map(),
+      nextRequest: 1,
+    };
     const helloWait = setTimeout(markReady, HELLO_WAIT_MS);
     helloWait.unref?.();
     this.links.set(key, link);
@@ -135,7 +152,8 @@ export class DeviceLinks {
     }, DEVICE_LINK_PING_MS);
     heartbeat.unref?.();
     const hello = (said: DeviceHello) => {
-      link.hello = said;
+      // A device may say hello again when something about it changes (the extension's "other devices" switch).
+      link.hello = link.only ? { ...said, services: said.services.filter((s) => (link.only as readonly string[]).includes(s)) } : said;
       clearTimeout(helloWait);
       markReady();
       this.onChange(userId);
@@ -208,6 +226,21 @@ export class DeviceLinks {
 
   closeAll(): void {
     for (const link of this.links.values()) link.socket.close();
+  }
+
+  /** Closes the device's link (it was removed from the account). */
+  close(userId: string, deviceId: string): void {
+    this.links.get(linkKey(userId, deviceId))?.socket.close();
+  }
+
+  /** Closes the links made with sign-ins that `pick` names (signed out, revoked): their tokens no longer count. */
+  closeSignedOut(pick: (signInId: string, userId: string) => boolean): void {
+    for (const [key, link] of this.links) if (link.signInId && pick(link.signInId, (JSON.parse(key) as [string, string])[0])) link.socket.close();
+  }
+
+  /** What the connected device said about itself in its `hello`, if it did. */
+  hello(userId: string, deviceId: string): DeviceHello | null {
+    return this.links.get(linkKey(userId, deviceId))?.hello ?? null;
   }
 
   /** The device's link once it said what it lends, if it lends `service`. */

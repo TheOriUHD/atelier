@@ -61,8 +61,12 @@ export const UserSummary = z.object({
 });
 export type UserSummary = z.infer<typeof UserSummary>;
 
-/** Who a sign-in is for: a browser (cookie), the desktop app or the terminal app (each keeps its own token). */
-export const ClientKind = z.enum(['web', 'desktop', 'cli', 'mobile']);
+/**
+ * Who a sign-in is for: a browser (cookie), the desktop app or the terminal app (each keeps its own token), the phone app,
+ * or the browser extension (Atelier for Chrome or Firefox) signed in to a server by itself: it may only call what its
+ * side panel may (`panelMayCall`).
+ */
+export const ClientKind = z.enum(['web', 'desktop', 'cli', 'mobile', 'extension']);
 export type ClientKind = z.infer<typeof ClientKind>;
 
 export const AuthSessionSummary = z.object({

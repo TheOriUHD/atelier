@@ -14,7 +14,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { randomBytes } from 'node:crypto';
 import { AccountError, AesGcmCipher, createBackend, loadServerKey, type ClientInfo, type LinkSocket } from '@atelier/core';
 import { attachCoopRelay } from '@atelier/core/coop';
-import { APP, APP_CSP, artifactRuntimeCsp, DEVICE_HEADERS, DEVICE_LINK_PATH, DeviceInfo, Password, Username, type RpcMessage, type Transport } from '@atelier/protocol';
+import { APP, APP_CSP, artifactRuntimeCsp, DEVICE_HEADERS, DEVICE_LINK_PATH, DeviceInfo, isExtensionOrigin, Password, Username, wsAuthOf, type RpcMessage, type Transport } from '@atelier/protocol';
 import { z } from 'zod';
 import { blobRoutes } from './blobs.ts';
 import { oauthRoutes } from './oauth.ts';
@@ -70,7 +70,8 @@ app.use('*', async (c, next) => {
 // The public address (ATELIER_BASE_URL), when set: a client that found this server on the local network by its IP
 // address connects through the address people use instead (sign-in pages and connectors' sign-ins come back to it).
 const publicUrl = URL.parse(env.ATELIER_BASE_URL ?? '')?.origin ?? null;
-app.get('/api/health', (c) => c.json({ ok: true, app: 'atelier', version: APP.version, mobileProtocol: 1, ...(publicUrl && publicUrl !== 'null' ? { url: publicUrl } : {}) }));
+// `extensionProtocol`: Atelier for Chrome and Firefox may sign in here by themselves (a server without it is refused there).
+app.get('/api/health', (c) => c.json({ ok: true, app: 'atelier', version: APP.version, mobileProtocol: 1, extensionProtocol: 1, ...(publicUrl && publicUrl !== 'null' ? { url: publicUrl } : {}) }));
 
 // ------------------------------------------------------------------ sign-in (browsers)
 // Browsers sign in over HTTP so the session token lives in an HttpOnly cookie that scripts can't read.
@@ -199,14 +200,25 @@ blobRoutes(app, {
 app.route('/updates', updateFeed({ repo: env.ATELIER_UPDATES_REPO, token: env.ATELIER_UPDATES_TOKEN, authenticated }));
 if (env.ATELIER_UPDATES_REPO && env.ATELIER_UPDATES_TOKEN) logger.info('Serving desktop updates from GitHub releases', { repo: env.ATELIER_UPDATES_REPO });
 
+/**
+ * The browser extension (Atelier for Chrome or Firefox) signed in to this server by itself: its pages and worker have an
+ * extension origin and sign their sockets in through the subprotocol list (`wsAuthOf`). Only that token counts: a
+ * cookie the browser adds is ignored, so no extension can ride a person's web sign-in.
+ */
+const fromExtension = (c: Context) => isExtensionOrigin(c.req.header('origin'));
+
 app.get(
   '/api/ws',
   // Browsers send an Origin on WebSocket upgrades but no CORS applies: refuse other sites outright.
-  async (c, next) => (sameOrigin(c, 'a WebSocket') ? next() : c.json({ code: 'bad_origin', message: 'Cross-site WebSocket refused.' }, 403)),
+  async (c, next) => (fromExtension(c) || sameOrigin(c, 'a WebSocket') ? next() : c.json({ code: 'bad_origin', message: 'Cross-site WebSocket refused.' }, 403)),
   upgradeWebSocket((c) => {
-    const token = tokenOf(c);
+    const extension = fromExtension(c);
+    const extensionAuth = extension ? wsAuthOf(c.req.header('sec-websocket-protocol')) : null;
+    const token = extension ? extensionAuth?.token : tokenOf(c);
     // Browsers bring the session cookie; the desktop app's relay and the terminal app send their token as a header.
-    const client: ClientInfo = { ...clientOf(c), clientKind: getCookie(c, COOKIE) ? 'web' : /^Atelier Mobile\b/.test(c.req.header('user-agent') ?? '') ? 'mobile' : /^Atelier CLI\b/.test(c.req.header('user-agent') ?? '') ? 'cli' : 'desktop' };
+    const client: ClientInfo = extension
+      ? { ...clientOf(c), clientKind: 'extension', ...(extensionAuth?.device ? { deviceId: extensionAuth.device.id } : {}) }
+      : { ...clientOf(c), clientKind: getCookie(c, COOKIE) ? 'web' : /^Atelier Mobile\b/.test(c.req.header('user-agent') ?? '') ? 'mobile' : /^Atelier CLI\b/.test(c.req.header('user-agent') ?? '') ? 'cli' : 'desktop' };
     const origin = originOf(c);
     let disconnect: (() => void) | undefined;
     const handlers = new Set<(m: RpcMessage) => void>();
@@ -239,13 +251,17 @@ app.get(
 );
 
 // A signed-in desktop app lending its runner for folders on that machine (ARCHITECTURE §21). Bearer token
-// only: browsers can't set that header, so no web page can open a link with someone's cookie.
+// only: browsers can't set that header, so no web page can open a link with someone's cookie. The browser extension,
+// which can't either, signs in through the subprotocol list, from its own origin only.
 const MAX_EARLY_FRAMES = 100;
 app.get(
   DEVICE_LINK_PATH,
   upgradeWebSocket((c) => {
-    const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1];
-    const device = DeviceInfo.safeParse({ id: c.req.header(DEVICE_HEADERS.id), name: c.req.header(DEVICE_HEADERS.name), platform: c.req.header(DEVICE_HEADERS.platform) });
+    const extensionAuth = fromExtension(c) ? wsAuthOf(c.req.header('sec-websocket-protocol')) : null;
+    const token = extensionAuth ? extensionAuth.token : c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1];
+    const device = extensionAuth
+      ? DeviceInfo.safeParse(extensionAuth.device)
+      : DeviceInfo.safeParse({ id: c.req.header(DEVICE_HEADERS.id), name: c.req.header(DEVICE_HEADERS.name), platform: c.req.header(DEVICE_HEADERS.platform) });
     let link: { receive(text: string): void; closed(): void } | null = null;
     const early: string[] = [];
     let closed = false;
@@ -256,7 +272,7 @@ app.get(
           close: () => ws.close(),
         };
         link = token && device.success ? await backend.linkDevice(socket, token, device.data) : null;
-        if (!link) return ws.close(4401, 'Sign in again in the desktop app.');
+        if (!link) return ws.close(4401, extensionAuth ? 'Sign in again in the browser extension.' : 'Sign in again in the desktop app.');
         if (closed) return link.closed();
         for (const text of early.splice(0)) link.receive(text);
       },

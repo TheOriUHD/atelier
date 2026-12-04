@@ -266,5 +266,11 @@ export const migrations: { name: string; statements: string[] }[] = [
       "ALTER TABLE `coop_memberships` ADD `finished_unseen_at` integer;",
       "ALTER TABLE `session_participants` ADD `title` text;"
     ]
+  },
+  {
+    "name": "20261204074106_sticky_exodus",
+    "statements": [
+      "ALTER TABLE `devices` ADD `sign_in_id` text;"
+    ]
   }
 ];

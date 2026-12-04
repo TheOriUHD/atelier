@@ -98,6 +98,7 @@ process.parentPort.on('message', (event: { data: MainToBackend; ports: Electron.
   } else if (m.kind === 'connect' && event.ports[0]) relay.link(event.ports[0], m.token);
   else if (m.kind === 'token') deviceLink.setToken(m.token);
   else if (m.kind === 'lending') deviceLink.lendingChanged();
+  else if (m.kind === 'browsers') deviceLink.helloChanged();
   else if (m.kind === 'importing') services.allowImport();
   else if (m.kind === 'shutdown') {
     deviceLink.close({ exiting: true });

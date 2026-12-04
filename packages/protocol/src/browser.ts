@@ -156,6 +156,8 @@ export interface BrowserStatus {
   others?: { browser: string; extensionVersion: string }[];
   /** Why it isn't connected, in the person's words ("The extension isn't installed", "Atelier for Chrome is out of date"). */
   problem?: string;
+  /** The extension installs connected (0.5.0 on), so a server offers a browser linked both directly and through this app once. */
+  installIds?: string[];
 }
 
 export type BrowserMethod = keyof BrowserMethods;
@@ -173,9 +175,18 @@ export interface BrowserResponse {
   error?: string;
 }
 
-/** The extension's first message once connected; `engine` and `input` from 0.3.0 on. */
+/** The extension's first message once connected; `engine` and `input` from 0.3.0 on, `installId` from 0.5.0. */
 export interface BrowserHello {
-  hello: { protocol: number; extensionVersion: string; browser: string; engine?: 'chromium' | 'gecko'; input?: BrowserInput };
+  hello: { protocol: number; extensionVersion: string; browser: string; engine?: 'chromium' | 'gecko'; input?: BrowserInput; installId?: string };
+}
+
+/**
+ * The desktop app's answer to the extension's hello (0.5.0 on): this computer, so the extension signed in to a server by
+ * itself names itself after it ("Chrome on Ada's MacBook") and tells that server it sits here (`deviceId`, the app's own
+ * device id), and the server the app is signed in to, if any (the side panel's "Chats on" default).
+ */
+export interface BrowserHostInfo {
+  host: { deviceId: string; computer: string; server: string | null };
 }
 
 /** Sent by the extension (0.3.0 on) when one of its browser's windows gets the focus: the browser the person is using now. */
@@ -272,6 +283,14 @@ export function panelMayCall(method: string): boolean {
   if (PANEL_DENIED.has(method)) return false;
   if (PANEL_ALLOWED_IN_DENIED.has(method)) return true;
   return !PANEL_DENIED_PREFIXES.some((prefix) => method.startsWith(prefix));
+}
+
+/**
+ * What a sign-in of the browser extension itself (client kind `extension`) may call on a server: what its side panel may,
+ * and signing itself out. The server refuses the rest.
+ */
+export function extensionMayCall(method: string): boolean {
+  return method === 'auth.logout' || panelMayCall(method);
 }
 
 /** The tab a side-panel chat is about, as its hidden note tells the model. */

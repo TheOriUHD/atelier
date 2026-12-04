@@ -78,6 +78,8 @@ export interface Authenticated {
   sessionId: string;
   /** The sign-in was made from somewhere with an address (a browser, an app over the network), not by this computer's own windows. */
   fromNetwork: boolean;
+  /** What the sign-in was made for (`extension`: the browser extension, which may call only what its panel may). */
+  clientKind: ClientKind;
 }
 
 /** The stored override, or null when there is none (or it can't be read: then the system limits apply). */
@@ -233,7 +235,7 @@ export class AccountService {
       await this.db.update(authSessions).set({ lastSeenAt: now, expiresAt: now + SESSION_TTL_MS }).where(eq(authSessions.id, row.session.id));
       await this.db.update(users).set({ lastActiveAt: now }).where(eq(users.id, row.user.id));
     }
-    return { user: toUserSummary(row.user), sessionId: row.session.id, fromNetwork: row.session.ip !== '' };
+    return { user: toUserSummary(row.user), sessionId: row.session.id, fromNetwork: row.session.ip !== '', clientKind: row.session.clientKind };
   }
 
   // ------------------------------------------------------------------ "Run on this computer" shared on the network

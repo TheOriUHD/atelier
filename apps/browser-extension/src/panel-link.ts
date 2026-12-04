@@ -3,6 +3,7 @@
 // a copy of these types (the UI package doesn't import the extension's files).
 
 import type { PanelReveal } from '../../../packages/protocol/src/browser.ts';
+import type { Source } from './server-link.ts';
 
 /**
  * From the panel: a JSON-RPC message for the app; the tab it shows now (the worker groups it); the tab's chat (null: a
@@ -14,11 +15,16 @@ export type PanelToWorker =
   | { share: { tab: number; session: string | null; title?: string } }
   | { title: { tab: number; title: string } }
   | { reveal: PanelReveal }
+  | { chatsOn: Source }
   | { retry: true };
 
 /**
- * From the worker: how the panel's connection to the app is (`open`, with where the app serves the artifact pages if it
- * does; `offline`: the app isn't reachable; `closed`: the app
- * answered without a connection, `problem` says why), or a JSON-RPC message from the app.
+ * From the worker: how the panel's connection is (`open`, with where the artifact pages are served if they are, which
+ * connection it chats on, the desktop app or the server this browser signed in to, and which it could; `offline`: not
+ * reachable; `closed`: the app answered without a connection, `problem` says why), or a JSON-RPC message for the panel.
  */
-export type WorkerToPanel = { state: 'open'; artifacts?: string } | { state: 'offline' } | { state: 'closed'; problem?: string } | { rpc: unknown };
+export type WorkerToPanel =
+  | { state: 'open'; artifacts?: string; on?: Source; choices?: Source[] }
+  | { state: 'offline' }
+  | { state: 'closed'; problem?: string }
+  | { rpc: unknown };

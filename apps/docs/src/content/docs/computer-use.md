@@ -159,6 +159,35 @@ it starts.
 On a server, the extension on your computer works for your server's chats too: the desktop app lends it over the same
 link as computer use, while **Computer use** is on in the desktop app. The server needs version 0.10.4 or later.
 
+#### Signed in to a server by itself
+
+The extension can also sign in to an Atelier server on its own, with no desktop app on that computer: open its settings
+(**⋯ › This browser's sign-in…** in the side panel, or **Options** on the browser's extensions page), enter the server's
+address and a name for this browser, and **Sign in**. A page of the server opens with a code; sign in there if it asks,
+check that the code is the same and approve. The browser then shows in **Settings › Account › Devices** on the server as
+**Atelier for Chrome** (or Firefox) under the name you gave it, "Chrome on Ada's MacBook" by default when the desktop app
+on that computer told it the computer's name, else "Chrome on macOS".
+
+- **Your sessions anywhere can use it.** A chat you write on the server, from a phone, the web app or another computer,
+  can do its web tasks in this browser, in tabs of its own as above. The switch **Let your sessions on other devices use
+  this browser** in the extension's settings is on by default; off, only chats in this browser's side panel use it.
+- **You see it, and can stop it.** While chats from other devices work in this browser, the toolbar button shows how
+  many, and the extension's settings list them under **Working here now**: **Stop** closes that chat's tabs and keeps
+  it out of this browser until the browser closes (the chat is told so).
+- **Which browser a session uses.** With several of your browsers online, a session works in the one you asked for ("do
+  it on my work laptop"), else the one it already works in, else the browser on the computer you are writing from, else
+  the one used last. It never stops to ask: it fails only when none of your browsers is online. The assistant can list
+  them (`browsers`) and name one.
+- **Both at once.** The same browser can be signed in to a server and used by the desktop app on its computer. When that
+  desktop app is signed in to the same server, the server counts the browser once.
+- **The side panel** chats on the server when the desktop app isn't running; with both, **⋯** chooses where it chats.
+- **Signing out.** **Sign out** in the extension's settings, or **Remove** next to the browser in Settings › Account ›
+  Devices on the server, ends its sign-in there and closes its connection.
+
+The server needs a version that knows browser sign-ins (the settings page says when it is too old), and the extension
+0.5.0 or later. The extension's sign-in may only do what the side panel may: it can't change settings, providers or
+the account.
+
 The chat tab groups, the glow and the label need Atelier for Chrome 0.2.0 or later; with 0.1.0 the tabs go in one
 orange **Atelier** group, also staying open, and nothing shows in the page. Chrome updates extensions from the store
 by itself within a few hours, or at once with **Update** on `chrome://extensions` (Developer mode).
@@ -180,7 +209,7 @@ effort, and dictation, and replies, steps, questions and permission cards show a
   next to this tab. **⋯ › Open in the Atelier app** shows the chat in the app, where everything else is.
 
 The chats are ordinary chats, in the app's sidebar like any other. The panel needs the Atelier app running and signed
-in, works the same with a server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel.
+in, or the browser [signed in to a server](#signed-in-to-a-server-by-itself) by itself, works the same with a server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel.
 Settings, providers, your account and folders stay in the app: the panel can't change them. Pictures, artifacts and
 visuals show in the panel as in the app (an artifact covers the panel; **×** closes it). The first time you dictate in
 the panel, a tab opens that asks for the microphone, because a side panel can't show the browser's question; allow it

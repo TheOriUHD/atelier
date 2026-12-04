@@ -25,4 +25,9 @@ describe('the side panel in each browser’s manifest', () => {
     expect(firefox.permissions).not.toContain('debugger');
     expect(firefox.action).toEqual(chrome.action);
   });
+
+  it('both: the settings page, where the browser signs in to an Atelier server', () => {
+    expect(chrome.options_ui).toEqual({ page: 'options.html', open_in_tab: true });
+    expect((firefoxManifest(chrome) as Record<string, unknown>).options_ui).toEqual(chrome.options_ui);
+  });
 });

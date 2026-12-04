@@ -15,6 +15,20 @@ export interface TerminalLinkSearch {
   code?: string;
 }
 
+/** What asks to sign in: the terminal app, or the browser extension signing in to this server by itself. */
+export function requester(platform: string): { app: string; thing: string; work: string; named(deviceName: string): string } {
+  if (platform === 'chrome-extension' || platform === 'firefox-extension') {
+    const app = platform === 'firefox-extension' ? 'Atelier for Firefox' : 'Atelier for Chrome';
+    return {
+      app,
+      named: (deviceName) => `${app} (${deviceName})`,
+      thing: 'browser',
+      work: 'It will work as you: your chats and models in its side panel, and your sessions on other devices can do web tasks in that browser.',
+    };
+  }
+  return { app: 'Atelier CLI', named: (deviceName) => `Atelier CLI on ${deviceName}`, thing: 'terminal', work: 'It will work as you: your sessions, your models and the folders you open in it.' };
+}
+
 export function TerminalLinkPage() {
   const search = useSearch({ from: '/link' });
   return <TerminalLink initialCode={search.code ?? ''} />;
@@ -64,9 +78,9 @@ export function TerminalLink({ initialCode }: { initialCode: string }) {
       <div className="m-auto flex w-full max-w-[448px] flex-col gap-5 rounded-palette bg-raised p-6 shadow-lg inset-ring inset-ring-line-subtle max-md:mx-4">
         {step.name === 'approved' ? (
           <>
-            <h1 className="text-title text-fg">Your terminal is signed in</h1>
+            <h1 className="text-title text-fg">Your {requester(step.request.platform).thing} is signed in</h1>
             <p className="text-body text-fg-secondary">
-              Atelier CLI on {step.request.deviceName} is signed in as you. It shows under Settings › Account › Sessions, where you can sign it out.
+              {requester(step.request.platform).named(step.request.deviceName)} is signed in as you. It shows under Settings › Account › Sessions, where you can sign it out.
             </p>
             <Button className="self-end" onClick={home}>
               Done
@@ -83,8 +97,10 @@ export function TerminalLink({ initialCode }: { initialCode: string }) {
         ) : step.name === 'ask' || step.name === 'deciding' ? (
           <>
             <div className="flex flex-col gap-1">
-              <h1 className="text-title text-fg">Sign in Atelier CLI on {step.request.deviceName}?</h1>
-              <p className="text-body text-fg-secondary">It will work as you: your sessions, your models and the folders you open in it.</p>
+              <h1 className="text-title text-fg">
+                Sign in {requester(step.request.platform).named(step.request.deviceName)}?
+              </h1>
+              <p className="text-body text-fg-secondary">{requester(step.request.platform).work}</p>
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body">
               <dt className="text-fg-muted">Code</dt>
@@ -98,7 +114,10 @@ export function TerminalLink({ initialCode }: { initialCode: string }) {
               <dt className="text-fg-muted">Asked</dt>
               <dd className="text-fg">{agoText(step.request.createdAt)}</dd>
             </dl>
-            <p className="rounded-lg bg-warning-subtle px-3 py-2 text-body text-fg">Only approve a terminal you just started yourself, showing this same code. Someone who sends you a code is asking for your account.</p>
+            <p className="rounded-lg bg-warning-subtle px-3 py-2 text-body text-fg">
+              Only approve a {requester(step.request.platform).thing} you just started signing in yourself, showing this same code. Someone who sends you a code is asking for your
+              account.
+            </p>
             {error && (
               <p role="alert" className="text-body text-danger-text">
                 {error}

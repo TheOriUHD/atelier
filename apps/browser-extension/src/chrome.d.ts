@@ -16,9 +16,11 @@ declare namespace chrome {
     function connect(info: { name: string }): Port;
     const onConnect: Event<(port: Port) => void>;
     function getURL(path: string): string;
-    function getManifest(): { version: string; name: string };
+    function getManifest(): { version: string; name: string; action?: { default_title?: string } };
     const onStartup: Event<() => void>;
     const onInstalled: Event<(details: { reason: string }) => void>;
+    function getPlatformInfo(): Promise<{ os: string; arch: string }>;
+    function openOptionsPage(): Promise<void>;
     /** Firefox only: its name and version. */
     const getBrowserInfo: (() => Promise<{ name: string; vendor: string; version: string }>) | undefined;
   }
@@ -114,11 +116,19 @@ declare namespace chrome {
       get(keys: string | string[]): Promise<Record<string, unknown>>;
       set(items: Record<string, unknown>): Promise<void>;
     };
+    /** Kept on this computer until the extension is removed; only the extension's own pages and worker read it. */
+    const local: {
+      get(keys: string | string[]): Promise<Record<string, unknown>>;
+      set(items: Record<string, unknown>): Promise<void>;
+    };
     const onChanged: Event<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void>;
   }
 
   export namespace action {
     const onClicked: Event<(tab: tabs.Tab) => void>;
+    function setBadgeText(details: { text: string }): Promise<void>;
+    function setBadgeBackgroundColor(details: { color: string }): Promise<void>;
+    function setTitle(details: { title: string }): Promise<void>;
   }
 
   /** Chrome only (114 on): the side panel next to the page. */

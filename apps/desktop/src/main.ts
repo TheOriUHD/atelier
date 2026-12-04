@@ -1301,6 +1301,12 @@ function startBrowser(): void {
       revealFromPanel,
       readBlob: readBlobForPanel,
       artifactBase,
+      // This computer, for the extension signed in to a server by itself (its name, and that it sits here).
+      host: () => (device ? { deviceId: device.id, computer: device.name, server: connection?.mode === 'server' ? connection.serverUrl : null } : undefined),
+      // The device link says again which browsers this computer relays.
+      onConnections: () => {
+        if (connection?.mode === 'server') post({ kind: 'browsers' });
+      },
     });
   } catch (error) {
     logMain(`Atelier for Chrome couldn't start: ${describe(error)}`);

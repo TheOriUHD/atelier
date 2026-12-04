@@ -18,6 +18,7 @@ import {
   PANEL_BLOB_METHOD,
   PANEL_PART,
   panelMayCall,
+  type BrowserHostInfo,
   type BrowserInput,
   type BrowserPanelEnvelope,
   type PanelReveal,
@@ -126,6 +127,8 @@ interface Connected {
   input: BrowserInput;
   /** When one of its windows last got the focus (its hello counts as one): the browser used last gets the calls. */
   usedAt: number;
+  /** The extension install (0.5.0 on). */
+  installId?: string;
 }
 
 export interface BrowserBridge {
@@ -158,6 +161,10 @@ export interface BridgeOptions {
   readBlob?: (sha256: string) => Promise<{ mime: string; bytes: Uint8Array } | undefined>;
   /** Where the app serves the artifact and inline visual pages to side panels (started on the first panel), if it does. */
   artifactBase?: () => Promise<string | undefined>;
+  /** This computer, told to each extension that connects (BrowserHostInfo); undefined while the app doesn't know it yet. */
+  host?: () => BrowserHostInfo['host'] | undefined;
+  /** An extension connected or went: what `status().installIds` says changed. */
+  onConnections?: () => void;
 }
 
 /** The app's answer to a panel's PANEL_BLOB_METHOD request: the file, or a JSON-RPC error. */
@@ -344,13 +351,18 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
           authed = true;
           continue;
         }
-        const hello = message.hello as { protocol?: number; extensionVersion?: string; browser?: string; input?: string } | undefined;
+        const hello = message.hello as { protocol?: number; extensionVersion?: string; browser?: string; input?: string; installId?: unknown } | undefined;
         if (hello) {
           if (me) continue;
           // Extensions before 0.3.0 say nothing of their input: they were all Chrome's, with the debugger.
-          me = { socket: client, browser: String(hello.browser ?? 'Chromium'), extensionVersion: String(hello.extensionVersion ?? '?'), protocol: Number(hello.protocol ?? 0), input: hello.input === 'page' ? 'page' : 'trusted', usedAt: now() };
+          const installId = typeof hello.installId === 'string' && /^[0-9a-f-]{36}$/i.test(hello.installId) ? hello.installId : undefined;
+          me = { socket: client, browser: String(hello.browser ?? 'Chromium'), extensionVersion: String(hello.extensionVersion ?? '?'), protocol: Number(hello.protocol ?? 0), input: hello.input === 'page' ? 'page' : 'trusted', usedAt: now(), ...(installId ? { installId } : {}) };
           connections.push(me);
           log(`Atelier browser extension connected: ${describeOf(me)}`);
+          // Only to an extension that knows the message (it says its install from 0.5.0 on).
+          const host = installId ? options.host?.() : undefined;
+          if (host) client.write(`${JSON.stringify({ host } satisfies BrowserHostInfo)}\n`);
+          options.onConnections?.();
           continue;
         }
         if (message.focus === true) {
@@ -385,6 +397,7 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
         pending.delete(id);
       }
       log(`Atelier browser extension disconnected: ${describeOf(gone)}`);
+      options.onConnections?.();
     });
     client.on('error', () => client.destroy());
   });
@@ -417,7 +430,8 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
         return { connected: false, problem: 'The Atelier browser extension isn’t connected: add Atelier for Chrome (Chrome, Brave, Edge, Arc) or Atelier for Firefox, and keep the browser open.' };
       }
       const others = usable().filter((c) => c !== using).map((c) => ({ browser: c.browser, extensionVersion: c.extensionVersion }));
-      return { connected: true, browser: using.browser, extensionVersion: using.extensionVersion, input: using.input, ...(others.length ? { others } : {}) };
+      const installIds = usable().flatMap((c) => (c.installId ? [c.installId] : []));
+      return { connected: true, browser: using.browser, extensionVersion: using.extensionVersion, input: using.input, ...(others.length ? { others } : {}), ...(installIds.length ? { installIds } : {}) };
     },
     async call(method, params, timeoutMs = 60_000) {
       const fallback = inUse();

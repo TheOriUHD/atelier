@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `sign_in_id` text;

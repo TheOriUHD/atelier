@@ -13,13 +13,13 @@ export class DeviceRepo {
    * Registers or refreshes the account's row for a device. Rows are per account: registering an id another
    * account uses (signed in on the same machine, or a copied id) leaves that account's row alone.
    */
-  async register(userId: string, input: { id: string; name: string; platform: string }): Promise<DeviceRow> {
+  async register(userId: string, input: { id: string; name: string; platform: string }, signInId: string | null = null): Promise<DeviceRow> {
     const now = Date.now();
-    const row: DeviceRow = { id: input.id, userId, name: input.name, platform: input.platform, createdAt: now, lastSeenAt: now };
+    const row: DeviceRow = { id: input.id, userId, name: input.name, platform: input.platform, createdAt: now, lastSeenAt: now, signInId };
     await this.db
       .insert(devices)
       .values(row)
-      .onConflictDoUpdate({ target: [devices.userId, devices.id], set: { name: input.name, platform: input.platform, lastSeenAt: now } });
+      .onConflictDoUpdate({ target: [devices.userId, devices.id], set: { name: input.name, platform: input.platform, lastSeenAt: now, ...(signInId ? { signInId } : {}) } });
     return (await this.db.select().from(devices).where(and(eq(devices.userId, userId), eq(devices.id, input.id))).get())!;
   }
 
@@ -28,8 +28,11 @@ export class DeviceRepo {
     return rows.map((r) => toDeviceSummary(r, current, online(r.id)));
   }
 
-  async remove(userId: string, id: string): Promise<void> {
+  /** Removes the device; returns its own sign-in (the browser extension's), to be signed out with it. */
+  async remove(userId: string, id: string): Promise<{ signInId: string | null }> {
+    const row = await this.db.select().from(devices).where(and(eq(devices.userId, userId), eq(devices.id, id))).get();
     await this.db.delete(devices).where(and(eq(devices.userId, userId), eq(devices.id, id)));
+    return { signInId: row?.signInId ?? null };
   }
 }
 

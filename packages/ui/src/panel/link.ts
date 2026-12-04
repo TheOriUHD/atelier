@@ -8,14 +8,21 @@ import type { RpcMessage } from '@atelier/protocol';
 import type { ReconnectingTransport } from '../lib/platform.ts';
 
 type PanelReveal = { session?: string; settings?: string };
+/** Where the panel chats: the desktop app on this computer, or the server the browser signed in to by itself. */
+export type PanelSource = 'app' | 'server';
 type PanelToWorker =
   | { rpc: unknown }
   | { showing: { tab: number } }
   | { share: { tab: number; session: string | null; title?: string } }
   | { title: { tab: number; title: string } }
   | { reveal: PanelReveal }
+  | { chatsOn: PanelSource }
   | { retry: true };
-type WorkerToPanel = { state: 'open'; artifacts?: string } | { state: 'offline' } | { state: 'closed'; problem?: string } | { rpc: unknown };
+type WorkerToPanel =
+  | { state: 'open'; artifacts?: string; on?: PanelSource; choices?: PanelSource[] }
+  | { state: 'offline' }
+  | { state: 'closed'; problem?: string }
+  | { rpc: unknown };
 
 /** The panel's connection to the app: connecting, open, the app isn't reachable, or it answered without a connection. */
 export type LinkState = { kind: 'connecting' } | { kind: 'open' } | { kind: 'offline' } | { kind: 'closed'; problem?: string };
@@ -28,7 +35,7 @@ interface Port {
 
 /** The browser's extension API (Firefox's `browser`, Chrome's `chrome`), as much of it as the panel uses. */
 export interface ExtensionApi {
-  runtime: { connect(info: { name: string }): Port; getURL(path: string): string };
+  runtime: { connect(info: { name: string }): Port; getURL(path: string): string; openOptionsPage(): Promise<void>; getPlatformInfo(): Promise<{ os: string }> };
   tabs: {
     query(query: { active?: boolean; currentWindow?: boolean; windowId?: number }): Promise<ExtensionTab[]>;
     get(tab: number): Promise<ExtensionTab>;
@@ -39,7 +46,8 @@ export interface ExtensionApi {
   };
   windows: { getCurrent(): Promise<{ id?: number }> };
   storage: {
-    session: { get(key: string): Promise<Record<string, unknown>> };
+    session: { get(key: string | string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> };
+    local: { get(key: string | string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> };
     onChanged: { addListener(listener: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void };
   };
 }
@@ -75,14 +83,32 @@ function setState(next: LinkState): void {
 }
 
 let hasOpened = false;
-/** Where the app serves the artifact pages (`http://127.0.0.1:<port>/`); null from an app that doesn't. */
+/** Where the app serves the artifact pages (`http://127.0.0.1:<port>/`, or the server's own); null from an app that doesn't. */
 let artifactBase: string | null = null;
+/** Which connection the panel chats on, and which it could (both: the person can choose). */
+let on: PanelSource = 'app';
+let choices: PanelSource[] = [];
+const switchListeners = new Set<() => void>();
 
 export const panelLink = {
   state: () => state,
   /** Whether the app has opened the connection at least once (the chat has been shown). */
   hasOpened: () => hasOpened,
   artifactBase: () => artifactBase,
+  on: () => on,
+  choices: () => choices,
+  /** The person chose where the panel chats (kept for the next panels). */
+  chatsOn: (source: PanelSource) => {
+    setState({ kind: 'connecting' });
+    send({ chatsOn: source });
+  },
+  /** The panel now chats on the other connection: what it showed was the other backend's. */
+  onSwitch(listener: () => void): () => void {
+    switchListeners.add(listener);
+    return () => void switchListeners.delete(listener);
+  },
+  /** The extension's own settings page: signing this browser in to a server. */
+  openSettings: () => void extensionApi().runtime.openOptionsPage().catch(() => undefined),
   onState(listener: (state: LinkState) => void): () => void {
     stateListeners.add(listener);
     return () => void stateListeners.delete(listener);
@@ -132,6 +158,10 @@ export function panelTransport(): ReconnectingTransport {
       if (message.state === 'open') {
         clearTimeout(timer);
         artifactBase = message.artifacts ?? null;
+        const switched = openedOnce && (message.on ?? 'app') !== on;
+        on = message.on ?? 'app';
+        choices = message.choices ?? [on];
+        if (switched) switchListeners.forEach((fn) => fn());
         open = true;
         setState({ kind: 'open' });
         for (const m of queue.splice(0)) current.postMessage({ rpc: m });

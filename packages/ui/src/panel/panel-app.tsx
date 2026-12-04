@@ -19,13 +19,13 @@ import {
   useNavigate,
   useRouterState,
 } from '@tanstack/react-router';
-import { Ellipsis, ExternalLink, History, MessageSquarePlus, Settings, X } from 'lucide-react';
+import { Check, Ellipsis, ExternalLink, History, LogIn, MessageSquarePlus, Settings, X } from 'lucide-react';
 import { panelNote, type Effort, type PermissionMode } from '@atelier/protocol';
 import { Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner, cn } from '../components/ui/index.ts';
 import { BrandMark } from '../components/brand-mark.tsx';
 import { useAppearance } from '../lib/appearance.ts';
 import { draftKeys } from '../lib/drafts.ts';
-import { useLiveQueries, useModels, usePrefs, useProviderType, useSessions } from '../lib/queries.ts';
+import { queryClient, useLiveQueries, useModels, usePrefs, useProviderType, useSessions } from '../lib/queries.ts';
 import { sendHooks } from '../lib/send-hooks.ts';
 import { sessionTitle } from '../lib/sessions.ts';
 import { ChatPage } from '../features/chat/chat-page.tsx';
@@ -130,6 +130,10 @@ function PanelShell() {
   const { data: sessions } = useSessions({ mode: 'chat' });
   const title = sessions?.find((s) => s.id === sessionId)?.title;
   const [recent, setRecent] = useState(false);
+  useLinkState();
+  const on = panelLink.on();
+  const onServer = on === 'server';
+  const choices = panelLink.choices();
 
   // The panel shows the tab's chat, or a new one.
   useEffect(() => {
@@ -199,14 +203,29 @@ function PanelShell() {
           <MenuTrigger render={<Button variant="ghost" iconOnly aria-label="More" />}>
             <Ellipsis className="size-5" />
           </MenuTrigger>
-          <MenuContent className="w-56" align="end">
+          <MenuContent className="w-64" align="end">
             {sessionId && (
               <MenuItem icon={ExternalLink} onClick={() => panelLink.reveal({ session: sessionId })}>
-                Open in the Atelier app
+                {onServer ? 'Open on the server' : 'Open in the Atelier app'}
               </MenuItem>
             )}
-            <MenuItem icon={Settings} onClick={() => panelLink.reveal({ settings: 'computer' })}>
-              Extension settings
+            {choices.length > 1 && (
+              <>
+                <MenuItem icon={on === 'app' ? Check : undefined} onClick={() => on !== 'app' && panelLink.chatsOn('app')}>
+                  Chats in the Atelier app
+                </MenuItem>
+                <MenuItem icon={on === 'server' ? Check : undefined} onClick={() => on !== 'server' && panelLink.chatsOn('server')}>
+                  Chats on the server
+                </MenuItem>
+              </>
+            )}
+            {!onServer && (
+              <MenuItem icon={Settings} onClick={() => panelLink.reveal({ settings: 'computer' })}>
+                Browser settings in the app
+              </MenuItem>
+            )}
+            <MenuItem icon={LogIn} onClick={panelLink.openSettings}>
+              This browser’s sign-in…
             </MenuItem>
           </MenuContent>
         </Menu>
@@ -370,7 +389,10 @@ function useLinkState(): LinkState {
 }
 
 function linkProblem(state: LinkState): string {
-  if (state.kind === 'offline') return 'Atelier isn’t running. Open the Atelier app on this computer, and the chat appears here.';
+  if (state.kind === 'offline')
+    return panelLink.on() === 'server' && panelLink.hasOpened()
+      ? 'Can’t reach the Atelier server right now. Trying again…'
+      : 'Atelier isn’t running. Open the Atelier app on this computer, or sign this browser in to an Atelier server, and the chat appears here.';
   if (state.kind === 'closed') return state.problem ?? 'The Atelier app closed the connection.';
   return 'Connecting to Atelier…';
 }
@@ -378,11 +400,33 @@ function linkProblem(state: LinkState): string {
 /** The chat once the app has answered; until then (and when it can't), what is wrong and a way to try again. */
 export function PanelRoot() {
   const state = useLinkState();
+  // Moved to the other connection (the app went, the person chose): what showed was the other backend's.
+  useEffect(
+    () =>
+      panelLink.onSwitch(() => {
+        queryClient.clear();
+        void panelRouter.navigate({ to: '/' });
+      }),
+    [],
+  );
   // Once the chat has shown, a lost connection is a bar above it rather than taking it away.
   if (!panelLink.hasOpened())
     return (
       <PanelMessage title={linkProblem(state)}>
-        {state.kind === 'connecting' ? <Spinner label="Connecting" /> : <Button variant="secondary" onClick={panelLink.retry}>Try again</Button>}
+        {state.kind === 'connecting' ? (
+          <Spinner label="Connecting" />
+        ) : (
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="secondary" onClick={panelLink.retry}>
+              Try again
+            </Button>
+            {state.kind === 'offline' && (
+              <Button variant="ghost" onClick={panelLink.openSettings}>
+                Sign in to a server
+              </Button>
+            )}
+          </div>
+        )}
       </PanelMessage>
     );
   return (

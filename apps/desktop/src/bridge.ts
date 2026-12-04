@@ -25,6 +25,8 @@ export type MainToBackend =
   | { kind: 'lending' }
   /** Server mode: the person opened "Import from Claude Code" here, so the server may read its connectors for a while. */
   | { kind: 'importing' }
+  /** Server mode: a browser extension connected or went, so the device link says again which it relays. */
+  | { kind: 'browsers' }
   /** Local mode: the person passed the OS account check (Touch ID), so the screen lock is removed. */
   | { kind: 'removeScreenLock' }
   /** Local mode: the person held Esc in a session using the computer, or took the mouse back. */

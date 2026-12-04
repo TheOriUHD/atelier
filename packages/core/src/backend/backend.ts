@@ -21,6 +21,8 @@ import {
   McpImportList,
   SshProbe,
   type DeviceService,
+  extensionMayCall,
+  isExtensionPlatform,
   appError,
   chatGptPlanLabel,
   contract,
@@ -103,6 +105,7 @@ import { DeviceLinkError, DeviceLinks, type LinkSocket } from '../workspaces/dev
 import { deviceFetch } from '../workspaces/device-fetch.ts';
 import { deviceSocket } from '../workspaces/device-socket.ts';
 import { computerDeviceFor } from '../workspaces/computer-device.ts';
+import { browserDeviceFor, onDevice, usableBrowsers, type BrowserCandidate } from '../workspaces/browser-device.ts';
 import { findFiles, gitDiff, gitStatus, grepFiles, listDir, readFile as readWorkspaceFile, sessionDiff } from '../workspaces/workspace-view.ts';
 import { FileBytesError, fileBytes } from '../workspaces/file-bytes.ts';
 import { ChatService, ModelHiddenError, type ExtensionCatalog } from '../agent/chat-service.ts';
@@ -421,12 +424,47 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     const device = computerDeviceFor({ folderDevice, lastInSession: lastDevice.get(session.id), lastAnywhere: lastDeviceOf.get(userId), devices: links.devices(userId), lends });
     return { device, folderDevice };
   };
+  /**
+   * Which of a person's browsers a session's Browser tool works in on a server (`browserDeviceFor`): the one the model
+   * named, else the one it works in, else the one on the device the latest message came from, else the last used, else
+   * any online. Never an error while one is online.
+   */
+  const namedBrowser = new Map<string, string>();
+  const lastBrowser = new Map<string, string>();
+  const lastBrowserOf = new Map<string, string>();
+  const browserCandidates = (userId: string): BrowserCandidate[] =>
+    links.devices(userId).flatMap((id) => {
+      if (!links.info(userId, id)?.services.includes('browser')) return [];
+      const hello = links.hello(userId, id);
+      const ext = hello?.extension;
+      return [
+        ext
+          ? { deviceId: id, direct: true, remote: ext.remote, installIds: [ext.installId], ...(ext.hostDeviceId ? { hostDeviceId: ext.hostDeviceId } : {}) }
+          : { deviceId: id, direct: false, remote: true, installIds: hello?.browserInstalls ?? [] },
+      ];
+    });
+  const browserChoice = (sessionId: string, userId: string) => ({
+    candidates: browserCandidates(userId),
+    named: namedBrowser.get(sessionId),
+    inSession: lastBrowser.get(sessionId),
+    ownDevice: lastDevice.get(sessionId),
+    lastAnywhere: lastBrowserOf.get(userId),
+  });
+  /** How a browser is named to the model and the person: the extension's own device name, or the desktop's computer. */
+  const browserName = async (userId: string, c: BrowserCandidate) => {
+    const name = await deviceName(userId, c.deviceId);
+    return c.direct ? name : `Browser on ${name}`;
+  };
   /** A message or action from a window: which app it came from, and on a server which of the person's computers. */
-  const heard = (sessionId: string, client: ClientInfo) => {
-    chat.heardFrom(sessionId, client.clientKind);
-    if (platform.surface !== 'web' || client.clientKind !== 'desktop' || !client.deviceId) return;
-    lastDevice.set(sessionId, client.deviceId);
-    void sessions.getRow(sessionId).then((row) => row?.userId && lastDeviceOf.set(row.userId, client.deviceId!));
+  const heard = (sessionId: string, from: Pick<Connection, 'client' | 'auth' | 'deviceId'>) => {
+    chat.heardFrom(sessionId, from.client.clientKind);
+    // A desktop app's windows reach a server over /api/ws like the web app: its sign-in says it is a desktop's, and the
+    // device it registered (`devices.register`) which computer; the extension says both when it connects.
+    const kind = from.auth?.clientKind ?? from.client.clientKind;
+    const deviceId = from.deviceId ?? from.client.deviceId;
+    if (platform.surface !== 'web' || (kind !== 'desktop' && kind !== 'extension') || !deviceId) return;
+    lastDevice.set(sessionId, deviceId);
+    void sessions.getRow(sessionId).then((row) => row?.userId && lastDeviceOf.set(row.userId, deviceId));
   };  /** A device's name, for what its person reads ("offline on MacBook", "from MacBook"). */
   const deviceName = async (userId: string, deviceId: string) => (await devices.list(userId, null, () => false)).find((d) => d.id === deviceId)?.name ?? 'your computer';
   const deviceHomes = new DeviceHomes(links, deviceName);
@@ -604,6 +642,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       c.subscriptions.clear();
       c.rpc.emit('auth.signedOut', {});
     }
+  };
+  /** Sign-ins that ended (signed out, revoked): their windows show the sign-in screen and devices linked with them disconnect. */
+  const signInsEnded = (pick: (signInId: string, userId: string) => boolean) => {
+    signOutWhere((c) => pick(c.auth!.sessionId, c.auth!.user.id));
+    links.closeSignedOut(pick);
   };
 
   const inspector = new RequestInspector(() => settings.effective.developer.inspector);
@@ -1624,9 +1667,45 @@ export async function createBackend(platform: Platform): Promise<Backend> {
             browser: {
               call: async (sessionId, method, params) => {
                 const row = await sessions.getRow(sessionId);
-                const { device } = row ? await computerDevice(row, 'browser') : { device: null };
-                if (!device || !row?.userId) throw new Error('No computer of yours has the Atelier browser extension connected: open the Atelier desktop app with Atelier for Chrome or Atelier for Firefox installed in your browser.');
-                return (await links.request(row.userId, device, { op: 'browser', method, params }, BROWSER_CALL_MS)) as never;
+                const userId = row?.userId;
+                const device = userId ? browserDeviceFor(browserChoice(sessionId, userId)) : null;
+                if (!device || !userId)
+                  throw new Error('No browser of yours is connected: sign in to this server in Atelier for Chrome or Atelier for Firefox, or open the Atelier desktop app on a computer that has it.');
+                const result = (await links.request(userId, device, { op: 'browser', method, params }, BROWSER_CALL_MS)) as never;
+                if (method !== 'status') {
+                  lastBrowser.set(sessionId, device);
+                  lastBrowserOf.set(userId, device);
+                }
+                return result;
+              },
+              browsers: {
+                list: async (sessionId) => {
+                  const row = await sessions.getRow(sessionId);
+                  if (!row?.userId) return [];
+                  const choice = browserChoice(sessionId, row.userId);
+                  const current = browserDeviceFor(choice);
+                  return Promise.all(
+                    usableBrowsers(choice).map(async (c) => ({
+                      name: await browserName(row.userId!, c),
+                      via: c.direct ? 'signed in directly' : 'through the desktop app',
+                      current: c.deviceId === current,
+                      own: onDevice(c, choice.ownDevice),
+                    })),
+                  );
+                },
+                choose: async (sessionId, wanted) => {
+                  const row = await sessions.getRow(sessionId);
+                  if (!row?.userId) throw new Error('This chat has no account, so no browser.');
+                  const choice = browserChoice(sessionId, row.userId);
+                  const named = await Promise.all(usableBrowsers(choice).map(async (c) => ({ c, name: await browserName(row.userId!, c) })));
+                  const key = wanted.trim().toLowerCase();
+                  const found = named.find((n) => n.name.toLowerCase() === key) ?? named.find((n) => n.name.toLowerCase().includes(key));
+                  if (!found) throw new Error(named.length ? `No browser called ${JSON.stringify(wanted)} is online. Online: ${named.map((n) => JSON.stringify(n.name)).join(', ')}.` : 'None of the person’s browsers is connected.');
+                  const before = browserDeviceFor(choice);
+                  namedBrowser.set(sessionId, found.c.deviceId);
+                  lastBrowser.set(sessionId, found.c.deviceId);
+                  return { name: found.name, changed: before !== found.c.deviceId };
+                },
               },
             },
           }
@@ -2745,7 +2824,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const c = ctx.connection();
       await accounts.logout(c.auth!.sessionId);
       const sessionId = c.auth!.sessionId;
-      signOutWhere((x) => x.auth?.sessionId === sessionId);
+      signInsEnded((id) => id === sessionId);
       return { ok: true as const };
     },
 
@@ -2763,7 +2842,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       accountErrors(async () => {
         const { user, sessionId } = ctx.connection().auth!;
         await accounts.changePassword(user.id, current, next, sessionId);
-        signOutWhere((c) => c.auth?.user.id === user.id && c.auth.sessionId !== sessionId);
+        signInsEnded((id, u) => u === user.id && id !== sessionId);
         const updated = await accounts.get(user.id);
         ctx.connection().auth!.user = updated;
         emitToUser(user.id, 'account.changed', updated);
@@ -2772,13 +2851,13 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'account.sessions': (_input, ctx) => accounts.listSessions(me(ctx).id, ctx.connection().auth!.sessionId),
     'account.revokeSession': async ({ id }, ctx) => {
       await accounts.revokeSession(me(ctx).id, id);
-      signOutWhere((c) => c.auth?.sessionId === id);
+      signInsEnded((signInId) => signInId === id);
       return { ok: true as const };
     },
     'account.logoutEverywhere': async (_input, ctx) => {
       const userId = me(ctx).id;
       await accounts.revokeAll(userId);
-      signOutWhere((c) => c.auth?.user.id === userId);
+      signInsEnded((_id, u) => u === userId);
       return { ok: true as const };
     },
     'account.passkeys': (_input, ctx) => passkeys.list(me(ctx).id),
@@ -2820,7 +2899,13 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       });
     },
     'account.removeDevice': async ({ id }, ctx) => {
-      await devices.remove(me(ctx).id, id);
+      const { signInId } = await devices.remove(me(ctx).id, id);
+      // The browser extension's device is its sign-in: it is signed out and its link closes.
+      if (signInId) {
+        await accounts.revokeSession(me(ctx).id, signInId);
+        signInsEnded((s) => s === signInId);
+        links.close(me(ctx).id, id);
+      }
       emitToUser(me(ctx).id, 'devices.changed', {});
       return { ok: true as const };
     },
@@ -2863,7 +2948,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'users.update': ({ id, ...patch }) =>
       accountErrors(async () => {
         const user = await accounts.adminUpdate(id, patch);
-        if (user.disabled || user.role === 'pending') signOutWhere((c) => c.auth?.user.id === id);
+        if (user.disabled || user.role === 'pending') signInsEnded((_s, u) => u === id);
         for (const c of connections) {
           if (c.auth?.user.id !== id) continue;
           c.auth.user = user;
@@ -2879,14 +2964,14 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'users.resetPassword': ({ id }) =>
       accountErrors(async () => {
         const temporaryPassword = await accounts.resetPassword(id);
-        signOutWhere((c) => c.auth?.user.id === id);
+        signInsEnded((_s, u) => u === id);
         return { temporaryPassword };
       }),
     'users.delete': ({ id }, ctx) =>
       accountErrors(async () => {
         if (id === me(ctx).id) throw appError('forbidden', 'You can’t delete your own account here.');
         for (const s of await sessions.list({ userId: id, archived: 'all', limit: 500, withTemporary: true })) await chat.discard(s.id);
-        signOutWhere((c) => c.auth?.user.id === id);
+        signInsEnded((_s, u) => u === id);
         await accounts.remove(id);
         return { ok: true as const };
       }),
@@ -3282,7 +3367,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'chat.send': async ({ sessionId, parentId, parts, answerWith, clientMutationId }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.send');
       await onlyOnItsDevice(sessionId, ctx);
-      heard(sessionId, ctx.connection().client);
+      heard(sessionId, ctx.connection());
       await ownBlobsOnly(parts, ctx);
       return { userMessageId: await coopAction(() => chat.send(sessionId, parts, parentId, as, { ...(answerWith ? { answerWith } : {}), ...(clientMutationId ? { clientMutationId } : {}) })) };
     },
@@ -3325,7 +3410,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'chat.queue': async ({ sessionId, parts, joinTurn, answerWith }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.queue');
       await onlyOnItsDevice(sessionId, ctx);
-      heard(sessionId, ctx.connection().client);
+      heard(sessionId, ctx.connection());
       await ownBlobsOnly(parts, ctx);
       return coopAction(() => chat.queue(sessionId, parts, as, { ...(joinTurn ? { joinTurn } : {}), ...(answerWith ? { answerWith } : {}) }));
     },
@@ -3336,28 +3421,28 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'chat.sendNow': async ({ sessionId, id }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.sendNow');
       await onlyOnItsDevice(sessionId, ctx);
-      heard(sessionId, ctx.connection().client);
+      heard(sessionId, ctx.connection());
       await coopAction(() => chat.sendNow(sessionId, id, as));
       return { ok: true as const };
     },
     'chat.retry': async ({ sessionId, messageId }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.retry');
       await onlyOnItsDevice(sessionId, ctx);
-      heard(sessionId, ctx.connection().client);
+      heard(sessionId, ctx.connection());
       await chat.retry(sessionId, messageId, as);
       return { ok: true as const };
     },
     'chat.continue': async ({ sessionId }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.continue');
       await onlyOnItsDevice(sessionId, ctx);
-      heard(sessionId, ctx.connection().client);
+      heard(sessionId, ctx.connection());
       await chat.continue(sessionId, as);
       return { ok: true as const };
     },
     'chat.edit': async ({ sessionId, messageId, parts }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.edit');
       await onlyOnItsDevice(sessionId, ctx);
-      heard(sessionId, ctx.connection().client);
+      heard(sessionId, ctx.connection());
       await ownBlobsOnly(parts, ctx);
       return { userMessageId: await coopAction(() => chat.edit(sessionId, messageId, parts, as)) };
     },
@@ -4109,6 +4194,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
             throw appError('password_change_required', 'Choose a new password to continue.');
           }
           if (ADMIN_PROCEDURES.has(method) && c.auth.user.role !== 'admin') throw appError('forbidden', 'Only admins can do this.');
+          // The browser extension's own sign-in: only what its side panel may call. The rest stays in the apps.
+          if (c.auth.clientKind === 'extension' && !extensionMayCall(method)) throw appError('forbidden', 'Open Atelier itself to do this; the browser extension can’t.');
         }
         const run = handler as unknown as (i: never, x: Ctx & { signal: AbortSignal }) => unknown;
         // A session joined on another computer: the call goes to its host, if it is one a guest may make there.
@@ -4148,7 +4235,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       connection.ready = options.token
         ? accounts.authenticate(options.token).then(
             // From the network only a sign-in made there counts, so turning sharing off locks every device out.
-            (auth) => void (connection.auth = auth && (!options.client.network || auth.fromNetwork) ? auth : null),
+            // The browser extension's sockets count only with its own sign-in, never another app's token.
+            (auth) => void (connection.auth = auth && (!options.client.network || auth.fromNetwork) && (options.client.clientKind !== 'extension' || auth.clientKind === 'extension') ? auth : null),
             () => undefined,
           )
         : Promise.resolve();
@@ -4184,7 +4272,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
     async logout(sessionId) {
       await accounts.logout(sessionId);
-      signOutWhere((c) => c.auth?.sessionId === sessionId);
+      signInsEnded((id) => id === sessionId);
     },
     async removeScreenLock() {
       if (!local) return;
@@ -4212,8 +4300,12 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     async linkDevice(socket, token, device) {
       const auth = await accounts.authenticate(token);
       if (!auth || auth.user.mustChangePassword) return null;
-      await devices.register(auth.user.id, device);
-      return links.attach(auth.user.id, device.id, socket);
+      // The browser extension signed in by itself links as a browser and lends only that; its device row knows its
+      // sign-in, so removing the device signs it out.
+      const extension = auth.clientKind === 'extension';
+      if (extension !== isExtensionPlatform(device.platform)) return null;
+      await devices.register(auth.user.id, device, extension ? auth.sessionId : null);
+      return links.attach(auth.user.id, device.id, socket, { signInId: auth.sessionId, ...(extension ? { only: ['browser'] as const } : {}) });
     },
     async dispose(options) {
       autoUpdate?.stop();
