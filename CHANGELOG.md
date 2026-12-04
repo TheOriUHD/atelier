@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.10.16] — 2026-12-05
+
 - **ChatGPT Chat is discontinued (5 December 2026).** The provider drove chatgpt.com's own chat in a hidden window of the desktop app, on ChatGPT's free chat usage. ChatGPT's update merged chat and work, so that usage is gone and the provider can't work any more. It is removed: the provider type `chatgpt-chat`, its sign-in window, the `chatgptChat.*` and `personalProviders.chatgptChat.*` RPCs and the `chatgptChat` device service. A saved ChatGPT Chat provider is dropped when settings load, and a chat that used it shows its model as unavailable. ChatGPT Plan (your ChatGPT subscription through Codex's sign-in) is unchanged.
 
 - **The side panel is the minimal Atelier.** While it works it says what it is doing, without time, tokens or context; replies show no speed; steps and thoughts are one line that doesn't open, and tool cards start closed. The app's window is unchanged.
