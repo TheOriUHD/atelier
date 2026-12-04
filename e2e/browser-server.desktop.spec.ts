@@ -149,6 +149,20 @@ test('the extension signs in to a server by itself, and the server’s sessions 
     await expect(panel.getByRole('textbox', { name: 'Message' })).toBeEditable({ timeout: 30_000 });
     await send(panel, call('Browser', { action: 'read', tab: mineId }));
     await expect(panel.getByText(/\[\d+\] textbox "Name"/).first()).toBeAttached({ timeout: 30_000 });
+    // Minimal: a step is a line that doesn't open, and a reply shows no speed.
+    await expect(panel.getByText(/^Used Browser/).first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: /^Used Browser/ })).toHaveCount(0);
+    await expect(panel.getByText(/tok\/s/)).toHaveCount(0);
+    // While it works: what it is doing, without time, tokens or context.
+    const box = panel.getByRole('textbox', { name: 'Message', exact: true });
+    await box.fill('slow');
+    await box.press('Enter');
+    const working = panel.getByRole('status').filter({ hasText: '…' }).first();
+    await expect(working).toBeVisible({ timeout: 15_000 });
+    if (shots) await panel.screenshot({ path: join(shots, 'panel-working.png') });
+    await expect(working).not.toContainText(/tokens|context|\ds/);
+    await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, { timeout: 60_000 });
+    if (shots) await panel.screenshot({ path: join(shots, 'panel-done.png') });
     // The ⋯ menu says where it chats from: with no app, only the server; and the sign-in is one click away.
     await panel.getByRole('button', { name: 'More', exact: true }).click();
     await expect(panel.getByRole('menuitem', { name: 'This browser’s sign-in…' })).toBeVisible();

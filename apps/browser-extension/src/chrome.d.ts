@@ -59,6 +59,7 @@ declare namespace chrome {
     function ungroup(tabIds: number | number[]): Promise<void>;
     const onUpdated: Event<(tabId: number, change: { status?: string; url?: string; title?: string }, tab: Tab) => void>;
     const onRemoved: Event<(tabId: number) => void>;
+    const onReplaced: Event<(addedTabId: number, removedTabId: number) => void> | undefined;
     const onActivated: Event<(info: { tabId: number; windowId: number }) => void>;
     /** Firefox only: a picture of any tab, a background one too (needs host permission for its page). A data: URL. */
     const captureTab: ((tabId: number, options?: { format?: 'jpeg' | 'png'; quality?: number; scale?: number; rect?: { x: number; y: number; width: number; height: number } }) => Promise<string>) | undefined;

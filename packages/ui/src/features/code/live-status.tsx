@@ -4,6 +4,7 @@ import { QUEUE_HELP, useThrottledLive } from '../../lib/live-session.ts';
 import { TranscriptDetail, useNow } from '../chat/parts.tsx';
 import { PhaseText, usePhaseText } from '../chat/run-phase.tsx';
 import { formatElapsed, formatTokenCount, liveStatus } from './live-context.ts';
+import { inExtension } from '../../panel/link.ts';
 
 /** How often the token count may change on screen while a reply streams. */
 const SAMPLE_MS = 150;
@@ -36,6 +37,8 @@ export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = f
     <div role="status" aria-live="off" title={status.queued !== null ? QUEUE_HELP : undefined} className="flex items-center gap-2 text-body text-fg-secondary">
       <ThinkingDots />
       {retrying ? <span>Connection interrupted. Retry {status.retryAttempt ?? 1} of 10</span> : phaseText ? <PhaseText text={phaseText} /> : <span>{status.verb}…</span>}
+      {/* The browser's side panel is the minimal Atelier: what it is doing, no time, tokens or context. */}
+      {!inExtension && (
       <span className="text-fg-muted tabular-nums">
         {formatElapsed(now - status.since)}
         {!retrying && status.counts && (
@@ -54,6 +57,7 @@ export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = f
           </>
         )}
       </span>
+      )}
     </div>
   );
 });

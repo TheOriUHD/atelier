@@ -52,8 +52,43 @@ async function inSidePanel(port: number, expression: string): Promise<unknown> {
     const answer = new Promise<{ result?: { result?: { value?: unknown } } }>((resolve) => {
       socket.onmessage = (event) => resolve(JSON.parse(String(event.data)));
     });
-    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
+    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
     return (await answer).result?.result?.value ?? null;
+  } finally {
+    socket.close();
+  }
+}
+
+/** The extension's worker through Chromium's own debugging port: stopped (as Chrome does with an idle one; it starts
+ * again on the next event or connection), or asked something. Playwright doesn't hand out a worker that started anew. */
+async function onWorker(port: number, what: 'stop' | { evaluate: string }): Promise<unknown> {
+  const { webSocketDebuggerUrl } = (await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json())) as { webSocketDebuggerUrl: string };
+  const socket = new WebSocket(webSocketDebuggerUrl);
+  let n = 0;
+  const call = (method: string, params: object = {}, sessionId?: string) =>
+    new Promise<{ result?: Record<string, unknown> }>((resolve) => {
+      const id = ++n;
+      socket.addEventListener('message', function on(event) {
+        const m = JSON.parse(String(event.data)) as { id?: number; result?: Record<string, unknown> };
+        if (m.id !== id) return;
+        socket.removeEventListener('message', on);
+        resolve(m);
+      });
+      socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  try {
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = reject;
+    });
+    const { result } = await call('Target.getTargets');
+    const target = (result!.targetInfos as { targetId: string; type: string; url: string }[]).find((t) => t.type === 'service_worker' && t.url === `chrome-extension://${EXTENSION_ID}/worker.js`);
+    if (!target) return null;
+    if (what === 'stop') return void (await call('Target.closeTarget', { targetId: target.targetId }));
+    const attached = await call('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+    const sessionId = attached.result!.sessionId as string;
+    const answer = await call('Runtime.evaluate', { expression: what.evaluate, returnByValue: true }, sessionId);
+    return (answer.result?.result as { value?: unknown } | undefined)?.value ?? null;
   } finally {
     socket.close();
   }
@@ -306,6 +341,69 @@ test('the side panel chats about the person’s tab and works in it', async () =
     await expect.poll(sideTitle, { timeout: 15_000 }).toBe('Atelier test form');
     await expect.poll(secondGroup).toBe(null);
     expect(await groupOf()).toBe(chatName);
+
+    // A new tab while the panel is open, a search in it, then the panel closed with nothing sent: no group stays.
+    const third = await context.newPage();
+    await third.bringToFront();
+    await expect.poll(sideTitle, { timeout: 15_000 }).not.toBe('Atelier test form');
+    await third.goto(`${base}/third`);
+    const thirdGroup = () =>
+      worker.evaluate(async (url) => {
+        const [t] = await chrome.tabs.query({ url });
+        return t && t.groupId >= 0 ? ((await chrome.tabGroups.get(t.groupId)).title as string) : null;
+      }, `${base}/third`);
+    await expect.poll(thirdGroup).toBe('Atelier');
+    await worker.evaluate(async () => chrome.sidePanel.close({ windowId: (await chrome.windows.getLastFocused()).id! }));
+    await expect.poll(thirdGroup).toBe(null);
+
+    // The same after Chrome stopped the extension's worker while the panel was open (it does so with an idle worker).
+    const fourth = await context.newPage();
+    await fourth.goto(`${base}/fourth`);
+    await fourth.bringToFront();
+    const fourthGroup = (w: Worker) =>
+      w.evaluate(async (url) => {
+        const [t] = await chrome.tabs.query({ url });
+        return t && t.groupId >= 0 ? ((await chrome.tabGroups.get(t.groupId)).title as string) : null;
+      }, `${base}/fourth`);
+    // The panel opened again (a click: opening it needs a gesture), in front of that tab.
+    const reopener = await context.newPage();
+    await reopener.goto(`chrome-extension://${EXTENSION_ID}/panel.html?tab=${tabId}`);
+    await reopener.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<button id="open-side-panel" style="position:fixed;inset:0;z-index:99">Open</button>');
+      document.getElementById('open-side-panel')!.addEventListener('click', () => void chrome.windows.getCurrent().then((w: { id: number }) => chrome.sidePanel.open({ windowId: w.id! })));
+    });
+    await reopener.click('#open-side-panel');
+    await reopener.close();
+    await fourth.bringToFront();
+    await expect.poll(() => fourthGroup(worker)).toBe('Atelier');
+    // A mark in the worker that runs now: a worker without it is a new one.
+    await worker.evaluate(() => ((globalThis as { mark?: boolean }).mark = true));
+    await expect
+      .poll(
+        async () => {
+          await onWorker(debugPort, 'stop');
+          await new Promise((r) => setTimeout(r, 1_000));
+          return onWorker(debugPort, { evaluate: "globalThis.mark ? 'old' : 'new'" });
+        },
+        { timeout: 20_000 },
+      )
+      .toBe('new');
+    // The open panel connects again, which starts the worker again (Playwright doesn't hand that one out: the page asks).
+    const inPanel = (script: string) => inSidePanel(debugPort, `(async () => { ${script} })()`);
+    const fourthNow = () => inPanel(`const [t] = await chrome.tabs.query({ url: ${JSON.stringify(`${base}/fourth`)} }); return t && t.groupId >= 0 ? (await chrome.tabGroups.get(t.groupId)).title : null;`);
+    await expect.poll(() => inPanel(`return document.body.innerText.slice(0, 300)`), { timeout: 15_000 }).toContain('fake-chat');
+    await new Promise((r) => setTimeout(r, 1_500));
+    expect(await fourthNow()).toBe('Atelier');
+    await inPanel('await chrome.sidePanel.close({ windowId: (await chrome.windows.getCurrent()).id }); return null;').catch(() => null);
+    // The panel is gone: the tab's group is read from the first tab's page… through a fresh panel page in a tab.
+    const check = await context.newPage();
+    await check.goto(`chrome-extension://${EXTENSION_ID}/panel.html?tab=${tabId}`);
+    const fourthFromPage = () => check.evaluate(async (url) => {
+      const [t] = await chrome.tabs.query({ url });
+      return t && t.groupId >= 0 ? ((await chrome.tabGroups.get(t.groupId)).title as string) : null;
+    }, `${base}/fourth`);
+    await expect.poll(fourthFromPage, { timeout: 10_000 }).toBe(null);
+    await check.close();
   } finally {
     await context?.close();
     await app.close();

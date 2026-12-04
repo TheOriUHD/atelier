@@ -89,6 +89,8 @@ let artifactBase: string | null = null;
 let on: PanelSource = 'app';
 let choices: PanelSource[] = [];
 const switchListeners = new Set<() => void>();
+/** The tab the panel shows, told again to a worker that started anew (it groups the tab, and ungroups it when the panel closes). */
+let shown: number | null = null;
 
 export const panelLink = {
   state: () => state,
@@ -117,7 +119,10 @@ export const panelLink = {
     setState({ kind: 'connecting' });
     send({ retry: true });
   },
-  showing: (tab: number) => send({ showing: { tab } }),
+  showing: (tab: number) => {
+    shown = tab;
+    send({ showing: { tab } });
+  },
   share: (tab: number, session: string | null, title?: string) => send({ share: { tab, session, ...(title ? { title } : {}) } }),
   title: (tab: number, title: string) => send({ title: { tab, title } }),
   reveal: (reveal: PanelReveal) => send({ reveal }),
@@ -156,6 +161,7 @@ export function panelTransport(): ReconnectingTransport {
     const current = extensionApi().runtime.connect({ name: 'panel' });
     port = current;
     send = (message) => current.postMessage(message);
+    if (shown !== null) current.postMessage({ showing: { tab: shown } } satisfies PanelToWorker);
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!open && state.kind === 'connecting') setState({ kind: 'closed', problem: 'This Atelier app doesn’t know the browser panel yet: update the Atelier app.' });

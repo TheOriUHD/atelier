@@ -1160,6 +1160,33 @@ async function retitlePanelGroup(tab: number, title: string): Promise<void> {
   await savePanelGroups();
 }
 
+// A worker that starts anew doesn't know which tabs the open panels show until they connect and say so: a group made for
+// a tab that no panel shows by then, and that got no chat, was left by a panel that closed while no worker ran.
+setTimeout(() => {
+  void (async () => {
+    await panelGroupsLoaded;
+    const shown = new Set(showing.values());
+    for (const tab of [...panelGroups.keys()]) if (!shown.has(tab)) await leaveTab(tab).catch(() => undefined);
+  })();
+}, 5_000);
+
+// A tab Chrome swapped for another (a page prerendered from the address bar): what the panel knew of it moves along.
+ext.tabs.onReplaced?.addListener((added, removed) => {
+  for (const [panel, tab] of showing) if (tab === removed) showing.set(panel, added);
+  const made = panelGroups.get(removed);
+  if (made) {
+    panelGroups.delete(removed);
+    panelGroups.set(added, made);
+    void savePanelGroups();
+  }
+  void panelChats().then((chats) => {
+    if (!(String(removed) in chats)) return;
+    chats[String(added)] = chats[String(removed)]!;
+    delete chats[String(removed)];
+    return ext.storage.session.set({ [PANEL_CHATS]: chats });
+  });
+});
+
 async function show(panel: string, tab: number): Promise<void> {
   const before = showing.get(panel);
   showing.set(panel, tab);

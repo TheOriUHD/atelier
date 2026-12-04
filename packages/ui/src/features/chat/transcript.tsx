@@ -13,6 +13,7 @@ import { formatTokenCount } from '../code/live-context.ts';
 import { CommandText } from './command-text.tsx';
 import { QuoteBlock } from './quote.tsx';
 import { Markdown } from './markdown.tsx';
+import { inExtension } from '../../panel/link.ts';
 import { MessageError, NoticePhrases, NoticeRows, ProviderStopped, ThinkingBlock, ToolActivity } from './parts.tsx';
 import { PhaseText, usePhaseText } from './run-phase.tsx';
 import { ArtifactCard } from './artifact-card.tsx';
@@ -588,7 +589,7 @@ const AssistantTurn = memo(function AssistantTurn({
           <BranchSwitcher sessionId={sessionId} messageId={first.id} siblings={siblings} disabled={false} />
           <MessageTime at={final.createdAt} className="ml-1" />
           {retryWith ? <RetryWith sessionId={sessionId} messageId={first.id} model={model} /> : model && <span className="ml-1 text-caption text-fg-muted">{model.displayName}</span>}
-          {model && final.usage?.tokensPerSecond ? <span className="text-caption text-fg-muted">· {final.usage.tokensPerSecond.toFixed(1)} tok/s</span> : null}
+          {model && final.usage?.tokensPerSecond && !inExtension ? <span className="text-caption text-fg-muted">· {final.usage.tokensPerSecond.toFixed(1)} tok/s</span> : null}
         </Actions>
       )}
     </div>

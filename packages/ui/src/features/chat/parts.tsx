@@ -1,4 +1,5 @@
 import { createContext, Fragment, memo, useContext, useEffect, useState, type ReactNode } from 'react';
+import { inExtension } from '../../panel/link.ts';
 import { hasThought } from '@atelier/client';
 import { ChevronRight, CircleAlert, OctagonX, Pencil, RotateCcw } from 'lucide-react';
 import type { MessageError as MessageErrorData, ToolCallPart, ToolResultPart, TranscriptView } from '@atelier/protocol';
@@ -29,6 +30,8 @@ export function Chevron({ open }: { open: boolean }) {
 
 /** Collapsed summary line (14/21, secondary) with a chevron that turns down when open. */
 export function Summary({ open, onToggle, children }: { open: boolean; onToggle(): void; children: ReactNode }) {
+  // The browser's side panel is the minimal Atelier: a step or a thought is one line, not something to open.
+  if (inExtension) return <span className="flex min-h-6 max-w-full items-center gap-1.5 self-start text-body leading-[21px] text-fg-secondary">{children}</span>;
   return (
     <button
       type="button"

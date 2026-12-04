@@ -29,6 +29,7 @@ import { queryClient, useLiveQueries, useModels, usePrefs, useProviderType, useS
 import { sendHooks } from '../lib/send-hooks.ts';
 import { sessionTitle } from '../lib/sessions.ts';
 import { ChatPage } from '../features/chat/chat-page.tsx';
+import { ToolCardsOpen } from '../features/code/tool-cards.tsx';
 import { Composer, FileDropZone, type ComposerHandle } from '../features/chat/composer.tsx';
 import { ModelPicker } from '../features/chat/model-picker.tsx';
 import { useDefaultModel } from '../features/chat/models.ts';
@@ -442,7 +443,10 @@ export function PanelRoot() {
         </div>
       )}
       <div className="min-h-0 flex-1">
-        <RouterProvider router={panelRouter} />
+        {/* Minimal: tool cards start closed (and their rows don't open in the panel, chat/parts.tsx Summary). */}
+        <ToolCardsOpen.Provider value={false}>
+          <RouterProvider router={panelRouter} />
+        </ToolCardsOpen.Provider>
       </div>
     </div>
   );
