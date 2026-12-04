@@ -75,7 +75,7 @@ async function main() {
     legalComments: 'none',
     logLevel: 'warning',
   });
-  // The side panel: the app's chat, built by the UI package's own vite (its page panel.html and its assets/).
+  // The side panel: the app's chat, built by the UI package's own vite (its pages panel.html and microphone.html, and their assets/).
   const vite = await import(pathToFileURL(createRequire(join(ui, 'package.json')).resolve('vite')).href);
   await vite.build({ root: ui, configFile: join(ui, 'vite.panel.config.ts'), logLevel: 'warn' });
   for (const entry of readdirSync(join(ui, 'dist-panel'))) cpSync(join(ui, 'dist-panel', entry), join(out, entry), { recursive: true });
@@ -132,7 +132,7 @@ function sourcePackage(version) {
   cpSync(join(root, 'scripts', 'build.mjs'), join(ext, 'scripts', 'build.mjs'));
   for (const name of ['protocol', 'client']) cpSync(join(repo, 'packages', name, 'src'), join(staging, 'packages', name, 'src'), { recursive: true, filter: notTests });
   const uiTo = join(staging, 'packages', 'ui');
-  for (const entry of ['src', 'theme', 'public', 'panel.html', 'vite.panel.config.ts', 'tsconfig.json']) {
+  for (const entry of ['src', 'theme', 'public', 'panel.html', 'microphone.html', 'vite.panel.config.ts', 'tsconfig.json']) {
     if (existsSync(join(ui, entry))) cpSync(join(ui, entry), join(uiTo, entry), { recursive: true, filter: notTests });
   }
   for (const name of ['protocol', 'client', 'ui']) cpSync(join(repo, 'packages', name, 'package.json'), join(staging, 'packages', name, 'package.json'));

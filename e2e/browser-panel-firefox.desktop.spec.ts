@@ -1,7 +1,7 @@
 // Atelier for Firefox's sidebar end to end, in a real Firefox: the built desktop app (its own config, the scripted fake
 // model) and the add-on from apps/browser-extension/dist-firefox, installed for the run as a temporary add-on through
 // Marionette, connected through the real native messaging host. The panel's page chats about a tab of the person's and the
-// Browser tool works in it; then the sidebar opens from a click (as from the toolbar button) and follows the tab in front.
+// Browser tool works in it; then the add-on's toolbar button, clicked in the browser's own window, opens the sidebar, which follows the tab in front.
 // Firefox runs headless on a profile of its own, with MOZ_REMOTE_ALLOW_SYSTEM_ACCESS so the test can open the add-on's
 // page in a tab.
 //
@@ -32,6 +32,10 @@ const FORM = `<!doctype html><title>Atelier test form</title><h1>Order form</h1>
 <label for="name">Name</label> <input id="name"><p id="echo">nothing yet</p>
 <script>document.getElementById('name').addEventListener('input', (e) => { document.getElementById('echo').textContent = 'name=' + e.target.value; });</script>`;
 const OTHER = '<!doctype html><title>Second page</title><h1>Second page</h1>';
+/** A picture of one pixel, sent from the panel. */
+const DOT_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+/** An inline visual whose words only its script writes. */
+const VISUAL = '<p id="v">waiting</p><script>document.getElementById("v").textContent = "Drawn by its own script";</script>';
 
 /**
  * Firefox's own remote protocol (Marionette, which geckodriver speaks): unlike WebDriver BiDi it may open the add-on's
@@ -119,6 +123,8 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
       ['datareporting.policy.dataSubmissionEnabled', false],
       ['toolkit.telemetry.reportingpolicy.firstRun', false],
       ['extensions.webextensions.uuids', JSON.stringify({ [ADDON_ID]: UUID })],
+      // A fake microphone; Firefox still asks for it (the test answers its question in the browser's own window).
+      ['media.navigator.streams.fake', true],
     ];
     await writeFile(join(profile, 'user.js'), prefs.map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
     const port = 2900 + Math.floor(Math.random() * 500);
@@ -154,8 +160,29 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
     const pageText = () => run<string>('return document.body.innerText');
     // Typed into the composer as a person types (Enter sends).
     const send = async (message: string) => {
-      const box = (await wd('WebDriver:FindElement', { using: 'css selector', value: 'textarea[aria-label="Message"]' })).value as object;
-      await wd('WebDriver:ElementSendKeys', { id: Object.values(box)[0], text: `${message}\uE007` });
+      const boxReady = `const box = document.querySelector('textarea[aria-label="Message"]'); return !!box && !box.disabled`;
+      await expect.poll(() => run<boolean>(boxReady).catch(() => false), { timeout: 30_000 }).toBe(true);
+      // The box can be drawn anew between finding it and typing (the chat loading): find it again then.
+      const type = async (text: string) => {
+        for (let tries = 0; ; tries++) {
+          try {
+            const box = (await wd('WebDriver:FindElement', { using: 'css selector', value: 'textarea[aria-label="Message"]' })).value as object;
+            return void (await wd('WebDriver:ElementSendKeys', { id: Object.values(box)[0], text }));
+          } catch (error) {
+            if (tries >= 5 || !/stale|no such element/.test(String(error))) throw error;
+            await new Promise((r) => setTimeout(r, 300));
+          }
+        }
+      };
+      await type(`${message}\uE007`);
+      // Sent once the box is empty again; a chat still loading can take the Enter before it sends: press it again.
+      const left = () => run<string>(`return document.querySelector('textarea[aria-label="Message"]')?.value ?? ''`).catch(() => '');
+      for (let tries = 0; tries < 10 && (await left()) !== ''; tries++) {
+        await new Promise((r) => setTimeout(r, 500));
+        if ((await left()) === '') break;
+        await type('\uE007');
+      }
+      expect(await left()).toBe('');
     };
     const idle = () => run<boolean>(`return !document.querySelector('button[aria-label="Stop"]')`);
     const groupOf = () =>
@@ -184,11 +211,103 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
     await go(tab);
     expect(await run<string>(`return document.getElementById('echo').textContent`)).toBe('name=Ada');
 
-    // ---- the sidebar: the toolbar button toggles it (a click of the person's), and it follows the tab in front.
+    // ---- more than text. A picture: the app sends its bytes to the panel (panel.blob).
     await go(panel);
-    await run(`const b = document.createElement('button'); b.id = 'open-sidebar'; b.textContent = 'Open'; b.onclick = () => browser.sidebarAction.open(); document.body.prepend(b);`);
-    const button = (await wd('WebDriver:FindElement', { using: 'css selector', value: '#open-sidebar' })).value as object;
-    await wd('WebDriver:ElementClick', { id: Object.values(button)[0] });
+    const dot = join(profile, 'dot.png');
+    writeFileSync(dot, Buffer.from(DOT_PNG, 'base64'));
+    const input = (await wd('WebDriver:FindElement', { using: 'css selector', value: 'input[type="file"]' })).value as object;
+    await wd('WebDriver:ElementSendKeys', { id: Object.values(input)[0], text: dot });
+    await expect.poll(() => run<boolean>(`return !!document.querySelector('button[aria-label="Send"]:not([disabled])')`), { timeout: 30_000 }).toBe(true);
+    await send('here is a picture');
+    await expect.poll(idle, { timeout: 30_000 }).toBe(true);
+    await expect.poll(pageText, { timeout: 30_000 }).toContain('You said:');
+    // Shown again from the app's copy: the panel loads the chat afresh.
+    await run('location.reload(); return null;');
+    const pictureLoaded = () =>
+      run<boolean>(`return [...document.querySelectorAll('img')].some((img) => img.src.startsWith('blob:') && img.complete && img.naturalWidth > 0)`).catch(() => false);
+    await expect.poll(pictureLoaded, { timeout: 30_000 }).toBe(true);
+
+    // An artifact: its sandboxed page is the app's, served on 127.0.0.1 (an extension page may not run its scripts).
+    await send('make an artifact');
+    await expect.poll(idle, { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => run<boolean>(`const b = [...document.querySelectorAll('button')].filter((b) => /Open$/.test(b.innerText.trim())).pop(); if (b) b.click(); return !!b`), { timeout: 30_000 }).toBe(true);
+    const framed = async (selector: string, script: string) => {
+      const frame = (await wd('WebDriver:FindElement', { using: 'css selector', value: selector })).value as object;
+      await wd('WebDriver:SwitchToFrame', { element: Object.values(frame)[0] });
+      try {
+        return await run<string>(script);
+      } finally {
+        await wd('WebDriver:SwitchToParentFrame', {});
+      }
+    };
+    await expect.poll(() => run<string>(`return document.querySelector('iframe[title="Artifact preview"]')?.src ?? ''`), { timeout: 30_000 }).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/artifact-runtime\/index\.html$/);
+    await expect.poll(() => framed('iframe[title="Artifact preview"]', 'return document.body?.innerText ?? ""').catch(() => ''), { timeout: 30_000 }).toContain('Clicked 0 times');
+    await framed('iframe[title="Artifact preview"]', 'document.getElementById("b").click(); return null;');
+    await expect.poll(() => framed('iframe[title="Artifact preview"]', 'return document.body.innerText')).toContain('Clicked 1 times');
+
+    // An inline visual, made as the transcript makes one (the fake models are small ones, offered none here).
+    await run(`const runtime = document.querySelector('iframe[title="Artifact preview"]').src;
+      const frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.title = 'Panel visual';
+      frame.src = new URL('../inline-visual.html', runtime).href;
+      addEventListener('message', (event) => { if (event.source === frame.contentWindow && event.data?.type === 'inline:ready') frame.contentWindow.postMessage({ type: 'inline:render', html: ${JSON.stringify(VISUAL)}, final: true, theme: 'light', reducedMotion: false }, '*'); });
+      document.body.append(frame); return null;`);
+    await expect.poll(() => framed('iframe[title="Panel visual"]', 'return document.body?.innerText ?? ""').catch(() => ''), { timeout: 30_000 }).toContain('Drawn by its own script');
+    await run(`document.querySelector('iframe[title="Panel visual"]').remove(); [...document.querySelectorAll('button[aria-label="Close"]')].pop()?.click(); return null;`);
+
+    // The microphone: the sidebar can't ask for it, so the add-on's microphone page does, in a tab; Firefox's question is
+    // answered (remembered) in its own window, and then the add-on, the panel too, may use it.
+    const micBefore = await handles();
+    await wd('Marionette:SetContext', { value: 'chrome' });
+    await wd('WebDriver:ExecuteScript', { script: 'gBrowser.selectedTab = gBrowser.addTab(arguments[0], { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }); return null;', args: [`moz-extension://${UUID}/microphone.html`] });
+    const answered = async () =>
+      (
+        await wd('WebDriver:ExecuteScript', {
+          script: `const n = PopupNotifications.getNotification('webRTC-shareDevices', gBrowser.selectedBrowser);
+            if (!n) return false;
+            const box = document.getElementById('webRTC-shareDevices-notification');
+            const remember = box?.checkbox; if (remember) remember.checked = true;
+            if (box) { box.button.click(); return true; }
+            return false;`,
+          args: [],
+        })
+      ).value as boolean;
+    await expect.poll(answered, { timeout: 15_000 }).toBe(true);
+    await wd('Marionette:SetContext', { value: 'content' });
+    let micTab = '';
+    await expect.poll(async () => (micTab = (await handles()).find((h) => !micBefore.includes(h)) ?? '')).not.toBe('');
+    await go(micTab);
+    await expect.poll(() => run<string>(`return document.getElementById('status')?.textContent ?? ''`).catch(() => ''), { timeout: 15_000 }).toContain('The microphone is allowed');
+    await go(panel);
+    expect(await run<string>(`return navigator.permissions.query({ name: 'microphone' }).then((s) => s.state, (e) => 'unknown: ' + e.message)`)).toBe('granted');
+    await go(tab);
+
+    // ---- the sidebar: the add-on's toolbar button toggles it, clicked in the browser's own window (pinned to the toolbar
+    // as a person pins it; Firefox otherwise keeps it in the extensions menu), and it follows the tab in front.
+    await go(panel);
+    const toolbarButton = async () => {
+      await wd('Marionette:SetContext', { value: 'chrome' });
+      try {
+        const label = (
+          await wd('WebDriver:ExecuteScript', {
+            script: `const id = 'atelier_atelierhq_dev-browser-action';
+              if (CustomizableUI.getPlacementOfWidget(id)?.area !== CustomizableUI.AREA_NAVBAR) CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR);
+              const node = document.getElementById(id);
+              const button = node?.querySelector('.unified-extensions-item-action-button') ?? node;
+              if (!button) return 'no button';
+              button.id ||= 'atelier-toolbar-button';
+              return button.getAttribute('label') ?? button.getAttribute('tooltiptext') ?? '';`,
+            args: [],
+          })
+        ).value as string;
+        const button = (await wd('WebDriver:FindElement', { using: 'css selector', value: '#atelier_atelierhq_dev-browser-action .unified-extensions-item-action-button, #atelier-toolbar-button' })).value as object;
+        // A mouse click of the browser's own, as a person's.
+        await wd('WebDriver:ElementClick', { id: Object.values(button)[0] });
+        return label;
+      } finally {
+        await wd('Marionette:SetContext', { value: 'content' });
+      }
+    };
+    expect(await toolbarButton()).toBe('Open Atelier');
     await expect.poll(() => run<boolean>(`return browser.sidebarAction.isOpen({})`), { timeout: 15_000 }).toBe(true);
     // The sidebar is a page of the same add-on: its document is reachable from the panel's tab.
     const sidebar = (expression: string) => run<string | null>(`const view = browser.extension.getViews({ type: 'sidebar' })[0]; return view ? (${expression}) : null;`);
@@ -210,6 +329,9 @@ test('the Firefox sidebar chats about the person’s tab and works in it', async
     await inFront(second);
     await expect.poll(sidebarTitle, { timeout: 15_000 }).toBe('Second page');
     expect(await sidebar(`view.document.body.innerText`)).not.toContain('call Browser');
+    // The toolbar button again closes it.
+    await toolbarButton();
+    await expect.poll(() => run<boolean>(`return browser.sidebarAction.isOpen({})`), { timeout: 15_000 }).toBe(false);
   } finally {
     firefox?.kill();
     if (saved !== null) writeFileSync(manifestPath, saved);

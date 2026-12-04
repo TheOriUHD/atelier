@@ -29,6 +29,10 @@ const FORM = `<!doctype html><title>Atelier test form</title><h1>Order form</h1>
 <label for="name">Name</label> <input id="name"><p id="echo">nothing yet</p>
 <script>document.getElementById('name').addEventListener('input', (e) => { document.getElementById('echo').textContent = 'name=' + e.target.value; });</script>`;
 const OTHER = '<!doctype html><title>Second page</title><h1>Second page</h1>';
+/** A picture of one pixel, sent from the panel. */
+const DOT_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+/** An inline visual whose words only its script writes. */
+const VISUAL = '<p id="v">waiting</p><script>document.getElementById("v").textContent = "Drawn by its own script";</script>';
 
 /** The extension APIs, in the extension's own pages and worker (no @types/chrome here). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,7 +74,8 @@ async function launchChromium(configDir: string, debugPort?: number): Promise<{ 
     channel: 'chromium',
     ...(process.env.ATELIER_E2E_CHROMIUM ? { executablePath: process.env.ATELIER_E2E_CHROMIUM } : {}),
     headless: !process.env.ATELIER_SHOW_WINDOW,
-    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`, ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : [])],
+    // The microphone: a fake one, and the browser's question answered yes (the panel's microphone page asks it).
+    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : [])],
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   expect(worker.url()).toBe(`chrome-extension://${EXTENSION_ID}/worker.js`);
@@ -183,6 +188,66 @@ test('the side panel chats about the person’s tab and works in it', async () =
       await panel.screenshot({ path: join(shots, 'panel-chat-dark.png') });
       await panel.emulateMedia({ colorScheme: 'light' });
     }
+
+    // ---- more than text. A picture: the panel can't reach the app's files, so the app sends its bytes (panel.blob).
+    await panel.locator('input[type="file"]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(DOT_PNG, 'base64') });
+    await expect(panel.getByRole('button', { name: 'Send', exact: true })).toBeEnabled({ timeout: 30_000 });
+    await send(panel, 'here is a picture');
+    // Shown again from the app's copy, not the file picked: the panel loads the chat afresh.
+    await panel.reload();
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toBeEditable({ timeout: 30_000 });
+    const pictureLoaded = () =>
+      panel.evaluate(() => [...document.querySelectorAll('img')].some((img) => img.src.startsWith('blob:') && img.complete && img.naturalWidth > 0));
+    await expect.poll(pictureLoaded, { timeout: 30_000 }).toBe(true);
+    expect(await panel.evaluate(() => document.querySelectorAll('img[src*="/blob/"]').length)).toBe(0);
+
+    // An artifact: its sandboxed page is the app's, served on 127.0.0.1, and runs its own scripts.
+    await send(panel, 'make an artifact');
+    await panel.getByRole('button', { name: 'Open' }).last().click();
+    const preview = panel.locator('iframe[title="Artifact preview"]');
+    await expect(preview).toHaveAttribute('src', /^http:\/\/127\.0\.0\.1:\d+\/artifact-runtime\/index\.html$/);
+    const artifact = panel.frameLocator('iframe[title="Artifact preview"]');
+    await artifact.getByRole('button', { name: 'Clicked 0 times' }).click({ timeout: 30_000 });
+    await expect(artifact.getByRole('button', { name: 'Clicked 1 times' })).toBeVisible();
+    if (shots) {
+      // In front, so the artifact's slide-in isn't held back as a background tab's is.
+      await panel.bringToFront();
+      await panel.waitForTimeout(800);
+      await panel.screenshot({ path: join(shots, 'panel-artifact.png') });
+    }
+
+    // An inline visual: its sandboxed page is the app's too, served on 127.0.0.1, and runs its own script. (The fake
+    // models count as small ones, which aren't offered inline visuals in a chat with file tools, so the panel's frame for
+    // one is made here as the transcript makes it: the same address, sandbox and messages.)
+    const visualDrawn = await panel.evaluate(async (html) => {
+      const runtime = (document.querySelector('iframe[title="Artifact preview"]') as HTMLIFrameElement | null)?.src;
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.title = 'Panel visual';
+      frame.src = new URL('../inline-visual.html', runtime ?? location.href).href;
+      document.body.append(frame);
+      const drawn = new Promise<string>((resolve) => {
+        addEventListener('message', (event) => {
+          if (event.source !== frame.contentWindow) return;
+          if (event.data?.type === 'inline:ready') frame.contentWindow!.postMessage({ type: 'inline:render', html, final: true, theme: 'light', reducedMotion: false }, '*');
+          if (event.data?.type === 'inline:rendered') resolve(frame.src);
+        });
+        setTimeout(() => resolve('timed out'), 20_000);
+      });
+      return drawn;
+    }, VISUAL);
+    expect(visualDrawn).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/inline-visual\.html$/);
+    await expect(panel.frameLocator('iframe[title="Panel visual"]').getByText('Drawn by its own script')).toBeVisible();
+    await panel.evaluate(() => document.querySelector('iframe[title="Panel visual"]')?.remove());
+    await panel.getByRole('complementary', { name: 'Artifact' }).or(panel.getByRole('region', { name: 'Artifact' })).getByRole('button', { name: 'Close' }).click();
+
+    // The microphone: a side panel can't ask for it, so the extension's microphone page does (the browser here
+    // answers yes by itself); after that the panel may use it.
+    const microphone = await context.newPage();
+    await microphone.goto(`chrome-extension://${EXTENSION_ID}/microphone.html`);
+    await expect(microphone.getByRole('status')).toContainText('The microphone is allowed');
+    expect(await panel.evaluate(async () => (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state)).toBe('granted');
+    if (!microphone.isClosed()) await microphone.close();
 
     // New session: the empty composer, the tab no longer shared, its group "Atelier" again.
     await panel.getByRole('button', { name: 'New session' }).click();

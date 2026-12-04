@@ -38,6 +38,7 @@ import { createBundleSwap } from './bundle-swap.ts';
 import { createUpdates, inertUpdater, type Updater } from './updater.ts';
 import { ComputerController } from './computer/controller.ts';
 import { startBrowserBridge, type BrowserBridge, type PanelLink } from './browser/bridge.ts';
+import { startArtifactPages, type ArtifactPages } from './browser/artifact-pages.ts';
 import { ComputerHelper } from './computer/helper.ts';
 import { createOverlay, type ScreenOverlay } from './computer/overlay.ts';
 import { stepAside, stepBack } from './computer/step-aside.ts';
@@ -1269,6 +1270,24 @@ function revealFromPanel(reveal: PanelReveal): void {
   void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(route)}`).catch(() => undefined);
 }
 
+/** A stored file for the side panel (it can't reach the blob scheme): from the backend, or in server mode from the server. */
+async function readBlobForPanel(sha256: string): Promise<{ mime: string; bytes: Uint8Array } | undefined> {
+  const blob = connection?.mode === 'server' ? await fetchServerBlob(connection.serverUrl, sha256) : await readLocalBlob(sha256);
+  if (!blob) return undefined;
+  return { mime: blob.mime, bytes: new Uint8Array(await new Response(blob.body).arrayBuffer()) };
+}
+
+/** The artifact and inline visual pages for side panels, served on 127.0.0.1 from the first panel on (artifact-pages.ts). */
+let artifactPages: Promise<ArtifactPages | undefined> | null = null;
+function artifactBase(): Promise<string | undefined> {
+  artifactPages ??= startArtifactPages(UI_DIR).catch((error) => {
+    logMain(`The side panel's artifact pages couldn't start: ${describe(error)}`);
+    artifactPages = null;
+    return undefined;
+  });
+  return artifactPages.then((pages) => pages?.base);
+}
+
 function startBrowser(): void {
   try {
     browserBridge = startBrowserBridge({
@@ -1280,6 +1299,8 @@ function startBrowser(): void {
       log: logMain,
       openPanel,
       revealFromPanel,
+      readBlob: readBlobForPanel,
+      artifactBase,
     });
   } catch (error) {
     logMain(`Atelier for Chrome couldn't start: ${describe(error)}`);

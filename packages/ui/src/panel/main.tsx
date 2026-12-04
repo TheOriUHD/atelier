@@ -8,9 +8,10 @@ import { queryClient } from '../lib/queries.ts';
 import { Toaster, TooltipProvider } from '../components/ui/index.ts';
 import { PanelRoot } from './panel-app.tsx';
 import { getTransport } from '../lib/platform.ts';
+import { startPanelBlobs } from './blobs.ts';
 
-// Connects at once: the panel shows the chat once the app has answered.
-getTransport();
+// Connects at once: the panel shows the chat once the app has answered. Stored files come over the same connection.
+startPanelBlobs(getTransport());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

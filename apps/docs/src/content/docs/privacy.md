@@ -144,9 +144,11 @@ when you delete or archive the chat.
 - **Where that goes:** only to the Atelier desktop app on the same computer, through Chrome's native messaging (a local
   program the app registers; no network port), like the messages you write in the side panel. The app adds it to the
   conversation, so it reaches your model provider like
-  any tool result.
+  any tool result. When you dictate in the side panel, the microphone's sound goes the same way to the app, which turns
+  it into words (on this computer, or with the provider you chose for dictation), only while you dictate.
 - **What it sends itself:** nothing. The extension makes no network requests of its own, carries no analytics and loads
-  no code from anywhere.
+  no code from anywhere. An artifact or visual in a side panel chat is shown in a sandboxed frame from the Atelier app on
+  this computer (`127.0.0.1`), as in the app's own window.
 - **What it stores:** the numbers of its own tabs and which chat a shared tab belongs to, in the browser's session storage, which the browser clears when it
   closes.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
@@ -166,9 +168,12 @@ archive the chat.
 - **Where that goes:** only to the Atelier desktop app on the same computer, through Firefox's native messaging (a local
   program the app registers; no network port). The app adds it to the conversation, so it reaches the model provider you
   chose like any tool result. This is why Firefox asks you, when you add it, to allow it to send website content, and the
-  personal details, payment information and messages such pages can show: the extension can't work without it.
+  personal details, payment information and messages such pages can show: the extension can't work without it. When you
+  dictate in the sidebar, the microphone's sound goes the same way to the app, which turns it into words, only while you
+  dictate.
 - **What it sends itself:** nothing else. The extension makes no network requests of its own, carries no analytics and
-  loads no code from anywhere; its source is public.
+  loads no code from anywhere; its source is public. An artifact or visual in a sidebar chat is shown in a sandboxed
+  frame from the Atelier app on this computer (`127.0.0.1`), as in the app's own window.
 - **What it stores:** the numbers of its own tabs, its chats' tab groups and which chat a shared tab belongs to, in the
   browser's session storage, which the
   browser clears when it closes.

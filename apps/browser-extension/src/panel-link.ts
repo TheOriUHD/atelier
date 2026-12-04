@@ -17,7 +17,8 @@ export type PanelToWorker =
   | { retry: true };
 
 /**
- * From the worker: how the panel's connection to the app is (`open`; `offline`: the app isn't reachable; `closed`: the app
+ * From the worker: how the panel's connection to the app is (`open`, with where the app serves the artifact pages if it
+ * does; `offline`: the app isn't reachable; `closed`: the app
  * answered without a connection, `problem` says why), or a JSON-RPC message from the app.
  */
-export type WorkerToPanel = { state: 'open' | 'offline' } | { state: 'closed'; problem?: string } | { rpc: unknown };
+export type WorkerToPanel = { state: 'open'; artifacts?: string } | { state: 'offline' } | { state: 'closed'; problem?: string } | { rpc: unknown };

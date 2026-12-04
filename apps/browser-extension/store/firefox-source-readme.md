@@ -6,7 +6,9 @@ extension in `apps/browser-extension`, and the packages it builds from, `package
 
 - `worker.js` is `apps/browser-extension/src/worker.ts` and what it imports, bundled by esbuild, unminified.
 - `panel.html` and `assets/` are the sidebar: `packages/ui/panel.html` and `packages/ui/src/panel/main.tsx` with what
-  they import (React, the app's chat), built by vite (`packages/ui/vite.panel.config.ts`), minified. Most of the files
+  they import (React, the app's chat), built by vite (`packages/ui/vite.panel.config.ts`), minified. `microphone.html`
+  (`packages/ui/microphone.html`, `src/panel/microphone-page.ts`) is the page that asks for the microphone, which the
+  sidebar can't do itself. Most of the files
   in `assets/` are the code highlighter's languages and themes and the diagram renderer's parts, each loaded only when a
   reply needs it.
 - `manifest.json` is written by the build from `apps/browser-extension/manifest.json`; `icon-128.png` and `favicon.svg`
@@ -45,8 +47,9 @@ hashes are not.)
 - `apps/browser-extension/src/overlay.ts`: the orange glow and the one-line label shown in the tab the add-on works in
 - `apps/browser-extension/src/keys.ts`: key names to key events
 - `apps/browser-extension/src/panel-link.ts`: the messages between the sidebar and the background script
-- `packages/ui/src/panel/`: the sidebar: the chat for the tab in front (`panel-app.tsx`) and its connection through the
-  background script (`link.ts`); the rest of `packages/ui/src` is the app's interface it uses
+- `packages/ui/src/panel/`: the sidebar: the chat for the tab in front (`panel-app.tsx`), its connection through the
+  background script (`link.ts`), pictures loaded from the desktop app over it (`blobs.ts`) and the microphone
+  (`microphone.ts`); the rest of `packages/ui/src` is the app's interface it uses
 - `packages/protocol/src`, `packages/client/src`: the messages between the desktop app and the add-on, and the chat's
   state the Atelier app keeps too
 - `apps/browser-extension/scripts/build.mjs`: the build

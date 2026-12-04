@@ -15,7 +15,7 @@ type PanelToWorker =
   | { title: { tab: number; title: string } }
   | { reveal: PanelReveal }
   | { retry: true };
-type WorkerToPanel = { state: 'open' | 'offline' } | { state: 'closed'; problem?: string } | { rpc: unknown };
+type WorkerToPanel = { state: 'open'; artifacts?: string } | { state: 'offline' } | { state: 'closed'; problem?: string } | { rpc: unknown };
 
 /** The panel's connection to the app: connecting, open, the app isn't reachable, or it answered without a connection. */
 export type LinkState = { kind: 'connecting' } | { kind: 'open' } | { kind: 'offline' } | { kind: 'closed'; problem?: string };
@@ -32,6 +32,7 @@ export interface ExtensionApi {
   tabs: {
     query(query: { active?: boolean; currentWindow?: boolean; windowId?: number }): Promise<ExtensionTab[]>;
     get(tab: number): Promise<ExtensionTab>;
+    create(properties: { url: string; active?: boolean }): Promise<ExtensionTab>;
     onActivated: { addListener(listener: (info: { tabId: number; windowId: number }) => void): void };
     onUpdated: { addListener(listener: (tab: number, change: { title?: string; url?: string; favIconUrl?: string }, value: ExtensionTab) => void): void };
     onRemoved: { addListener(listener: (tab: number) => void): void };
@@ -74,11 +75,14 @@ function setState(next: LinkState): void {
 }
 
 let hasOpened = false;
+/** Where the app serves the artifact pages (`http://127.0.0.1:<port>/`); null from an app that doesn't. */
+let artifactBase: string | null = null;
 
 export const panelLink = {
   state: () => state,
   /** Whether the app has opened the connection at least once (the chat has been shown). */
   hasOpened: () => hasOpened,
+  artifactBase: () => artifactBase,
   onState(listener: (state: LinkState) => void): () => void {
     stateListeners.add(listener);
     return () => void stateListeners.delete(listener);
@@ -127,6 +131,7 @@ export function panelTransport(): ReconnectingTransport {
       if ('rpc' in message) return messageHandlers.forEach((fn) => fn(message.rpc as RpcMessage));
       if (message.state === 'open') {
         clearTimeout(timer);
+        artifactBase = message.artifacts ?? null;
         open = true;
         setState({ kind: 'open' });
         for (const m of queue.splice(0)) current.postMessage({ rpc: m });

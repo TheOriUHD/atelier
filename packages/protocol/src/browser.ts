@@ -209,6 +209,11 @@ export interface BrowserPanelEnvelope {
     id: string;
     open?: true;
     opened?: true;
+    /**
+     * With `opened`: where the app serves the pages that show artifacts and inline visuals to the panel
+     * (`http://127.0.0.1:<port>/`). Extension pages may not run their scripts, so the app serves them, as it does to its window.
+     */
+    artifacts?: string;
     close?: true;
     closed?: true;
     problem?: string;
@@ -224,6 +229,14 @@ export interface PanelReveal {
   session?: string;
   settings?: string;
 }
+
+/**
+ * A stored file (a picture, a video) for the panel, which can't reach the app's `atelier-blob:` files: a JSON-RPC
+ * request the app answers itself with `{ mime, dataBase64 }`, never passed to the backend.
+ */
+export const PANEL_BLOB_METHOD = 'panel.blob';
+/** The largest file the panel gets this way (its base64, in parts, has to fit the browser's 64 MB extension message). */
+export const PANEL_BLOB_MAX = 32 * 1024 * 1024;
 
 /** Characters of a message's JSON in one part (escaped, at most 6 bytes each: well under the browser's 1 MB). */
 export const PANEL_PART = 120_000;

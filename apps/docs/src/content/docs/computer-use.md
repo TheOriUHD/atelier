@@ -181,8 +181,10 @@ effort, and dictation, and replies, steps, questions and permission cards show a
 
 The chats are ordinary chats, in the app's sidebar like any other. The panel needs the Atelier app running and signed
 in, works the same with a server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel.
-Settings, providers, your account and folders stay in the app: the panel can't change them. Pictures and artifacts in a
-chat open in the app. In Firefox the button opens Firefox's sidebar with the same panel.
+Settings, providers, your account and folders stay in the app: the panel can't change them. Pictures, artifacts and
+visuals show in the panel as in the app (an artifact covers the panel; **×** closes it). The first time you dictate in
+the panel, a tab opens that asks for the microphone, because a side panel can't show the browser's question; allow it
+there, then dictate again. In Firefox the button opens Firefox's sidebar with the same panel.
 
 ### Atelier for Firefox
 

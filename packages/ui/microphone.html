@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atelier: the microphone</title>
+  </head>
+  <body class="bg-bg text-fg">
+    <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-8">
+      <h1 class="text-title font-semibold">Dictation in the side panel</h1>
+      <p id="status" class="text-body text-fg-secondary" role="status"></p>
+      <button id="again" type="button" hidden class="self-start rounded-md bg-fill-primary px-3 py-1.5 text-body font-medium text-on-primary hover:bg-fill-primary-hover">Ask again</button>
+    </main>
+    <script type="module" src="./src/panel/microphone-page.ts"></script>
+  </body>
+</html>

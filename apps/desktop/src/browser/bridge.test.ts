@@ -3,8 +3,8 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BROWSER_EXTENSION_IDS, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, FIREFOX_EXTENSION_ID } from '@atelier/protocol';
-import { browserHomes, hostManifest, hostScript, panelGate, panelParts, startBrowserBridge, type BrowserBridge } from './bridge.ts';
+import { BROWSER_EXTENSION_IDS, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, FIREFOX_EXTENSION_ID, PANEL_BLOB_MAX } from '@atelier/protocol';
+import { answerBlob, browserHomes, hostManifest, hostScript, panelGate, panelParts, startBrowserBridge, type BrowserBridge } from './bridge.ts';
 import { frame, readFrames } from './host.ts';
 
 const dirs: string[] = [];
@@ -269,6 +269,8 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
         return { post: (m) => void link.posted.push(m), close: () => void (link.closed = true) };
       },
       revealFromPanel: (reveal) => void revealed.push(reveal),
+      readBlob: async (sha) => (sha === 'a'.repeat(64) ? { mime: 'image/png', bytes: new Uint8Array([1, 2, 3]) } : undefined),
+      artifactBase: async () => 'http://127.0.0.1:5555/',
     });
     bridges.push(bridge);
     const token = readFileSync(join(config, 'run', 'browser.token'), 'utf8');
@@ -289,7 +291,8 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
 
     send({ panel: { id: 'p1', open: true } });
     await until(() => heard.length > 0);
-    expect(heard.shift()).toEqual({ panel: { id: 'p1', opened: true } });
+    // Opened, with where the app serves the artifact pages.
+    expect(heard.shift()).toEqual({ panel: { id: 'p1', opened: true, artifacts: 'http://127.0.0.1:5555/' } });
     expect(links).toHaveLength(1);
 
     // A chat's call goes through; a refused one is answered here and never reaches the backend.
@@ -298,6 +301,16 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
     await until(() => heard.length > 0 && links[0]!.posted.length > 0);
     expect(links[0]!.posted).toEqual([{ jsonrpc: '2.0', id: 1, method: 'chat.send', params: { sessionId: 's', parts: [] } }]);
     expect(heard.shift()).toEqual({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 2, error: { code: -32601, message: expect.stringContaining('settings.set') } } } });
+
+    // A stored file: the app answers itself, the backend never hears it.
+    send({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 'b1', method: 'panel.blob', params: { sha256: 'a'.repeat(64) } } } });
+    send({ panel: { id: 'p1', message: { jsonrpc: '2.0', id: 'b2', method: 'panel.blob', params: { sha256: 'b'.repeat(64) } } } });
+    await until(() => heard.length >= 2);
+    expect(heard.splice(0, 2)).toEqual([
+      { panel: { id: 'p1', message: { jsonrpc: '2.0', id: 'b1', result: { mime: 'image/png', dataBase64: 'AQID' } } } },
+      { panel: { id: 'p1', message: { jsonrpc: '2.0', id: 'b2', error: { code: -32004, message: expect.any(String) } } } },
+    ]);
+    expect(links[0]!.posted).toHaveLength(1);
 
     // From the backend: answers and events go on, a long one in parts.
     links[0]!.deliver({ jsonrpc: '2.0', id: 1, result: { userMessageId: 'm' } });
@@ -341,5 +354,16 @@ describe('Atelier for Chrome: the side panel’s connection', () => {
     client.destroy();
     await until(() => links[2]!.closed);
     expect(links[2]!.closed).toBe(true);
+  });
+});
+
+describe('stored files for the side panel', () => {
+  const file = (bytes: number) => async () => ({ mime: 'video/mp4', bytes: new Uint8Array(bytes) });
+  it('sends a file’s bytes, and refuses a bad name, a missing file and one too large', async () => {
+    expect(await answerBlob({ id: 1, params: { sha256: 'c'.repeat(64) } }, file(2))).toEqual({ jsonrpc: '2.0', id: 1, result: { mime: 'video/mp4', dataBase64: 'AAA=' } });
+    expect(await answerBlob({ id: 2, params: { sha256: '../etc' } }, file(2))).toMatchObject({ id: 2, error: { code: -32602 } });
+    expect(await answerBlob({ id: 3, params: { sha256: 'c'.repeat(64) } }, async () => undefined)).toMatchObject({ id: 3, error: { code: -32004 } });
+    expect(await answerBlob({ id: 4, params: { sha256: 'c'.repeat(64) } }, file(PANEL_BLOB_MAX + 1))).toMatchObject({ id: 4, error: { code: -32005 } });
+    expect(await answerBlob({ id: 5, params: { sha256: 'c'.repeat(64) } }, undefined)).toMatchObject({ id: 5, error: { code: -32601 } });
   });
 });

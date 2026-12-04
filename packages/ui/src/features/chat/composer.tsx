@@ -21,6 +21,7 @@ import { Waveform } from '../dictation/waveform.tsx';
 import '../dictation/dictation.css';
 import { useDictation, type DictationProblem, type GettingReady } from '../dictation/use-dictation.ts';
 import { useMacSpeech, usePrefersAtelierModel } from '../dictation/transports.ts';
+import { askForPanelMicrophone } from '../../panel/microphone.ts';
 
 export interface ComposerHandle {
   /** Replaces the draft (e.g. with a message rewound to) and focuses the box. */
@@ -856,6 +857,11 @@ function DictationNotice({ problem, onClose }: { problem: DictationProblem; onCl
         {problem.help === 'microphone-settings' && desktop?.microphone && (
           <button type="button" onClick={() => void desktop?.microphone?.openSettings()} className="rounded-xs font-medium underline-offset-2 outline-none hover:underline focus-ring">
             Open microphone settings
+          </button>
+        )}
+        {problem.help === 'extension-microphone' && (
+          <button type="button" onClick={askForPanelMicrophone} className="rounded-xs font-medium underline-offset-2 outline-none hover:underline focus-ring">
+            Allow the microphone
           </button>
         )}
         {problem.help === 'settings' && problem.fix && <FixInSettings page={problem.fix.replace(/^settings\//, '')} />}

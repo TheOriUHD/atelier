@@ -686,7 +686,11 @@ function fromApp(panel: BrowserPanelEnvelope['panel']): void {
     if (panel.opened) port?.postMessage({ panel: { id: panel.id, close: true } } satisfies BrowserPanelEnvelope);
     return;
   }
-  if (panel.opened) to.postMessage({ state: 'open' } satisfies WorkerToPanel);
+  if (panel.opened) {
+    // Where the app serves the artifact pages: only ever its own address on this computer.
+    const artifacts = typeof panel.artifacts === 'string' && /^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(panel.artifacts) ? panel.artifacts : undefined;
+    to.postMessage({ state: 'open', ...(artifacts ? { artifacts } : {}) } satisfies WorkerToPanel);
+  }
   else if (panel.closed) {
     partial.delete(panel.id);
     to.postMessage({ state: 'closed', ...(panel.problem ? { problem: panel.problem } : {}) } satisfies WorkerToPanel);

@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RpcError, RpcErrorCode, type DictationStatus } from '@atelier/protocol';
 import { desktop } from '../../lib/platform.ts';
+import { inExtension } from '../../panel/link.ts';
+import { panelMicrophoneReady } from '../../panel/microphone.ts';
 import { describeError, errorCode, rpc } from '../../lib/rpc.ts';
 import { MicrophoneError, startCapture, type Capture } from './capture.ts';
 import { savedMicrophone } from './microphones.ts';
@@ -15,7 +17,7 @@ export type DictationPhase = 'idle' | 'starting' | 'listening' | 'finishing';
 export interface DictationProblem {
   message: string;
   /** What helps: the system's microphone settings, Atelier's settings (`fix` is the page), or nothing. */
-  help: 'microphone-settings' | 'settings' | null;
+  help: 'microphone-settings' | 'settings' | 'extension-microphone' | null;
   fix?: string;
   /** `info`: good news (the speech model is ready), not a failure. */
   tone?: 'info';
@@ -74,6 +76,8 @@ function joinSamples(parts: readonly Int16Array[]): Int16Array {
 }
 
 export function problemOf(error: unknown): DictationProblem {
+  if (error instanceof MicrophoneError && error.kind === 'denied' && inExtension)
+    return { message: error.message, help: 'extension-microphone' };
   if (error instanceof MicrophoneError)
     return error.kind === 'denied' && desktop?.microphone
       ? { message: `${error.message} Allow it in your system’s privacy settings, then try again.`, help: 'microphone-settings' }
@@ -341,6 +345,8 @@ export function useDictation(options: DictationOptions): Dictation {
     };
     // macOS asks once for the app; the browser asks for the page in getUserMedia.
     if (desktop?.microphone && !(await desktop.microphone.ask().catch(() => true))) return fail(new MicrophoneError('denied', 'Atelier isn’t allowed to use the microphone.'));
+    // The browser's side panel can't ask: a tab of the extension does (panel/microphone.ts).
+    if (inExtension && !(await panelMicrophoneReady())) return fail(new MicrophoneError('denied', 'Allow the microphone in the tab that just opened, then dictate again.'));
     if (r.over) return fail(null);
     // The microphone first: however long the person takes to allow it, no speech service waits idle meanwhile.
     try {

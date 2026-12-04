@@ -14,6 +14,8 @@ import {
   BROWSER_HOST_NAME,
   BROWSER_PROTOCOL_VERSION,
   FIREFOX_EXTENSION_ID,
+  PANEL_BLOB_MAX,
+  PANEL_BLOB_METHOD,
   PANEL_PART,
   panelMayCall,
   type BrowserInput,
@@ -152,6 +154,23 @@ export interface BridgeOptions {
   openPanel?: (deliver: (message: unknown) => void, ended: () => void) => PanelLink | string;
   /** A side panel asks the app's window to show a chat or a settings page. */
   revealFromPanel?: (reveal: PanelReveal) => void;
+  /** A stored file for a side panel (PANEL_BLOB_METHOD): its bytes and type, or undefined when there is none. */
+  readBlob?: (sha256: string) => Promise<{ mime: string; bytes: Uint8Array } | undefined>;
+  /** Where the app serves the artifact and inline visual pages to side panels (started on the first panel), if it does. */
+  artifactBase?: () => Promise<string | undefined>;
+}
+
+/** The app's answer to a panel's PANEL_BLOB_METHOD request: the file, or a JSON-RPC error. */
+export async function answerBlob(request: { id?: unknown; params?: unknown }, readBlob: BridgeOptions['readBlob']): Promise<object> {
+  const id = request.id ?? null;
+  const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
+  const sha = (request.params as { sha256?: unknown } | undefined)?.sha256;
+  if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) return fail(-32602, 'A stored file is named by its sha256.');
+  if (!readBlob) return fail(-32601, 'This Atelier app can’t show its files in the browser.');
+  const blob = await readBlob(sha).catch(() => undefined);
+  if (!blob) return fail(-32004, 'That file isn’t stored here.');
+  if (blob.bytes.byteLength > PANEL_BLOB_MAX) return fail(-32005, 'That file is too large to show in the browser: open the chat in the Atelier app.');
+  return { jsonrpc: '2.0', id, result: { mime: blob.mime, dataBase64: Buffer.from(blob.bytes).toString('base64') } };
 }
 
 /** One side panel's connection to the backend. */
@@ -269,7 +288,13 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
         }
         if (typeof link === 'string') return toPanel(id, { closed: true, problem: link });
         panels.set(id, link);
-        return toPanel(id, { opened: true });
+        const opened = link;
+        void (options.artifactBase?.() ?? Promise.resolve(undefined))
+          .catch(() => undefined)
+          .then((artifacts) => {
+            if (panels.get(id) === opened) toPanel(id, { opened: true, ...(artifacts ? { artifacts } : {}) });
+          });
+        return;
       }
       const link = panels.get(id);
       if (panel.close) {
@@ -286,6 +311,13 @@ export function startBrowserBridge(options: BridgeOptions): BrowserBridge {
       }
       if (!('message' in panel)) return;
       if (!link) return toPanel(id, { closed: true });
+      const asked = panel.message as { method?: unknown } | null;
+      if (asked && typeof asked === 'object' && asked.method === PANEL_BLOB_METHOD) {
+        void answerBlob(asked as { id?: unknown; params?: unknown }, options.readBlob).then((answer) => {
+          if (panels.get(id) === link) for (const part of panelParts(answer)) toPanel(id, part);
+        });
+        return;
+      }
       const gate = panelGate(panel.message);
       if (gate.pass) link.post(panel.message);
       else if (gate.refusal) toPanel(id, { message: gate.refusal });

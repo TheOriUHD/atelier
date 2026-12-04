@@ -16,6 +16,6 @@ export default defineConfig({
     // An extension page may run only its own scripts: no inline ones, no module preload helper written into the page.
     modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 4000,
-    rollupOptions: { input: { panel: 'panel.html' } },
+    rollupOptions: { input: { panel: 'panel.html', microphone: 'microphone.html' } },
   },
 });

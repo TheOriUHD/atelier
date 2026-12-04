@@ -2,7 +2,8 @@
  * Surface-specific plumbing: how the UI reaches the backend and how blobs are addressed.
  * Desktop talks over a MessagePort brokered by the preload; web uses a reconnecting WebSocket.
  */
-import { inExtension, panelTransport } from '../panel/link.ts';
+import { inExtension, panelLink, panelTransport } from '../panel/link.ts';
+import { loadPanelBlob, panelBlobUrl } from '../panel/blobs.ts';
 import { APP, type AppTier, type BrowserStatus, type ComputerApp, type ComputerSettings, type ComputerStatus, type DeviceLending, type RpcMessage, type Transport } from '@atelier/protocol';
 
 export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'lock' | 'report-issue' | 'request-feature';
@@ -268,6 +269,8 @@ export const os: string = desktop?.platform ?? (navigator.userAgent.includes('Ma
 export const isMac = os === 'darwin';
 
 export function blobUrl(sha256: string): string {
+  // The browser extension's side panel gets files from the app (panel/blobs.ts).
+  if (inExtension) return panelBlobUrl(sha256);
   return surface === 'desktop' ? `${APP.scheme}-blob://${sha256}` : new URL(`api/blobs/${sha256}`, document.baseURI).toString();
 }
 
@@ -278,13 +281,16 @@ export async function saveBlob(sha256: string, name: string): Promise<void> {
     return;
   }
   const link = document.createElement('a');
-  link.href = blobUrl(sha256);
+  link.href = inExtension ? ((await loadPanelBlob(sha256)) ?? '#') : blobUrl(sha256);
   link.download = name;
   link.click();
 }
 
 /** The sandboxed artifact page. Packaged desktop builds serve it from its own scheme; dev and web use a sibling path. */
 export function artifactRuntimeUrl(): string {
+  // The side panel: the app serves these pages on 127.0.0.1 (apps/desktop/src/browser/artifact-pages.ts).
+  // An app too old to serve them leaves the frame on a page of the extension that isn't there.
+  if (inExtension) return new URL('artifact-runtime/index.html', panelLink.artifactBase() ?? `${location.origin}/no-artifact-pages/`).toString();
   return location.protocol === 'app:'
     ? `${APP.scheme}-artifact://ui/artifact-runtime/index.html`
     : new URL('artifact-runtime/index.html', document.baseURI).toString();
