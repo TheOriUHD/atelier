@@ -75,7 +75,7 @@ How it works
 Signed in to an Atelier server, the browser becomes one of your devices there: your Atelier sessions from your phone or
 another computer can do web tasks in it, with no app running on this computer (a switch in its settings turns that off).
 
-Requires the Atelier desktop app 0.10.7 or later (macOS, Windows or Linux) from https://atelierhq.dev, or an Atelier
+Requires the Atelier desktop app 0.10.16 or later (macOS, Windows or Linux) from https://atelierhq.dev, or an Atelier
 server to sign in to.
 
 **Categories:** Other; Tabs
@@ -144,7 +144,7 @@ desktop app isn't running. No new permissions.
 
 Atelier for Firefox is the browser side of the Atelier desktop app (https://atelierhq.dev, source:
 https://github.com/TheOriUHD/atelier, folder apps/browser-extension). It does nothing on its own: it connects through
-native messaging to the host `dev.atelier.browser`, which the Atelier desktop app (0.10.7 or later) registers for
+native messaging to the host `dev.atelier.browser`, which the Atelier desktop app (0.10.16 or later) registers for
 Firefox, and runs the calls the app sends, only in tabs it opened itself and in a tab the person shares from its sidebar.
 The sidebar (panel.html, assets/) is the Atelier app's own chat interface (React, built by vite): its messages go over the
 same native messaging port to the desktop app, which refuses from it anything about the account, settings, keys and
@@ -170,7 +170,7 @@ https://demo.atelierhq.dev with the reviewer login given in the review's notes f
 opens, then write a chat on https://demo.atelierhq.dev in another window and ask "Open example.com and tell me what the
 page says": the add-on opens the page in a background tab of this browser.
 
-To try it with the app: install Atelier from https://atelierhq.dev/download/ (0.10.7 or later; until 0.10.7 is out, set Settings › System ›
+To try it with the app: install Atelier from https://atelierhq.dev/download/ (0.10.16 or later; until 0.10.16 is out, set Settings › System ›
 Update channel to Beta), turn on Settings › Computer use › Enable computer use, add a model provider, then ask in a chat "Open example.com and
 tell me what the page says". The add-on opens a background tab in an orange group named after the chat, reads the page,
 and the answer comes back in the app.

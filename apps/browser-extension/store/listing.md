@@ -41,7 +41,7 @@ How it works
 Signed in to an Atelier server, the browser becomes one of your devices there: your Atelier sessions from your phone or
 another computer can do web tasks in it, with no app running on this computer (a switch in its settings turns that off).
 
-Requires the Atelier desktop app (macOS, Windows or Linux) from https://atelierhq.dev, or an Atelier server to sign in
+Requires the Atelier desktop app 0.10.16 or later (macOS, Windows or Linux) from https://atelierhq.dev, or an Atelier server to sign in
 to. Works in Chrome, Brave, Edge and Arc.
 
 **Homepage:** https://atelierhq.dev
