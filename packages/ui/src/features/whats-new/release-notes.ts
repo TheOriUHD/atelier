@@ -2,7 +2,7 @@ import { compareVersions } from '@atelier/protocol';
 // Clips are recorded from the real apps on throwaway data: apps/cli/scripts/record-clip.ts (see media/README.md).
 import cliClip from './media/atelier-cli.mp4';
 import cliPoster from './media/atelier-cli.jpg';
-import { PanelRight, AppWindow, Bell, Blocks, Bug, CircleStop, Lightbulb, ListChecks, Eye, Globe, Bot, Cloud, FileDiff, Film, FolderInput, GitBranch, History, Monitor, Link, Clock, Cpu, FileText, Gauge, Images, Keyboard, KeyRound, ListX, Mic, MessageSquareText, MessagesSquare, MousePointerClick, Network, Plug, RefreshCw, Repeat2, Server, ShieldCheck, Signpost, SlidersHorizontal, SquareTerminal, Timer, Users, Volume2, Wifi, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bell, Blocks, Bug, CircleStop, Lightbulb, ListChecks, Eye, Globe, Bot, Cloud, FileDiff, Film, FolderInput, GitBranch, History, Monitor, Link, Clock, Cpu, FileText, Gauge, Images, Keyboard, KeyRound, ListX, Mic, MessageSquareText, MessagesSquare, MousePointerClick, Network, Plug, RefreshCw, Repeat2, Server, ShieldCheck, Signpost, SlidersHorizontal, SquareTerminal, Timer, Users, Volume2, Wifi, type LucideIcon } from 'lucide-react';
 
 /**
  * A clip or picture that shows a larger feature off: it takes the dialog's full width above the feature's title. Clips are
@@ -37,27 +37,6 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
-  {
-    version: '0.10.16',
-    intro: 'Atelier in your browser’s side panel, and your browser as a device of your server.',
-    highlights: [
-      {
-        icon: PanelRight,
-        title: 'Atelier next to the page',
-        body: 'Atelier for Chrome and Firefox open Atelier in the browser’s side panel: the app’s own chat, with files, the permission mode, the model and dictation, kept simple there. Each tab keeps its own chat, and sending from the panel lets the chat read and act in that tab. The tab goes in an orange Atelier group that takes the chat’s name; closed without a message, the group goes again.',
-      },
-      {
-        icon: Globe,
-        title: 'Your browser, from any device',
-        body: 'Sign the extension in to your Atelier server in its settings, no desktop app needed on that computer. Your chats from your phone or another computer can then do web tasks in that browser, in tabs of their own. The toolbar button shows when one does, and Stop ends it.',
-      },
-    ],
-    also: [
-      'With both the desktop app and a server, ⋯ in the side panel chooses where the panel chats.',
-      'On a server, a desktop window’s messages say which computer they came from, so computer use picks that computer first.',
-      'A desktop app too old for the side panel now says to update it, instead of showing no models.',
-    ],
-  },
   {
     version: '0.10.15',
     intro: 'Your Claude plan as a provider, tasks that get finished, and a round of fixes.',
