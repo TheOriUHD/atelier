@@ -107,7 +107,7 @@ function zip(file, cwd, entries = ['.']) {
 export function lockfileFor(lock, members) {
   const start = lock.indexOf('\nimporters:\n');
   const end = lock.indexOf('\npackages:\n');
-  const blocks = lock.slice(start + '\nimporters:\n'.length, end).split(/\n(?=  \S)/);
+  const blocks = lock.slice(start + '\nimporters:\n'.length, end).split(/\n(?= {2}\S)/);
   const kept = blocks.filter((block) => members.includes(block.trim().split(':')[0]));
   return `${lock.slice(0, start)}\nimporters:\n\n  .: {}\n\n${kept.map((b) => b.replace(/^\n+|\n+$/g, '')).join('\n\n')}\n${lock.slice(end)}`;
 }
