@@ -23,7 +23,7 @@ test('a terminal signs in when someone signed in approves its code on #/link', a
     await page.goto(`/#/link?code=${start.code}`);
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in Atelier CLI on e2e-box · terminal?' })).toBeVisible();
-    await expect(page.getByText('Only approve a terminal you just started yourself')).toBeVisible();
+    await expect(page.getByText('Only approve a terminal you just started signing in yourself')).toBeVisible();
     await page.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByRole('heading', { name: 'Your terminal is signed in' })).toBeVisible();
 
