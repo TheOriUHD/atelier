@@ -97,6 +97,9 @@ function connect(): void {
     void answer(current, message as BrowserRequest);
   });
   current.onDisconnect.addListener(() => {
+    // Read, so Chrome doesn't list "Native host has exited" as an error each time the app isn't running (it is expected:
+    // the alarm tries again).
+    void ext.runtime.lastError;
     if (port === current) port = null;
     if (appHeard) void ext.storage.session.set({ appState: { connected: false } }).catch(() => undefined);
     appHeard = false;
@@ -1194,6 +1197,7 @@ ext.runtime.onConnect.addListener((panel) => {
     }
   });
   panel.onDisconnect.addListener(() => {
+    void ext.runtime.lastError;
     panels.delete(id);
     partial.delete(id);
     clearTimeout(panelRetry.get(id));
