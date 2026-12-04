@@ -212,7 +212,7 @@ export function panelGate(message: unknown): { pass: true } | { pass: false; ref
   const request = typeof m.id === 'number' || typeof m.id === 'string';
   if (!request) return { pass: m.method === '$/cancel' };
   if (panelMayCall(m.method)) return { pass: true };
-  return { pass: false, refusal: { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `${m.method} isn't available from the browser's side panel.` } } };
+  return { pass: false, refusal: { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `${m.method}: open Atelier itself to do this (the browser's side panel can't).` } } };
 }
 
 /** How often, at most, the host is registered again while no browser is connected (one installed since the app started). */

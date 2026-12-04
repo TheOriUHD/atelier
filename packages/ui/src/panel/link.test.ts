@@ -76,4 +76,22 @@ describe('the side panel’s connection through the extension', () => {
     ports[1]!.message({ state: 'open' });
     expect(reconnects).toHaveBeenCalledOnce();
   });
+
+  it('says to update the app when an app from before this panel refuses its calls', async () => {
+    const ports = fakeExtension();
+    const { panelLink, panelTransport } = await import('./link.ts');
+    const transport = panelTransport();
+    const heard: unknown[] = [];
+    transport.onMessage((m) => heard.push(m));
+    ports[0]!.message({ state: 'open' });
+    // Today's app words its refusal differently: that one goes to the call, as any error.
+    const today = { jsonrpc: '2.0', id: 1, error: { code: -32601, message: "settings.set: open Atelier itself to do this (the browser's side panel can't)." } };
+    ports[0]!.message({ rpc: today });
+    expect(heard).toEqual([today]);
+    expect(panelLink.state()).toEqual({ kind: 'open' });
+    // 0.10.16-beta.1's.
+    ports[0]!.message({ rpc: { jsonrpc: '2.0', id: 2, error: { code: -32601, message: "models.list isn't available from the browser's side panel." } } });
+    expect(panelLink.state()).toMatchObject({ kind: 'closed', problem: expect.stringContaining('update the Atelier app') });
+    expect(heard).toHaveLength(1);
+  });
 });

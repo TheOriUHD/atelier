@@ -123,6 +123,14 @@ export const panelLink = {
   reveal: (reveal: PanelReveal) => send({ reveal }),
 };
 
+const OLDER_APP = 'This Atelier app is older than the browser panel: update the Atelier app (Settings › System).';
+
+/** The refusal an app older than this panel sends for a call it doesn't let the panel make (today's app words it differently). */
+export function olderApp(rpc: unknown): boolean {
+  const error = (rpc as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  return error?.code === -32601 && typeof error.message === 'string' && /isn't available from the browser's side panel/.test(error.message);
+}
+
 /** The backend connection over the worker: queued until the app has opened it, reopened when the worker comes back. */
 export function panelTransport(): ReconnectingTransport {
   const messageHandlers = new Set<(m: RpcMessage) => void>();
@@ -154,7 +162,12 @@ export function panelTransport(): ReconnectingTransport {
     }, OPEN_TIMEOUT_MS);
     current.onMessage.addListener((raw) => {
       const message = raw as WorkerToPanel;
-      if ('rpc' in message) return messageHandlers.forEach((fn) => fn(message.rpc as RpcMessage));
+      if ('rpc' in message) {
+        // An app from before this panel (0.10.16-beta.1) answers most of its calls with this refusal: the chat would
+        // show no models and nothing else. Say what helps instead.
+        if (olderApp(message.rpc)) return down({ kind: 'closed', problem: OLDER_APP });
+        return messageHandlers.forEach((fn) => fn(message.rpc as RpcMessage));
+      }
       if (message.state === 'open') {
         clearTimeout(timer);
         artifactBase = message.artifacts ?? null;
