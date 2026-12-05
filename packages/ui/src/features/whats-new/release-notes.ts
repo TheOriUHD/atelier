@@ -39,17 +39,12 @@ export interface ReleaseNotes {
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
     version: '0.10.18',
-    intro: 'Loops and goals in chats, and documentation checked line by line against the code.',
+    intro: 'A fix release: two commands that only worked in Code now work in chats.',
     highlights: [
       {
         icon: Repeat,
-        title: '/loop and /goal in chats',
-        body: 'A chat now takes /loop, which sends a prompt again every interval, and a chat that works in a folder takes /goal, which keeps it working until something is true. Both were promised in the docs and only worked in Code.',
-      },
-      {
-        icon: FileText,
-        title: 'Docs you can rely on',
-        body: 'Every page of the documentation was read against the code and corrected, most of all the security, privacy and data pages. There are new pages for the iPhone and iPad app and for the browser extension.',
+        title: '/loop and /goal work in chats',
+        body: 'Neither command is new, but in a chat their text was sent to the model as a message. /loop now works in any chat that isn’t temporary, and /goal in a chat that works in a folder, as they already did in Code.',
       },
     ],
     also: [
