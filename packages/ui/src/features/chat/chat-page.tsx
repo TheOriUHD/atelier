@@ -32,7 +32,7 @@ import { useSessionSend } from './outbox.tsx';
 import { ModelPicker } from './model-picker.tsx';
 import { PlanLimitWarning } from './plan-usage.tsx';
 import { ContextButton } from '../code/context-popover.tsx';
-import { ScrollToBottom, SessionHeader, clearCommand, modelCommand, useFollowScroll } from './session-view.tsx';
+import { GoalBar, ScrollToBottom, SessionHeader, clearCommand, goalCommand, loopCommand, modelCommand, useFollowScroll } from './session-view.tsx';
 import { Transcript } from './transcript.tsx';
 import { useSessionConnectors } from './connector-switches.ts';
 import { useSessionImageModel } from './image-model.ts';
@@ -193,13 +193,16 @@ export function ChatPage() {
               readOnly={coopReadOnly(coop)}
               answerModels={answerModels}
               onTyping={coop.shared ? coop.typing : undefined}
-              above={coop.shared ? <CoopTyping live={live} coop={coop} /> : undefined}
+              above={coop.shared ? <CoopTyping live={live} coop={coop} /> : unified && session?.goal ? <GoalBar sessionId={sessionId} goal={session.goal} /> : undefined}
               streaming={streaming}
               commands={coopCommands(coop, [
                 clearCommand(() =>
                   void (temporary ? navigate({ to: '/', search: { temporary: true } }) : session?.projectId ? navigate({ to: '/projects/$projectId', params: { projectId: session.projectId } }) : navigate({ to: '/' })),
                 ),
                 modelCommand(() => setPickingModel(true)),
+                // A chat that isn't temporary takes loops, and with a folder a goal, as a Code session does.
+                ...(unified ? [loopCommand(sessionId, () => listLoops(live.tasks))] : []),
+                ...(unified && workspace ? [goalCommand(sessionId, session?.goal, (text) => sending.send(text))] : []),
                 btwCommand((question) => {
                   useUi.getState().closeArtifact();
                   sidePanel.setOpen(true);
@@ -242,4 +245,11 @@ export function ChatPage() {
     </WorkspaceRoot.Provider>
     </CoopContext.Provider>
   );
+}
+
+/** `/loop` alone: the loops are listed under Background beside the task, so the toast only says how many run. */
+function listLoops(tasks: readonly { kind: string; status: string }[]): void {
+  const loops = tasks.filter((t) => t.kind === 'loop' && t.status === 'running').length;
+  if (!loops) toast('No loops are running in this chat.', { description: 'Start one with /loop 5m and what to send.' });
+  else toast(loops === 1 ? 'One loop is running.' : `${loops} loops are running.`, { description: 'They are listed under Background, with Stop.' });
 }

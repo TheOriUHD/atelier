@@ -29,9 +29,11 @@ Admins decide what the list contains; other accounts only receive the visible mo
 | Where | It starts on |
 |---|---|
 | **Chat** | Your **Default model** in **Settings › General**, if it is still visible. Otherwise the admin's **Default model for everyone**, otherwise the first visible model. A chat in a folder starts the same way. |
-| **Code** | The admin's **Default model for everyone**, otherwise the first visible model. |
+| **Code** | The model you last picked in Code, if it is still visible. Otherwise the admin's **Default model for everyone**, otherwise the first visible model. |
 
 The **Default model** in Settings › General is yours alone and applies to new chats (unset: "Server default (*model name*)").
+Picking a model in a chat changes it too, and picking one in Code is remembered for Code, while **Start with the model I
+used last** is on, which it is by default (see [The model you used last](#the-model-you-used-last)).
 The admin's **Default model for everyone** (unset: "First available model") is under **Settings › Admin › Models › Defaults**.
 
 A default can also be set for Code alone in the settings file (`models.defaults.code`); it wins over **Default model
@@ -89,7 +91,7 @@ Each model is one row:
 | Column | What it does |
 |---|---|
 | Name | Editable in place; **Enter** or leaving the field saves. Empty restores the detected name. |
-| **Context** | The context window in tokens (for example `32K`, `200K`, `1M`). Under it, a provider with a memory budget says where the calculation stands: **Calculated**, **Doesn't fit the budget**, **mamba9 not supported** (the architecture's name), **Size unknown** or **Not applicable** (see [Context length](#context-length)). Hover it for the reason. |
+| **Context** | The context window in tokens (for example `32K`, `200K`, `1M`). Under it, a provider with a memory budget says where the calculation stands: **Calculated**, **Doesn't fit the budget**, **mamba9 not supported** (the architecture's name), **Metadata unreadable**, **Size unknown**, **Not applicable** or **Not calculated** (see [Context length](#context-length)). Hover it for the reason. |
 | **Capabilities** | **Tools**, **Prompted tools**, **No tools**; **Vision**; **Reasoning**; **Free**. |
 | Star | Favorite: sorts first in the picker. |
 | **Visible** | Whether the model appears in the picker. Hiding deletes nothing. |
@@ -130,7 +132,8 @@ Use it after pulling a new model, changing a memory budget, or restarting a mode
 
 Saving writes each changed field to the settings file under `models.overrides["provider/model"]`; clearing a field removes
 it. A model's name, **Visible** and star are overrides too (`displayName`, `hidden`, `favorite`), and the file also accepts
-`order` (a number; models sort by it after favorites, default 1000), which the page does not offer.
+`order` (a number; models sort by it after favorites, default 1000), which the page does not offer. It still accepts the
+older `promptTier` (`full` or `compact`) as well; `promptSize` wins when both are set.
 
 An override wins over what the provider reports and over Atelier's built-in knowledge. There is no override for the kind
 of reasoning a model has or for PDF support. Prices are set in **Settings › Usage › Prices** (see [Cost](/providers/#cost)).
@@ -148,7 +151,9 @@ built-in **catalog** (for Anthropic, OpenAI and Mistral ids, which do not descri
 | Anthropic | `/v1/models` `max_input_tokens`, else the catalog, else 200,000 | `/v1/models` `max_tokens`, else the catalog, else 32,000 | Native | `/v1/models` capabilities, else the catalog | Effort levels, or thinking budgets on 4.5 and older |
 | OpenAI | The catalog by id (for example 1,050,000 for GPT-6 and GPT-5.5, 400,000 for GPT-5.2), else 128,000 | The catalog, else 16,384 | Native | The catalog | The catalog's levels, none for GPT-4.x and GPT-4o |
 | ChatGPT Plan | Your account's `context_window`, else the catalog, else 272,000 | The catalog's, else 128,000 | Native | Yes for images; PDFs where the catalog says so | The catalog's levels, else the ones your account lists |
+| Claude Plan | What Claude Code reported after a reply, else the catalog, else 200,000 | What Claude Code reports, else the catalog, else 32,000 | Native | Yes, and PDFs | The levels Claude Code lists for the model; thinking budgets where it lists none |
 | GitHub Copilot | The model's window, capped by its prompt limit plus output | The model's output limit, else 16,384 | Native | The model's `vision` | The model's reported levels |
+| Shared with you | As the sharer's Atelier reports it | As the sharer's Atelier reports it | As reported | As reported | As reported |
 | Mistral, Mistral Vibe | `/v1/models` `max_context_length`, else the catalog, else 32,768 | The catalog's, else 32,768, never more than the context | Native; prompted if the list says the model has no function calling | The list's `vision` or the catalog's; PDFs for models with vision | The catalog's levels or on/off switch; High only for a reasoning model the catalog doesn't know |
 | A model added by id, or one not yet discovered | 200,000 for Anthropic and OpenAI, else 32,768 | 32,000 for those, else 8,192 | Native | Vision for those two only | Effort for those two only |
 
@@ -161,7 +166,7 @@ The context length is the number of tokens Atelier believes the model can hold. 
 
 - when **auto-compaction** happens (by default at 85% of the window, sooner if the reply would not fit), and how much room is
   kept free for the reply (at most a quarter of the window and 20,000 tokens);
-- the context ring in Code, whose popover (**Context window**) reads, for example, `25k / 32k (78%)`;
+- the context ring in Chat and Code, whose popover (**Context window**) reads, for example, `25k / 32k (78%)`;
 - for **Ollama**, the `num_ctx` Atelier sends with every request, which is how a bigger window is actually requested.
 
 For llama.cpp, LM Studio, vLLM and other servers Atelier only **reads** the window; it cannot change it. If you set a bigger
@@ -228,22 +233,27 @@ Every size tells the model to search the web when it is unsure, wherever web sea
 
 **Light** also holds the system prompt and tool list together to **16,000 characters**, because local servers often run
 with a 4k to 8k window. Over the budget, Atelier trims the skill list, then connector tool descriptions, then long
-instruction files. Eight tools are not offered at all (TaskStop, ChangeDirectory, SendMessage, ListSessions, MemoryView,
-ChatRead, Time, Usage), nor computer use's ComputerApps and OpenApp.
+instruction files. Nine tools are not offered at all (TaskStop, ChangeDirectory, SendMessage, ListSessions, MemoryView,
+ChatRead, Time, Usage, ArtifactState), nor computer use's ComputerApps and OpenApp.
 
 ### How the automatic choice works
 
-Atelier first decides whether a model is strong enough for the longer prompts. Anthropic and OpenAI models, ChatGPT Plan
-and GitHub Copilot are. Anything else is only when its id matches a known strong family:
+Atelier first decides whether a model is strong enough for the longer prompts. Anthropic and OpenAI models, ChatGPT Plan,
+Claude Plan and GitHub Copilot are. A model shared with you keeps what the sharer's Atelier decided. Anything else is only
+when its id is one Atelier knows from Anthropic or OpenAI (`gpt-5.5` through a router, say) or matches a known strong family:
 `deepseek-` v3, v4, r1, r2, chat or reasoner; `kimi-k2`; `qwen3` 235b, 480b, max or plus (and the coder variants);
 `glm-4.5` and later (not Air); `gpt-oss-120b`; `gemini-…-pro`; `grok-3` and later; `mistral-large`; `mistral-medium`;
 `mistral-vibe-cli-latest` (the main Mistral Vibe model); `zai-glm-5` (GLM 5.3 on Mistral); `claude-…`. Routed ids such
 as `vendor/model` are matched by the part after the last slash.
 
-- A model that isn't on that list gets **Light**. So `gpt-oss-20b` and mid-size Qwen3 models get Light, and so do Mistral
-  Small 4, Ministral 3, Codestral and Mistral Vibe Fast.
-- One exception: a model off the list whose context window is at least 64,000 tokens, and that isn't a budget line, gets
-  **Standard**. Light exists for small windows, and a local model with room follows the longer prompt better.
+- A model that isn't on that list gets **Light** while its context window is under 64,000 tokens. That is the usual case
+  on Ollama without a memory budget, so `gpt-oss-20b` and mid-size Qwen3 models get Light there.
+- A model off the list whose context window is at least 64,000 tokens gets **Standard**. Light exists for small windows,
+  and a model with room follows the longer prompt better. Ministral 3 and Codestral on Mistral get Standard this way, and
+  so does a local model that a memory budget or an override gives a window that large.
+- Budget lines keep **Light** whatever their window: ids with `mini`, `nano`, `micro`, `haiku`, `flash`, `lite`, `small`,
+  `tiny`, `air`, `instant`, `fast` or `luna` as a word of their own, when they are off the list. Mistral Small 4 and
+  Mistral Vibe Fast are two.
 - A model on the list gets **Standard**.
 - **Max** is never chosen automatically. In our tests it did not finish more tasks than Standard and was slower, so it
   is yours to switch on for a model where you find it helps.

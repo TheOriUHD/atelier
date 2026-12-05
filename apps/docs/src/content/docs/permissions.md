@@ -44,8 +44,9 @@ A session follows the default mode until you pick one. **Settings › Admin › 
 | Run a dangerous command (force push, `sudo`, `curl … \| sh` …) | Review | Asks, with a warning | Asks, with a warning | Refused | Runs |
 | Delete outside the folder (`rm -rf ~/projects`) | Asks | Asks, with a warning | Asks, with a warning | Refused | Runs |
 | Use a connector's tool | Review | Asks | Asks | Refused; asks if the connector calls the tool read-only | Runs |
-| Send a message to another session, stop a background task | Review | Asks | Asks | Refused | Runs |
-| WebSearch, WebFetch, Skill, Agent, BashOutput, ListSessions, Time, Usage | Runs | Runs | Runs | Runs | Runs |
+| Send a message to another of your sessions (SendMessage), stop a background command (KillShell) | Review | Asks | Asks | Refused | Runs |
+| Message its own sub-agent or its parent (SendMessage), stop the task's own background work (TaskStop) | Runs | Runs | Runs | Runs | Runs |
+| WebSearch, WebFetch, Skill, Agent, BashOutput, ListSessions, Time, Usage, Decide, ArtifactState | Runs | Runs | Runs | Runs | Runs |
 | TodoWrite, AskUser, ExitPlanMode, show an artifact | Runs | Runs | Runs | Runs | Runs |
 | Move the session to another folder (ChangeDirectory) | Asks | Asks | Asks | Asks | Asks |
 | Add an MCP server it was given to your connectors (AddConnector) | Asks | Asks | Asks | Asks | Asks |
@@ -53,24 +54,28 @@ A session follows the default mode until you pick one. **Settings › Admin › 
 | Take over the mouse and keyboard ([computer use](/computer-use/): FullControl) | Review, then asks | Asks | Asks | Asks | Asks |
 | Look at the screen: screenshots, scrolling, the app list ([computer use](/computer-use/)) | Runs; your whole screen: Review, once per turn | Runs | Runs | Screenshots run; scrolling refused | Runs |
 | Click, type, press keys, open apps (ComputerAction, OpenApp) | Review | Asks | Asks | Refused | Runs |
+| Work in web pages with the browser extension (Browser) | Runs | Runs | Runs | Refused | Runs |
+| Make an image, video or sound (GenerateImage, GenerateVideo, GenerateAudio) | Runs; a guest's in co-op: Review | Asks | Asks | Refused | Runs |
 | Anything a **deny** rule matches | Refused | Refused | Refused | Refused | Refused |
 | Anything an **ask** rule matches | Asks; a dangerous command: Review | Asks | Asks | Asks (only what Plan lets through) | Asks |
 | Anything an **allow** rule matches | Runs, except dangerous or unreadable commands, and broad rules are ignored | Runs, with the same exceptions | Runs, with the same exceptions | Refused if it changes anything | Runs |
 
 Plan mode refuses every Bash command, `git status` included. Dangerous commands are covered under [Dangerous commands](#dangerous-commands), and paths outside the folder under [Outside the folder](#outside-the-folder).
 
+The Browser tool ([Atelier for Chrome and Firefox](/computer-use/#web-pages-atelier-for-chrome)) works in tabs of its own and does not ask for each page or click. Its instructions have the model ask you before it pays, sends something, accepts terms or types a password, and that is an instruction to a model, not a check. To be asked about every step, add the ask rule `Browser`; the deny rule `Browser` refuses every call.
+
 ## The decision order
 
 For one tool call the engine checks these in order and stops at the first that decides. Hooks and the Auto reviewer come after it.
 
-1. **Deny rules.** A match refuses the call in every mode, Bypass included. For Bash, every command in the line is checked.
+1. **Deny rules.** A match refuses the call in every mode, Bypass included. For Bash, every command in the line is checked. Past the deny rules, two things run in every mode, Plan included: a message between an agent and its own sub-agent (in either direction), and TaskStop, which stops the task's own background work.
 2. **Plan mode.** Anything that is not read-only (and not TodoWrite, AskUser, ExitPlanMode, artifact, ChangeDirectory, AddConnector, ComputerAccess or FullControl) is refused.
 3. **Ask rules.** A match asks you, in every mode. In Auto it asks you, not the reviewer, except for a command on the [dangerous list](#dangerous-commands), which the reviewer decides.
 4. **Commands that can't be judged from their text** (command substitution, `eval`, and the rest of the list under [How commands are read](#how-commands-are-read)) ask, or go to the reviewer in Auto, even when an allow rule matches. Bypass skips this step.
 5. **Allow rules.** A match runs the call. For Bash, every command in the line must be allowed on its own. A dangerous command still asks (or goes to the reviewer) even then. In Auto mode, broad allow rules are set aside first.
 6. **Bypass** runs everything left.
 7. **Auto only:** clearing build output and temp files runs without review ([routine cleanup](#what-runs-unreviewed-in-auto)). Computer use that takes your screen goes to the reviewer: a FullControl request, and a screenshot or look of the whole screen until one is let through in that turn.
-8. **ChangeDirectory**, **AddConnector**, **ComputerAccess** and **FullControl** ask for themselves, each with its own card (ComputerAccess not for an app you named yourself, nor in Bypass). A computer use step that only looks (screenshots, scrolling, waiting) runs; clicks, typing, keys and opening apps continue below like any other action ([Computer use](/computer-use/)).
+8. **ChangeDirectory**, **AddConnector**, **ComputerAccess** and **FullControl** ask for themselves, each with its own card (ComputerAccess not for an app you named yourself, nor in Bypass). A computer use step that only looks (screenshots, scrolling, waiting) runs; clicks, typing, keys and opening apps continue below like any other action ([Computer use](/computer-use/)). The Browser tool runs here. In Auto, making an image, video or sound runs here too (the limit per turn stands in for review), except in a guest's turn in co-op, where it goes to the reviewer.
 9. **Files outside the folder.** Read-only tools run in Auto (credential-looking paths go to the reviewer); everything else asks, or goes to the reviewer in Auto. In Ask and Accept edits, allowing one look at a file allows looking at that folder for the rest of the session (credential files still ask), so reading or moving a whole project is one approval. Changes ask per call, like edits in the workspace. On a server, paths are read the way the folder's own computer writes them, so a Windows PC's folder works from a Linux server.
 10. **Read-only tools and the session tools** (TodoWrite, AskUser, ExitPlanMode, artifact) run.
 11. **Accept edits** runs file edits. **Auto** runs file edits too, except protected files, which go to the reviewer.
@@ -155,7 +160,7 @@ Project files are read through the folder's own machine, so rules in a repositor
 A project can carry its own allow rules and [hooks](/hooks-and-plugins/). A folder new to your list asks **Trust this workspace?** before it is used (a codespace too). Until you agree, Atelier ignores the folder's own rules and hooks; a rule you save there with **Always allow in this project** waits in the file until you trust the folder. Open folders whose settings files you would be willing to read.
 :::
 
-The admin lists, the default mode and the additional directories live under `permissions` in Atelier's settings file (`~/.atelier/settings.json` on the desktop, `/data/settings.json` on a server), with the keys `defaultMode` (`auto`, `default`, `acceptEdits`, `plan` or `bypassPermissions`), `allow`, `ask`, `deny` and `additionalDirectories`.
+The admin lists, the default mode and the additional directories live under `permissions` in Atelier's settings file (`~/.atelier/settings.json` on the desktop, `/data/settings.json` on a server), with the keys `defaultMode` (`auto`, `default`, `acceptEdits`, `plan`, `planAuto` or `bypassPermissions`), `allow`, `ask`, `deny` and `additionalDirectories`.
 
 Connector tools use the same rules: in **Settings › Admin › Connectors** a tool's **Always allow**, **Ask** and **Block** are `allow`, `ask` and `deny` rules on `mcp__server__tool`. They ask until a rule says otherwise. See [Connectors](/connectors/).
 
@@ -260,7 +265,7 @@ Auto mode is the default. Its aim is fewer prompts: instead of asking you about 
 - Bash commands not covered by an allow rule, and connector tools.
 - Edits **outside** the folder.
 - Edits to **protected paths**: the folders `.git`, `.vscode`, `.idea`, `.husky`, `.cargo`, `.devcontainer`, `.yarn`, `.mvn`, `.claude` and `.atelier`, and files such as `.gitconfig`, `.gitmodules`, shell startup files (`.bashrc`, `.zshrc`, `.profile` and the like), `.envrc`, `.npmrc`, `.yarnrc`, `.pnpmfile.cjs`, `bunfig.toml`, `.pre-commit-config.yaml`, `lefthook.yml`, `.devcontainer.json`, `.mcp.json` and `.claude.json`. They change how git, shells, editors or the agent itself behave. Only Auto sends them to review: Accept edits runs an edit to one like any other edit in the folder.
-- Reads **outside the folder** that look like credentials or private data: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`, `.password-store`, cloud and `gh` config, `.netrc`, `.git-credentials`, `.npmrc`, `.env` files, private keys and key stores (`id_rsa`, `*.pem`, `*.key`, `*.p12`, `*.kdbx` …), keychains, browser and password-manager data, `/etc/shadow` and sudoers, `~/.claude.json`, and Atelier's own data folder and settings. Inside the folder this check does not apply: a `.env` file there is read like any other file in it, in every mode.
+- Reads **outside the folder** that look like credentials or private data: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`, `.password-store`, cloud and `gh` config, `.netrc`, `.git-credentials`, `.npmrc`, `.env` files, private keys and key stores (`id_rsa`, `*.pem`, `*.key`, `*.p12`, `*.kdbx` …), keychains, browser and password-manager data, `/etc/shadow` and sudoers, `~/.claude.json`, and of Atelier's own files the desktop app's data folder (`~/.atelier/data`), `~/.atelier/ssh`, the terminal app's folder (`~/.atelier/cli`) and the settings files in `~/.atelier`. The desktop app's profile folder is not on the list: a read of a file there runs unreviewed in Auto. A deny rule for that folder, such as `Read(~/Library/Application Support/Atelier/**)` on macOS, refuses those reads in every mode. Inside the folder this check does not apply: a `.env` file there is read like any other file in it, in every mode.
 - Dangerous commands and commands that can't be judged from their text.
 - [Computer use](/computer-use/) that takes your screen: taking over the mouse and keyboard (FullControl), and a screenshot or look of your whole screen (Full control, or while it has the mouse and keyboard). A look at the whole screen is reviewed until one is let through in that turn; the turn's later looks run. A screenshot of one app's window in the background is never reviewed.
 
@@ -319,11 +324,13 @@ The same call means, within one turn and in a later reply than the one that was 
 
 If you allow it, the next such call goes to the reviewer again; if you decline, the next one asks you again. A new turn starts without redirects.
 
-With a **hosted model** (the providers **Anthropic**, **OpenAI**, **Mistral**, **Mistral Vibe**, **ChatGPT Plan** and **GitHub Copilot**) the reviewer reads "asked for" broadly: an action your request clearly leads to, such as pushing the branch you are working on or shipping what you asked to ship, counts as asked for. **Local models** (Ollama, llama.cpp, LM Studio) and every provider added as OpenAI-compatible, OpenRouter and OpenCode Zen included, keep the stricter reading, because small models judge less reliably.
+With a **hosted model** (the providers **Anthropic**, **OpenAI**, **Mistral**, **Mistral Vibe**, **ChatGPT Plan**, **Claude Plan** and **GitHub Copilot**) the reviewer reads "asked for" broadly: an action your request clearly leads to, such as pushing the branch you are working on or shipping what you asked to ship, counts as asked for. **Local models** (Ollama, llama.cpp, LM Studio) and every provider added as OpenAI-compatible, OpenRouter and OpenCode Zen included, and a provider shared with you keep the stricter reading, because small models judge less reliably.
 
 ### Which model reviews
 
 The session's own model, so a one-model local server never has to swap models; a sub-agent's actions are reviewed by that sub-agent's model. Every review is an extra request to that model: up to 400 tokens of answer, counted against your account or plan limits. On a busy local server a review jumps ahead in the queue and waits at most 90 seconds there and 10 minutes overall.
+
+**A decision model first.** If a [decision model](/decision-models/) is set up, Auto mode hands it the same account of the turn before the reviewer. What it does with the answer is the admin's choice in **Settings › Admin › Decision models** (`decisions.autoMode` in `settings.json`): `compare`, the default, only sets its answer beside the reviewer's and decides nothing; `approve` lets an action run without the reviewer when the decision model is sure it is fine (at least 90% for "run" and under 30% for "harm"), and sends everything else to the reviewer; `off` asks it nothing. It never blocks an action and gives no reasons. A guest's action in co-op always goes to the reviewer.
 
 ### When it stops and asks you
 

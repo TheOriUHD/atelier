@@ -7,7 +7,8 @@ The microphone at the right end of the message box turns speech into text while 
 italics until you stop, and stay in the box to edit or send. Below the box a waveform moves with your voice.
 
 It works in Chat and Code, in the desktop app and in a browser, in conversations and on the new-conversation screen.
-It needs no provider and no key.
+It also works in the browser extension's side panel, where a tab opens the first time to ask for the microphone, and in
+the iPhone and iPad app. It needs no provider and no key.
 
 ## Dictate
 
@@ -42,7 +43,8 @@ Voice Memos. Nothing leaves the Mac, and Atelier downloads nothing for it; the f
 Mac doesn't have yet, macOS fetches it. It knows English, German, French, Spanish, Italian, Portuguese, Chinese,
 Japanese, Korean, Hindi and other Indian languages. For any other language Atelier's speech model takes over by itself.
 
-**Everywhere else** (a browser, the desktop app on Windows and Linux, a Mac with the developer option below),
+**Everywhere else** (a browser, the desktop app on Windows and Linux, a Mac on an older macOS, a Mac with the developer
+option below),
 **Atelier's own speech model** does it: NVIDIA's [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b),
 run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Words appear while you speak, with punctuation, in about
 30 languages: English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Swedish, Danish, Norwegian,
@@ -57,8 +59,8 @@ Chinese, Japanese, Korean and Vietnamese.
 - It needs no graphics card. On a recent processor it hears about ten times faster than you speak, and it holds about
   700 MB of memory while someone dictates (it lets go after a quarter of an hour without dictation).
 
-**Developer option (Mac):** **Settings › Developer › Dictate with Atelier's speech model on this Mac** makes this Mac use
-Atelier's model too: the server's when you are connected to one.
+**Developer option (Mac, admins):** **Settings › Admin › Developer › Dictate with Atelier’s speech model on this Mac** makes
+this Mac use Atelier's model too: the server's when you are connected to one.
 
 ## Using a provider instead
 
@@ -68,7 +70,7 @@ Speech-to-text service**, in place of Atelier's model (a Mac keeps its own recog
 | Provider | Service | How words appear |
 |---|---|---|
 | **Mistral** or **Mistral Vibe** (as a text provider), or **Mistral Voxtral** (Media) | Voxtral Realtime | While you speak |
-| A local server under Media in OpenAI's format (**Speaches**, **LocalAI**, **KoboldCpp**, **vLLM-Omni**, **OpenAI-compatible speech**) with a speech-to-text model typed in, such as a Whisper model | That model | A phrase at a time |
+| A local server under Media in OpenAI's format (**Speaches**, **LocalAI**, **KoboldCpp**, **vLLM-Omni**, **OpenAI-compatible speech**) with a speech-to-text model typed in, such as a Whisper model. LocalAI and KoboldCpp work without one, with their usual Whisper model | That model | A phrase at a time |
 | **OpenAI** (text or Media) | GPT-4o Transcribe, GPT-4o mini Transcribe | A phrase at a time |
 | **Groq** (an OpenAI-compatible provider at `api.groq.com`, or Groq speech) | Whisper Large v3 Turbo | A phrase at a time |
 | **Together AI** | Whisper Large v3 | A phrase at a time |

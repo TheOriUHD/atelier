@@ -48,7 +48,7 @@ These work in the message box of Chat and Code (and project chats).
 | Upload or add files | ⌘U | Ctrl+U | Opens the file picker. In a split view, acts in the active session only. |
 | Change effort | ⇧⌘E | Ctrl+Shift+E | Opens the effort popover on models that have it. In a split view, the active session. |
 | Dictate | ⇧⌘Space | Ctrl+Shift+Space | Starts and stops [dictation](/dictation/); held, records until you let go (with Hold to record on). While dictating, ↵ sends and Esc drops what was said. |
-| Switch permission mode | ⇧Tab | Shift+Tab | **Code only**, only while the box is empty. Cycles **Auto → Ask → Accept edits → Plan**; **Bypass** is chosen from the menu only. |
+| Switch permission mode | ⇧Tab | Shift+Tab | **Code only**, only while the box is empty. Cycles **Auto → Ask → Accept edits → Plan**; **Bypass** and **Plan · Auto** are chosen from the menu only. |
 | Start a slash command or skill | `/` | `/` | As the first character; see below. |
 | Mention a file | `@` | `@` | **Code** (a session with a folder). See below. |
 
@@ -70,6 +70,7 @@ puts `/name ` in the box.
 | `/clear` | Starts a new session: in a chat, a new chat (a new temporary chat from a temporary chat, the project's page from a project chat); in Code, the home page with the same folder chosen. | Chats, Code sessions |
 | `/btw [question]` | Asks a side question in a panel on the right; it reads the conversation, changes nothing and adds nothing to it. `/btw` alone opens an empty one. See [Chat](/chat/#side-chats-with-btw). | Chats, Code sessions |
 | `/loop [interval] <prompt>` | Sends the prompt now and again every interval while the session is idle. See below and [Loops](/loops/). | Chats (not temporary ones), Code sessions |
+| `/goal <what must be true>` | Keeps the session working until that is true: a turn that ends is checked and goes back to work until the goal is reached or only you can go on. `/goal` alone shows the goal, `/goal clear` ends it. See [Goals](/code/#goals). | Code sessions, and chats that work in a folder |
 | `/compact [focus]` | Summarizes the conversation so far to free up context; the optional text says what to keep. The same as the context popover's **Compact session**. | Code only (Chat compacts by itself) |
 | `/rewind` | Restores the code, the conversation or both to an earlier point. | Code only |
 

@@ -16,7 +16,7 @@ const PATTERNS: [RegExp, string][] = [
   [/^\/etc\/(shadow|gshadow|sudoers(\.d\/.*)?|ssh\/ssh_host_[^/]*_key)$/, 'system credentials'],
   [/^\/proc\/[^/]+\/environ$/, 'a process environment'],
   [/(^|\/)\.claude(\.json|\/\.credentials\.json)$/, "the agent's credentials"],
-  [/(^|\/)\.atelier\/(data|ssh|settings(\.local)?\.json)(\/|$)/, "the app's private data"],
+  [/(^|\/)\.atelier\/(data|ssh|cli|settings(\.local)?\.json)(\/|$)/, "the app's private data"],
 ];
 
 /** Why reading the (absolute) path is not ordinary, or null. */

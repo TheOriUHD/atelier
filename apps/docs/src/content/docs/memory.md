@@ -55,9 +55,11 @@ At the start of a conversation Atelier gives the model a short digest. Your **Pr
 instructions, followed in every reply from your first message. Your **Profile** and the list of your other entries
 (title, summary and id) go in as background: the model uses them when relevant, without reciting them or bringing up
 memory unless you ask. Inside a project, that project's own notes are included too. The list shows at most 40 entries
-(4,000 characters), section by section, most recently updated first; the rest can be found by search. Models Atelier
-doesn't recognize as frontier models (most local models) get a shorter digest (900 characters of Preferences, 500 of
-Profile, 8 listed entries) so it fits a small context window.
+(4,000 characters), section by section, most recently updated first; the rest can be found by search. Models that run
+with the Light prompt get a shorter digest (900 characters of Preferences, 500 of Profile, 8 listed entries) so it fits
+a small context window. By default those are models Atelier doesn't recognize as frontier models whose context window is
+under 64,000 tokens, and budget lines such as mini or flash; an admin can set the prompt size per model in **Settings ›
+Admin › Models**.
 
 When it needs more, the model has these tools; each shows as a step in the conversation, linking to the entry or chat:
 
@@ -94,7 +96,8 @@ passwords, keys, tokens or account numbers, and nothing it isn't sure about. Sub
 notification when it saves something; the page shows when each entry was last updated.
 
 Each conversation that went quiet costs one extra model request, on your Small model if you set one, so choose a cheap
-one on a paid provider. A weak small model keeps worse notes; if the entries are poor, turn this off.
+one on a paid provider. Where a [decision model](/decision-models/) is set up, it first judges whether the conversation
+holds anything worth remembering, and the request is skipped when it doesn't. A weak small model keeps worse notes; if the entries are poor, turn this off.
 
 When it is off, nothing is saved unless you explicitly ask Atelier to remember something, and nothing is read in the background. What is already in your memory is still used. To stop
 Atelier using memory at all, delete the entries, or use a temporary chat with **Start fresh**.

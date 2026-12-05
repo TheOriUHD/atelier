@@ -16,7 +16,7 @@ provider, Atelier sends models exactly what it sent before.
 Open **Settings › Admin › Media**. Servers running on this computer on their usual port show under **Found on
 this computer**, one click from added. **Add** lists every service.
 
-After you add one, **Test** checks that it answers and lists its models. **Make a test image** makes one small real
+After you add one, **Test connection** checks that it answers and lists its models. **Make a test image** makes one small real
 image. It's a separate button because on a paid service it costs money.
 
 On a server with several accounts, each person can also use an image server on their own computer: open **Settings › Your
@@ -43,8 +43,8 @@ you trust.
 ### Cloud
 
 **OpenAI**, **Google Gemini**, **Vertex AI**, **Black Forest Labs**, **Stability AI**, **xAI**, **Ideogram**, **Recraft**,
-**Mistral**, **Azure OpenAI** and **Amazon Bedrock** connect with a key. If you've added OpenAI or Mistral as a text
-provider, **Use the key from …** saves pasting it again.
+**Mistral**, **Azure OpenAI** and **Amazon Bedrock** connect with a key. If you've added OpenAI, Mistral or OpenRouter as a
+text provider, **Use the key from …** on **OpenAI**, **Mistral** or **OpenRouter** saves pasting it again.
 
 - **ChatGPT Plan** uses the ChatGPT Plan you've already signed in to, and your plan's limits. OpenAI doesn't document this
   route, so it may stop working or not be open to every plan.
@@ -82,7 +82,7 @@ On local models you can ask for quality: `high` adds a second pass and a face fi
   a mouse, a pen or a finger. With the keyboard, arrow keys move the brush, Space paints, and Shift with an arrow paints
   while it moves. It is on every image in a conversation, and on the **Images** page, where it sends the change to the
   conversation the image was made in. It needs an image model that takes a mask: OpenAI's GPT Image models, Stability AI,
-  Ideogram, Amazon Bedrock's Stable Diffusion 3.5 Large, ComfyUI (SD 1.5, SDXL and the other checkpoint families it lists as able), Forge and AUTOMATIC1111, and SwarmUI. If the model in use can't, you are told, and
+  Ideogram, Amazon Bedrock's Stable Diffusion 3.5 Large, ComfyUI (SD 1.5, SDXL and the other checkpoint families it lists as able), Forge, AUTOMATIC1111, SD.Next, KoboldCpp and stable-diffusion.cpp, and SwarmUI. Draw Things, InvokeAI and ChatGPT Plan take no mask. If the model in use can't, you are told, and
   the assistant offers one that can; it never quietly changes the whole picture instead.
 - **Save it.** In Code or a chat with a folder, ask: "put it in public/hero.png". That's a file change like any other:
   it follows your permissions, shows in a chat's output files, and Rewind undoes it in Code.
@@ -152,7 +152,7 @@ the workflow into its PNGs, and some cloud services add a content credential.
 | **Start it with --api** | Forge and AUTOMATIC1111 only answer requests with that flag. |
 | **Missing model** | The workflow names a file that isn't on the server. |
 | The GPU ran out of memory | Close other models, set **Shares a GPU with**, or use a smaller size. |
-| **The marked area can't be changed** | The image model in use takes no mask. Choose another from the **+** menu under **Image model**, or ask the assistant to change the whole picture. |
+| **… can't change just one area.** | The image model in use takes no mask. Choose another from the **+** menu under **Image model**, or ask the assistant to change the whole picture. |
 | The provider refused the prompt | That's the provider's filter, and it's final. The assistant won't reword it to get past it. A blurred or filtered image counts as refused, and isn't kept. |
 | No previews on a personal image server | Update the desktop app. |
 | **ComfyUI isn't starting jobs** | It's stuck, usually because it ran out of memory. Restart it. |

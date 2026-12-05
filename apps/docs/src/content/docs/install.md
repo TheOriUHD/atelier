@@ -7,6 +7,10 @@ The desktop app runs on macOS, Windows and Linux. If someone runs an Atelier ser
 ([Self-hosting](/self-hosting/)), you can also use it from a browser with no installation. For the terminal there is
 [Atelier CLI](/cli/): `curl -fsSL https://updates.atelierhq.dev/cli | sh` (Windows: `irm https://updates.atelierhq.dev/cli.ps1 | iex`).
 
+There are also browser extensions, **Atelier for Chrome** (which Brave, Edge and Arc take too) and **Atelier for
+Firefox**: with one, the assistant works in web pages in your own browser. See [Computer use](/computer-use/). An app for
+iPhone and iPad exists and is waiting for the App Store.
+
 ## Where the downloads come from
 
 - **[atelierhq.dev/download](https://atelierhq.dev/download/)** detects your system and lets you pick another build. It
@@ -130,7 +134,7 @@ a data folder, and the app's own profile.
 | | Location |
 |---|---|
 | Configuration, **Run on this computer** | `~/.atelier` (`/Users/<you>/.atelier`, `C:\Users\<you>\.atelier`, `/home/<you>/.atelier`): `settings.json`, the system `AGENTS.md`, `plugins`, and the `skills`, `commands` and `agents` folders if you fill them yourself |
-| Data, **Run on this computer** | `~/.atelier/data`: the database `atelier.db`, `blobs`, `scratch-workspaces` (the **No folder** sessions), `chat-sandboxes`, and `screen-lock.json` if you set a screen lock |
+| Data, **Run on this computer** | `~/.atelier/data`: the database `atelier.db`, `blobs`, `scratch-workspaces` (the **No folder** sessions), `chat-sandboxes`, `speech` (Atelier's own dictation model, where it was downloaded), and `screen-lock.json` if you set a screen lock |
 | App profile | macOS `~/Library/Application Support/Atelier`, Windows `%APPDATA%\Atelier`, Linux `~/.config/Atelier` |
 
 The app profile holds what belongs to this computer rather than to an account: your first-run choice (`connection.json`),

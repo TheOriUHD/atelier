@@ -21,7 +21,8 @@ page is about *who can open the conversation*. See
 
 ## What it covers
 
-When remote control is on for a conversation, every browser and desktop app signed in to your account can:
+When remote control is on for a conversation, every browser, desktop app, iPhone or iPad app and terminal signed in to
+your account can:
 
 - see it in the sidebar and in search, and open it;
 - watch a reply or a Code session as it streams;
@@ -97,7 +98,7 @@ desktop app has its own. Consequences:
 |---|---|---|
 | Where | **Settings › Account › Session access**, and a conversation's title menu | The environment menu above the composer: **Local**, **Cloud**, **Remote Control**, **SSH** |
 | What it decides | Who among your sign-ins can open a conversation | Which computer a session works on |
-| Needs | An account on a server | A desktop app, signed in to the same server, online, with a folder you trusted |
+| Needs | An account on a server | A desktop app or Atelier CLI, signed in to the same server, online, with a folder you trusted |
 | On the desktop's own backend | Not offered | Shown, but lists "No other computers" until you connect to a server |
 | Turned off by | The account switch or the conversation menu | Choosing another environment |
 

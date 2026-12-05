@@ -48,12 +48,13 @@ There is no per-person default level.
 |---|---|
 | **Anthropic**, current models | Adaptive thinking with summarized output and an effort of `low`, `medium`, `high`, `xhigh` (Extra) or `max`, moved to the nearest level the model lists. |
 | **Anthropic**, models up to the 4.5 generation | A thinking budget: Low 4,000, Medium 10,000, High 20,000, Extra 32,000, Max 48,000 tokens, at most 1,024 under the reply's output limit. With less than that left, no thinking. |
+| **Claude Plan** | The level is handed to Claude Code as its own effort setting, `low`, `medium`, `high`, `xhigh` (Extra) or `max`, moved to the next lower level the model lists. A model that lists none gets no effort setting. |
 | **OpenAI**, **ChatGPT Plan** | A reasoning effort of low, medium or high. Extra and Max both ask for the API's top setting (`xhigh`), moved to what the model accepts. Reasoning summaries show as thinking. |
 | **OpenRouter**, **OpenCode Zen**, **LM Studio**, other OpenAI-compatible servers | For models that report a reasoning setting: Low and Medium as they are, anything higher as High. Models that don't report one get nothing. |
 | **Ollama** | A level for models that list levels (the gpt-oss family: low, medium, high). A model that only thinks on or off gets thinking on or off. A model without thinking gets nothing. |
 | **llama.cpp** | What the model's chat template reads: `enable_thinking` on or off, or a `reasoning_effort` of low, medium or high. Atelier reads which one from the server. |
 | **GitHub Copilot** | The **Auto** model uses the level to pick its routing profile: Low saves, Medium balances, High and above ask for the best. Other models get a reasoning effort as the OpenAI-compatible row. |
-| **Mistral**, **Mistral Vibe** | A `reasoning_effort` per model. Mistral Large 4 takes low, medium or high; Extra, Max and Ultracode ask for high. GLM 5.3 and GLM 5.3 Flash take low, high or max, and a level in between moves to the next lower one (Medium sends low, Extra high). Medium 3.5, Small 4 and the Vibe models only think on or off: every level sends `high`, and the **Thinking** switch off sends `none`. Models without reasoning, and DeepSeek V4.1 Flash, which reasons by itself, get nothing. A reasoning model Atelier doesn't know gets high. The thinking shows as it streams. |
+| **Mistral**, **Mistral Vibe** | A `reasoning_effort` per model. Mistral Large 4 takes low, medium or high; Extra, Max and Ultracode ask for high. GLM 5.3, GLM 5.3 Flash and DeepSeek V4.1 Flash take low, high or max, and a level in between moves to the next lower one (Medium sends low, Extra high). GLM 5.2 takes low, medium, high or max (Extra sends high). Medium 3.5, Small 4 and the Vibe models only think on or off: every level sends `high`, and the **Thinking** switch off sends `none`. Models without reasoning get nothing. A reasoning model Atelier doesn't know gets high. The thinking shows as it streams. |
 
 The output limit of a reply also grows with the level: 32,000 tokens up to Medium, 64,000 at High, the model's own maximum at Extra and above (never more than the model allows). On Anthropic budget models the thinking budget comes out of it.
 
@@ -130,6 +131,6 @@ Plan mode and the permission rules apply as usual: sub-agents ask you through th
 
 - Raise the level when the model's answer is wrong or shallow, not by default. Each step up costs time and tokens on every request, tool calls included.
 - A small local model gains less from Max than a large one. A larger context window, or a better model, helps more.
-- Max and Ultracode on a hosted API bill the extra tokens. On a **ChatGPT Plan** or **Mistral Vibe** they count against the plan's limits.
+- Max and Ultracode on a hosted API bill the extra tokens. On a **ChatGPT Plan**, a **Claude Plan** or **Mistral Vibe** they count against the plan's limits.
 - Ultracode is for tasks worth a plan, a team of investigators and a review. For a one-line change it only adds cost.
 - On a model with a **Thinking** switch, turning thinking off is the biggest saving for easy requests.

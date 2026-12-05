@@ -11,13 +11,15 @@ protection stops.
 - Code sessions, and chats given a folder, **run commands as you**, on the machine whose folder they work in. They are
   not sandboxed. The protection is the [permission system](/permissions/), and in the default mode that is partly a
   language model's judgment.
-- A server **never runs commands on its own machine**. A session runs in a desktop's folder you trusted, in a codespace,
-  or, for a chat without a folder, in a separate sandbox container.
+- A server **never runs a session's commands on its own machine**. A session runs in a desktop's folder you trusted, in
+  a codespace, or, for a chat without a folder, in a separate sandbox container. With a [Claude Plan](#claude-plan)
+  provider the server does run one program of its own: Anthropic's Claude Code.
 - Secrets (provider keys, tokens) are encrypted at rest and never shown again. Conversations and files are **not**
   encrypted at rest.
 - The web server checks every sign-in and live connection against the address people use, keeps sessions in HttpOnly
   cookies, and sends a strict Content-Security-Policy. Put it behind HTTPS.
-- Updates are verified against a key built into the app before anything is downloaded.
+- Updates of the desktop app and the terminal app are verified against a key built into the app before anything is
+  downloaded. A server's images are not checked against that key (see [Updates](#updates)).
 
 ## What Code and chats in a folder can do
 
@@ -90,13 +92,23 @@ directories; a call outside them asks, in every mode except two. In **Bypass** t
 (Read, Glob, Grep, list) outside the folder runs **without review**, unless the path looks like a credential or private data (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, cloud
 CLI configs, `.env` files, private keys and certificates, browser and password-manager profiles, keychains, `/etc/shadow`,
 `~/.atelier/data`, …). Those go to the reviewer, which is told to allow them only when you asked for exactly that. The
-pattern list is also not exhaustive: a secret in a file with an ordinary name is read without review.
+pattern list is also not exhaustive: a secret in a file with an ordinary name is read without review. Of Atelier's own
+files the list has the desktop app's data folder (`~/.atelier/data`), `~/.atelier/ssh`, the terminal app's folder
+(`~/.atelier/cli`) and the settings files in `~/.atelier`. The desktop app's profile folder is not on it, so in Auto
+mode a read of a file there from a session runs without review. A deny rule for that folder in **Settings › Admin ›
+Code**, such as `Read(~/Library/Application Support/Atelier/**)` on macOS, refuses those reads in every mode.
 
 ## Auto mode
 
 Auto is the default mode. When an action would otherwise ask you, **another model reviews it instead**: the session's own
-model, with a fixed prompt (see [Prompts](/prompts/)). It answers `ALLOW`, `ASK` (you decide) or `BLOCK` (the agent is told
-why and not to find another way).
+model, with a fixed prompt (see [Prompts](/prompts/)). It answers `ALLOW`, `ASK` (you decide), `REDIRECT` (the action
+does not run and the agent is pointed to a less intrusive way) or `BLOCK` (the agent is told why and not to find
+another way).
+
+If a [decision model](/decision-models/) is set up, it gets the same account of the turn before the reviewer. In the
+default setting it is only compared with the reviewer and decides nothing. If an admin sets it to approve
+(**Settings › Admin › Decision models**), an action it is sure is fine runs without the reviewer; anything else goes to
+the reviewer as before. A guest's action in co-op always goes to the reviewer.
 
 - It reads **your messages** (the last 10, 2,000 characters each), the agent's **earlier actions** (the last 30 tool
   calls other than plain lookups such as Read, Glob and Grep, each cut at 400 characters, without their results) and the
@@ -107,9 +119,10 @@ why and not to find another way).
   sending secrets anywhere, force pushes and commands that discard uncommitted work, deleting your own pre-existing work,
   changing system locations, deploys and production changes, changing where pushes go, turning off a guard, and starting
   agents that run without review. It allows ordinary development work.
-- With a **hosted model** (Anthropic, OpenAI, Mistral, Mistral Vibe, ChatGPT Plan or GitHub Copilot) it reads "asked for"
-  broadly: an action your request clearly leads to counts. With any other provider (a local server, OpenRouter and other
-  OpenAI-compatible APIs) it keeps the stricter reading, because small models judge less reliably.
+- With a **hosted model** (Anthropic, OpenAI, Mistral, Mistral Vibe, ChatGPT Plan, Claude Plan or GitHub Copilot) it
+  reads "asked for" broadly: an action your request clearly leads to counts. With any other provider (a local server,
+  OpenRouter and other OpenAI-compatible APIs, a provider shared with you) it keeps the stricter reading, because small
+  models judge less reliably.
 - After **3 blocks in a row or 20 in a session**, or when the reviewer cannot answer (an error, a timeout, a reply it
   cannot read), you are asked instead.
 - Broad allow rules (`Bash(*)`, interpreters such as `python`, `node`, `bash`, `npx`, any sub-agent) are set aside while
@@ -209,8 +222,10 @@ Limits to know:
 ## Sessions that message each other
 
 A chat or Code session can send a message to another **of the same person's** sessions (`SendMessage`, with
-`ListSessions` to find them), and a sub-agent can message its parent. The tool is not read-only, so it asks like any other
-write. It never reaches another account (another person's session reads as unknown), and temporary chats cannot
+`ListSessions` to find them). That is not read-only, so it asks like any other write. A message between an agent and
+its own sub-agent, in either direction, runs without asking in every mode, because it stays inside the task; only a
+deny rule stops it. Stopping the task's own background work (`TaskStop`) runs the same way. A message never reaches
+another account (another person's session reads as unknown), and temporary chats cannot
 receive messages. To stop two sessions from driving each other in circles, a chain of messages that starts turns with
 nobody in between is held after 3 turns, and one conversation may start at most 5 turns by itself in a row; after that the
 message waits for you.
@@ -307,13 +322,35 @@ run only for folders on that same computer, and an admin's hooks never run on a 
 connectors (with their keys) are sent only in the two minutes after the person opened **Import from Claude Code** on that
 computer. Turning off the home folder in the desktop app (**Settings › System**) stops all of it.
 
+## Claude Plan
+
+A Claude Plan provider runs Anthropic's unmodified Claude Code program on the backend, as the backend's own user: on
+your computer with **Run on this computer**, and on the server's machine (inside its container) on a server. What Atelier
+does about it:
+
+- The program is downloaded from the npm registry as Anthropic publishes it and checked against the registry's own
+  checksum. It is not checked against Atelier's update key.
+- It is started with its own tools off, its own settings files unread and its self-update off. Atelier's tools are
+  offered to it over a connection on `127.0.0.1` with a secret address for each run, so every tool call still goes through
+  Atelier's permissions.
+- It gets only the environment variables a program needs to run and reach the network, none of Atelier's own.
+- Each person's Claude sign-in is made by Claude Code and kept by Claude Code in its configuration folder inside
+  Atelier's data folder (`claude-code/people/`). Atelier never reads a token and does not put it in its encrypted
+  secrets.
+
+What Claude Code itself sends to Anthropic and stores in that folder is Claude Code's own behaviour under the person's
+Claude sign-in. Atelier does not change it. If that matters, do not add the provider. See
+[Data and files](/data-and-files/#the-data-folder) for the folder.
+
 ## The desktop app
 
 - The window is sandboxed with context isolation and no Node.js. Its Content-Security-Policy allows scripts and styles only
   from the app itself and no network connections of its own: the interface cannot talk to the internet, only the
   background backend can.
 - Links and new windows open in your system browser (only `http` and `https`); the window cannot navigate away from the app.
-  Of the browser permissions, only clipboard writing and notifications are granted.
+  Of the browser permissions, only clipboard writing, notifications and, for dictation, the microphone are granted. The
+  microphone is sound only, never the camera, and only for Atelier's own page, never an artifact's frame or the Browser
+  pane.
 - Messages between the window and the backend are validated.
 - The Code **Browser pane** shows pages in a separate, hardened frame: no Node, no preload, only `http(s)` pages (or files of
   the workspace), a session of its own where every permission is refused and downloads are cancelled, at most 20 tabs, and
@@ -353,7 +390,8 @@ other devices on the network, as a server does. What that opens and what guards 
   adding folders (a path picked on another device would be read as one on this computer). The screen lock doesn't stop
   devices on the network: they signed in with the password.
 - **Other sites:** sign-in and the WebSocket refuse requests whose `Origin` is another site, and every request whose
-  `Host` isn't an address, a single-label name or a local-network name (`.local`, `.lan`, `.home.arpa`, `.internal`,
+  `Host` isn't an address, a single-label name or a local-network name (`.local`, `.lan`, `.home`, `.home.arpa`, `.internal`,
+  `.localhost`,
   `.ts.net`): a web page that points its own domain at this computer (DNS rebinding) can't talk to it. Pages get the
   same Content-Security-Policy as on a server.
 - **What it serves:** the web app, `/api/health`, sign-in and sign-out, `/api/ws` and `/api/blobs` (signed-in only).
@@ -388,13 +426,17 @@ other devices on the network, as a server does. What that opens and what guards 
   the whole app. A request with an `Origin` that is not `ATELIER_BASE_URL` (or, without it, the address derived from the
   request) is refused with "Cross-site request refused." / "Cross-site WebSocket refused." Together with `SameSite=Lax`
   cookies this blocks cross-site forgery. Programs that send no `Origin` (the desktop app, `curl`) pass this check; they
-  still need a valid token.
+  still need a valid token. The browser extension signed in to the server is the one other origin let through: a
+  request from a `chrome-extension://` or `moz-extension://` origin may open the WebSocket, signed in only by the
+  extension's own token. A cookie the browser adds to it is ignored, so an extension cannot use your web sign-in.
 - The session cookie `atelier_session` is `HttpOnly`, `SameSite=Lax`, path `/`, 30 days, and `Secure` when the public
   address is `https`. The token is 256 bits of randomness; the server keeps only its SHA-256.
 - `X-Forwarded-*` headers are believed only from `ATELIER_TRUSTED_PROXIES`, so a client cannot spoof its address or the
   scheme. See [Run a server](/self-hosting/#addresses-https-and-proxies).
-- The device link (`/api/devices/link`) accepts only a bearer token in a header, which a web page cannot set, so no website
-  can open a link with your cookie.
+- The device link (`/api/devices/link`) accepts a bearer token in a header, which a web page cannot set, so no website
+  can open a link with your cookie. The browser extension cannot set that header either: from an extension origin only,
+  the link and `/api/ws` take the extension's own token from the WebSocket's subprotocol list. That sign-in may call only
+  what the side panel may, and may link only as a browser.
 - Passwords are scrypt-hashed (N=2^15). Wrong passwords and invite codes are rate-limited (8 in 15 minutes: per username
   and address for passwords, per address for invite codes). Passkeys need user verification and a discoverable credential. Details in [Accounts](/accounts/).
 - Connector OAuth sign-ins finish at `/oauth/callback` only with the same person's cookie.
@@ -462,11 +504,22 @@ a Mac that has it, or by quitting Atelier and deleting `screen-lock.json`, which
 
 ## Updates
 
-Every update is checked before it is downloaded: each package needs a `<file>.sig`, an Ed25519 signature over the package's
+**The desktop app and the terminal app.** Every update is checked before it is downloaded: each package needs a `<file>.sig`, an Ed25519 signature over the package's
 name and hash, which must verify against a public key built into the app. A compromised update server or storage account cannot hand out an update of its own; it would need the
 publisher's private key. The key and the exact flow are in [Updates](/updates/#what-is-verified). macOS builds are Developer
 ID signed and notarized. Windows builds are **not** signed, so SmartScreen warns on first install, and the
 update signature is what protects Windows updates.
+
+**A server.** A server updates by pulling its images from the container registry (`ghcr.io`). The images are not checked
+against Atelier's update key: Docker's own checksums over HTTPS are the only check. **Settings › Admin › Server › Update
+automatically** is on by default, and with it a server that has the updater service installs a new version by itself as
+soon as the feed names one and nothing is running. Whoever can publish to that registry can therefore change what your
+server runs. To decide each update yourself, turn the switch off, or pin an image version in your compose file.
+
+The updater service holds the Docker socket, so that the server itself does not. It accepts requests only with a secret
+it shares with the server, and pulls and recreates only the `atelier` and `sandbox` services. Access to the Docker
+socket is still control of the host's Docker, so treat the updater container like the host. A server without the
+updater service is updated by hand with `docker compose pull`.
 
 ## Content safeguards
 

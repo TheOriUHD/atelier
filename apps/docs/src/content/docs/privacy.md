@@ -13,22 +13,26 @@ no cookies of their own.
 | Feature | What is contacted | What is sent | Can I turn it off |
 |---|---|---|---|
 | **Model providers** | The address of each provider you added: for example `api.anthropic.com`, `api.openai.com`, `api.mistral.ai`, `openrouter.ai`, `opencode.ai`, `api.githubcopilot.com`, `chatgpt.com`, or your own Ollama, llama.cpp or LM Studio server | The system prompt, the conversation, tool definitions, **tool results** (file contents and command output the agent read), attachments, your memory and instructions, and your key or token in a header | Not adding a hosted provider. Local servers on your own network send nothing outside it. |
-| **Small-model jobs** | The small model's provider (without one, the chat's own) | Titles, compaction summaries, memory updates and answers about fetched pages: the content of those conversations or pages | Choose the small model in **Settings › Admin › Models**; memory switches in **Settings › Memory** |
+| **Small-model jobs** | The small model's provider (without one, the chat's own) | Titles, compaction summaries, memory updates, suggested next messages and answers about fetched pages: the content of those conversations or pages | Choose the small model in **Settings › Admin › Models**; memory switches in **Settings › Memory** |
 | **Auto mode review** | The provider of the session's own model | Your last 10 messages, the arguments of the last 30 tool calls (plain lookups such as Read and Grep left out), and the call to judge. No tool results. | Use another permission mode |
+| **Decision models** | The server that has the decision model: your own Ollama, LM Studio or llama.cpp server (used by itself when it has one), or a service an admin added (`api.typesafe.ai`, `api.decisionmodels.io`, another System One server). A hosted provider's paid model only when an admin chose it by name. | What the Auto mode reviewer gets (your last 10 messages, the last 30 actions, the call to judge), web search queries, the end of a reply (up to 2,000 characters), parts of a conversation when memory decides whether anything is worth keeping, and what the assistant passes to the Decide tool | **Settings › Admin › Decision models**, or `decisions.enabled: false` in `settings.json` |
+| **End-of-turn check and `/goal`** | The provider of the session's own model | The end of the conversation and what you asked, in one more request when a turn that used tools ends: in Code and in every chat that isn't temporary, outside Plan mode. With `/goal`, after every turn until the goal is reached. | `ATELIER_FINISH_CHECK=off` on the backend turns the check off; `/goal clear` ends a goal |
+| **Image, video and sound generation** | The address of each media provider you added: for example `api.openai.com`, `generativelanguage.googleapis.com`, `api.bfl.ai`, `api.stability.ai`, `queue.fal.run`, `api.replicate.com`, `api.elevenlabs.io`, or your own ComfyUI or other local server. For a hosted result, also the address the service names for it. | The prompt, the input images you or the model chose from the conversation, and your key | Not adding a media provider in **Settings › Admin › Media** |
 | Provider health and model lists | Each enabled provider | A request for its model list and status. No conversation. At start, when a provider is added or edited, on **Test connection**, and when you recalculate models in **Settings › Admin › Models**. | Disable or remove the provider |
 | Detecting local servers | `localhost` ports 11434 (Ollama), 8080 (llama.cpp) and 1234 (LM Studio) on the backend's own machine | A plain request; nothing leaves the machine | It runs when you open **Settings › Admin › Providers** or the first-run model step |
 | **Web search** (built in) | `duckduckgo.com` (the html and lite pages), `search.brave.com`, `www.bing.com`; `en.wikipedia.org` as a floor; for news, Bing News and `news.google.com`; for programming, `api.stackexchange.com`, `hn.algolia.com` and GitHub's repository search on `api.github.com` | The query text (at most 400 characters, never a credential), and the backend's IP address | **Settings › Admin › Capabilities › Web search**, or use your own SearXNG, Brave Search API or Tavily |
 | Web search with your own provider | Your SearXNG address, `api.search.brave.com`, or `api.tavily.com` | The query text, and the API key for Brave and Tavily | The same switch |
 | **Reading pages** | The first three result pages of a search, and any URL the model fetches | A GET request. The model's fetches carry `User-Agent: Atelier WebFetch`; the readings of result pages carry a browser-like user agent. What comes back goes to the model. | Fetching: **Settings › Admin › Capabilities › Web fetch**. Reading result pages goes with Web search. |
 | **Connectors** | The address of each HTTP or SSE connector you added; stdio connectors are programs on the backend that may contact anything themselves | The tool arguments the model chose, plus the tokens or headers you configured | Disable or remove the connector, switch it off for a chat, or set its tools to **Block** |
-| **Desktop update check** | `updates.atelierhq.dev` (a Cloudflare Worker over an R2 bucket), or the server's `/updates` when you use one | A GET for `<stable or beta>/latest.yml` (`latest-mac.yml`, `latest-linux.yml`) with `User-Agent: electron-builder`, and on the public feed a `noCache` query parameter holding the current time; your IP. When an update exists, also its `.sig` file and the package. | Yes: **Settings › System › Check for updates automatically**, or `ATELIER_UPDATE_FEED=off` to remove the public feed (a copy connected to a server still asks that server). |
-| Server version check | `updates.atelierhq.dev/stable/latest.yml`, or `api.github.com` with `ATELIER_UPDATES_REPO` | A GET, only when an admin opens **Settings › Admin › Server** (at most every 10 minutes) or presses **Check now** (every time) | `ATELIER_UPDATE_FEED=off` on the server, with `ATELIER_UPDATES_REPO` unset |
+| **Desktop update check** | `updates.atelierhq.dev` (a Cloudflare Worker over an R2 bucket), or the server's `/updates` when you use one | A GET for `<stable or beta>/latest.yml` (`latest-mac.yml`, `latest-linux.yml`, or `latest-linux-arm64.yml` on ARM) with `User-Agent: electron-builder`, and on the public feed a `noCache` query parameter holding the current time; your IP. When an update exists, also its `.sig` file and the package. | Yes: **Settings › System › Check for updates automatically**, or `ATELIER_UPDATE_FEED=off` to remove the public feed (a copy connected to a server still asks that server). |
+| **Server update check** | `updates.atelierhq.dev/<stable or beta>/latest.yml`, or `api.github.com` with `ATELIER_UPDATES_REPO`. For an update, the container registry of the server's images (`ghcr.io`). | A GET with the server's IP address: every minute while **Update automatically** is on (the default), and when an admin opens **Settings › Admin › Server** (at most every 10 minutes) or presses **Check now** (every time). A server with the updater service then downloads the new images. | **Settings › Admin › Server › Update automatically** stops the checks the server makes by itself. `ATELIER_UPDATE_FEED=off` on the server, with `ATELIER_UPDATES_REPO` unset, stops every check. |
 | Desktop updates from your server | `api.github.com` (releases of `ATELIER_UPDATES_REPO`) and the release download | Your `ATELIER_UPDATES_TOKEN` to GitHub's API | Leave the two variables unset |
 | **GitHub** (Codespaces, Cloud) | `github.com`, `api.github.com`, and the GitHub tunnel used by `gh codespace ssh` | Your GitHub token; the commands and files of a codespace you work in | Do not connect GitHub in **Settings › Cloud** |
 | Skill and plugin installs | `api.github.com`, `codeload.github.com` | An unauthenticated request for the repository you named | Do not install from GitHub |
-| **Provider sign-ins** | ChatGPT Plan: `auth.openai.com`, `chatgpt.com`. GitHub Copilot: `github.com`, `api.github.com`. OpenRouter: `openrouter.ai`. Connectors with OAuth: the connector's own sign-in server | The sign-in exchange; for ChatGPT Plan also a usage request for the limits display | Do not sign in |
+| **Provider sign-ins** | ChatGPT Plan: `auth.openai.com`, `chatgpt.com`. Claude Plan: Anthropic's sign-in page, opened by Claude Code's own sign-in. GitHub Copilot: `github.com`, `api.github.com`. OpenRouter: `openrouter.ai`. Connectors with OAuth: the connector's own sign-in server | The sign-in exchange; for ChatGPT Plan also a usage request for the limits display | Do not sign in |
 | Mistral Vibe allowance | The provider's base URL (`api.mistral.ai`): `/v1/billing/budget` and `/v1/billing/subscription` | Your Vibe key, to read how much of the plan's allowance is used, its plan name and whether pay-as-you-go is on. While an admin has a conversation on a Mistral Vibe model open or opens the context ring's popover, and when the Usage tool runs; a reading is kept for 30 seconds. | Do not add Mistral Vibe |
 | ChatGPT Plan model list | `registry.npmjs.org`, besides `chatgpt.com` | A GET of the `@openai/codex` package's latest metadata, to learn the current Codex version the model list is asked with, at most every 6 hours. Nothing about you. | Do not use ChatGPT Plan |
+| **Claude Plan** | `registry.npmjs.org` for the Claude Code program (when the provider is added, and again when it is updated), and Anthropic's servers, which Claude Code contacts itself | Atelier runs Anthropic's unmodified Claude Code on the backend and hands it the system prompt, the conversation, tool results and attachments. Claude Code sends them to Anthropic under your own Claude sign-in. Atelier turns off Claude Code's self-update and its own tools. Whatever else Claude Code sends or stores is Claude Code's own behaviour, and Atelier does not change it. | Do not add Claude Plan |
 | Code Browser pane | The pages you open in it, and their icons | Ordinary page requests | Do not open pages in it |
 | **Atelier for Chrome** and **Atelier for Firefox** | The pages the assistant opens in its own tabs of your browser, and a tab you share from its side panel | Ordinary page loads from your browser, with its cookies for those sites. What the extension reads there goes to the desktop app on this computer, or to the Atelier server you signed the browser in to, then to your model as a tool result | Remove the extension, or don't add it ([Chrome](#atelier-for-chrome), [Firefox](#atelier-for-firefox)) |
 | Finding servers on your network | The private /24 networks of this computer, port 7340 (first-run screen only) | `GET /api/health` | It runs only on the **Connect to a server** form |
@@ -39,6 +43,7 @@ no cookies of their own.
 | Git actions in the Code panel | Your Git remote for **Push**; GitHub, through `gh`, for **Open pull request** | What `git push` and `gh pr create` send, with the credentials those programs already have | Do not use those buttons |
 | **Issue reports and feature requests** | `reports.atelierhq.dev` (a Cloudflare Worker), or `ATELIER_REPORTS_URL` | Only when you press **Send**: the title and description, what you chose to attach (diagnostics, one conversation, pictures), Atelier's version and mode, and an optional contact. Keys, passwords and personal details are taken out first. See [Reporting issues](/reporting-issues/). | Don't send one. An admin can turn them off in **Settings › Help & feedback**. |
 | **Co-op between computers** | `coop.atelierhq.dev` (a Cloudflare Worker), or the relay set in `ATELIER_COOP_RELAY` | Only while a session has co-op on: everything the session shows its people (messages, replies, tool calls and results, the changes in the host's folder, attachments), end-to-end encrypted, so the relay can't read it. The relay sees the IP addresses, the room's id, when people connect and how many bytes pass. A guest who answers with their own model gets the session's requests on their computer, where their provider gets them. See [Co-op](/co-op/#privacy). | Don't start or join co-op. `ATELIER_COOP_RELAY=` (empty) switches it off. On a team server, co-op among its own accounts needs no relay; invite links and joining sessions elsewhere use it. |
+| **Shared providers** | `coop.atelierhq.dev`, or the relay set in `ATELIER_COOP_RELAY`, and through it the other person's Atelier | If you use a provider someone shared with you: every request to its models (the system prompt, the conversation, tool results, attachments, your memory and instructions), end-to-end encrypted to the sharer's Atelier. The relay can't read it. The sharer's Atelier decrypts it and sends it to the provider with the sharer's key, so the sharer's computer handles your requests in plain form. If you share a provider: your Atelier keeps a connection to the relay for as long as a share exists, also with no chat running, and the other person's requests run with your key. | Don't redeem or create a share. The sharer ends one under **Shared with others**. `ATELIER_COOP_RELAY=` (empty) switches sharing off. |
 | Fonts, scripts, images, analytics, automatic crash reports | none | none | |
 
 ## Model providers
@@ -59,8 +64,9 @@ That includes everything in a long conversation, again on each turn (providers m
 - **GitHub Copilot** requests present themselves as the Copilot Chat extension of VS Code (`editor-version`,
   `user-agent: GitHubCopilotChat/…`), because its API refuses clients it does not know.
 - Which model is used where: the chat's model answers; the **Small model** (**Settings › Admin › Models**; unset means the
-  chat's own) writes titles and compaction summaries, runs memory updates and answers questions about fetched pages; Auto
-  mode's reviewer is the session's own model.
+  chat's own) writes titles and compaction summaries, runs memory updates, suggests next messages and answers questions
+  about fetched pages; Auto mode's reviewer and the end-of-turn check are the session's own model. A decision model, when
+  one is set up, gets what the table lists for it.
 
 ## Dictation
 
@@ -68,8 +74,11 @@ The microphone records only while you [dictate](/dictation/): from the press unt
 
 - **On a Mac** with its own speech recognition, the sound never leaves the Mac.
 - **Otherwise** it goes from your window to your Atelier backend, which turns it into text with Atelier's own speech
-  model. If an admin chose a provider instead (Mistral, OpenAI, Groq, Together, ElevenLabs, Deepgram, or a server of
-  your own), the backend sends it on to that service with the provider's key.
+  model. The backend sends it on to a provider instead (Mistral, OpenAI, Groq, Together, ElevenLabs, Deepgram, or a
+  server of your own), with that provider's key, in three cases: an admin chose one; the own model can't run on that
+  backend; or you dictate in a language the own model doesn't know and no admin chose a service. In the last two cases
+  the first speech service among the providers already set up is used. An admin fixes the choice in **Settings ›
+  General › Dictation**.
 - **The speech model** is downloaded once, the first time someone dictates on that backend: the model from Hugging
   Face (`huggingface.co`) and its engine from npm (`registry.npmjs.org`). Those requests carry nothing of yours.
 
@@ -91,14 +100,15 @@ Atelier stores neither the sound nor a transcript; what you send is a message li
 
 ## Update checks
 
-**The desktop app** asks for `latest.yml` (`latest-mac.yml` on macOS, `latest-linux.yml` on Linux) in the `stable` or `beta`
+**The desktop app** asks for `latest.yml` (`latest-mac.yml` on macOS, `latest-linux.yml` on Linux, `latest-linux-arm64.yml` on Linux on ARM) in the `stable` or `beta`
 folder of the feed. It does so when its backend starts, after you sign in to a server, and every 5 minutes.
 
 - The request carries your IP address, the path (which names the channel and the operating system) and electron-updater's
   headers, including `User-Agent: electron-builder`. On the public feed it also carries a `noCache` query parameter that
   holds the current time (the server's feed gets none, because it is asked with your sign-in token). Atelier adds no
-  account, device id or install id, and the request does not carry the app's version. The feed's operator sees ordinary
-  request logs; what it does with them is outside the app.
+  account, device id or install id, and the request does not carry the app's version. The public feed counts update
+  checks and downloads: per day, which file, version and platform, and the country Cloudflare guesses from the address.
+  It stores no IP address, id or user agent with those counts.
 - When a newer version exists, the app fetches the package's `.sig` file and the package. The `.sig` request, and on macOS the
   package, go through the app's own network stack, whose user agent typically names Atelier, its version and Electron's.
 - **Where it asks.** Connected to a server, first the server's own `/updates` feed (with your sign-in token, sent to that
@@ -108,8 +118,12 @@ folder of the feed. It does so when its backend starts, after you sign in to a s
   feed (a copy connected to a server still asks that server), so the switch is the way to stop automatic checks. See
   [Updates](/updates/#turning-the-check-off).
 
-**The server** asks nothing by itself. It looks up the newest version only when an admin opens **Settings › Admin › Server**
-(at most every 10 minutes, a failed lookup after one minute) or presses **Check now** (every time). See
+**The server** asks the feed for the newest version by itself, every minute, starting about ten seconds after it starts,
+while **Settings › Admin › Server › Update automatically** is on, which is the default. The request is a GET for
+`latest.yml` in the `stable` or `beta` folder and carries the server's IP address. When a newer version exists and the
+server has the updater service, it downloads the new images from the container registry (`ghcr.io`) and installs them
+once nothing is running. With the switch off, the server looks only when an admin opens **Settings › Admin › Server** (at
+most every 10 minutes, a failed lookup after one minute) or presses **Check now** (every time). See
 [Updates](/updates/).
 
 ## GitHub
@@ -139,16 +153,18 @@ when you delete or archive the chat.
   it into words (on this computer, or with the provider you chose for dictation), only while you dictate.
 - **Signed in to a server:** only if you [sign the browser in](/computer-use/#signed-in-to-a-server-by-itself) to an
   Atelier server, the same goes to that server directly, over a WebSocket to the address you entered (`/api/devices/link`
-  for its sessions' calls, `/api/ws` for the side panel's chats), with the sign-in the server gave it. Sessions of yours
-  on that server can then use this browser from your other devices, unless you turn that off in the extension's settings.
+  for its sessions' calls, `/api/ws` for the side panel's chats), with the sign-in the server gave it. The side panel's
+  pictures come from that server's `/api/blobs` with the same sign-in. Sessions of yours on that server can then use
+  this browser from your other devices, unless you turn that off in the extension's settings.
 - **What it sends itself:** nothing else. The extension makes no other network requests, carries no analytics and loads
   no code from anywhere. An artifact or visual in a side panel chat is shown in a sandboxed frame from the Atelier app on
   this computer (`127.0.0.1`), as in the app's own window, or from the server's own address when the panel chats there.
 - **What it stores:** the numbers of its own tabs and which chat a shared tab belongs to, in the browser's session storage, which the browser clears when it
-  closes. Signed in to a server: the server's address, this browser's name and its sign-in token, and a random id for
-  this installation (so a server can tell it is the same browser the desktop app relays), in the extension's local
-  storage until you sign out. The desktop app on this computer tells it its own name and server, kept there too, to
-  suggest a name and address.
+  closes. In the extension's local storage, from its first start until you remove the extension: a random id for this
+  installation, which it gives the desktop app and a server you sign it in to (so a server can tell it is the same
+  browser the desktop app relays), the name and server the desktop app on this computer told it (to suggest a name and
+  address), and your choice whether its chats are on. Signed in to a server, also the server's address, this browser's
+  name and its sign-in token, until you sign out.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.
@@ -171,16 +187,18 @@ archive the chat.
   dictate.
 - **Signed in to a server:** only if you [sign the browser in](/computer-use/#signed-in-to-a-server-by-itself) to an
   Atelier server, the same goes to that server directly, over a WebSocket to the address you entered, with the sign-in
-  the server gave it. Sessions of yours on that server can then use this browser from your other devices, unless you
-  turn that off in the add-on's settings.
+  the server gave it. The sidebar's pictures come from that server's `/api/blobs` with the same sign-in. Sessions of
+  yours on that server can then use this browser from your other devices, unless you turn that off in the add-on's
+  settings.
 - **What it sends itself:** nothing else. The extension makes no other network requests, carries no analytics and
   loads no code from anywhere; its source is public. An artifact or visual in a sidebar chat is shown in a sandboxed
   frame from the Atelier app on this computer (`127.0.0.1`), as in the app's own window, or from the server's own
   address when the sidebar chats there.
 - **What it stores:** the numbers of its own tabs, its chats' tab groups and which chat a shared tab belongs to, in the
   browser's session storage, which the
-  browser clears when it closes. Signed in to a server: the server's address, this browser's name, its sign-in token
-  and a random id for this installation, in the add-on's local storage until you sign out.
+  browser clears when it closes. In the add-on's local storage, from its first start until you remove the add-on: a
+  random id for this installation, which it gives the desktop app and a server you sign it in to. Signed in to a server,
+  also the server's address, this browser's name and its sign-in token, until you sign out.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.
@@ -201,10 +219,11 @@ it. The summary has the version, system, how many providers and connectors are s
 the end of the app's log, with keys, tokens, addresses, file paths outside Atelier's own folders, email addresses, account and
 computer names and message text taken out. See [Troubleshooting](/troubleshooting/#reporting-a-bug).
 
-With no chat running, the only things Atelier contacts by itself are the desktop update check above and the health and
-model-list requests to the providers you added (for ChatGPT Plan, also the version lookup and the usage request in the
-table; for Mistral Vibe, the allowance reading while an admin has a conversation on it open). Opening the **Connect to a
-server** form scans your local network once.
+With no chat running, the only things Atelier contacts by itself are the desktop update check above, a server's own
+update check (every minute while **Update automatically** is on), the health and model-list requests to the providers
+you added (for ChatGPT Plan, also the version lookup and the usage request in the table; for Mistral Vibe, the allowance
+reading while an admin has a conversation on it open), and the co-op relay for as long as you share a provider with
+another Atelier. Opening the **Connect to a server** form scans your local network once.
 
 ## The request log
 
@@ -246,10 +265,11 @@ instructions and safeguards still apply). Temporary chats exist in Chat only, an
 |---|---|
 | The model provider | Everything sent to it (first table). |
 | Search engines and pages | Queries, and the backend's IP address and user agent. |
-| The update feed's operator | The IP address, time and path of update requests. |
-| A server's admins, in the app | The account list, aggregate usage across accounts (not per person), connector logs, and the [activity log](/accounts/#the-activity-log) of who changed what and who signed in from which address. Not conversations, memory or files. See [Accounts](/accounts/#what-admins-can-and-cannot-see). |
+| The update feed's operator | The IP address, time and path of update requests. The feed keeps counts of update checks and downloads per day, file, version, platform and country, with no address, id or user agent. |
+| A server's admins, in the app | The account list, usage added up across accounts on **Settings › Usage › Everyone**, each person's use (tokens, cost and requests) against the limits that apply to them on **Settings › Admin › Limits**, connector logs, and the [activity log](/accounts/#the-activity-log) of who changed what and who signed in from which address. Not conversations, memory or files. See [Accounts](/accounts/#what-admins-can-and-cannot-see). |
 | Whoever runs the server's host | The whole data folder: conversations and files in plain form, secrets decryptable with the key in the same volume unless you set `ATELIER_SECRET_KEY` elsewhere. |
 | Your other signed-in devices | Your conversations, unless you turn off [Remote control](/remote-control/). |
 | Other people with accounts | Nothing of yours, unless you invite them to a co-op session. |
+| Someone whose provider you use (a shared provider) | Every request you send to that provider's models: their Atelier decrypts it to pass it to the provider. Atelier shows them only how much each share used. |
 | People in a co-op session with you | Everything in that session: messages, replies, tool calls and results, the changes in the session's folder, attachments, and the people's names and pictures. Nothing else of yours: no other sessions, memory, settings, terminal or files beyond the session's changes. See [Co-op](/co-op/). |
 | The co-op relay's operator | IP addresses, room ids, connection times and byte counts. Not the content: it is end-to-end encrypted. |

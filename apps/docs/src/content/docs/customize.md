@@ -28,7 +28,9 @@ Tools from other services are [connectors](/connectors/); commands that run at p
   (`from owner/repo 3f9a1c2`) and date. Problems with a skill's file (a name that doesn't match its folder, frontmatter
   that isn't YAML) show under it. **Project skills from** adds the skills of one folder to the list.
 - **Connectors:** for admins the full [Connectors](/connectors/) page; for everyone else a read-only list of what the admin
-  set up, with each connector's state and tools. Choose which ones a conversation uses under **+ › Connectors**.
+  set up, with each connector's state and tools. On a server everyone also has **Your connectors** there, for connectors
+  only they use ([Your own connectors](/connectors/#your-own-connectors-on-a-server)). Choose which ones a conversation
+  uses under **+ › Connectors**.
 - **Plugins:** for admins the full plugins page; for everyone else a read-only list of the installed plugins and what
   they bring.
 
@@ -46,6 +48,7 @@ permission system or an administrator's content safeguards.
 |---|---|---|---|
 | 1 | **Administrator's instructions** | **Settings › Admin › Capabilities › Instructions for every conversation** (up to 20,000 characters) | Every chat and Code session and every sub-agent, for every account |
 | 1 | **System `AGENTS.md`** | **Settings › Admin › Code › Instructions › System AGENTS.md** (up to 60,000 characters). Stored as `AGENTS.md` in the config folder (`~/.atelier` on the desktop, the data directory on a server); an `ATELIER.md` beside it is read too on a server | Code sessions and chats in a folder, for every account |
+| 1 | **A model's system prompt** | **Settings › Admin › Models**, a model's settings, **System prompt** (up to 20,000 characters). See [A model's own system prompt](/models/#a-models-own-system-prompt) | Every chat, Code session and sub-agent that uses that model, after the administrator's instructions |
 | 2 | **What you say in the conversation** | The message box | That conversation |
 | 3 | **Your own files** | Desktop only: `~/.claude/CLAUDE.md` (with Claude Code compatibility on) and `~/.atelier/ATELIER.md` | Your Code sessions and chats in a folder |
 | 3 | **Your ATELIER.md** | **Settings › Account › Your ATELIER.md** (up to 60,000 characters; kept with your account, so it works on a server too) | Your Code sessions, chats in a folder and their sub-agents. Where a project's `ATELIER.md` disagrees, yours wins |
@@ -55,7 +58,9 @@ permission system or an administrator's content safeguards.
 When two layers disagree, the lower number wins. Within a layer the more specific one wins: a file nearer the folder you
 work in beats one further up, and in one folder `ATELIER.md` beats `AGENTS.md`, which beats `CLAUDE.md`
 (`CLAUDE.local.md` wins over all the others in its folder). A chat without a folder (in its sandbox, or answering a
-quick question) gets only the administrator's text and your personal **Instructions** from this list. Memory adds your saved Preferences as standing instructions
+quick question) gets only the administrator's text, the model's system prompt and your personal **Instructions** from
+this list. **Settings › Account › Personality** and **Response style** set the tone of replies, and a custom mode there
+has style instructions of its own. Memory adds your saved Preferences as standing instructions
 (see [Memory](/memory/)).
 
 The model is told this order (the header is on [Shared prompts](/prompts/shared/#instruction-files-header)), and each
@@ -261,10 +266,10 @@ server. The file names, variables and guards are on [Prompts](/prompts/).
 
 | | You | Admins |
 |---|---|---|
-| Instructions | Your **Instructions**, **Your ATELIER.md**, project files | Instructions for every conversation, the system `AGENTS.md`, compatibility |
+| Instructions | Your **Instructions**, **Your ATELIER.md**, project files | Instructions for every conversation, the system `AGENTS.md`, a model's **System prompt**, compatibility |
 | Skills | Add folders on your computer; the list in **Customize** | Install and uninstall from GitHub |
 | Commands, sub-agents | Add files on your computer or in a project | The same, for the server's own folders |
-| Connectors | Switch them per conversation under **+ › Connectors** | Add, sign in, set tool permissions |
+| Connectors | Switch them per conversation under **+ › Connectors**; on a server, add your own under **Your connectors** | Add, sign in, set tool permissions |
 | Plugins | See them | Install, enable, disable, uninstall |
 | Hooks | Project settings files | **Settings › Admin › Code › Hooks** |
 | Prompts | | Files in the config folder |

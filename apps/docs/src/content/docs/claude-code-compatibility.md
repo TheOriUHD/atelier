@@ -156,7 +156,7 @@ Markdown files in a `commands` folder, started with `/name`.
   your message as a hidden part. Sub-agents do not expand slash commands.
 
 Built-in commands are Atelier's own, not Claude Code's: `/compact [focus]` and `/rewind` (Code), `/loop` (Chat and
-Code), `/clear`, `/model` and `/btw` (every mode with a session). Claude Code's own built-in commands, such as `/init`,
+Code), `/goal` (Code, and chats that work in a folder), `/clear`, `/model` and `/btw` (every mode with a session). Claude Code's own built-in commands, such as `/init`,
 do not exist here. See [Chat](/chat/), [Code](/code/) and [Shortcuts](/shortcuts/).
 
 ## Agents (sub-agents)
@@ -204,7 +204,8 @@ own `settings.json`, `userConfig` and `dependencies`. Differences that bite:
   `skills` adds to `skills/`.
 * A `commands` field written as an object map is not understood: the manifest is then treated as missing (the name
   comes from the install id and the default folders are used).
-* A plugin's hooks run only for folders on the backend's own computer.
+* A plugin's hooks run only for folders on the computer the plugin is installed on: the backend's own computer for
+  plugins Atelier installed, and your computer for your Claude Code plugins read through its desktop app.
 * `${CLAUDE_PLUGIN_ROOT}` is filled into hook commands, skills and commands as text; it is not exported as an
   environment variable, and `${CLAUDE_PLUGIN_DATA}` is not supported.
 
@@ -227,7 +228,8 @@ Hooks use Claude Code's settings shape: an event, a list of matcher groups, and 
 **Where hooks come from**, all combined: `~/.claude/settings.json` (desktop, folders on this computer), enabled
 plugins and **Settings › Admin › Code › Automation › Hooks** (folders on the backend's computer), and the project's
 `.atelier/settings.json`, `.atelier/settings.local.json`, `.claude/settings.json` and `.claude/settings.local.json`. A
-project's hooks run in the session's workspace through its runner, including on an SSH host. Chat has no hooks.
+project's hooks run in the session's workspace through its runner, including on an SSH host. A chat you gave a folder
+runs hooks like a Code session; a chat without a folder runs none.
 Matching hooks of one event run in parallel.
 
 | Event | Status |
@@ -249,7 +251,7 @@ Matching hooks of one event run in parallel.
 | Environment | `CLAUDE_PROJECT_DIR` and `ATELIER_PROJECT_DIR`, both the session's folder. |
 | Exit code 2 | Blocks; stderr is the reason. Any other non-zero exit is a non-blocking error. |
 | JSON on stdout | `decision`, `reason`, `continue`, `stopReason`, and `hookSpecificOutput.permissionDecision` (`allow`, `ask`, `deny`), `permissionDecisionReason`, `updatedInput`, `additionalContext`. Plain stdout of `UserPromptSubmit` and `SessionStart` is context. |
-| `permission_mode` values | `auto`, `default`, `acceptEdits`, `plan`, `bypassPermissions` (no `dontAsk`). |
+| `permission_mode` values | `auto`, `default`, `acceptEdits`, `plan`, `planAuto` (Plan mode answered by the Auto reviewer), `bypassPermissions` (no `dontAsk`). |
 
 A hook cannot override a deny rule, and a hook's "allow" does not skip the prompt for a command that Atelier flags as
 dangerous. If several hooks answer, deny beats ask beats allow. The first rewritten input wins.
@@ -332,6 +334,7 @@ ignored.
 | Ask | `default` | |
 | Accept edits | `acceptEdits` | |
 | Plan | `plan` | |
+| Plan · Auto | (none) | Plan mode whose questions the Auto reviewer answers. Hooks see `planAuto`. |
 | Bypass | `bypassPermissions` | |
 | (none) | `dontAsk` | Not available. |
 
@@ -352,7 +355,7 @@ agent `tools` lists. The complete list with every description and parameter is i
 | `artifact` | Lowercase and not the same tool as Claude Code's `Artifact`: it creates, updates or rewrites a page shown in Atelier's artifact panel (`command`: `create`, `update`, `rewrite`). In Code it shows a file instead. |
 | `BashOutput`, `KillShell` | Read the output of, and stop, a background command started with `run_in_background`. |
 | `SendMessage`, `ListSessions` | Messages between your own sessions and sub-agents. |
-| `ChangeDirectory`, `AddConnector`, `MemorySearch`, `MemoryView`, `MemoryUpdate`, `ChatSearch`, `ChatRead`, `inline_visual` | Atelier's own. |
+| `ChangeDirectory`, `AddConnector`, `Time`, `Usage`, `Preview`, `Browser`, `Decide`, `ArtifactState`, `GenerateImage`, `GenerateVideo`, `GenerateAudio`, `SaveImage`, `SaveVideo`, `SaveAudio`, `ComputerAccess`, `FullControl`, `Screenshot`, `ComputerAction`, `OpenApp`, `ComputerApps`, `MemorySearch`, `MemoryView`, `MemoryUpdate`, `ChatSearch`, `ChatRead`, `inline_visual` | Atelier's own. |
 
 Atelier has no tool named `MultiEdit`, `NotebookEdit`, `PowerShell`, `EnterPlanMode`, `EnterWorktree`,
 `ExitWorktree`, `LSP`, `Monitor`, the `Cron*` tools, `TaskCreate`, `TaskGet`, `TaskList` or `TaskUpdate`. Rules and

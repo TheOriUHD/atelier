@@ -45,12 +45,13 @@ sorting than for Auto mode.
 
 ## Settings › Admin › Decision models
 
-- **Decision models** on or off for everyone.
+- **Use decision models**: on or off for everyone.
 - **Decision model**: the one Atelier asks, or **Automatic** (see above). Each is marked as running on a server you run
   or as a paid service. **A model of a provider…** names one of a provider you have.
-- **Services**: TypeSafe Jev, Decision Models or another System One server, with its address and key. **Test** asks it
-  a question before you save it.
-- **Auto mode check**, **Decide tool** and **Small choices**: what it is used for, below.
+- **Decision services**: TypeSafe Jev, Decision Models or another System One server, with its address and key, added
+  with **Add service**. **Test** asks it a question before you save it.
+- **Auto mode check**, and under **What else uses it**, **Let the assistant sort many things at once** (the Decide
+  tool) and **Use it for Atelier’s small choices**: what it is used for, below.
 - **Try it** opens the Decide window.
 
 ## The Decide window
@@ -84,7 +85,7 @@ the model in use. See the [terminal app's reference](/reference/cli/).
 
 ## The Decide tool
 
-With **Decide tool** on, the assistant has a **Decide** tool: it hands the decision model up to 200 texts and up to 8
+With **Let the assistant sort many things at once** on, the assistant has a **Decide** tool: it hands the decision model up to 200 texts and up to 8
 questions per call and gets back, for each text, the likeliest answers with their probabilities, plus a count per
 option. It uses it to triage and filter (which of these issues are bugs, which emails need an answer today, which search
 results are about the question) and reads only the ones that matter itself. A decision model never writes, so the
@@ -109,7 +110,7 @@ reviewer. Compare first, look at the misses, and switch to approving when you tr
 
 ## Small choices
 
-With **Small choices** on, Atelier asks the decision model instead of guessing from keywords:
+With **Use it for Atelier’s small choices** on, Atelier asks the decision model instead of guessing from keywords:
 
 - **Whether a reply asks you something**, which decides whether a task with open items goes on by itself or waits for
   you ("Shall I go on with the migration, or stop here." asks too).

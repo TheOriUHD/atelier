@@ -1,16 +1,17 @@
 ---
 title: Environment variables
-description: Every environment variable Atelier's server, desktop app and tools read, with defaults and what each does.
+description: The environment variables Atelier's server, desktop app, terminal app and build scripts read, with defaults and what each does.
 ---
 
-This is the complete list of environment variables the product reads. Variables that only tests, development builds or
-the release scripts use are marked and kept at the end.
+These are the environment variables Atelier's server, desktop app and terminal app read. Variables that only tests,
+development builds or the release scripts use are kept at the end, the test ones as families of names.
 
 Where a table says **Server**, set the variable on the server's container or process: in `compose.yaml` under
 `environment:`, or in the environment of the process when you run it from source. A `.env` file next to `compose.yaml`
 only fills in `${NAME}` placeholders written in that file; it does not pass its variables to the container by itself.
 Where a table says **Desktop**, it is read by the Atelier desktop app's own processes. See
-[Setting a variable for the desktop app](#setting-a-variable-for-the-desktop-app).
+[Setting a variable for the desktop app](#setting-a-variable-for-the-desktop-app). The terminal app reads its own from
+the shell it is started in.
 
 :::note
 Values are read once when the process starts. Change one, restart the server (`docker compose up -d` recreates the
@@ -75,12 +76,21 @@ own (`sbx000`, `sbx001`, …); see [the chat sandbox](/self-hosting/#the-chat-sa
 
 | Variable | Default | Meaning | Example |
 |---|---|---|---|
-| `ATELIER_CONFIG_DIR` | `~/.atelier` | The desktop's config folder: `settings.json`, skills, prompts overrides. | `/Volumes/Work/atelier` |
+| `ATELIER_CONFIG_DIR` | `~/.atelier` | The desktop's config folder: `settings.json`, skills, prompts overrides. With it set, a packaged app writes its log into its profile folder, and the browser extension's helper is not registered with your browsers unless `ATELIER_BROWSER_REGISTER` is `1`. | `/Volumes/Work/atelier` |
 | `ATELIER_DATA_DIR` | `<config folder>/data` | The data folder of the built-in backend. | `/Volumes/Work/atelier-data` |
 
 Both apply only to **Run on this computer**. Where the app keeps its own profile (sign-in, caches) is Electron's user
 data folder; the standard Chromium switch `--user-data-dir=<folder>` on the command line moves it. See
 [Data and files](/data-and-files/).
+
+## Desktop: helpers
+
+| Variable | Default | Meaning | Example |
+|---|---|---|---|
+| `ATELIER_COMPUTER_HELPER` | the helper that comes with the app | The path of a [computer use](/computer-use/) helper to start instead. Tests use it. | `/opt/atelier/atelier-computer` |
+| `ATELIER_SPEECH_HELPER` | the helper that comes with the app (macOS) | The path of a dictation helper to start instead. Tests use it. | `/opt/atelier/atelier-speech` |
+| `ATELIER_BROWSER_REGISTER` | unset | `1` registers the browser extension's helper with your browsers even when `ATELIER_CONFIG_DIR` is set. | `1` |
+| `ATELIER_COMPUTER_DEBUG` | unset | `1` turns on the debug mode of the Windows computer use helper. | `1` |
 
 ## Server and desktop: tools and models
 
@@ -89,8 +99,36 @@ data folder; the standard Chromium switch `--user-data-dir=<folder>` on the comm
 | `ATELIER_SSH` | `ssh` | The `ssh` program used to reach SSH hosts (desktop) and the server's sandbox container. | `/usr/local/bin/ssh` |
 | `ATELIER_GH` | `gh` | The GitHub CLI used to connect to codespaces. | `/opt/gh/bin/gh` |
 | `ATELIER_MODEL_IDLE_TIMEOUT_MS` | `900000` (15 minutes) | How long a request to a plain `http://` model server (Ollama, llama.cpp, LM Studio) may receive nothing before Atelier gives up with "sent nothing for too long" and retries. Raise it for models that go quiet for a long time while they write a large tool call. Servers reached over `https://` are not affected. | `1800000` |
+| `ATELIER_FINISH_CHECK` | on | `off` turns off the check a turn that worked with tools gets when it ends. | `off` |
+| `ATELIER_DICTATION_BUILTIN` | on | `off` leaves out Atelier's own dictation model (kept in `speech` in the data folder). Dictation providers are not affected. | `off` |
+| `ATELIER_CLAUDE_CODE_BIN` | the copy Atelier downloads | A Claude Code program the Claude Plan provider runs instead. With it set, Atelier downloads none. | `/usr/local/bin/claude` |
+| `ATELIER_CLAUDE_CODE_CONFIG_DIR` | a folder Atelier chooses | The configuration folder Claude Code is started with (its `CLAUDE_CONFIG_DIR`). `default` leaves that unset, so Claude Code runs with your own configuration and sign-in. | `default` |
+| `ATELIER_REPORTS_URL` | Atelier's collector | Where [issue reports](/reporting-issues/) are sent. A fork points its builds at its own collector. | `https://reports.example.com` |
+| `ATELIER_IMAGE_DOWNLOAD_PRIVATE` | unset | Any value lets the backend download a generated image, video or audio file from a private or local address. Tests use it. | `1` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | unset | Only looked for, never used on their own: when one is set in the backend's environment and no provider of that type has been added yet, **Settings › Admin › Providers** offers it as a one-click suggestion under **Detected on this machine**. Adding the provider then stores a reference (`${ANTHROPIC_API_KEY}`), not the key. | |
 | any `${NAME}` in `settings.json` | | A provider key, connector header or environment, or search key written as `${NAME}` or `${NAME:-fallback}` is read from the backend's environment when it is used. | `"apiKey": "${OPENROUTER_KEY}"` |
+
+## Terminal app
+
+Read by [Atelier CLI](/cli/), from the shell it is started in.
+
+| Variable | Default | Meaning | Example |
+|---|---|---|---|
+| `ATELIER_SERVER` | the server saved at setup | The server to connect to, when `--server` is not given. | `https://atelier.example.com` |
+| `ATELIER_TOKEN` | the sign-in this terminal saved | A sign-in token to use instead. `atelier token` prints this terminal's. With both set, a CI machine connects without setup. | |
+| `ATELIER_CLI_DIR` | `~/.atelier/cli` | The folder with its files. | `/srv/atelier-cli` |
+| `ATELIER_CLI_CREDENTIALS` | the system's secure storage | `file` keeps the sign-in in `credentials.json` in that folder instead. | `file` |
+| `ATELIER_NO_UPDATE_CHECK` | unset | Any value stops the check for a new version that a start makes in the background. | `1` |
+| `ATELIER_FULLSCREEN` | the saved choice | `0` starts without the full-screen view and any other value with it, for this start. | `0` |
+| `ATELIER_NO_MOUSE` | unset | Any value leaves the mouse to the terminal in the full-screen view. | `1` |
+| `ATELIER_NO_BROWSER` | unset | Any value keeps it from opening links in a browser, as it already does over SSH (`SSH_CONNECTION`, `SSH_TTY`). | `1` |
+| `ATELIER_DEBUG` | unset | Any value prints the whole stack of an error that ends the program, not only its message. | `1` |
+| `ATELIER_RUNNER_DIR` | the runner builds that come with it | Another folder to look for the runner builds in first. | `runner/bin` |
+| `ATELIER_SSH` | `ssh` | The `ssh` program its background service uses. | `/usr/local/bin/ssh` |
+| `VISUAL`, `EDITOR` | `vi`; `notepad` on Windows | The editor it opens, when its own setting names none. | `nano` |
+
+It also reads `TERM_PROGRAM`, `TERM` and `COLORFGBG` to fit the terminal, `WAYLAND_DISPLAY` to pick the clipboard
+program, and `SHELL` for the commands you run from it.
 
 ## Set by Atelier for what it starts
 
@@ -103,13 +141,22 @@ You do not set these. They are what the processes Atelier starts receive.
 | `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE`, `DISPLAY`, `ATELIER_ASKPASS_LOG`, `ATELIER_ASKPASS_TRUST`, `ATELIER_ASKPASS_PASSWORD`, `ATELIER_ASKPASS_PASSPHRASE` | `ssh` to a saved SSH connection | The helper that answers `ssh`'s questions (a new host's key, a saved password or key passphrase) and the log of the questions it was asked. |
 | `GIT_CEILING_DIRECTORIES` | the runner of a scratch folder | The scratch folder's parent, so Git does not find a repository around it. |
 | `ATELIER_RUNNER_DIR`, `ATELIER_TRUSTED_FOLDERS` | the desktop app's backend and connection processes | Where the bundled runner builds are, and the file listing the folders you trusted. Overwritten by the app. |
+| `ATELIER_LENDING_FILE`, `ATELIER_SCRATCH_DIR`, `ATELIER_SSH_DIR` | the desktop app's connection process | The file saying what this computer lends its server, the folder for **No folder** sessions, and the folder for its SSH connections. Overwritten by the app. |
+| `ATELIER_BROWSER_SOCKET`, `ATELIER_BROWSER_TOKEN` | the helper a browser starts for the extension | The socket of the desktop app it talks to, and the file with its token. |
+| `CLAUDE_CONFIG_DIR`, `DISABLE_AUTOUPDATER`, `MCP_TOOL_TIMEOUT` | Claude Code, for the Claude Plan provider | Its configuration folder, no updates of its own, and a long tool timeout. |
+| `ATELIER_UPDATER_REPLACE` | the short-lived container that replaces the `updater` service | What to recreate. |
+| `ATELIER_DAEMON` | the terminal app's background service | `1` marks the process as the service. |
 
 Other variables are read for platform reasons: `PATH` and `SHELL` (Atelier asks your login shell for its `PATH`, so
 tools you installed are found even when Atelier starts from the Dock), `HOME`, `DISPLAY` (so `ssh` can ask for a password
 with a helper), `XDG_CONFIG_HOME` (the Linux launch-at-login entry, and the runner's global Git ignore file) and
-`APPIMAGE` (Linux launch at login), and on Windows `ComSpec`, `ProgramFiles`, `ProgramW6432`, `ProgramFiles(x86)`,
-`LocalAppData` and `PROCESSOR_IDENTIFIER` (finding the shell and Git Bash, and describing the CPU). The server image sets `HOME=/data/home` and
-`NODE_ENV=production`.
+`APPIMAGE` (Linux launch at login), `XDG_SESSION_TYPE` and `WAYLAND_DISPLAY` (whether a Linux session is Wayland, for
+computer use), `LANG`, `LC_ALL` and `LC_MESSAGES` (the Linux computer use helper's language), and on Windows `ComSpec`,
+`ProgramFiles`, `ProgramW6432`, `ProgramFiles(x86)`, `LocalAppData` and `PROCESSOR_IDENTIFIER` (finding the shell and Git
+Bash, and describing the CPU) and `SystemRoot`, `APPDATA`, `ProgramData` and `USERPROFILE` (finding Windows' own programs,
+the Start menu and your folders). The server image sets `HOME=/data/home` and `NODE_ENV=production`. Node.js reads its
+own variables as well, such as `NODE_EXTRA_CA_CERTS` for a certificate authority of your own
+([Single sign-on](/self-hosting/#single-sign-on)).
 
 ## Development, tests and release scripts
 
@@ -122,13 +169,24 @@ oddly.
 | `ATELIER_HIDE_WINDOW` | desktop, tests | Keeps the window hidden and unthrottled, and the Dock icon away on macOS. |
 | `ATELIER_SHOW_WINDOW` | end-to-end tests | Shows the window of a test run that would otherwise be hidden. |
 | `ATELIER_E2E_APP` | end-to-end tests | Path of a packaged app to test instead of the development build. |
+| other `ATELIER_E2E_*` | end-to-end tests | Ports of the fake services, the browser to use and where screenshots go. |
+| `ATELIER_TEST_*` | tests | A server, accounts and folders for tests that need real ones. |
+| `ATELIER_AUTO_UPDATE_WATCH_MS`, `ATELIER_AUTO_UPDATE_QUIET_MS` | tests | The pace of the server's wait for a quiet moment before it installs an update. |
+| `ATELIER_SHORTCUT_TEST_DIR`, `ATELIER_SHORTCUT_TEST_EXE` | tests | A folder and a program for the test of the Windows shortcut repair. |
 | `ATELIER_CHATGPT_CALLBACK_PORT` | tests | Port of the short-lived listener on `127.0.0.1` that receives the ChatGPT Plan sign-in's return (default `1455`). Tests set `0` to pick a free port. |
 | `ATELIER_SEARCH_BASE` | tests | Replaces the search engines' addresses with a local fake, and turns result-page reading off. |
 | `ATELIER_LOOP_MIN_INTERVAL_MS` | tests | The shortest loop interval, instead of one minute. |
-| `ATELIER_LIVE_ANTHROPIC_MODEL`, `ATELIER_LIVE_OPENAI_MODEL`, `ATELIER_LIVE_OLLAMA_URL`, `ATELIER_LIVE_OLLAMA_MODEL`, `ATELIER_LIVE_LLAMACPP_URL`, `ATELIER_LIVE_COMPAT_URL`, `ATELIER_LIVE_COMPAT_KEY`, `ATELIER_LIVE_COMPAT_MODEL`, `ATELIER_LIVE_MISTRAL_MODEL`, `ATELIER_LIVE_MISTRAL_VIBE_MODEL` | live provider tests | Which real model servers the opt-in provider tests talk to. The tests are skipped without them. |
+| `ATELIER_LIVE_*` | live provider tests | Which real model, image, speech and Claude Code services the opt-in tests talk to (for example `ATELIER_LIVE_OLLAMA_URL` and `ATELIER_LIVE_OLLAMA_MODEL`). The tests are skipped without them. |
 | `ATELIER_PROMPT_CORPUS` | prompt originality check | Folders to compare Atelier's prompts against. |
 | `ATELIER_UPDATE_KEY` | `deploy/cloudflare/publish.mjs` | Path of the Ed25519 update-signing private key (default `~/.atelier-release/update-signing.key`). See [Updates](/updates/#publishing-updates). |
+| `ATELIER_UPDATE_KEY_PEM` | `deploy/cloudflare/sign-release.mjs`, the release workflow | The update-signing private key as text, used instead of the file. The release workflow fills it from the `UPDATE_SIGNING_KEY` secret. |
 | `ATELIER_RELEASES_BUCKET` | `deploy/cloudflare/publish.mjs` | The R2 bucket name (default `atelier-releases`). |
+| `ATELIER_RELEASE_FEED` | `deploy/cloudflare/publish.mjs`, `pnpm release` | The address of the public feed being published to (default `https://updates.atelierhq.dev`). |
+| `ATELIER_PUBLISH_JOBS` | `deploy/cloudflare/publish.mjs` | How many files it uploads at a time (default `3`). |
+| `ATELIER_RELEASE_LINUX`, `ATELIER_RELEASE_WINDOWS`, `ATELIER_RELEASE_WINDOWS_ROOT`, `ATELIER_RELEASE_WORK`, `ATELIER_RELEASE_NOTARY_HOURS` | `pnpm release` | The SSH names of the Linux and Windows build machines, the build folder on the Windows one, the work folder on this Mac, and how many hours to wait for Apple's notarization (default `4`). |
+| `ATELIER_CLI_SIGN_IDENTITY` | the terminal app's packaging script | The Developer ID to sign its macOS build with, instead of the one found in the keychain. |
+| `ATELIER_SETUP_BASE` | the server install script | Where it downloads `atelier-setup` from (default `https://updates.atelierhq.dev/setup`). |
+| `ATELIER_TEAM`, `ATELIER_LOCK`, `ATELIER_E2E` | the iPhone and iPad app's build scripts | The Apple developer team to sign with, the name of the build lock, and (`E2E`) a build with the launch flags used to try the app on a device. |
 | `APPLE_KEYCHAIN_PROFILE` | `package:mac` | The notarization login saved in the keychain (default `atelier-notary`). |
 | `ATELIER_VERSION` | Docker build argument | The version stamped into the runner builds in the image. |
 

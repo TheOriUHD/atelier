@@ -99,7 +99,7 @@ or in the desktop app. Messages:
 ### Screen lock
 
 "That PIN is wrong." / "That password is wrong." After 5 wrong tries each further one waits (30 seconds, doubling, up to an
-hour): "Too many wrong tries. Wait a moment, then try again." The count survives a restart. If you forgot the PIN: **Forgot
+hour): "Too many wrong tries. Try again in *time*." The count survives a restart. If you forgot the PIN: **Forgot
 your PIN?** › Touch ID on a Mac with it, or quit Atelier and delete `screen-lock.json` in the data folder
 ([Data and files](/data-and-files/)).
 
@@ -112,7 +112,8 @@ your PIN?** › Touch ID on a Mac with it, or quit Atelier and delete `screen-lo
 - "Nothing is listening at *host:port*." The model server is not running, listens on another port, or listens only on
   `localhost` while Atelier reaches it over the network. Ollama listens on all interfaces with `OLLAMA_HOST=0.0.0.0`. On a
   server, `localhost` means the server's own container, not your computer.
-- "*Provider* is running but has no models yet." (setup) Pull one, for example `ollama pull qwen3`.
+- A provider that shows **Connected** with 0 models has none pulled or loaded yet. Pull one, for example
+  `ollama pull qwen3`.
 - "llama-server is still loading the model": wait and test again.
 - *Provider* rejected the credentials (401): the key is wrong, expired or lacks access. *Provider* endpoint not found (404) —
   check the base URL: the address is missing its path (`/v1` for OpenAI-compatible servers).
@@ -262,17 +263,32 @@ this action: …". See [Permissions](/permissions/).
   `docker compose logs sandbox`), "The sandbox has no free account left" (raise `ATELIER_SANDBOX_SLOTS` on both services),
   "Read works only inside this chat's sandbox folder (…)", "The sandbox doesn't allow this: the command …".
 
+## Dictation
+
+| You see | Meaning and fix |
+|---|---|
+| Atelier isn’t allowed to use the microphone. Allow it in your system’s privacy settings, then try again. | The desktop app was refused the microphone. On macOS, allow it in **System Settings › Privacy & Security › Microphone**. |
+| … Allow it in the browser’s site settings, then try again. | The browser was refused the microphone for this page. A page on a plain `http://` address other than `localhost` gets no microphone at all: open Atelier over https, or use the desktop app. |
+| Allow the microphone in the tab that just opened, then dictate again. | The browser extension's side panel can't ask for the microphone itself, so a tab of the extension asks. |
+| This Atelier server is older than dictation. Update it to dictate. | The server runs a version from before dictation. |
+| Dictation is turned off on this server. An admin can turn it on in Settings › General › Dictation. | An admin switched **Dictation** off. |
+| Dictation is getting ready: its speech model is being downloaded. | The backend is downloading Atelier's speech model, about 715 MB, the first time someone dictates. Try again when it is done. |
+| The download failed: … (admins, **Settings › General › Dictation**) | The backend could not fetch the speech model from Hugging Face or its engine from npm. Check that it can reach the internet, then press **Try again**. |
+| You are dictating in too many windows at once. | Stop dictating in another window. |
+
+See [Dictation](/dictation/#allowing-the-microphone).
+
 ## The desktop app won't start or looks wrong
 
 - **Only one window, nothing happens when you open it again.** Atelier allows one running copy; a second launch focuses the
   first.
 - **A blank window, or "Loading" for a long time.** The built-in backend may be failing to start and restarting every half
-  second. Atelier writes no log file; start it from a terminal to see the backend's output
+  second. The backend's output is in no log file; start Atelier from a terminal to see it
   (macOS: `/Applications/Atelier.app/Contents/MacOS/Atelier`; Windows: the `Atelier.exe` in your install folder; Linux:
   `atelier` or the AppImage). The usual causes are a data folder that cannot be written (full disk, permissions) or a
   damaged database. Restore from a backup ([Data and files](/data-and-files/#backing-up-and-restoring)).
-- **The first-run screen again.** `connection.json` in the profile folder was deleted, or you used **Log out** or **Change
-  setup…**. Choose **Run on this computer** again and your chats are there.
+- **The first-run screen again.** `connection.json` in the profile folder was deleted, or you used **Log out** in
+  **Settings › Account**. Choose **Run on this computer** again and your chats are there.
 - **macOS: "Atelier can't be opened because Apple cannot check it …".** Releases are Developer ID signed and notarized and
   should open normally. A build without signing, yours or an old download, is blocked by Gatekeeper: right-click the app ›
   **Open**, or `xattr -dr com.apple.quarantine /Applications/Atelier.app`.
@@ -341,7 +357,9 @@ in the folder with `compose.yaml`, and it updates itself again.
 - **Server:** `docker compose logs -f atelier` prints one JSON object per line (`level`, `message`, sometimes `error`). It
   shows start-up, the setup token, a line when the update feed is on, connector and runner output, and failures such as
   "rpc … failed".
-- **Desktop app:** no log file. Start it from a terminal (see above) to see the backend's output.
+- **Desktop app:** a small log of starts, crashes and failed starts is kept in `main.log` (macOS: `~/Library/Logs/Atelier`;
+  Windows: `%APPDATA%\Atelier\logs`), under 1 MB, with the older half in `main.old.log`. The backend's output is not in
+  it: start Atelier from a terminal (see above) to see that.
 - **Settings › Admin › Developer** (admins). **Record provider requests** is off by default and records nothing until you
   switch it on: turn it on, reproduce the problem, then look. It holds the last 100 requests to providers (address, status,
   timing, masked headers, a failed response's error body; never prompts or replies) in memory, cleared when the backend

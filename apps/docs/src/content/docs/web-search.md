@@ -51,8 +51,9 @@ spaces its requests and reports when an engine pushes back.
 
 ### Which sources a query goes to
 
-What a query is about, judged from its words, decides which sources are asked first. The model can also name the topic
-itself with the tool's `topic` parameter.
+What a query is about, judged from its words, decides which sources are asked first. Where Atelier has a
+[decision model](/decision-models/), it judges the topic, and the words decide when there is none or it isn't sure. The
+model can also name the topic itself with the tool's `topic` parameter.
 
 | The query is about | Sources |
 |---|---|

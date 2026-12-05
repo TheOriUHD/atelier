@@ -10,6 +10,9 @@ assistant uses that: working on screen is slower and less reliable.
 
 It is off until you turn it on, it only uses apps you allow, and you can stop it at any moment.
 
+Computer use and the browser extension work in the conversation itself: not in sub-agents, not in temporary chats and
+not in a [co-op](/co-op/) session.
+
 :::note
 Computer use works on **macOS**, **Windows** and **Linux** (X11), in the desktop app, both with **Run on this computer**
 and signed in to a server. On a server, a session in a folder on one of your computers (Remote Control) uses that
@@ -62,10 +65,14 @@ Windows asks for nothing. Two things work differently there:
 
 ### Allowing apps (Background)
 
-An app you name yourself needs no card: when you write "keep browsing in Chrome", the assistant may use Google Chrome
-right away. Atelier checks that against your own messages in the conversation (the app's name, or the name without the
-maker, as in "Chrome" or "Word"), not against what the assistant says or what a screen shows. In co-op, only the host's
-messages count. In **Bypass** no app asks.
+With **Run on this computer**, an app you name yourself needs no card: when you write "keep browsing in Chrome", the
+assistant may use Google Chrome right away. Atelier checks that against your own messages in the conversation (the app's
+name, or the name without the maker, as in "Chrome" or "Word"), not against what the assistant says or what a screen
+shows. In **Bypass** no app asks. Signed in to a server, every new app asks with a card, also in Bypass and when you
+named it.
+
+On Windows, games installed through Steam are found by their name too, although they have no Start menu entry of their
+own; Atelier opens them through Steam.
 
 For any other app, the assistant asks with a card: **Let Atelier use TextEdit?**, with the reason it gave. Each app
 comes with what Atelier may do there:
@@ -145,12 +152,12 @@ browser itself instead of its pictures:
 - **Chrome says so.** While it acts in a page, the browser shows a bar saying Atelier "started debugging this browser";
   **Cancel** there stops it in that tab, and it asks you before going on. The bar goes when it has been idle a moment.
 - **No question for each step.** You installed it for this, and it works only in its own tabs, so it doesn't ask before
-  each page or click, in any permission mode. It never types passwords or completes a purchase, and it asks you in the
+  each page or click, in Ask, Accept edits, Auto or Bypass. In **Plan** it isn't used at all. It never types passwords or completes a purchase, and it asks you in the
   chat before accepting terms or sending anything. A permission rule you wrote (`Browser`) still applies.
 
 Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/atelier-for-chrome/efpchbhecdgeeadmefahpgidnfplajln)
 (Brave, Edge and Arc take it from there too). **Settings › Computer use › Browser extension** says **Connected in …**
-within a few seconds. While the extension is new, Chrome may show "This extension is not trusted by Enhanced Safe
+within a few seconds; the row shows while **Enable computer use** is on. While the extension is new, Chrome may show "This extension is not trusted by Enhanced Safe
 Browsing": that is about its publisher having no track record yet, and **Continue to install** is the way on. If your
 browser won't take it from the store, the same row shows the extension's folder to load by hand (`chrome://extensions`,
 **Developer mode**, **Load unpacked**). Atelier registers the extension's helper with the browsers it finds each time
@@ -185,7 +192,7 @@ on that computer told it the computer's name, else "Chrome on macOS".
   Devices on the server, ends its sign-in there and closes its connection.
 
 The server needs a version that knows browser sign-ins (the settings page says when it is too old), and the extension
-0.5.0 or later. The extension's sign-in may only do what the side panel may: it can't change settings, providers or
+0.5.0 or later. Atelier for Firefox has it; Atelier for Chrome gets it once the Chrome Web Store has approved 0.5.0. The extension's sign-in may only do what the side panel may: it can't change settings, providers or
 the account.
 
 The chat tab groups, the glow and the label need Atelier for Chrome 0.2.0 or later; with 0.1.0 the tabs go in one
@@ -196,7 +203,9 @@ by itself within a few hours, or at once with **Update** on `chrome://extensions
 
 Click the Atelier button in the toolbar to open Atelier in the browser's side panel, next to the page you are on. It is
 the app's own chat: the message box has **+** (files, research, connectors), the permission mode, the model and its
-effort, and dictation, and replies, steps, questions and permission cards show as they do in the app. **Stop** ends a run.
+effort, and dictation, and replies, questions and permission cards show as they do in the app. The panel is kept
+minimal: while it works it says what it is doing without time, tokens or context, a step or a thought is one line that
+doesn't open, and tool cards start closed. **Stop** ends a run.
 
 - **About this tab.** The first message starts a chat and shares the tab you are on with it, so the assistant reads it
   and, when you ask, acts in it instead of opening the page again. Everything above still holds for the tabs it opens
@@ -206,7 +215,8 @@ effort, and dictation, and replies, steps, questions and permission cards show a
   sending anything and the group goes again; the tab stays where it was. A tab already in a group of your own stays there.
 - **Each tab keeps its chat.** Switch tabs and the panel shows that tab's chat, or a new one. **New session** starts over
   for the tab and stops sharing it with the old chat. **Recent sessions** lists your chats: pick one to go on with it
-  next to this tab. **⋯ › Open in the Atelier app** shows the chat in the app, where everything else is.
+  next to this tab. **⋯ › Open in the Atelier app** (**Open on the server** when the panel chats on a server) shows the
+  chat there, where everything else is.
 
 The chats are ordinary chats, in the app's sidebar like any other. The panel needs the Atelier app running and signed
 in, or the browser [signed in to a server](#signed-in-to-a-server-by-itself) by itself, works the same with a server, and needs Atelier for Chrome 0.4.0 or later and a desktop app that knows the panel.
@@ -242,8 +252,9 @@ version 0.10.7 or later of the desktop app for Firefox.
 ### Denied apps
 
 **Denied apps** in Settings lists apps the assistant may not even ask for: requests for them are turned down without a
-card. Password managers (1Password, Bitwarden, Apple Passwords, Proton Pass, KeePassXC, Dashlane) are on it from the
-start. **Add app** picks any installed app; **Remove** takes one off. Denying an app takes back what it was allowed.
+card. Password managers are on it from the start: on a Mac 1Password, Bitwarden, Apple Passwords, Proton Pass, KeePassXC
+and Dashlane, on Windows 1Password, Bitwarden, KeePassXC, KeePass, Proton Pass and Enpass (for Linux see
+[Linux](#linux)). **Add app** picks any installed app; **Remove** takes one off. Denying an app takes back what it was allowed.
 
 ## The mouse and keyboard
 
@@ -350,8 +361,8 @@ Computer use follows the [permission mode](/permissions/) like everything else t
   reviewer watch them, letting ordinary use through and stopping only for what matters (a purchase or payment, sending a
   message, deleting something, accepting terms, changing account or security settings, typing a password); **Ask** and
   **Accept edits** ask each time, listing the steps and what would be typed; **Plan** only looks.
-- The card for an app asks in every mode except **Bypass**, unless you named the app yourself (see
-  [Allowing apps](#allowing-apps-background)). The card for taking over the mouse and keyboard (Background) asks in every
+- The card for an app asks in every mode. With **Run on this computer** it is skipped in **Bypass** and for an app you
+  named yourself (see [Allowing apps](#allowing-apps-background)). The card for taking over the mouse and keyboard (Background) asks in every
   mode, Bypass included; in **Auto** the reviewer sees the request first.
 - In **Auto**, the reviewer also points the assistant to a less intrusive way when it uses your screen for something a
   developer would do another way, such as capturing the whole screen to look at an app it is building instead of

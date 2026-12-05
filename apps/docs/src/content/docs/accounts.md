@@ -18,8 +18,8 @@ with **Run on this computer** there is exactly one, yours, with no password.
 
 | Role | Can |
 |---|---|
-| **Admin** | Everything a user can, plus the **Admin** group in Settings: **Providers**, **Models**, **Capabilities** (web, instructions for everyone, memory editing, content safeguards), **Code** (permission rules and the system AGENTS.md for everyone), **Connectors**, **Plugins**, **Keys & secrets**, **Users**, **Server** and **Developer**. |
-| **User** | Their own conversations, projects, memory, files and preferences: **General**, **Account**, **Privacy**, **Memory**, **Usage**, **Code**, **Folders**, **Cloud** and **Skills** in Settings. They see and can use whatever providers, models, connectors and plugins an admin set up, but cannot change them. |
+| **Admin** | Everything a user can, plus the **Admin** group in Settings: **Providers**, **Media**, **Models**, **Decision models**, **Capabilities** (web, instructions for everyone, memory editing, content safeguards), **Code** (permission rules and the system AGENTS.md for everyone), **Connectors**, **Plugins**, **Keys & secrets**, **Users**, **Limits**, **Server**, **Activity** and **Developer**. |
+| **User** | Their own conversations, projects, memory, files and preferences: **General**, **Shortcuts**, **Account**, **Privacy**, **Memory**, **Usage**, **Code**, **Folders**, **Cloud**, **Your models**, **Skills** and **Help & feedback** in Settings, and in the desktop app also **Computer use**, **Connection** and **System**. They see and can use whatever providers, models, connectors and plugins an admin set up, but cannot change them. |
 | **Pending** | A person who asked for an account while sign-up was open and waits for an admin. They cannot sign in. |
 
 A server needs at least one active admin. The last one cannot be demoted, disabled or deleted ("This is the only admin.
@@ -35,6 +35,8 @@ What an admin **can** see in Atelier:
 - The list of accounts: name, username, role, status and when each was last active.
 - **Settings › Usage › Everyone**: requests, tokens and cost by day, provider, model and mode, added up across all
   accounts. It is not broken down by person.
+- **Settings › Admin › Limits**: each person's use against their limits, and who is near or at one. See
+  [Usage limits](#usage-limits).
 - Which settings and connectors use a stored secret (**Keys & secrets**), though never the secret's value.
 - **Settings › Admin › Activity**: who signed in (and failed to) from which address, and which admin changed what. See [the activity log](#the-activity-log).
 - **Developer**: each connector's log, and, only while **Record provider requests** is on, the web address, status,
@@ -153,6 +155,9 @@ settings file still apply.
 - **An identity provider**, in a browser, from **Continue with** and its name, when an admin set one up
   (see [Single sign-on](/self-hosting/#single-sign-on)). Not in the desktop app.
 - **An invite code** or **Create an account** (above) for new people.
+- **Atelier for Chrome and Atelier for Firefox** sign in by themselves, with a code you approve on the server's
+  **`#/link`** page, as for [a terminal](#signing-in-a-terminal). The browser then shows under **Active sessions** as
+  "Atelier for Chrome" or "Atelier for Firefox", and under **Devices**. See [Computer use](/computer-use/).
 - The desktop app signs in with a password and keeps the sign-in in the system's secure storage (Keychain, Credential
   Manager, Secret Service). On a computer where Atelier can't use that, it signs you in for the session and says "You're
   signed in for now: This computer has no secure storage Atelier can use, so it can't keep you signed in."
@@ -301,7 +306,7 @@ On a server (in a browser or in a desktop app connected to one), top to bottom:
 | **Log out of all devices › Log out everywhere** | Ends every sign-in, after confirming. |
 | **Passkeys** | Browser only. **Add passkey** names it and asks your browser where to keep it. The list shows **Name**, **Added** and **Last used**; removing one here does not delete it from your device or password manager. |
 | **Connected sign-ins** | When the server has identity providers. **Connect** and the provider's name goes through its sign-in and back here; in the desktop app that happens in a small window, with **Open in browser** for providers that refuse one. The list shows **Provider**, **Signed in as** and **Last used**. |
-| **Devices** | Computers running the Atelier desktop app for your account: **Name**, **Platform**, **Added**, and **Online** or when last seen. **This computer** marks the one you are on; the others can be removed. |
+| **Devices** | Computers running the Atelier desktop app for your account, and browsers with Atelier for Chrome or Firefox signed in to this server: **Name**, **Platform**, **Added**, and **Online** or when last seen. **This computer** marks the one you are on; the others can be removed. |
 
 On **Run on this computer** the page is shorter, because there is no sign-in to manage: **Profile**, **Instructions for
 Code and tasks** and **Screen lock**.
@@ -360,6 +365,10 @@ When you sign in on a desktop app connected to a server, the app registers its c
 device lends the folders you trusted on it to your sessions on that server: in a browser, choose **Remote Control** in the
 environment menu above the Code composer (or **+ › Add folder** in a new chat), and pick the computer. Devices belong to your account, so a shared
 computer shows up once per person who signs in on it. A device shows **Online** while its app is open and linked.
+A desktop app can lend more than folders: **No folder** sessions, its SSH hosts, connectors that run on it, model servers
+on its network, computer use and its browser. What it lends is decided on that computer; see
+[What works where](/what-works-where/). A browser with Atelier for Chrome or Firefox signed in to the server is a device
+too, and lends only that browser.
 Removing a device from the list forgets it; it registers again the next time its app connects.
 
 The desktop refuses to open any folder you did not pick in its own folder picker, but a trusted folder lets the server's
@@ -368,8 +377,9 @@ sessions run commands there as you. See [Run a server](/self-hosting/#connecting
 
 ## One person on this computer
 
-**Run on this computer** is a single-owner mode. The built-in backend has no network socket; only the app's own windows can
-talk to it, and it signs the owner in without a password. You can add accounts under **Settings › Admin › Users**, but
+**Run on this computer** is a single-owner mode. The built-in backend has no network socket unless you turn on
+[Share on your network](#share-on-your-network); without it only the app's own windows can talk to it. It signs the owner
+in without a password. You can add accounts under **Settings › Admin › Users**, but
 nobody can sign in with them: the app always signs in the owner. If several people need accounts, run a
 [server](/self-hosting/) and connect to it.
 
