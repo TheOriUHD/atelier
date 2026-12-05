@@ -18,7 +18,7 @@ export const ATELIER = {
   updates: 'The desktop app downloads new versions by itself and installs them when you restart it. A server updates when an admin presses Update server, or with docker compose pull.',
   help: 'A troubleshooting page, Copy diagnostics in Settings, and a report button (F1) that sends a screenshot and diagnostics only when you press Send.',
   licence: 'PolyForm Noncommercial 1.0.0: source-available, free for noncommercial use. Commercial use needs a license from the author. Not open source.',
-  run: 'Desktop apps for macOS, Windows and Linux, a web app you host with Docker, and a terminal app, all on one backend.',
+  run: 'Desktop apps for macOS, Windows and Linux, a web app you host with Docker, a terminal app and an app for iPhone and iPad, all on one backend.',
   localModels: 'Ollama, llama.cpp, LM Studio or any OpenAI-compatible server.',
   hostedModels: 'Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT or Mistral Vibe plan, or any OpenAI-compatible endpoint.',
   tools: 'MCP connectors, skills, sub-agents and hooks; it reads existing agent skills, commands and hooks where they already live.',
@@ -244,7 +244,7 @@ export const PAGES = [
     strongerThem: [
       'An MIT licence that allows commercial use.',
       'Documents are the centre: a choice of vector databases, and a ready-made path from files to answers.',
-      'A mobile app and one-click cloud templates.',
+      'One-click cloud templates and a hosted instance.',
     ],
     strongerUs: [
       'Code mode for project folders, with permission rules, diffs and git, next to Chat.',
@@ -252,7 +252,7 @@ export const PAGES = [
       'The desktop app and the server are the same app on one backend, so the desktop app can also serve a team.',
       'No telemetry at all, and every system prompt published in the docs.',
     ],
-    chooseThem: ['Chatting with your own documents is the main job.', 'You need a permissive licence, a mobile app or a hosted instance.'],
+    chooseThem: ['Chatting with your own documents is the main job.', 'You need a permissive licence or a hosted instance.'],
     chooseUs: ['Conversations and coding in project folders are the main jobs, and you want them easy to start and powerful to keep using.', 'You want no telemetry and a desktop app that can also serve a team.'],
     sources: [
       ['AnythingLLM on GitHub', 'https://github.com/Mintplex-Labs/anything-llm'],
@@ -270,7 +270,7 @@ export const HUB = [
     name: 'Atelier',
     start: 'Download, open, type your name',
     licence: 'PolyForm Noncommercial (source-available)',
-    run: 'Desktop apps, Docker server, terminal app',
+    run: 'Desktop apps, Docker server, terminal app, iPhone and iPad app',
     agent: 'Code mode in project folders',
     accounts: 'Server mode: accounts, roles, OIDC',
     telemetry: 'None',

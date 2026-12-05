@@ -53,8 +53,9 @@ server's models and keys, and its sessions open in the browser and the desktop a
 
 ### Is there a mobile app?
 
-There is an Atelier app for iPhone and iPad. It is waiting for the App Store, and it needs an Atelier server to connect
-to. There is no Android app, but the web app has a phone layout below 768 pixels wide, so you can open your own server in
+There is an Atelier app for iPhone and iPad, free in the
+[App Store](https://apps.apple.com/app/atelier-your-ai-workspace/id6836083162). It needs an Atelier server to connect to; see
+[iPhone and iPad app](/mobile/). There is no Android app, but the web app has a phone layout below 768 pixels wide, so you can open your own server in
 a phone's browser. See [Self-hosting](/self-hosting/).
 
 ### Is Atelier open source?

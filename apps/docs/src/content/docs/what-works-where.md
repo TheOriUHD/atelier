@@ -10,7 +10,7 @@ what the app in front of you can reach. This page gathers the differences the gu
 links to the section with the details.
 
 The iPhone and iPad app is a further client of a server: it signs in to yours and shows your chats and sessions there
-([Signing in a phone](/accounts/#signing-in-a-phone)). It is waiting for the App Store and has no column here.
+([Signing in a phone](/accounts/#signing-in-a-phone)). It is in the App Store ([iPhone and iPad app](/mobile/)) and has no column here.
 
 ## By where you run it
 

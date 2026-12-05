@@ -3,8 +3,8 @@ title: iPhone and iPad app
 description: "Atelier for iPhone and iPad: a native app for your Atelier server. What it needs, how to sign in, what it does and where Code sessions run."
 ---
 
-Atelier for iPhone and iPad is a native app for an [Atelier server](/self-hosting/). It is waiting for the App Store, so
-you can't install it from there yet. Until it is, the web app works in a phone's browser.
+Atelier for iPhone and iPad is a native app for an [Atelier server](/self-hosting/). It is free in the App Store:
+[Atelier: Your AI Workspace](https://apps.apple.com/app/atelier-your-ai-workspace/id6836083162).
 
 ## What it needs
 

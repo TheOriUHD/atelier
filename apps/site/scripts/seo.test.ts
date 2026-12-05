@@ -31,10 +31,10 @@ describe('the pages search engines and AI agents read', () => {
 
   it('every page links to the comparisons, and the data has no empty fact', () => {
     for (const page of ['index.html', 'download/index.html', 'compare/index.html']) expect(read(page), page).toContain('href="/compare/"');
-    // The apps page is in every page's header and footer, and says what is true: a store that hasn't approved the phone app has no link.
+    // The apps page is in every page's header and footer, and says what is true: the phone app is in the App Store, with Apple's badge.
     for (const page of ['index.html', 'download/index.html', 'compare/index.html', 'apps/index.html', 'join/index.html', 'impressum/index.html', 'datenschutz/index.html']) expect(read(page), page).toContain('<a href="/apps/"');
-    expect(read('apps/index.html')).toContain('Coming to the App Store');
-    expect(read('apps/index.html')).not.toMatch(/apps\.apple\.com/);
+    expect(read('apps/index.html')).not.toContain('Coming to the App Store');
+    for (const page of ['apps/index.html', 'download/index.html']) expect(read(page), page).toContain('href="https://apps.apple.com/app/atelier-your-ai-workspace/id6836083162"><img src="/img/app-store-badge.svg"');
     for (const [path, content] of Object.entries(files())) expect(content, path).not.toMatch(/undefined|\[object/);
   });
 });

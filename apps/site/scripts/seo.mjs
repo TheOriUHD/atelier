@@ -220,7 +220,10 @@ ${HUB_SOURCES.map((s) => `      <li>${link(s)}</li>`).join('\n')}
 const APPS_URL = {
   chrome: 'https://chromewebstore.google.com/detail/atelier-for-chrome/efpchbhecdgeeadmefahpgidnfplajln',
   firefox: 'https://addons.mozilla.org/firefox/addon/atelier-for-firefox/',
+  ios: 'https://apps.apple.com/app/atelier-your-ai-workspace/id6836083162',
 };
+/** Apple's own badge, unchanged: its artwork may not be redrawn, recoloured or made smaller than 40 px high. */
+const APP_STORE_BADGE = `<a class="store-badge" href="${APPS_URL.ios}"><img src="/img/app-store-badge.svg" width="144" height="48" alt="Download on the App Store"></a>`;
 const ICON_ARROW = '<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>';
 const tile = ({ id, cls, icon, status, soon, title, text, meta, actions, extra, shot }) => `    <article class="app ${cls}" id="${id}">
       <div class="app-top"><span class="app-icon"><svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg></span><span class="status ${soon ? 'status-soon' : 'status-live'}">${esc(status)}</span></div>
@@ -241,9 +244,10 @@ function appsPage() {
       shot: `      <div class="app-shot"><picture><img src="/img/chat-1280.webp" srcset="/img/chat-1280.webp 1280w, /img/chat-2560.webp 2560w" sizes="(min-width: 900px) 640px, 100vw" width="4080" height="2550" alt="The Atelier desktop app showing a conversation" loading="lazy"></picture></div>\n`,
     }),
     tile({
-      id: 'ios', cls: 'app-phone', icon: 'i-phone', status: 'Coming to the App Store', soon: true, title: 'iPhone and iPad',
+      id: 'ios', cls: 'app-phone', icon: 'i-phone', status: 'Available', title: 'iPhone and iPad',
       text: 'Your conversations and Code sessions on your phone, from your own server. Small models can run on the phone itself.',
-      meta: 'Atelier for iPhone and iPad. It is waiting for the App Store.',
+      meta: 'Free on the App Store. It needs iOS or iPadOS 26 and an Atelier server, or a desktop app that shares on your network.',
+      actions: `${APP_STORE_BADGE}${go('https://docs.atelierhq.dev/mobile/', 'Guide')}`,
       shot: `      <div class="app-shot"><picture><img src="/img/phone-code-640.webp" srcset="/img/phone-code-640.webp 640w, /img/phone-code-1160.webp 1160w" sizes="260px" width="1160" height="2521" alt="Atelier on an iPhone, listing the computers and Code sessions" loading="lazy"></picture></div>\n`,
     }),
     tile({
@@ -320,6 +324,7 @@ Atelier is an independent project, not affiliated with any model provider. The w
 ## Start here
 - [Download](${SITE}/download/): desktop apps, the terminal app and the Docker server
 - [All the ways to use Atelier](${SITE}/apps/): the desktop app, iPhone and iPad, a browser, the terminal app, the server and the Chrome and Firefox extensions
+- [Atelier for iPhone and iPad on the App Store](${APPS_URL.ios}): free, needs iOS or iPadOS 26 and an Atelier server
 - [Get started](https://docs.atelierhq.dev/getting-started/): install, connect a model, first conversation
 - [Documentation](https://docs.atelierhq.dev/): every feature, the settings and the self-hosting guide
 - [Documentation for language models](https://docs.atelierhq.dev/llms.txt): an index of the documentation pages in Markdown, and [the whole documentation in one file](https://docs.atelierhq.dev/llms-full.txt)

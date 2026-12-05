@@ -194,7 +194,7 @@ Atelier reads many of Claude Code's files where they already are, so a project s
 - It doesn't make a weak model strong. Small local models can struggle with tools; per-model overrides help (see [FAQ](#faq)), but quality is the model's.
 - Auto mode isn't a security boundary. It reduces prompts but doesn't replace review of sensitive work.
 - Rewind doesn't see Bash: shell changes aren't tracked, only file edits.
-- There is no Android app. The iPhone and iPad app is waiting for the App Store; until then the web app's phone layout works in a phone's browser.
+- There is no Android app. The iPhone and iPad app is [in the App Store](https://apps.apple.com/app/atelier-your-ai-workspace/id6836083162) and needs an Atelier server; on Android the web app's phone layout works in a phone's browser.
 
 <br>
 

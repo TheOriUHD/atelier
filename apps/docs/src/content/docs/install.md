@@ -8,8 +8,8 @@ The desktop app runs on macOS, Windows and Linux. If someone runs an Atelier ser
 [Atelier CLI](/cli/): `curl -fsSL https://updates.atelierhq.dev/cli | sh` (Windows: `irm https://updates.atelierhq.dev/cli.ps1 | iex`).
 
 There are also browser extensions, **Atelier for Chrome** (which Brave, Edge and Arc take too) and **Atelier for
-Firefox**: with one, the assistant works in web pages in your own browser. See [Computer use](/computer-use/). An app for
-iPhone and iPad exists and is waiting for the App Store.
+Firefox**: with one, the assistant works in web pages in your own browser. See [Computer use](/computer-use/). The
+[iPhone and iPad app](/mobile/) is in the [App Store](https://apps.apple.com/app/atelier-your-ai-workspace/id6836083162).
 
 ## Where the downloads come from
 

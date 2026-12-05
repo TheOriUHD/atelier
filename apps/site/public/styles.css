@@ -291,6 +291,11 @@ kbd { padding: 0.12em 0.45em; border-radius: 5px; border: 1px solid var(--line);
 .dl-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .dl-links a:hover { color: var(--ink); }
 .dl-links .icon { width: 15px; height: 15px; }
+.dl-mobile { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 26px; font-size: 0.9375rem; color: var(--ink-2); }
+/* Apple's badge: never under 40 px high, with a quarter of its height clear around it. */
+.store-badge { display: inline-flex; border-radius: 9px; }
+.store-badge img { display: block; width: 144px; height: 48px; }
+.store-badge:hover { opacity: 0.86; }
 
 /* Download page: the three things on it, beside the heading, so the app, the terminal app and the server aren't taken for each other. */
 .dl-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
