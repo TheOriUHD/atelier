@@ -14,12 +14,14 @@ models:
   changes as diffs, under the permission rules you choose. See [Code](/code/).
 
 It runs on the models you choose: a local server such as Ollama or llama.cpp, a hosted API with your own key, or a
-ChatGPT, GitHub Copilot or Mistral Vibe plan you already pay for. No model comes with Atelier.
+ChatGPT, Claude, GitHub Copilot or Mistral Vibe plan you already pay for. No model comes with Atelier.
 
-There is one backend with two ways in. The **desktop app** (macOS, Windows and Linux) can run the backend inside itself
-or connect to a server. The **web app** is the same interface in a browser, served by an Atelier server you host
-([Self-hosting](/self-hosting/)). There is no Atelier cloud; your conversations stay on the machine that runs the
-backend. Atelier is in beta; macOS is the most tested platform, Windows and Linux less so.
+There is one backend with several ways in. The **desktop app** (macOS, Windows and Linux) can run the backend inside
+itself or connect to a server. The **web app** is the same interface in a browser, served by an Atelier server you host
+([Self-hosting](/self-hosting/)). The [terminal app](/cli/), the browser extensions for Chrome and Firefox
+([Computer use](/computer-use/)) and the iPhone and iPad app use the same backend. There is no Atelier cloud; your
+conversations stay on the machine that runs the backend. Atelier is in beta; macOS is the most tested platform, Windows
+and Linux less so.
 
 ## Install the app
 
@@ -55,7 +57,7 @@ Being "the owner" on this computer means:
 - Your chats, settings and memory are in `~/.atelier` on this computer, and your provider keys are encrypted with the
   operating system's secure storage. See [Install](/install/#where-atelier-keeps-its-data).
 - There is no sign-in to manage: Settings › Account has no password, sessions or devices, **Log out** becomes
-  **Lock Atelier**, and **Setup** lets you switch to a server later.
+  **Lock Atelier**, and **Settings › Connection** lets you switch to a server later.
 
 ### Connect to a server
 
@@ -122,15 +124,18 @@ pick another. If Ollama runs but has no models, pull one (for example `ollama pu
 | **OpenAI-compatible** | A base URL (default `http://localhost:1234/v1`, LM Studio's) and a key if the server asks | LM Studio, vLLM or any server with an OpenAI-compatible API. |
 | **Anthropic** | An API key | Claude models through the Anthropic API. |
 | **OpenAI** | An API key | GPT models through the OpenAI API. |
-| **Mistral** | An API key from Mistral's console, with billing on | Mistral's models, priced per token. For EU-only processing, change the base URL to `https://api.eu.mistral.ai`. |
+| **Mistral** | An API key from Mistral's console | Mistral's models, priced per token. Mistral's free plan gives a key too, with low limits. For EU-only processing, change the base URL to `https://api.eu.mistral.ai`. |
 | **Mistral Vibe** | A Le Chat Pro or Team plan and a key for Vibe | Create the key in Le Chat under **Code › Vibe CLI** and paste it; uses the plan's Vibe allowance instead of per-token billing. On a server, everyone using the provider spends the admin's plan. |
 | **ChatGPT Plan** | A ChatGPT plan; you sign in | Uses your plan's limits instead of per-token billing. Unofficial. Desktop on this computer: your browser opens. On a server: a one-time code to enter on OpenAI's page within 15 minutes, and everyone using the provider uses the admin's plan. |
 | **GitHub Copilot** | A Copilot plan; you sign in with GitHub | A code to enter at `github.com/login/device`; counts against the plan's allowance. Unofficial. |
+| **Claude Plan** | A Claude plan; you sign in | Atelier downloads Claude Code, Anthropic's own program, and runs it in the background; usage counts against your plan. On a server each person signs in to their own plan. |
+| **Shared with you** | A share code from another Atelier | The code works once, for five minutes. The models then run on the sharer's Atelier, with the sharer's key. |
 | **OpenRouter** | An OpenRouter account or key | **Connect with OpenRouter** creates a key for you. Models marked free are limited to 50 requests a day (1,000 once you have bought 10 credits). |
 | **OpenCode Zen** | An OpenCode Console key | Billing may be required; its free models may only work inside OpenCode itself. |
 
 [Providers](/providers/) covers every field, [Local models](/local-models/) the local servers,
-[ChatGPT](/chatgpt/) ChatGPT Plan, and [Models](/models/) how models are listed, hidden and overridden.
+[ChatGPT](/chatgpt/) ChatGPT Plan, and [Models](/models/) how models are listed, hidden and overridden. ChatGPT Plan is
+in the list only where the backend offers it.
 
 ![Settings › Admin › Providers, with a detected provider, a connected Ollama server and Add provider](/img/providers-2496.webp)
 
@@ -208,16 +213,20 @@ an admin changed it). See [Tasks](/chat/#tasks).
 
 - The header has the sidebar toggle (⌘B) and two tabs, **Chat** and **Code**.
 - **Search** (⌘K) finds chat titles and message text, and offers actions such as a new chat.
-- In Chat: **New**, **Projects**, **Artifacts**, **Customize** (skills, connectors and plugins) and **More**
-  (**Settings**, **Usage**, **Keyboard shortcuts**), then pinned items and your recent chats by day. In
-  Code: **New**, **Customize**, **More**, then your sessions by folder.
-- At the bottom: your name with "Admin" or "Member" and a menu (Settings, theme, **Lock Atelier** or **Log out**).
+- In Chat: **New**, **Projects**, **Artifacts**, **Images** (once image generation is set up), **Customize** (skills,
+  connectors and plugins) and **More** (**Settings**, **Usage**, **Keyboard shortcuts**, **What’s new**,
+  **Join a co-op session…**, **Decide** where there is a decision model, **Report an issue** and
+  **Request a feature**), then pinned items and your recent chats by day. In Code: **New**, **Customize**, **More**,
+  then your sessions by folder.
+- At the bottom: your name with "Admin" or "Member" and a menu (Settings, theme, **Lock Atelier** or **Log out**), and
+  beside it a bug button that opens **Report an issue**.
 - A line above the profile shows an update's download progress, then **Restart**. See [Updates](/updates/).
 
 ### The message box
 
 - The **+** button opens **Upload or add files**, **Add folder** (on a new conversation), **Skills**, **Connectors**
-  (switch them on or off for this conversation), **Add plugins** (admins) and **Research**. `/` lists commands and
+  (switch them on or off for this conversation), **Add plugins** (admins), **Research** and, with more than one image
+  model, **Image model**. `/` lists commands and
   skills, and `@` mentions a file in Code. See [Shortcuts](/shortcuts/).
 - The **model picker** lists the visible models by provider.
 - The **effort** control (⌘⇧E or Ctrl+Shift+E) sets how hard the model works. Every model has the same stops (Low,
@@ -237,33 +246,42 @@ name. The pages in the **Settings** group are for everyone:
 
 | Page | What it is for |
 |---|---|
-| **General** | Theme, chat font, transcript text size and width, motion; your own **Default model** for new chats; notifications when a reply finishes or Atelier needs you. |
+| **General** | Theme, chat font, transcript text size and width, motion; your own **Default model** for new chats and **Start with the model I used last**; your default image, video, speech, music and sound effects models; **Dictation**; notifications when a reply finishes or Atelier needs you. |
 | **Computer use** (desktop app only) | **Enable computer use**, how the assistant uses the apps you allow, the apps allowed for good, and the browser extension (Atelier for Chrome and Atelier for Firefox). See [Computer use](/computer-use/). |
-| **Account** | Your photo, name, what Atelier calls you, personal **Instructions**, **Personality**, **Response style** and **Your ATELIER.md**. On this computer also **Screen lock** and **Setup**; on a server your password, passkeys, active sessions, devices, **Remote control** and **Log out**. |
+| **Connection** (desktop app only) | **Where Atelier runs**, this computer or a server, and **Share on your network**. |
+| **Shortcuts** | The app's and the message box's keyboard shortcuts, which you can change. |
+| **Account** | Your photo, name, what Atelier calls you, personal **Instructions**, **Personality**, **Response style** and **Your ATELIER.md**. On this computer also **Screen lock**; on a server your password, passkeys, connected sign-ins, active sessions, devices (with **Pair mobile app**), **Remote control** and **Log out**. |
 | **Privacy** | **Keep conversations** (automatic deletion after a number of days), **Temporary chats**, **Export your data**, **Delete all conversations**. |
 | **Memory** | What Atelier remembers across chats, and whether it may. See [Memory](/memory/). |
 | **Usage** | Requests, tokens and cost by day, mode and model. |
-| **Code** | Permission rules you approved with **Always allow**, code appearance and font, the default transcript view, the interface font, and the commit author. |
+| **Code** | Permission rules you approved with **Always allow**, **Explain each change**, **Permanent goal mode**, **Suggested replies**, code appearance and font, the default transcript view, the interface font, and the commit author. |
 | **Folders** | The folders you opened for Code and chats, and your SSH connections. |
 | **Cloud** | Your GitHub connection and the codespaces that become folders. |
+| **Your models** (on a server) | The model and image servers on your own computer, for you alone. |
 | **Skills** | The skills sessions can use, and installing them from GitHub (admins). |
-| **System** (desktop app only) | The version, updates (**Check now**, **Check for updates automatically** and the update channel), **Launch at login**, and the **Data folder**. |
+| **System** (desktop app only) | The version, updates (**Check now**, **Check for updates automatically** and the update channel), **Launch at login**, what this computer lends to a server, **Copy diagnostics**, and the **Data folder**. |
+| **Help & feedback** | **Report an issue**, **Request a feature**, the documentation and **Copy diagnostics**. See [Reporting issues](/reporting-issues/). |
 
 The **Admin** group appears only for admins: you, on this computer; whoever has the admin role, on a server. **Users** and
-**Server** matter mainly on a server; the server's version and **Update server** appear only there.
+**Server** matter mainly on a server; the server's version and **Update server** appear only there, and so do **Limits**
+and **Activity**.
 
 | Page | What it is for |
 |---|---|
-| **Providers** | What was detected, and adding, editing, disabling or removing providers. |
+| **Providers** | What was detected, and adding, editing, disabling, sharing or removing providers. |
+| **Media** | Image, video and audio providers, their models and their limits. See [Image generation](/image-generation/). |
 | **Models** | The **Default model for everyone**, the **Small model** that writes titles, summaries and memory, every model with its overrides, and aliases for agent files that ask for `opus`, `sonnet`, `haiku` or `fable`. |
+| **Decision models** | Models that pick instead of write, and what uses them. See [Decision models](/decision-models/). |
 | **Capabilities** | Web search and web fetch, **Instructions for every conversation**, hand-editing memory, and extra safeguards. |
 | **Code** | The default permission mode, allow, ask and deny rules, additional directories, **Ultracode**, Claude Code compatibility, hooks, how long checkpoints are kept, and the system AGENTS.md. |
 | **Connectors** | MCP servers that give sessions tools from other services, and each tool's permission (Always allow, Ask or Block). |
 | **Plugins** | Installed plugins and adding marketplaces. |
 | **Keys & secrets** | The API keys and tokens Atelier stores encrypted. |
 | **Users** | People, approvals for self sign-ups and invite codes. |
-| **Server** | The server's version, **Update server**, and the sign-up policy. |
-| **Developer** | The request inspector, connector logs and a reload. |
+| **Limits** (on a server) | Tokens, cost and requests per person. See [Usage limits](/accounts/#usage-limits). |
+| **Server** | The server's version, **Update server**, **Update automatically** (on by default), the update channel, the sign-up policy and single sign-on. |
+| **Activity** (on a server) | Who changed what. See [The activity log](/accounts/#the-activity-log). |
+| **Developer** | The request inspector, connector logs, a reload, and on a Mac the switch to Atelier's own speech model for dictation. |
 
 Every setting, with its description, is listed in [Settings reference](/reference/settings/).
 
@@ -291,19 +309,30 @@ Details are in [What leaves your machine](/privacy/), [Web search](/web-search/)
 The [docs home](/) has three reading orders: getting productive, building with agents, and running your own setup.
 Every page, by topic:
 
-**Start here:** [Install](/install/) · [Providers](/providers/) · [Models](/models/) · [Local models](/local-models/) · [ChatGPT](/chatgpt/)
+**Start here:** [Install](/install/) · [Atelier CLI](/cli/) · [Providers](/providers/) · [Models](/models/) ·
+[What works where](/what-works-where/) · [Local models](/local-models/) · [ChatGPT](/chatgpt/)
 
-**Using Atelier:** [Chat](/chat/) · [Artifacts](/artifacts/) · [Projects](/projects/) ·
-[Code](/code/) · [Permissions](/permissions/) · [Effort](/effort/) · [Sessions](/sessions/) · [Loops](/loops/) ·
-[Shortcuts](/shortcuts/) · [Web search](/web-search/) · [Memory](/memory/)
+**Using Atelier:** [Chat](/chat/) · [Dictation](/dictation/) · [Artifacts](/artifacts/) ·
+[Image generation](/image-generation/) · [Video generation](/video-generation/) ·
+[Audio generation](/audio-generation/) · [Decision models](/decision-models/) · [Projects](/projects/) ·
+[Code](/code/) · [Permissions](/permissions/) · [Co-op](/co-op/) · [Computer use](/computer-use/) ·
+[Effort](/effort/) · [Sessions](/sessions/) · [Loops](/loops/) · [Shortcuts](/shortcuts/) ·
+[Web search](/web-search/) · [Memory](/memory/)
 
-**Extend it:** [Customize](/customize/) · [Connectors](/connectors/) · [Hooks and plugins](/hooks-and-plugins/)
+**Extend it:** [Customize](/customize/) · [Connectors](/connectors/) · [Hooks and plugins](/hooks-and-plugins/) ·
+[Claude Code compatibility](/claude-code-compatibility/)
 
 **Running it:** [Self-hosting](/self-hosting/) · [Accounts](/accounts/) · [Remote control](/remote-control/) ·
 [Security](/security/) · [What leaves your machine](/privacy/) · [Data and files](/data-and-files/) ·
-[Environment variables](/environment-variables/) · [Updates](/updates/) · [Troubleshooting](/troubleshooting/)
+[Environment variables](/environment-variables/) · [Updates](/updates/) · [Troubleshooting](/troubleshooting/) ·
+[Reporting issues](/reporting-issues/)
 
-**Under the hood:** [How it works](/how-it-works/) · [Claude Code compatibility](/claude-code-compatibility/) ·
-[Prompts](/prompts/) · [Settings reference](/reference/settings/) · [Tools reference](/reference/tools/)
+**System prompts:** [Prompts](/prompts/) · [Chat prompts](/prompts/chat/) · [Code prompts](/prompts/code/) ·
+[Shared prompts](/prompts/shared/) · [Side prompts](/prompts/side-prompts/) ·
+[Context-update notes](/prompts/context-updates/) · [Assembled prompts](/prompts/assembled/) ·
+[How prompts are built](/prompts/design/)
+
+**Under the hood:** [How it works](/how-it-works/) · [Tools reference](/reference/tools/) ·
+[Settings reference](/reference/settings/) · [CLI reference](/reference/cli/)
 
 **About:** [FAQ](/faq/) · [License](/license/)

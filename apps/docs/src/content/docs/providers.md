@@ -34,11 +34,14 @@ server, use one of those to see it.
 | **Mistral Vibe** | The models in your Le Chat Pro or Team plan. Paste the key you create for Vibe in Le Chat; uses the plan's Vibe allowance, no per-token cost. |
 | **ChatGPT Plan** | The models in your ChatGPT plan. Sign in with your account; no per-token cost. Unofficial. |
 | **GitHub Copilot** | The models in your Copilot plan. Sign in with a code from GitHub. Unofficial. |
+| **Claude Plan** | The models in your Claude plan (Pro or Max), signed in with Claude. Runs Claude Code; no per-token cost. |
+| **Shared with you** | Models someone shared with you from their Atelier, added with a share code. |
 | **OpenRouter** | Hundreds of hosted models, some of them free, through one OpenRouter account. Connect in one click. |
 | **OpenCode Zen** | Hosted models through an OpenCode Console key. |
 
 OpenRouter and OpenCode Zen are not types of their own: they are OpenAI-compatible providers at a fixed address that Atelier
-sets up for you.
+sets up for you. ChatGPT Plan, GitHub Copilot and Claude Plan are offered only until one is added. See
+[Claude Plan](#claude-plan) and [Share a provider with another Atelier](#share-a-provider-with-another-atelier).
 
 ## Which provider speaks which API
 
@@ -163,12 +166,12 @@ This is unofficial. OpenAI documents the sign-in for its own tools, not as an AP
 
 You can let someone use one of your hosted providers from their own Atelier without giving them your key.
 
-1. **Settings › Providers**, the provider's **⋯ › Share…**.
+1. **Settings › Admin › Providers**, the provider's **⋯ › Share…**.
 2. Say who it is for, which models (all, or some), how long (an hour up to 30 days, or until you end it) and, if you
    like, a limit: a number of tokens, or a most it may spend in USD.
 3. **Make code** shows a long code that starts with `atelier-share:`. Send it to them. It works **once**, and only for
    **five minutes**.
-4. They open **Settings › Providers › Add provider › Shared with you**, paste it and click **Redeem**. The provider
+4. They open **Settings › Admin › Providers › Add provider › Shared with you**, paste it and click **Redeem**. The provider
    appears as "<provider> (from <your name>)" and its models in their model picker.
 
 How it works and what it protects:
@@ -196,8 +199,8 @@ How it works and what it protects:
   Servers on your computer or network can't be shared either.
 - **Your Atelier has to be running** for theirs to use the share. If it is closed for more than a day, the relay
   forgets the room and the share has to be made again.
-- The spend limit counts with the prices Atelier knows (Settings › Models); models without one are left out of a
-  share that has a spend limit.
+- The spend limit counts with the prices Atelier knows (the built-in list prices and the ones under **Settings ›
+  Usage › Prices**); models without one are left out of a share that has a spend limit.
 
 ## Claude Plan
 
@@ -230,8 +233,8 @@ Good to know:
 - One Claude Code process runs per active conversation and ends after three idle minutes.
 - After each turn Claude Code makes a short request of its own (a summary of the turn), which also counts against your
   plan.
-- Your plan's limits apply. When one is reached, the reply says so and is not retried. **Usage** shows the window Claude
-  Code last reported.
+- Your plan's limits apply. When one is reached, the reply says so and is not retried. Atelier does not show how much
+  of the plan is left.
 - **Remove** signs the desktop out of Claude; people on a server keep their sign-ins.
 
 :::note
@@ -276,8 +279,8 @@ subscription on that GitHub account.
   account.
 - **Your messages and the agent's:** your own messages count as yours with Copilot; tool steps, sub-agents and titles count
   as the agent's.
-- **Limits:** Copilot's own allowance applies. Atelier cannot show how much is left; the context popover in Code shows your
-  token use instead.
+- **Limits:** Copilot's own allowance applies. Atelier cannot show how much is left; the context popover in Chat and Code shows
+  your token use instead.
 
 :::caution
 Unofficial. GitHub documents Copilot's API for its own editors, so it can change or stop working. To be accepted, Atelier
@@ -349,7 +352,9 @@ Atelier doesn't use Vibe's own sign-in: you create the key and paste it.
   limits · *plan*** with a **Monthly allowance** bar and when it resets, and "Pay-as-you-go is on: use past the allowance
   is charged." when it is. From 90% a line above the message box warns ("You’ve used 93% of your Mistral Vibe monthly
   allowance."); at 100% it reads "You’ve reached your Mistral Vibe monthly allowance.", or with pay-as-you-go "…: more is
-  charged as pay-as-you-go." The [Usage](/reference/tools/#usage) tool reports it to the model. Atelier reads it from
+  charged as pay-as-you-go." Right-click the ring to choose what the circle shows: **Context window** or **Monthly
+  allowance**. The choice is kept for that provider on this device. The [Usage](/reference/tools/#usage) tool reports
+  the allowance to the model. Atelier reads it from
   Mistral's billing API, the endpoint Vibe itself reads, which Mistral doesn't document, and keeps a reading for 30
   seconds. Where the key may not read it, the popover says "Mistral doesn’t report this plan’s allowance to this key."
 - **On a server** everyone who can use the provider spends the admin's plan, and Mistral's terms don't allow passing a key
@@ -384,7 +389,7 @@ OpenRouter refuses the connection, the form shows "OpenRouter refused the connec
 - **Hidden by default**: OpenRouter lists hundreds of models, so none appear in the picker until you choose. Open
   **Settings › Admin › Models**, switch to **Browse catalog** under OpenRouter, and turn on **Visible** for the ones you
   want. A model you favorite, add by id, or use as a default or an alias is shown without that.
-- **Attribution:** requests carry OpenRouter's app headers (`HTTP-Referer: https://atelierhq.dev`, `X-Title: Atelier`), so the
+- **Attribution:** requests carry OpenRouter's app headers (`HTTP-Referer: https://atelierhq.dev`, `X-OpenRouter-Title: Atelier`, `X-Title: Atelier`), so the
   traffic shows as Atelier in your OpenRouter activity.
 
 ## OpenCode Zen
@@ -397,7 +402,7 @@ models may only work inside OpenCode itself.
 
 ## The form
 
-Providers with a form (everything except the three sign-in providers) share these fields.
+Providers with a form (everything except the three sign-in providers and **Shared with you**) share these fields.
 
 | Field | What it does |
 |---|---|
@@ -483,9 +488,12 @@ latency, number of models, for local servers its request limit, and the key's la
   Disabled. Warnings show under the name.
 - **Switch:** turns the provider on or off. Switching re-checks it. A disabled provider keeps its settings and key; its models
   leave the picker and Settings › Admin › Models, and a conversation that still uses one says "*Name* is disabled."
-- **⋯ menu:** **Test connection**, **Edit** (not for the sign-in providers), **Remove**.
+- **⋯ menu:** **Test connection**, **Share…** (hosted providers that can be shared), **Edit** (not for the sign-in
+  providers or a provider shared with you), **Remove**.
 - **Remove** asks first. The provider's models leave the picker and its stored API key is deleted; chats that used it stay
-  in your history. For ChatGPT Plan and GitHub Copilot it signs you out and deletes the stored sign-in. Overrides,
+  in your history. For ChatGPT Plan and GitHub Copilot it signs you out and deletes the stored sign-in. For Claude Plan it
+  signs this computer out of Claude. For a provider shared with you, the person who shared it still sees the share until
+  they end it. Overrides,
   defaults and aliases that name the provider's models stay in settings; a default that points at a removed model shows as
   "no longer available".
 
@@ -511,7 +519,8 @@ address counts as local when it is a loopback, link-local or private-network IP 
 - **Anthropic, OpenAI and Mistral** models use the providers' published **list prices**, built in (including cache reads and
   writes, and the long-prompt tier where one applies). Prices were taken from the providers' pages on 2026-10-15 (Mistral's on
   2026-11-06) and are updated by hand; a model that is not in the table shows no cost rather than a guess.
-- **Mistral** prices cover the models listed under [Mistral](#mistral), under their dated and `-latest` names too. Writing
+- **Mistral** prices cover the models listed under [Mistral](#mistral) except GLM 5.2, under their dated and `-latest` names
+  too. GLM 5.2 has no built-in price and shows no cost until you set one. Writing
   Mistral's cache costs nothing. The built-in prices are the global ones: on `api.eu.mistral.ai`, where Mistral charges 1.1 times
   them, set your own.
 - **Your own prices** win. As an admin, open **Settings › Usage**, **Prices › Add price**: choose a model and enter dollars per
@@ -553,10 +562,14 @@ Messages a conversation shows when a provider fails. *Name* is the provider's na
 | "Cannot reach *Name* at *host*" | The server is down or unreachable. Retried. |
 | "*Name* at *host* took too long to respond" / "…sent nothing for too long (no response for 15 minutes)" | A request that receives no bytes for 15 minutes ends. Retried. |
 | "*Name* closed the stream before the response finished" | The connection dropped mid-reply. Retried. |
+| "The model finished without writing a reply, also when asked again. Send a message to continue, or try another model or a lower reasoning effort." | The model stopped without text or a tool call. Atelier asked twice more before it gave up. |
 | "The model's reply didn't follow its own format, so *Name* couldn't read it (500)…" | A local model wrote a malformed tool call or channel header; asking again usually works. Retried twice. |
 | "llama-server cannot render tool calls with its chat template. Start llama-server with --jinja (or a tool-capable --chat-template-file), or switch this model to prompted tools." | See [llama.cpp](#llamacpp). |
 | "The provider for *ref* is not configured." / "*Name* is disabled." | The conversation's model belongs to a provider that was removed or switched off. |
 
-Failures that can clear by themselves retry up to ten times, waiting 5, 10, 15, 30 and 60 seconds, then 2, 4, 8, 16 and 32
-minutes; the status row shows the attempt. For anything else, **Settings › Admin › Developer** can record provider requests
+Failures that can clear by themselves retry up to ten times, and the status row shows the attempt. A busy or rate-limited
+provider, a reply cut off mid-stream and a timeout wait half a second, then 1, 2, 4, 8, 15, 30, 60, 120 and 240 seconds,
+each with a little random time added. When the provider says how long to wait, Atelier waits that long instead; if it asks
+for more than ten minutes, the turn ends with the error. A server that can't be reached waits 5, 10, 15, 30 and 60 seconds,
+then 2, 4, 8, 16 and 32 minutes. For anything else, **Settings › Admin › Developer** can record provider requests
 (address, status, timing, never prompts or replies); see [Troubleshooting](/troubleshooting/).

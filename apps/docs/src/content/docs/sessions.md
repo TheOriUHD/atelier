@@ -40,6 +40,10 @@ A chat's menu is shorter: **Pin**, **Rename**, **Add to project ›**, **Remove 
 [Projects](/projects/)). The title at the top of any open session has its own menu with **Pin**, **Rename**,
 **Delete** and, on a server account, **Remote control** (see [Remote control](/remote-control/)).
 
+In a [co-op](/co-op/) session you joined, the menu has no **Fork**, and its last item is **Leave** (**Remove from
+sidebar** once co-op has ended) in place of **Delete**. Pinning, renaming and filing it there change only your own
+sidebar.
+
 Filing in a group, archiving and marking unread are housekeeping: they do not count as activity and do not move a session
 in "last activity" order. Pinning, renaming and changing a session's model do count and move it.
 
@@ -105,8 +109,9 @@ files** on a former Cowork task) and a dot while it runs.
 
 The **Search** box at the top of the sidebar, or ⌘K / Ctrl+K from anywhere, opens the palette.
 
-- **Actions** are filtered by what you type: **New chat** (in Code **New session**), **New temporary chat**,
-  **Settings**, and **Lock Atelier** when the screen lock is on.
+- **Actions** are filtered by what you type: **New chat** (in Code **New session**), **New temporary chat**, **Join a
+  co-op session…**, **Decide** (where a [decision model](/decision-models/) is set up), **Settings**, **Report an
+  issue…**, **Request a feature…**, and **Lock Atelier** when the screen lock is on.
 - **Chats**: with an empty box, your 8 most recent chats under **Recent chats**; with text, up to 20 matches under
   **Chats**. A match is a chat whose title contains your text, or any of whose messages contains every word you typed (each
   word matches as a prefix). Temporary chats are never found.

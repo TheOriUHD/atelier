@@ -26,7 +26,7 @@ All matching hooks from every source below run; there is no override order betwe
 | A project | `hooks` in `.atelier/settings.json` or `.atelier/settings.local.json`, and with **Claude Code compatibility** on, `.claude/settings.json` or `.claude/settings.local.json` | Sessions in that folder, wherever it lives (this computer, an SSH host, a codespace) |
 | The admin | **Settings › Admin › Code › Automation › Hooks** | Sessions in folders on the backend's own machine, never on a person's own device |
 | Claude Code's user settings | `hooks` in `~/.claude/settings.json` (desktop app, compatibility on) | Sessions in folders on this computer |
-| Plugins | `hooks/hooks.json` in an enabled plugin | Sessions in folders on the backend's own machine |
+| Plugins | `hooks/hooks.json` in an enabled plugin | Sessions in folders on the backend's own machine. Your Claude Code plugins, read through your desktop app, run their hooks for folders on that computer. |
 
 <!-- screenshot: Settings › Admin › Code › Automation with the Hooks JSON editor -->
 
@@ -83,7 +83,8 @@ environment variables, `CLAUDE_PROJECT_DIR` and `ATELIER_PROJECT_DIR`, both set 
 }
 ```
 
-`permission_mode` is `auto`, `default`, `acceptEdits`, `plan` or `bypassPermissions`. `PostToolUse` adds `tool_response` (the
+`permission_mode` is `auto`, `default`, `acceptEdits`, `plan`, `planAuto` (Plan mode answered by the Auto reviewer) or
+`bypassPermissions`. `PostToolUse` adds `tool_response` (the
 tool's output as one string); `UserPromptSubmit` adds `prompt`; `SessionStart` adds `source` (always `startup`); `Stop` adds
 `stop_hook_active` (true from the second round on). There is no `transcript_path`. Tool inputs use Atelier's field names:
 `command` for `Bash`, `file_path` for `Read`, `Write` and `Edit`, `url` for `WebFetch`.

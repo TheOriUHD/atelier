@@ -17,7 +17,7 @@ ask a lawyer or the author.
 * The `LICENSE` file at the top of the repository: the license text, preceded by one required notice line:
   `Required Notice: Copyright 2026 TheOriUHD (https://github.com/TheOriUHD/atelier)`.
 * The `license` field of the root `package.json` and of the packages under `packages/` and `apps/`, as the identifier
-  `PolyForm-Noncommercial-1.0.0`. (The `design` package has none.)
+  `PolyForm-Noncommercial-1.0.0`. The `design` package has it too.
 * The Windows installer, which shows the license text on its license step.
 
 ## In plain words
@@ -81,9 +81,10 @@ The license above covers Atelier's own code. It does not change the terms of any
 
 Model providers, search engines, GitHub and the other services Atelier connects to are named because Atelier works
 with them. Their models and services are under their own terms, which apply to your use of them: your API key, your
-ChatGPT, GitHub Copilot or Le Chat plan, your account. Some integrations are unofficial (a ChatGPT plan,
+ChatGPT, Claude, GitHub Copilot or Le Chat plan, your account. Some integrations are unofficial (a ChatGPT plan,
 GitHub Copilot), and Mistral allows a Mistral Vibe key in other apps only informally; the provider can change or restrict
-them, and Atelier cannot promise they keep working. See [Providers](/providers/) and [ChatGPT](/chatgpt/).
+them, and Atelier cannot promise they keep working. A Claude plan is used by running Claude Code, Anthropic's own
+program, with your own sign-in. See [Providers](/providers/) and [ChatGPT](/chatgpt/).
 
 ## Names and trademarks
 

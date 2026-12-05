@@ -2,11 +2,11 @@
 export const SIDEBAR = [
   {
     label: 'Start here',
-    items: ['getting-started', 'install', 'cli', 'providers', 'models', 'what-works-where', 'local-models', 'chatgpt'],
+    items: ['getting-started', 'install', 'cli', 'mobile', 'providers', 'models', 'what-works-where', 'local-models', 'chatgpt'],
   },
   {
     label: 'Using Atelier',
-    items: ['chat', 'dictation', 'artifacts', 'image-generation', 'video-generation', 'audio-generation', 'decision-models', 'projects', 'code', 'permissions', 'co-op', 'computer-use', 'effort', 'sessions', 'loops', 'shortcuts', 'web-search', 'memory'],
+    items: ['chat', 'dictation', 'artifacts', 'image-generation', 'video-generation', 'audio-generation', 'decision-models', 'projects', 'code', 'permissions', 'co-op', 'computer-use', 'browser-extension', 'effort', 'sessions', 'loops', 'shortcuts', 'web-search', 'memory'],
   },
   {
     label: 'Extend',

@@ -19,15 +19,17 @@ Chat's sidebar, top to bottom:
 - **The header.** A button that hides the sidebar (⌘B or Ctrl+B), the **Atelier** name, and the **Chat** and **Code**
   tabs.
 - **Search** opens the [search palette](/sessions/#search) (⌘K or Ctrl+K).
-- **New**, **Projects**, **Artifacts** and **Customize** open those pages. **More** unfolds to **Settings**, **Usage**
-  and **Keyboard shortcuts**.
+- **New**, **Projects**, **Artifacts**, **Images** (where image generation is set up) and **Customize** open those
+  pages. **More** unfolds to **Settings**, **Usage**, **Keyboard shortcuts**, **What’s new**, **Join a co-op session…**,
+  **Decide** (where a [decision model](/decision-models/) is set up), **Report an issue** and **Request a feature**.
 - **Pinned** lists the projects and conversations you pinned, the most recently pinned first.
 - Below that, your chats, newest activity first, under **Today**, **Yesterday**, a date for each earlier day of the past
   week, **Previous 30 days** and **Older**. Tasks you started in Cowork, before it became part of Chat, are listed with
   them and open as chats; they keep their folder and carry on with Chat's default model. The sidebar loads at most 200
   chats and 200 of those former Cowork tasks; [search](/sessions/#search) still finds older ones.
-- At the bottom: update and version notices (see [Updates](/updates/)), then your profile menu with **Settings**, the
-  theme and **Log out**, or **Lock Atelier** when Atelier runs on this computer.
+- At the bottom: update and version notices (see [Updates](/updates/)), then your profile menu with **Settings**,
+  **Usage**, **Keyboard shortcuts**, **Appearance** (the theme), **Report an issue**, **Request a feature**, **Get help**,
+  **Get the apps**, **Learn more** and **Log out**, or **Lock Atelier** in its place when Atelier runs on this computer.
 
 Each row shows its title, a document icon when it made something (**Made an artifact**, or **Made files** on a former
 Cowork task) and a dot while it runs. Hover a row, or right-click it, for its menu: **Pin**, **Rename**, **Add to
@@ -62,6 +64,10 @@ account the item reads **Remote control disabled in account**.
 A chat that works in one of your folders also shows the folder badge beside the title (see
 [Working in a folder](#working-in-a-folder)).
 
+At the right of the header, the **Co-op** button invites other people into this conversation with a link. See
+[Co-op](/co-op/). In a session you joined as a guest the title has no menu: pinning, renaming and deleting are the
+host's.
+
 ## The message box
 
 ### Sending
@@ -78,6 +84,9 @@ waiting texts back in the box.
 
 The chip at the bottom left of a chat's box is its [permission mode](#permissions).
 
+The microphone button in the box (**Dictate**, ⇧⌘Space or Ctrl+Shift+Space) writes what you say where the cursor is.
+Right-click it for the microphone, the language and **Hold to record**. See [Dictation](/dictation/).
+
 ### The + menu
 
 The **+** button at the left of the footer (**Add files and more**):
@@ -89,6 +98,7 @@ The **+** button at the left of the footer (**Add files and more**):
 | **Skills ›** | Lists the skills you can start; picking one puts `/name ` in the box. See [Customize](/customize/). |
 | **Connectors ›** | Switches [connectors](/connectors/) on or off for this conversation, with a count. A connector that is not connected says **Not connected**; one an admin switched off is greyed out. |
 | **Add plugins** | Admins only. Opens **Customize**. |
+| **Image model ›** | Shown where image generation is set up. Picks the image model for this conversation, or **Default**. See [Image generation](/image-generation/). |
 | **Research** | A switch, shown while web search is on. See [Research](#research). |
 
 ### Slash commands
@@ -102,6 +112,7 @@ skill and custom command you may start.
 | `/clear` | Starts a new chat (in a project chat, back to the project's page). |
 | `/btw [question]` | Asks a side question. See below. |
 | `/loop [interval] <prompt>` | Sends the prompt now and again every interval while the chat is idle. See [Sub-agents, loops and side questions](#sub-agents-loops-and-side-questions). |
+| `/goal <what must be true>` | In a chat that works in a folder: keeps the chat working until that is true. `/goal` alone shows the goal, `/goal clear` ends it. See [Goals](/code/#goals). |
 
 Arrow keys move through the list, Enter or Tab picks, Esc closes it. Names that start with what you typed come first,
 then names that contain it. `/compact` and `/rewind` are Code's; the full list for every mode is in
@@ -155,8 +166,9 @@ Limits:
 - **32 MB per file.** A larger file gets the tile error "Larger than 32 MB". Atelier sets no limit on the number of files; providers do (below).
 - Before each request Atelier fits the images in the whole conversation to what the provider accepts: it shrinks an
   image that is too large, and leaves out the oldest images (telling the model) when a request would hold too many.
-  Anthropic, GitHub Copilot and OpenAI-compatible endpoints take images up to 8,000 pixels and 5 MB each, 100 per
-  request and 24 MB in all (and 2,000 pixels each past 20); the OpenAI API takes 20 MB each, 500 per request and 40 MB in all;
+  Anthropic, Claude Plan, a shared provider, GitHub Copilot and OpenAI-compatible endpoints take images up to 8,000
+  pixels and 5 MB each, 100 per request and 24 MB in all (and 2,000 pixels each past 20); the OpenAI API and ChatGPT Plan
+  take 20 MB each, 500 per request and 40 MB in all;
   Mistral and Mistral Vibe take 8 per request, up to 10,000 pixels and 10 MB each; Ollama and llama.cpp have no count limit
   and get images up to 4,096 pixels and 25 MB each.
 
@@ -198,10 +210,11 @@ The context figure turns amber from 75% of the window and red above 90%. What th
 | Message | Meaning |
 |---|---|
 | **Thinking…**, **Writing…**, **Searching the web…**, **Reading the web…**, **Running a command…**, **Using a connector…** | What the model is doing. |
+| **Still thinking, a high effort setting can take a few minutes** (after 2 minutes), then **Still thinking, this is taking much longer than usual** (after 10 minutes) | The model's service thinks before it answers and sends nothing meanwhile. |
 | **Waiting for the model** or **Waiting in line for the model · 2 requests ahead** | Another request is using the same model server. A model server on your computer or network answers one request at a time. |
 | **Loading the model**, then **Still loading the model, a large one takes a while** (after 20 s) and **Still loading, this is taking longer than usual** (after a minute) | A local model is being loaded into memory. |
 | **Reading the conversation**, then **Still reading, a long conversation takes a while** and **Still reading, this is taking longer than usual** | A local server is processing the prompt before its first word. |
-| **Waking your codespace** | A sleeping codespace is starting. |
+| **Waking your codespace**, then **Still waking it, a codespace can take a minute** (after 30 s) and **Still waking it, this is taking longer than usual** (after 90 s) | A sleeping codespace is starting. |
 | **Compacting conversation…** | See [Long conversations](#long-conversations). |
 | **Connection interrupted. Retry 3 of 10** | See below. |
 | **No output for a minute, it may be writing a long call**, then **Still no output, the model may have stalled. Stop ends the turn** (2 minutes after the first line) and **No output for ten minutes, the model has probably stalled** (10 minutes after it) | The model's server has sent nothing; a model writing a long tool call is silent too. Press **Stop** to end the turn. The message clears with the next output. |
@@ -220,8 +233,9 @@ Hover a message (always visible on a phone-sized window) for its actions:
 
 - On **your message**: how long ago you sent it, **Previous version** and **Next version** arrows when it has versions,
   **Retry**, **Edit** and **Copy**.
-- On **a reply**: **Copy**, **Retry**, the version arrows, how long ago it was written and the model's name with its
-  output speed.
+- On **a reply**: **Copy**, **Read aloud** (where the computer has a voice to read with; **Stop reading** while it
+  reads), **Retry**, the version arrows, how long ago it was written and the model's name with its output speed. The
+  model's name is a menu, **Retry with**, that asks again with another model.
 
 Click the age ("5 minutes ago") to see the exact date and time, and again to go back.
 
@@ -291,6 +305,9 @@ page there until the server is updated (**Settings › Admin › Server › Upda
 - **Questions.** When it needs a decision it asks with a card above the message box: up to four questions, each with
   two to four choices (a recommended one first) and room for your own answer. **Skip** ignores them. Permission
   prompts appear in the same place.
+- **The check at the end.** When a turn that used tools ends, the chat's model reads the end of the conversation
+  against what you asked. If the work is not finished and it can go on without you, it is sent back to work, at most
+  three times. A quick answer without tools is not checked.
 
 After a chat's task (not after every quick answer) the empty message box can show a
 [suggested reply](/code/#suggested-replies), a short guess at your next message: **Tab** puts it in the box. **Settings ›
@@ -325,9 +342,10 @@ If the folder's computer is offline the preview says "This folder's computer is 
 | Clock and limits | **Time** (the date and time), **Usage** (plan limits or API cost, where the provider has them) |
 | Moving | **ChangeDirectory** asks to move the conversation to another folder on this computer or an SSH host; you correct the path or stay |
 | Knowledge | **Skill**, **WebSearch** and **WebFetch** (when an admin has them on), memory and past-chat search, tools of your [connectors](/connectors/), and **AddConnector** for an MCP server you give it |
-| Showing | **artifact** (see [Artifacts](/artifacts/)) and **inline_visual** (a small explainer in the conversation) |
+| Showing | **artifact** (see [Artifacts](/artifacts/)), **ArtifactState** (what you set in an artifact's page) and **inline_visual** (a small explainer in the conversation) |
+| Deciding | **Decide**, where a [decision model](/decision-models/) is set up and an admin left the tool on |
 | Making media | Image, video and audio generation where a model for it is set up: [images](/image-generation/), [video](/video-generation/), [audio](/audio-generation/) |
-| Your computer | **ComputerAccess**, **Screenshot**, **ComputerAction** and the rest of [computer use](/computer-use/), and the **Browser** tool ([Atelier for Chrome](/computer-use/#web-pages-atelier-for-chrome) or [Atelier for Firefox](/computer-use/#atelier-for-firefox)), in the desktop app where you turned computer use on |
+| Your computer | **ComputerAccess**, **Screenshot**, **ComputerAction** and the rest of [computer use](/computer-use/), and the **Browser** tool ([Atelier for Chrome](/computer-use/#web-pages-atelier-for-chrome) or [Atelier for Firefox](/computer-use/#atelier-for-firefox)). Computer use needs a desktop app where you turned it on. The Browser tool needs a browser with the extension that is online for you: through that desktop app, or signed in to your server by itself |
 
 Every tool, with its description and parameters, is in the [tool reference](/reference/tools/).
 
@@ -557,6 +575,10 @@ The ring at the right of the footer shows how full the window is. It turns amber
 **ChatGPT Plan** provider ("5-hour limit", "Weekly limit") and the monthly allowance for **Mistral Vibe** (both for admins), the session's cost, today's
 and the last 7 days' for a hosted API (Anthropic, OpenAI, Mistral or an OpenAI-compatible endpoint), and tokens today and over 7 days for anything else.
 
+Right-click the ring to choose what it shows (**Circle display**): **Context window**, or one of the plan's limits
+where the popover lists them (ChatGPT Plan's windows, Mistral Vibe's **Monthly allowance**). The choice is kept in this
+browser or app for that provider.
+
 In Code the popover also breaks down what fills the window, shows the tokens left until auto-compact, and has **Compact session**. See [Code](/code/).
 
 ## Projects
@@ -591,7 +613,8 @@ What a chat working as a task cannot do:
   [Code](/code/).
 - **It only works as far as the model does.** Small local models may fail on long tasks, and a model without tool
   calling cannot use the file tools. See [Models](/models/) and [Local models](/local-models/).
-- **Sub-agents** stop after 200 steps.
+- **Sub-agents** stop after 200 steps (150 on a model that runs with the Light prompt), or after the number of turns
+  their agent definition sets.
 
 Provider errors begin with the provider's name as in **Settings › Admin › Providers** (here, Anthropic).
 
@@ -599,6 +622,7 @@ Provider errors begin with the provider's name as in **Settings › Admin › Pr
 |---|---|
 | **Connection interrupted. Retry n of 10** | A temporary failure. Atelier is retrying. Wait, or press **Stop**. |
 | **Anthropic usage limit reached…** | A billing, quota or plan limit. Not retried. Add credit or wait for the plan window, or pick another model. |
+| **You’ve reached your limit of …** | Your administrator set a usage limit (tokens, cost or requests) and you reached it. Not retried. Wait for the reset the message names, or ask your administrator. From 80% of a limit a warning shows above the message box. |
 | **Anthropic rejected the credentials (401)…**, with **Fix in Settings** | The key or sign-in is wrong or expired. **Fix in Settings** opens **Providers**. |
 | **Model not found…**, with **Fix in Settings** | The provider no longer lists that model. Pick another, or check **Settings › Admin › Models**. |
 | **The conversation is too long for this model** | The provider refused the request as too long, even after Atelier compacted and tried again with a tighter fit. Start a new chat, or raise the model's context length in **Settings › Admin › Models**. |

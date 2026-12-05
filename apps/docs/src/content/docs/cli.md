@@ -54,8 +54,8 @@ To remove it, delete the versions folder and the command, and `~/.atelier/cli` f
      browser, the desktop app and on your phone. This computer lends the folders you open, through the background
      service (below).
    - **Only this computer** runs Atelier here with your own models and keys, kept in `~/.atelier/cli`, and sessions stay
-     in the terminal. Ollama, LM Studio and llama.cpp running here are offered; ChatGPT plans and GitHub Copilot sign
-     in with a code; Anthropic, OpenAI, Mistral, Mistral Vibe and OpenAI-compatible services take an API key.
+     in the terminal. Ollama, LM Studio and llama.cpp running here are offered; a ChatGPT plan signs in in your
+     browser, GitHub Copilot with a code; Anthropic, OpenAI, Mistral, Mistral Vibe and OpenAI-compatible services take an API key.
 2. **Signing in to the server.** A server from 0.6.0 shows a code, its link and a QR code right away: approve it on the
    server's page where you are signed in, so passwords, passkeys and single sign-on all work, and so does a terminal
    with no browser (an SSH session: open the link on your phone). Enter opens the page here; `p` signs in with your
@@ -121,7 +121,9 @@ run as they do in the app. [The CLI reference](/reference/cli/) lists all comman
 - **Setting things up:** `/provider` (on this computer: add a model provider, or enter a key again; with a server,
   where its models are set up), `/update`, `/permissions`, `/mcp`, `/skills`, `/config`, `/statusline` (a command whose output is the
   status line, as in Claude Code; `/statusline import` takes yours), `/terminal-setup`.
-- **Help:** `/init` (writes AGENTS.md), `/review`, `/doctor`, `/help`.
+- **Help:** `/init` (writes AGENTS.md), `/review`, `/doctor`, `/help`, `/diagnostics` (copies the versions and where
+  the logs are), `/bug <what happened>` (reports an issue to the Atelier developer; `/report` is the same) and
+  `/feature <what you would like>` (requests a feature); `--chat` attaches the conversation to a report or request.
 
 Sessions are the backend's: with a server, `/resume` lists the ones you started in the browser or the desktop app as
 well, and the terminal's show up there.
@@ -138,7 +140,7 @@ atelier -p "fix the failing test" --allow "Bash(npm test *)" --allow Edit --outp
 | Option | |
 |---|---|
 | `--output-format text` | The reply's text (the default). |
-| `--output-format json` | One JSON object: `result`, `is_error`, `session_id`, `usage`, `cost_usd`, `model`, `duration_ms`. |
+| `--output-format json` | One JSON object: `type` (`result`), `result`, `is_error`, `error`, `session_id`, `usage`, `cost_usd`, `model`, `duration_ms`. |
 | `--output-format stream-json` | A JSON line per run event, then the result. |
 | `--allow <rule>` | Allow calls like this without asking. Rules are written as in [Permissions](/permissions/). |
 
@@ -147,7 +149,7 @@ are skipped and a plan is not approved. Exit codes: 0 done, 1 failed, 2 a usage 
 
 On a CI machine, `ATELIER_SERVER` and `ATELIER_TOKEN` connect without setup. The token is a terminal's sign-in:
 `atelier token` prints the one this terminal uses. Anyone with it works as you, so keep it in the CI's secrets; it lasts
-as long as it is used at least every 30 days, and signing that terminal out (Settings › Account › Sessions) ends it.
+as long as it is used at least every 30 days, and signing that terminal out (Settings › Account › Active sessions) ends it.
 
 ## Decisions
 
@@ -204,7 +206,7 @@ Everything is in `~/.atelier/cli` (`ATELIER_CLI_DIR` moves it):
 | `device.json` | This computer's id and name on the server. |
 | `trusted-folders.json` | The folders you let a server's sessions work in. |
 | `lending.json` | What else this computer lends each server. |
-| `history.jsonl` | What you sent, per folder (↑ and Ctrl+R). |
+| `history.jsonl` | What you sent, per folder (↑ and ↓). |
 | `data/` | Only this computer: the backend's database, files and new empty folders. |
 | `logs/daemon.log` | The background service's log. |
 
@@ -216,7 +218,8 @@ macOS keychain, the Secret Service on Linux (GNOME Keyring, KWallet) or DPAPI on
 ## When something is wrong
 
 `atelier doctor` checks the install, the server, the sign-in, the background service, the colours and Shift+Enter, and
-says what to do. `/bug` copies the versions and where the logs are (no messages, no keys).
+says what to do. `/diagnostics` copies the versions and where the logs are (no messages, no keys); `/bug` sends an issue
+report to the Atelier developer, with diagnostics.
 
 - **"Allow “atelier” on your local network":** macOS asks each program once before it reaches devices on your local
   network, and a server at home (or a domain that leads there) is one. In iTerm, Ghostty and most other terminal apps
@@ -225,7 +228,7 @@ says what to do. `/bug` copies the versions and where the logs are (no messages,
   on by itself. If you chose Don't Allow, switch "atelier" on under System Settings › Privacy & Security › Local
   Network (the setup can open that pane). The answer holds for later versions. The network search for servers needs
   the same.
-- **"This server signs terminals in with a password only":** the server is older than 0.6.0. Update it, or sign in with
+- **"This server (Atelier …) signs terminals in with a password":** the server is older than 0.6.0. Update it, or sign in with
   your password (an account made by single sign-on sets one in Settings › Account).
 - **"The saved … API key can't be read":** the key that seals saved API keys on this computer changed (on Windows,
   versions before 0.7.2 lost it at times). Enter the key again with `/provider`. If the key store itself is gone (a

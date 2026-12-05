@@ -69,12 +69,12 @@ you keep is a session of yours there.
 Each person chooses under **Answer my messages with**:
 
 - **The host's models**, while the host shares them (**Guests can use my models**). The host pays. The host can set
-  how much each guest may use a day, in requests and in dollars for priced models. **Up to [50] requests a day each**
-  is the default.
+  how much each guest may use a day, in requests and in dollars for priced models. The defaults are 50 requests and $2
+  a day each.
 - **Your models**: your own providers, plans and keys, on your computer. The host's computer sends each request to
-  yours; your keys never leave it. Your own limits apply, and the use shows on your own Usage page. The host agrees
-  to it once with **Guests' own models read what the session reads**: a guest's model then reads what the session
-  reads, the host's files included.
+  yours; your keys never leave it. Your own limits apply, and the use shows on your own Usage page. The host's switch
+  **Guests' own models read what the session reads** is on by default: a guest's model then reads what the session
+  reads, the host's files included. The host can switch it off, and guests then can't answer with their own models.
 
 You can change it any time. For one message, type `@` and pick a model: it answers that message only. **Second
 opinion** on a reply asks one of your models the same question; the answer appears beside the first, ‹ 1/2 ›.

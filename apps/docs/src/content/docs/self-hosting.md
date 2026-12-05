@@ -12,7 +12,7 @@ your chats and settings.
 - **One process, one data folder.** A single Node.js process keeps everything in one folder (SQLite and files). Do not
   run replicas; run one server per data folder.
 - **It never runs commands on its own machine.** Code sessions and chats run in a folder on a person's desktop app (lent
-  over a secure link, the device link) or in a GitHub codespace; a chat without a folder runs in a separate sandbox
+  over a secure link, the device link), on an SSH host that desktop app reaches, or in a GitHub codespace; a chat without a folder runs in a separate sandbox
   container. If the server cannot reach a runner, a session says so, for example
   "This server does not run commands on its own machine. Open the desktop app to add a folder on your computer."
 - **The models run elsewhere.** The server forwards prompts to the providers an admin configured. It needs network access to them, not a GPU.
@@ -120,8 +120,8 @@ Each release publishes the three images for **linux/amd64 and linux/arm64**, as 
 
 **Browsers** need nothing: open the address and sign in. The sign-in cookie lasts 30 days and is not renewed.
 
-**Desktop apps** choose **Connect to a server** on first run (or **Settings › Account › Switch…** later) and enter the
-**Server URL**. Accepted forms:
+**Desktop apps** choose **Connect to a server** on first run (or **Settings › Connection › An Atelier server › Switch…**
+later) and enter the **Server URL** (**Server address** in Settings). Accepted forms:
 
 - `atelier.example.com`, `192.0.2.20:7340`, or a full `https://atelier.example.com`. Without a scheme, Atelier tries
   `https://` first and, if nothing answers within 4 seconds, `http://`. Plain `http://` is accepted only for this
@@ -174,7 +174,7 @@ wrong passwords for one username from anyone count together and anyone can lock 
 
 | If | You see |
 |---|---|
-| The address people use differs from `ATELIER_BASE_URL` (a different host, `http` against `https` in either direction, a missing port, the server's IP address on your LAN instead of its name) | In a browser, sign-in answers **Cross-site request refused.** and the live connection is refused with HTTP 403 ("Cross-site WebSocket refused."): the page loads and then spins. The server refuses requests whose `Origin` it does not recognise. |
+| The address people use differs from `ATELIER_BASE_URL` (a different host, `http` against `https` in either direction, a missing port, the server's IP address on your LAN instead of its name) | In a browser, sign-in answers **Cross-site request refused.** and the live connection is refused with HTTP 403 ("Cross-site WebSocket refused."): the page loads and then spins. The server refuses requests whose `Origin` it does not recognise, and its log gets a line starting "Refused" that names both addresses and what to set. |
 | No `ATELIER_BASE_URL`, a TLS-terminating proxy, and the proxy is not in `ATELIER_TRUSTED_PROXIES` | The same, because Atelier sees an `http` request while the browser says `https`. |
 | The hostname in `ATELIER_BASE_URL` changes after people added passkeys | The passkeys no longer work: they are bound to the hostname (see below). |
 | A connector (an MCP server) signs in with OAuth through your server | The sign-in returns to `<ATELIER_BASE_URL>/oauth/callback`. If that address is not reachable from the admin's browser, the sign-in cannot finish. An authorization server that reads Atelier's client metadata fetches `<ATELIER_BASE_URL>/oauth/client-metadata.json`, so that address has to be reachable from it. |
@@ -409,6 +409,10 @@ session can use:
 Without either, a browser can still use Chat (including its sandbox), but Code has no folder to open: its start page
 says "Open the desktop app to work in a folder on your computer, or use a codespace."
 
+A desktop app can lend the server more than folders: **No folder** sessions, its SSH hosts, connectors that run on it,
+model servers on its network, computer use and its browser. What it lends is decided on that computer. See
+[What works where](/what-works-where/).
+
 ## Data, backup and restore
 
 Everything is in the data folder (`/data` in the image): the SQLite database, attachments and files, `settings.json`, the
@@ -421,8 +425,11 @@ to restore are in [Data and files](/data-and-files/#a-server).
 available." or "Up to date: 0.10.7 is the newest release."). The newest version comes from `stable/latest.yml` on the
 public update feed (on the [beta channel](#update-channel), `beta/latest.yml` too), or, with `ATELIER_UPDATES_REPO` set,
 the newest non-draft, non-prerelease GitHub release of that repository.
-The answer is cached for 10 minutes; **Check now** skips the cache. The server asks only when an admin opens the page or
-presses **Check now**; with no internet it keeps showing the last version it saw.
+The answer is cached for 10 minutes; **Check now** skips the cache. With **Update automatically** on, which is the
+default, the server asks every minute. A server without the `updater` service asks too, and then only shows the newer
+version. With it off, the server asks only when an admin opens the page or presses **Check now**. The switch is shown only
+with the `updater` service; without it, set `server.autoUpdate` to `false` in `settings.json`. With no internet the server
+keeps showing the last version it saw.
 
 What the page offers depends on how the server was installed:
 
@@ -476,8 +483,10 @@ the server do the whole update itself, so nobody has to open a page or answer a 
   are down already.
 - A message sent in those seconds is refused with "Atelier is installing an update right now. Try again in a few
   seconds." (an application error, code `updating`, so the apps show a notice, not an error, and keep what was typed).
-- A try that fails (no registry, the updater refused) is shown on the page and tried again later; the server keeps
-  running meanwhile. A pinned tag (`:v<version>`) is pulled again and nothing changes, as with **Update now**.
+- A try that fails (no registry, the updater refused) is shown on the page and tried again after 5 minutes, then after
+  15, then every hour; the server keeps running meanwhile. A pinned tag (`:v<version>`) is pulled again and nothing
+  changes, as with **Update now**. The page then says "Atelier … was installed, but this server still runs …", and the
+  server does not install that version again for a day.
 
 An updater from before 0.10.6 can only pull and restart in one go, so with it the server waits until nothing is running
 and then downloads and installs together (the restart takes a little longer). Update the updater once, on the host:
@@ -547,8 +556,9 @@ for five minutes, and only signed-in people get files. The log says "Serving des
   creates them when the repository has the `UPDATE_SIGNING_KEY` secret; otherwise
   run `node deploy/cloudflare/sign-release.mjs <folder>` on the packages and attach the `.sig` files to the release as
   extra assets, or the app reports "Atelier … is not signed, so it was not downloaded." A fork that builds its own apps uses its own key pair; the steps are in [Updates](/updates/#publishing-updates).
-- The repository's release workflow (`.github/workflows/release.yml`) builds the macOS, Windows and Linux packages for
-  each `v*` tag and attaches them with their `latest*.yml` files. A tag containing `-` becomes a prerelease.
+- The repository's release workflow (`.github/workflows/release.yml`) is run by hand on a `v*` tag (**Actions › Package ›
+  Run workflow**, choosing the tag). It builds the macOS, Windows and Linux packages and attaches them to the tag's
+  release with their `latest*.yml` files. A tag containing `-` becomes a prerelease.
 
 ## Docker without Compose
 
@@ -657,6 +667,7 @@ Atelier does not publish measured requirements. What is known:
 | Chats say "The sandbox can't be reached: … Permission denied" | The `sandbox` container is older than the server (update both), or it refused the account's user because the server gave it to a different account than before (`docker compose logs sandbox` says which; see [the chat sandbox](#the-chat-sandbox)). |
 | Chats say "The sandbox has no free account left" | Every user of the sandbox is taken; raise `ATELIER_SANDBOX_SLOTS` on both services. |
 | "This app has no runner builds to put into a codespace." | `ATELIER_RUNNER_DIR` is not set (only from source; the image sets it). |
+| The Server page says "This server was built from source; update it by rebuilding its image." although it runs Atelier's images | An updater from before 0.10.14 on Docker's containerd image store. Run `docker compose pull && docker compose up -d` once on the host, in the folder with `compose.yaml`. From then on the server updates itself again. |
 | **Update now** is missing, or the page says "This server has no updater service." | The button appears only when a newer version exists and the updater answers. Otherwise `ATELIER_UPDATER_URL` is not set, or the updater is down. |
 | A desktop app says "The server doesn’t offer updates for this computer yet. Its admin sets them up with ATELIER_UPDATES_REPO." | The server's feed is off (it answers 404) and the app has no public feed to fall back to (`ATELIER_UPDATE_FEED=off` on the desktop). See [Serving desktop updates](#serving-desktop-updates-from-your-server). |
 | A desktop app cannot connect | See [Troubleshooting](/troubleshooting/#cant-reach-the-server). |

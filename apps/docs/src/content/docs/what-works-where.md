@@ -9,6 +9,9 @@ its own computer or against a server. The backend is the same everywhere; what c
 what the app in front of you can reach. This page gathers the differences the guides describe one by one, and each row
 links to the section with the details.
 
+The iPhone and iPad app is a further client of a server: it signs in to yours and shows your chats and sessions there
+([Signing in a phone](/accounts/#signing-in-a-phone)). It is waiting for the App Store and has no column here.
+
 ## By where you run it
 
 ✓ works, — not there. A note says how it differs.
@@ -23,18 +26,27 @@ links to the section with the details.
 | [SSH hosts](/code/#ssh-hosts) | ✓ | [✓, with this computer's `ssh`](/code/#connected-to-a-server) | Under Remote Control | — |
 | [Codespaces](/code/#codespaces) | ✓ | ✓ | ✓ | — |
 | [Chat sandbox](/chat/#the-sandbox) | A folder on this computer | The server's | The server's | — |
-| [Computer use](/computer-use/) | ✓ | ✓, on the computer the folder is on, else the one you last wrote from | — | — |
+| [Computer use](/computer-use/) | ✓ | ✓, on the computer the folder is on, else the one you last wrote from | Through one of your desktop apps signed in to the server; you answer its cards in the browser | — |
+| [Web pages through Atelier for Chrome or Firefox](/computer-use/) | ✓, through the desktop app | ✓, lent by the desktop app | ✓, with the extension signed in to the server itself | With a server, in a browser of yours that is signed in to it |
+| The extension's side panel | Chats through the desktop app | Chats through the desktop app, or on the server itself | Chats on the server, with the extension signed in to it | — |
 | [Browser pane and Preview](/code/#browser) | ✓ | ✓ | — | — |
 | [Artifacts](/artifacts/) and inline visuals | ✓ | ✓ | ✓ | — |
 | [Co-op](/co-op/) | With other computers, through the relay | With teammates on the server, and through the relay with people elsewhere | With teammates on the server, and through the relay with people elsewhere | — |
+| [Dictation](/dictation/#where-your-words-are-turned-into-text) | ✓, on a Mac by macOS itself, else Atelier's speech model here | ✓, on a Mac by macOS itself, else on the server | ✓, on the server | — |
+| [Images](/image-generation/), [video](/video-generation/) and [sound](/audio-generation/) | ✓ | ✓ | ✓ | With a server that has them set up; the terminal shows no pictures |
+| [Decision models](/decision-models/#the-decide-window) | **More › Decide** | **More › Decide** | **More › Decide** | `atelier decide` |
 | [Memory](/memory/#where-memory-applies) | ✓ | ✓ | ✓ | — (Code has none) |
 | [Web search and fetch](/web-search/) | Runs on this computer | Runs on the server | Runs on the server | Here, or on its server |
 | [Model servers on your computer](/local-models/#your-computers-models-on-a-server) | [Detected](/providers/#detection) on their usual ports | **Settings › Your models**, for you alone | Through your desktop app, while it is connected | [Offered at setup](/cli/#the-first-start), on its own |
+| [Claude Plan](/providers/#claude-plan) sign-in | Your browser opens | An admin adds it; each person signs in under **Settings › Your models**, with a code to paste | The same | Not in its own setup; with a server, the server's |
+| [Sharing a provider](/providers/#share-a-provider-with-another-atelier) | ✓ | ✓ (admins) | ✓ (admins) | — |
 | [Your sessions on other devices](/remote-control/#where-it-applies) | [With Share on your network](/accounts/#share-on-your-network) | ✓ | ✓ | With a server: `/resume`, `/open` |
 | [Passkeys and single sign-on](/accounts/#signing-in) | — (no sign-in) | — (password) | ✓ | [Through the browser](/accounts/#signing-in-a-terminal) |
 | [Screen lock](/accounts/#screen-lock), [Share on your network](/accounts/#share-on-your-network) | ✓ | — | — | — |
 | [Report an issue](/reporting-issues/#sending-one) | F1, with a picture | F1, with a picture | Without the picture | `/bug`, `/feature` |
-| [Updates](/updates/#where-updates-come-from) | Installs them itself | Itself, from the server first if it serves them | [An admin updates the server](/updates/#the-server) | [Installs them itself](/cli/#install) |
+| [Updates](/updates/#where-updates-come-from) | Installs them itself | Itself, from the server first if it serves them | [The server updates itself, or an admin does](/updates/#the-server) | [Installs them itself](/cli/#install) |
+| [`/goal`](/code/#goals) | ✓, in Code and a chat with a folder | ✓ | ✓ | — |
+| The check when a turn ends | ✓, in Code and every chat that isn't temporary | ✓ | ✓ | ✓ |
 | [Print mode](/cli/#print-mode) for scripts | — | — | — | `atelier -p` |
 
 - A server never runs commands on its own machine. Code, and a chat with a folder, work in a folder a desktop app or the
@@ -71,8 +83,9 @@ per model in **Settings › Admin › Models** ([Models](/models/#the-model-pick
   model that can only switch thinking on or off gets a **Thinking** switch ([Reasoning and effort](/models/#reasoning-and-effort)).
 - **Ultracode** is in Code only, for every model, while an admin allows it. A model without the
   Agent tool works in phases without sub-agents, and small models may start few or none ([Ultracode](/effort/#ultracode)).
-- **The Light prompt size**, which most local models get, leaves out TaskStop, ChangeDirectory, SendMessage,
-  ListSessions, MemoryView, ChatRead, Time and Usage, and computer use's ComputerApps and OpenApp. To fit 16,000
+- **The Light prompt size**, which local models with a window under 64,000 tokens get, leaves out TaskStop,
+  ChangeDirectory, SendMessage, ListSessions, MemoryView, ChatRead, Time, Usage and ArtifactState, and computer use's
+  ComputerApps and OpenApp. To fit 16,000
   characters it trims the skill list, connector tool descriptions and long instruction files. Set **Prompt size** to
   **Standard** for a capable local model ([Prompt size](/models/#prompt-size)). Sub-agents on it stop after 150 model
   calls instead of 200 ([Sub-agents](/code/#sub-agents)).
@@ -81,8 +94,8 @@ per model in **Settings › Admin › Models** ([Models](/models/#the-model-pick
 - **Memory** gives models Atelier doesn't recognize as frontier models, most local ones, a shorter digest
   ([How the model uses it](/memory/#how-the-model-uses-it)).
 - **Auto mode's reviewer** is the session's own model. With a hosted model (Anthropic, OpenAI, Mistral, Mistral Vibe,
-  ChatGPT Plan, GitHub Copilot) it reads "asked for" broadly; local models and every OpenAI-compatible provider,
-  OpenRouter and OpenCode Zen included, keep the stricter reading
+  ChatGPT Plan, Claude Plan, GitHub Copilot) it reads "asked for" broadly; local models, a provider shared with you and
+  every OpenAI-compatible provider, OpenRouter and OpenCode Zen included, keep the stricter reading
   ([What the reviewer sees](/permissions/#what-the-reviewer-sees-and-decides)).
 
 ## Per operating system
@@ -175,10 +188,12 @@ for accounts with the admin role ([Roles](/accounts/#roles)).
 - **Only on a server:** invite codes ([Invite codes](/accounts/#invite-codes)), signing in through an identity provider
   ([Single sign-on](/self-hosting/#single-sign-on)), **Settings › Admin › Limits** ([Usage limits](/accounts/#usage-limits)),
   **Settings › Admin › Activity** ([The activity log](/accounts/#the-activity-log)), and the server's version with
-  **Update server** ([Settings](/getting-started/#settings), [Updating](/self-hosting/#updating)).
+  **Update server** and **Update automatically**, which is on by default
+  ([Settings](/getting-started/#settings), [Updating](/self-hosting/#updating)).
 - **Shared by everyone:** an admin sets up the providers, models, connectors and plugins for the whole server
   ([Roles](/accounts/#roles)). ChatGPT Plan, GitHub Copilot and Mistral Vibe spend the admin's plan for everyone
-  ([Providers](/providers/#github-copilot)), and a connector acts as the account that signed it in
+  ([Providers](/providers/#github-copilot)); Claude Plan is the exception, where each person signs in to their own
+  plan ([Claude Plan](/providers/#claude-plan)), and a connector acts as the account that signed it in
   ([Connectors](/connectors/)).
 - **Each person's own:** connectors under **Customize › Connectors › Your connectors**
   ([Your own connectors](/connectors/#your-own-connectors-on-a-server)), and the model and image servers on their own

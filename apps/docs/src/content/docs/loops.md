@@ -73,7 +73,7 @@ Loops live in the memory of the backend that runs the session; they aren't saved
 - **Window closed.** The backend keeps running, so loops keep sending. On a server your browser can be closed, and loops go on until the server restarts. In the desktop app on macOS, closing the window leaves Atelier running; on Windows and Linux, closing the last window quits Atelier, and its loops end.
 - **Computer asleep.** Nothing runs while the computer sleeps, including a desktop app's backend.
 - **Keep computer awake** (**More › Keep computer awake**, desktop app, Code sessions only) keeps the computer from sleeping while the session is **running or waiting for you**. Between a loop's sends the session is idle, so this switch alone does not keep the computer awake for a loop that sends every 30 minutes. If a loop must keep its schedule, keep the computer awake some other way, or run Atelier as a server.
-- **Quit, update or restart.** The loops end and are not restored. A reply that was running shows **Atelier restarted and cut off this reply.** with **Continue**, which continues the reply but doesn't bring loops back.
+- **Quit, update or restart.** The loops end and are not restored. A server that updates itself (**Settings › Admin › Server › Update automatically**, on by default) doesn't wait for loops: it installs as soon as no reply is being written and no sub-agent or background command runs, and the restart ends every loop. A reply that was running shows **Atelier restarted and cut off this reply.** with **Continue**, which continues the reply but doesn't bring loops back.
 
 ## Limits
 

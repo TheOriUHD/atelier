@@ -190,11 +190,11 @@ Atelier reads many of Claude Code's files where they already are, so a project s
 ## What Atelier won't do
 
 - It isn't a hosted service: you run it, and you hold the data. Co-op between two computers passes through an encrypted relay, which can't read it and keeps nothing.
-- The web server never runs commands on its own machine. Code in a browser works through a desktop app's folders (lent over the device link) or a GitHub codespace.
+- The web server never runs a session's commands on its own machine. Code in a browser works through a desktop app's folders (lent over the device link) or a GitHub codespace. The one program a server runs itself is Anthropic's Claude Code, and only with a Claude Plan provider.
 - It doesn't make a weak model strong. Small local models can struggle with tools; per-model overrides help (see [FAQ](#faq)), but quality is the model's.
 - Auto mode isn't a security boundary. It reduces prompts but doesn't replace review of sensitive work.
 - Rewind doesn't see Bash: shell changes aren't tracked, only file edits.
-- There are no native mobile apps. The web app has a phone layout, but there is no iOS or Android client.
+- There is no Android app. The iPhone and iPad app is waiting for the App Store; until then the web app's phone layout works in a phone's browser.
 
 <br>
 

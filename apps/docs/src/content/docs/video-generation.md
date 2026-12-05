@@ -20,8 +20,9 @@ otherwise, never retries a failed clip by itself (a second job would be billed a
 Open **Settings › Admin › Media**. **Add** lists every service; the video ones say so in their name. A service that
 makes both pictures and clips (ComfyUI and SwarmUI) is one provider, and its video models appear among its models.
 
-**Test** checks that the service answers and lists its models. It doesn't make a test clip: that would cost money and take
-minutes, so the first clip is the one you ask for in a chat.
+**Test connection** checks that the service answers and lists its models. It doesn't make a test clip: that would cost money and take
+minutes, so the first clip is the one you ask for in a chat. If you've added OpenRouter as a text provider, **Use the key
+from …** on **OpenRouter video** saves pasting it again.
 
 | Service | Notes |
 |---|---|

@@ -9,7 +9,7 @@ published under [Prompts](/prompts/).
 
 ## The shape
 
-Atelier has one backend and two ways to reach it.
+Atelier has one backend. The desktop app and the web app are the two main ways to reach it.
 
 * **Desktop.** An Electron app. The main process handles windows, menus, OS dialogs, secure storage, the custom
   protocols and updates. The backend runs in a separate Electron *utility process*, so a long agent run does not
@@ -21,11 +21,14 @@ Atelier has one backend and two ways to reach it.
   `platform` object injects the few things that differ: whether the surface is `desktop` or `web`, the config and data
   folders, how secrets are encrypted, where the runner builds are, and a logger. Everything else is the same code.
 * **One typed contract.** The UI and the backend speak JSON-RPC 2.0 over a `MessagePort` or a WebSocket. Procedures
-  and events are declared once, with zod schemas, in `packages/protocol/src/rpc/contract.ts`: about 200 procedures
-  (`sessions.create`, `chat.send`, ...) and 21 event types (`session.event`, `settings.changed`, ...). A call can be
+  and events are declared once, with zod schemas, in `packages/protocol/src/rpc/contract.ts`: about 300 procedures
+  (`sessions.create`, `chat.send`, ...) and 30 event types (`session.event`, `settings.changed`, ...). A call can be
   cancelled with a `$/cancel` notification.
 * **One UI.** `packages/ui` is a React single-page app, built once and loaded by both surfaces, which picks its
   transport at start (`packages/ui/src/lib/platform.ts`).
+* **Further clients.** The terminal app (`apps/cli`) runs the same `createBackend` on its own or connects to a
+  server. The browser extension (`apps/browser-extension`) and the iPhone and iPad app (`apps/ios`) are clients of the
+  same contract.
 * **The runner.** Everything that touches a project folder (files, search, shell commands, terminals) goes through
   `atelier-runner`, a small Go program speaking JSON-RPC over stdio. It is started next to the folder: on this
   computer, on an SSH host, in a codespace, or on a desktop that lends its folders to a server.
@@ -62,7 +65,7 @@ The first time you start the desktop app you choose where its backend lives
 * **Connect to a server** forks `remote.mjs` instead. There is no local backend: it relays each window's
   `MessagePort` to the server's `/api/ws` over a WebSocket (`relay.ts`, reconnecting with a backoff from 250 ms up to
   10 s) and keeps a second WebSocket, the *device link*, open so the server can use this computer's runner for folders
-  you trusted (`device-link.ts`). See [Accounts](/accounts/) and [Self-hosting](/self-hosting/).
+  you trusted (`packages/core/src/device/link.ts`). See [Accounts](/accounts/) and [Self-hosting](/self-hosting/).
 
 The window itself is sandboxed (`contextIsolation`, `sandbox: true`, no Node) and is served from an `app://` origin
 with a strict Content-Security-Policy. Artifacts render from their own `atelier-artifact://` origin; images and files
@@ -76,15 +79,22 @@ The repository is a pnpm workspace (`pnpm-workspace.yaml`):
 |---|---|
 | `packages/protocol` | Browser-safe shared definitions: the RPC contract, message and event types, the settings schema, model and effort types, the runner protocol types. No Node APIs. |
 | `packages/core` | The Node-only engine: backend, agent loop, providers, tools, permissions, hooks, extensions, MCP, memory, search, prompts, store, workspaces, accounts. Also `prompts/` (the Markdown templates) and `evals/`. |
+| `packages/client` | What the React app and the terminal app share as clients: a session's live state from its snapshot and run events, and how tool calls, runs and diffs are described. No DOM and no React. |
 | `packages/ui` | The React app: `src/app` (shell, router, sidebar), `src/features` (one folder per area), `src/components/ui`, `src/lib` (RPC client, live-session store), `theme/` (generated tokens), `artifact-runtime/` (the sandboxed artifact page). |
-| `apps/desktop` | The Electron app: `src/main.ts`, `backend.ts`, `remote.ts`, `relay.ts`, `device-link.ts`, `updater.ts`, `browser.ts`, plus the electron-builder configs and resources. |
+| `apps/desktop` | The Electron app: `src/main.ts`, `backend.ts`, `remote.ts`, `relay.ts`, `updater.ts`, `browser.ts`, plus the electron-builder configs and resources. |
 | `apps/server` | The web server: `src/server.ts`, `proxy.ts`, `oauth.ts`, `updates.ts`, and the `Dockerfile` (targets for the server, the chat sandbox and the updater). |
+| `apps/cli` | The terminal app: the setup wizard, the terminal interface, its background service and the `atelier` commands. |
+| `apps/browser-extension` | Atelier for Chrome and Atelier for Firefox: the side panel and the page tools. |
+| `apps/ios` | The iPhone and iPad app, in Swift. |
+| `apps/admin`, `apps/media` | The developer's admin panel for reports, and the press kit site. |
 | `apps/site` | The public website, static files deployed as a Cloudflare Worker. |
 | `apps/docs` | This documentation, an Astro Starlight site. |
 | `runner/` | The Go module: `cmd/atelier-runner` and `internal/{fsops,glob,grep,proc,pty,rpc,shell,sys,walk,watch}`. |
+| `setup/` | The Go module of `atelier-setup`, the server's setup wizard. |
+| `native/` | The computer use helpers for macOS, Windows and Linux. |
 | `design/` | Design tokens (`tokens/tokens.json`), the scripts that turn them into the UI theme and icons, and the component notes in `components.md`. |
 | `e2e/` | Playwright end-to-end specs for the web and desktop builds, and the scripted fake Ollama server. |
-| `deploy/` | The Caddy file and compose file for self-hosting, and the Cloudflare worker for the public update feed. |
+| `deploy/` | The Caddy file and compose file for self-hosting, the Cloudflare workers for the public update feed, the co-op relay and the report collector, and the release scripts. |
 | `docs/` | Design notes in Markdown (`ARCHITECTURE.md`, `PROMPTS.md`, `self-hosting.md`, `updates.md`, `user-guide.md`, `ROADMAP.md`). |
 
 The product name, bundle id, config folder name and cookie name all come from one constant, `APP` in
@@ -124,7 +134,8 @@ with fewer tools.
 8. **Results go back.** The tool's output (text, or images as blobs) is escaped so it cannot forge Atelier's own
    tags, passes `PostToolUse` hooks and the nested-instruction check, and is stored as a `tool` message. The loop asks
    the model again.
-9. **The turn ends.** A title is written if still missing, background memory work is scheduled where memory applies
+9. **The turn ends.** In Code and in a chat that isn't temporary, a turn that used tools is first
+   [checked](#the-agent-loop-and-when-it-stops) against what you asked. A title is written if still missing, background memory work is scheduled where memory applies
    (not after a stopped run), and the status goes back to `idle` (or `error`, or `waiting` if a question is open).
    Your window sees all of it as `session.event` notifications.
 
@@ -134,13 +145,13 @@ with fewer tools.
 
 | Condition | What happens |
 |---|---|
-| The model answers without tool calls | The turn ends normally. A `Stop` hook may send it back to work, at most 3 rounds. |
+| The model answers without tool calls | The turn ends normally. A `Stop` hook may send it back to work, at most 3 rounds. In Code and in a chat that isn't temporary, outside Plan mode, a turn that used tools is then checked by the session's own model against what you asked (prompt `finish-check`) and sent back to work at most 3 times. With a `/goal` set, it is checked against the goal (prompt `goal-check`) and sent back up to 25 times, until the conversation shows the goal reached or only you can go on. With **Permanent goal mode** on, open items on the to-do list send it back up to 4 times. `ATELIER_FINISH_CHECK=off` turns the check without a goal off. |
 | You press Stop | The run is aborted, as are sub-agents it left working in the background. Messages still waiting go back to your message box. |
 | The reply was cut by the output limit | One automatic carry-on after a note saying so; a half-written tool call never runs. |
 | The same call with the same result keeps happening | On the 6th time the result gets a note telling the model to try something else; on the 15th the turn stops with "Stopped: the same action ran 15 times with the same result." Polling tools (`BashOutput`, `TaskStop`, `AskUser`, `TodoWrite`) are not counted. |
 | A sub-agent hits its ceiling | 200 model calls (150 on a compact-tier model), or the `maxTurns` of its definition. It returns an error to its parent. |
 | The window keeps filling | A turn is summarized as often as it needs. When 8 summaries in a row each leave the window nearly full, the turn stops with a message to raise the model's context length or send a smaller step. |
-| A provider error | Retryable errors (a dropped connection, rate limits, 5xx) are retried up to 10 times, waiting 5, 10, 15, 30, 60, 120, 240, 480, 960 and 1920 seconds. A reply the server could not parse (`model_output_invalid`) is asked again up to twice when nothing had streamed. A usage or billing limit (an exhausted quota, a plan's weekly limit) ends the turn at once with the provider's message. Other errors end the turn with a message. |
+| A provider error | Retryable errors are retried up to 10 times. A dropped connection waits 5, 10, 15, 30, 60, 120, 240, 480, 960 and 1920 seconds. A busy provider (a rate limit, an overload, a 5xx, a timeout, a reply cut off) waits about 0.5, 1, 2, 4, 8, 15, 30, 60, 120 and 240 seconds, or as long as the provider asks; when it asks for more than 10 minutes the turn ends instead. A reply the server could not parse (`model_output_invalid`) is asked again up to twice when nothing had streamed, and so is a reply that came back empty. A usage or billing limit (an exhausted quota, a plan's weekly limit) ends the turn at once with the provider's message. Other errors end the turn with a message. |
 | A request is rejected as too long | The history is prepared again with a lower compaction threshold (80% of the smaller of the old threshold and what was sent) and retried once into the same message. |
 
 Your own turns have **no step cap**; only sub-agents, which nobody watches, have a ceiling. After a minute without any
@@ -150,7 +161,8 @@ minutes).
 ## Providers and adapters
 
 An adapter turns the internal request into one provider's API and the provider's stream into the internal event
-stream (`packages/core/src/providers`). There are no vendor SDKs: adapters use plain `fetch` (and `node:http` for
+stream (`packages/core/src/providers`). There are no vendor SDKs (Claude Plan, which runs Anthropic's Claude Code
+program, is the exception): adapters use plain `fetch` (and `node:http` for
 plain-HTTP servers on your network, to avoid fetch's header timeouts) plus small SSE and NDJSON parsers.
 
 | Provider type | Adapter | Notes |
@@ -163,6 +175,8 @@ plain-HTTP servers on your network, to avoid fetch's header timeouts) plus small
 | Mistral, Mistral Vibe | `mistral.ts` | Mistral's own chat completions: only the fields it takes, nine-letter tool-call ids, thinking sent back with the reply. For Mistral Vibe also the plan's allowance, from Mistral's billing API. |
 | GitHub Copilot | `copilot.ts` | GitHub's device sign-in, then Copilot's chat or responses endpoints. Unofficial outside GitHub's own clients. |
 | ChatGPT Plan | `chatgpt.ts` | The Responses adapter behind the plan's own sign-in. Unofficial. |
+| Claude Plan | `claude-code.ts` | Runs Claude Code, Anthropic's own program, which Atelier installs and signs in through its own sign-in (`packages/core/src/claude-code`). On a server each person uses their own plan. |
+| Shared with you | `shared.ts` | The models run on the sharer's Atelier, with the sharer's credentials; requests and replies travel over the relay's encrypted channel (`packages/core/src/sharing`). |
 
 The model list, capabilities and context length of each provider are discovered and cached (`model_cache`), then
 merged with your per-model overrides. A model's tool calling is `native`, `prompted` or `none`.
@@ -228,7 +242,7 @@ Every path must resolve (with symlinks) inside one of the runner's roots, or the
 PathOutsideWorkspace`. The roots are the folder and the skills cache; an allowed access outside the folder adds a root
 with `sys.addRoot`. The one exception is `fs.readAncestors`, which reads only files named `CLAUDE.md`, `AGENTS.md`,
 `ATELIER.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` while walking up to the filesystem root. The backend pings the
-runner every 10 seconds and gives up after two missed answers, so calls fail instead of hanging.
+runner every 10 seconds and gives up after four missed answers in a row, so calls fail instead of hanging.
 
 `Bash` keeps the working directory between calls, but not exported variables, aliases or `source`; background commands
 get an id for `BashOutput` and `KillShell`. Commands time out after 2 minutes by default and 10 at most. Output past
@@ -237,9 +251,11 @@ a limit is cut in the middle.
 ### Connectors
 
 Connectors (MCP servers) are configured by admins and shared by every session on a backend
-(`packages/core/src/mcp/manager.ts`). Each enabled tool of a ready server becomes a tool named
+(`packages/core/src/mcp/manager.ts`); on a server each person can also add their own under **Customize › Connectors ›
+Your connectors**. Each enabled tool of a ready server becomes a tool named
 `mcp__<server>__<tool>`, so permission rules and hook matchers can name it. HTTP servers use Streamable HTTP, falling
-back to the older HTTP+SSE transport; stdio servers are started only by the desktop app's own backend. An HTTP or SSE
+back to the older HTTP+SSE transport; stdio servers are started only by the desktop app: an admin's on its own
+backend, and a person's own on their computer for a server. An HTTP or SSE
 server can sign in with OAuth, done once by an admin, with the tokens kept in the encrypted secret store. A tool
 result is cut at 100,000 characters. See [Connectors](/connectors/).
 
@@ -262,7 +278,8 @@ result is cut at 100,000 characters. See [Connectors](/connectors/).
 
 A command that is dangerous in itself (`sudo`, `rm -r` outside the folder, `curl ... | sh`, a force push, a hard
 reset, and a few more, listed in `permissions/dangerous.ts`) prompts outside Bypass even when an allow rule matches.
-In Auto the reviewing model decides instead.
+In Auto the reviewing model decides instead. With a [decision model](/decision-models/#auto-modes-quick-check) set up,
+Auto mode can ask it before the reviewer; by default its answers are only compared with the reviewer's.
 
 Then `PreToolUse` hooks run: they can deny, force a prompt, allow, or rewrite the input, but they cannot override a
 deny rule, and a hook's "allow" still does not skip the prompt for a dangerous command. Rules use Claude Code's syntax
@@ -270,7 +287,7 @@ deny rule, and a hook's "allow" still does not skip the prompt for a dangerous c
 [Claude Code compatibility](/claude-code-compatibility/). The user-facing description is in
 [Permissions](/permissions/).
 
-Hooks run through the workspace's runner (`proc.exec`), so they run where the folder is. Chat has none.
+Hooks run through the workspace's runner (`proc.exec`), so they run where the folder is. A chat without a folder runs none.
 
 ## Context management
 
@@ -308,10 +325,14 @@ embedded in the build and applied at start.
 | `artifacts`, `artifact_versions` | Chat artifacts and their versions. |
 | `checkpoints` | File pre-images taken before the first write in a turn, for Rewind (30 days by default). |
 | `workspaces`, `projects`, `session_groups` | Folders, projects and sidebar groups. |
+| `coop_rooms`, `coop_memberships`, `session_participants`, `session_lanes`, `message_reactions` | Co-op sessions, who is in them, and reactions to messages. |
+| `generated_images`, `image_model_cache` | Generated media, and discovered image models. |
+| `personal_providers`, `personal_image_providers` | Each person's own model and image servers. |
+| `audit_events` | The activity log. |
 | `memory_entries`, `memory_progress` | Memory and how far the background update has read. |
 | `usage_events`, `model_cache` | Per-request token and cost records, and discovered model info. |
 | `secrets` | Encrypted API keys and tokens. |
-| `users`, `auth_sessions`, `invites`, `passkeys`, `devices`, `user_prefs` | Accounts, sign-ins, invite codes, WebAuthn credentials, registered desktop apps, per-person preferences. |
+| `users`, `auth_sessions`, `invites`, `passkeys`, `user_identities`, `oidc_providers`, `devices`, `user_prefs` | Accounts, sign-ins, invite codes, WebAuthn credentials, identity providers and the sign-ins through them, registered devices, per-person preferences. |
 
 **Settings** are JSON. The global file is `settings.json` in the config folder (`~/.atelier` on the desktop, the data
 folder on a server). The project's `.atelier/settings.json` and `.atelier/settings.local.json` contribute permission
@@ -334,7 +355,8 @@ rising `seq`. The client (`packages/ui/src/lib/live-session.ts`) buffers events 
 those with `seq` above the snapshot's, so a reload or reconnect never shows a gap or a duplicate.
 
 Run events are `message`, `delta`, `part`, `done`, `status`, `context`, `title`, `artifact`, `compacting`, `compacted`,
-`queued`, `phase`, `outbox`, `todos`, `tasks`, `tool_output` and `pending`. Streaming text is saved in batches, and a
+`branch`, `suggestion`, `limit_warning`, `queued`, `phase`, `outbox`, `todos`, `tasks`, `tool_output`, `tool_progress`,
+`pending`, `resync` and, for co-op, `presence`, `typing`, `host_away` and `reaction`. Streaming text is saved in batches, and a
 snapshot taken mid-stream overlays the in-memory parts of the message being written, so it always agrees with the
 events already sent.
 
@@ -368,8 +390,9 @@ Behind a reverse proxy, `X-Forwarded-*` headers are believed only from addresses
   On macOS the app swaps its own bundle after quitting. `ATELIER_UPDATE_FEED=off` turns the public check off, and
   **Settings › System › Check for updates automatically** turns all automatic checks off.
 * **Server.** A container cannot replace itself, so **Update server** in **Settings › Admin › Server** asks the
-  optional `updater` service from the compose file to pull the images and recreate the containers. Without it, the
-  page shows the manual command.
+  optional `updater` service from the compose file to pull the images and recreate the containers. With that service,
+  **Update automatically** is on by default and the server installs new versions by itself. Without it, the page shows
+  the manual command.
 
 Details: [Updates](/updates/).
 
@@ -377,7 +400,7 @@ Details: [Updates](/updates/).
 
 | Layer | Tool | What it covers |
 |---|---|---|
-| Unit and integration | Vitest (`pnpm test`) | One project per package (`vitest.config.ts`): about 90 test files in core, about 115 in the UI (happy-dom and Testing Library), plus protocol, desktop and server. |
+| Unit and integration | Vitest (`pnpm test`) | One project per package (`vitest.config.ts`): about 230 test files in core, about 200 in the UI (happy-dom and Testing Library), plus protocol, client, desktop, server, the terminal app and the browser extension. |
 | Runner | `go test` and `go vet` (`pnpm runner:test`) | The runner's packages, and a conformance suite in core that runs every method against the real built binary. |
 | End to end | Playwright (`pnpm e2e`) | Specs in `e2e/` against the built web server and the built Electron app. |
 | Model stand-in | `e2e/fake-ollama.mjs` | A scripted Ollama that replies from keywords in the last message, so tests need no GPU. |
@@ -421,5 +444,7 @@ JetBrains Mono and OpenDyslexic.
 | Secrets | `packages/core/src/secrets/secret-store.ts` |
 | Accounts, passkeys, screen lock | `packages/core/src/accounts/` |
 | Desktop main process | `apps/desktop/src/main.ts`, `backend.ts`, `remote.ts`, `relay.ts` |
+| Device link, lending, connection | `packages/core/src/device/` |
+| Terminal app | `apps/cli/src/` |
 | The UI's RPC client and live store | `packages/ui/src/lib/rpc.ts`, `live-session.ts` |
 | Settings pages and their labels | `packages/ui/src/features/settings/` |

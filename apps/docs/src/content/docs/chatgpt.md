@@ -43,7 +43,7 @@ expire. On a server, everyone who can use the provider uses the admin's plan.
   knows is never sent a level it does not have. **Max output** and **Temperature** overrides have no effect: Atelier removes them
   from the request, because the backend refuses them.
 - **The provider row** shows your email and plan, for example "you@example.com · Plus plan".
-- **Usage windows:** in Code, the ring next to the composer opens a popover, **Plan usage limits**, with a bar and a reset time
+- **Usage windows:** in Chat and Code, the ring next to the composer opens a popover, **Plan usage limits**, with a bar and a reset time
   for the "5-hour limit" and the "Weekly limit", amber from 75% and red from 90%. Atelier reads them from your account the way
   Codex's status does (at most every 30 seconds), and each reply's headers update them. Before the first reply the popover may
   say "ChatGPT reports your usage with each reply: it shows after the next message."

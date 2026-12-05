@@ -124,6 +124,10 @@ For each model Atelier works out, in order:
 
 1. **Memory** you entered, minus a reserve of 5% (at least 512 MiB), divided by **Models at once** (default 1).
 2. Minus the model's **weights**, counted as 102% of their size on disk. What is left is the room for the KV cache.
+   Qwen 4 (architecture `qwen4exp`) is the exception: a large per-layer lookup table in its file stays in system memory
+   while every layer runs on the GPU. Atelier reads the table's size from the server's tensor list and leaves it out of
+   the weights. Hovering **Calculated** says how much of the file that is. After updating from a version before 0.10.17,
+   run **Calculate context** once for such a model.
 3. The **KV cost of one token**: layers × KV heads × (key length + value length) × 2 bytes (16-bit), times **Requests at
    once** (default 1). Models that mix kinds of layers are counted layer by layer: only the full-attention layers cost
    more per token of context (Qwen's hybrid models, LFM2, Nemotron-H's few attention layers); layers that look at a sliding
@@ -164,8 +168,10 @@ calculation stands, and hovering it gives the reason:
 | **Calculated** | The number came from the memory budget. |
 | **Doesn't fit the budget** | The weights leave too little of the budget for a usable context (under 2,048 tokens). Raise the budget or pick a smaller model. |
 | **mamba9 not supported** (the architecture's name) | Atelier cannot read this architecture's memory use from the server's metadata. |
+| **Metadata unreadable** | The server wouldn't show this model's metadata, so its memory use can't be worked out. |
 | **Size unknown** | The server did not say how large the weights are (some cloud models). |
 | **Not applicable** | A server that is not Ollama and sets its own context. |
+| **Not calculated** | Not worked out yet. Use **Calculate context** to read the model's size and metadata from the server. |
 
 A model's number updates when you save the provider; **Calculate all** re-reads every provider and applies the current
 budgets, and a model's ⋯ menu has **Calculate context** for just that model. Both say how it went. An override you set on a
@@ -274,8 +280,10 @@ that is loaded. A **Small model** on the same server is not used while the serve
 
 ## Prompted tool calling and the compact tier
 
-Atelier chooses the **Light** prompt size, built on the compact tier, for most local models (only a known list of large
-open models gets **Standard**, built on the full tier; see [Models](/models/#prompt-size)). In the testing, gpt-oss-20b sent about 17,000 input tokens per run on the compact tier
+Atelier chooses the **Light** prompt size, built on the compact tier, for local models with a context window under 64,000
+tokens and for budget lines. A local model whose window is 64,000 tokens or more, for example one sized by a memory
+budget, gets **Standard**, and so does a known list of large open models, which are on the full tier (see
+[Models](/models/#prompt-size)). In the testing, gpt-oss-20b sent about 17,000 input tokens per run on the compact tier
 and about 40,000 on the full one, with similar results (7/7 in both runs on the compact tier; 7/7 and 6/7 on the full one).
 All prompts are published verbatim in [Prompts](/prompts/).
 

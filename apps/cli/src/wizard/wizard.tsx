@@ -618,7 +618,7 @@ function Wizard({ paths, config: initial, start, shade, afterwards, onDone }: Pr
           content: (
             <Box flexDirection="column">
               {step.error && <Text>{paint.fg('bad', step.error)}</Text>}
-              {!server?.info?.terminalSignIn && <Text>{paint.fg('muted', `This server (Atelier ${server?.info?.version ?? 'older'}) signs terminals in with a password. From ${VERSION} on, it can also approve them in the browser.`)}</Text>}
+              {!server?.info?.terminalSignIn && <Text>{paint.fg('muted', `This server (Atelier ${server?.info?.version ?? 'older'}) signs terminals in with a password. From 0.6.0 on, it can also approve them in the browser.`)}</Text>}
               <Box marginTop={1}>
                 <Form
                   key={`${step.s}:${tries}`}

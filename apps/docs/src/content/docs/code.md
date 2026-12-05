@@ -11,7 +11,7 @@ Switch to Code with the tab at the top of the sidebar, which lists your sessions
 
 ## Start a session
 
-On the Code home you pick where the session runs, the folder, a model and how much it may do, then type the task. The session is created when you send the first message. A new session starts on the **Default model for everyone** (**Settings › Admin › Models**), in the permission mode that **Settings › Admin › Code** sets (Auto unless changed).
+On the Code home you pick where the session runs, the folder, a model and how much it may do, then type the task. The session is created when you send the first message. A new session starts on the model you last picked in Code (**Settings › General › Start with the model I used last**, on by default), or else on the **Default model for everyone** (**Settings › Admin › Models**). It starts in the permission mode that **Settings › Admin › Code** sets (Auto unless changed).
 
 ### Where it runs: the environment chip
 
@@ -88,7 +88,7 @@ A desktop app connected to an Atelier server keeps doing what it does on its own
 
 *Codespaces are implemented but have not been verified against a real GitHub account. Treat them as experimental.*
 
-Connect GitHub once in **Settings › Cloud** (a sign-in or a personal access token; the **Cloud** menu also offers **Connect GitHub…**), then choose **Cloud › Open a repository…** and search your repositories. Atelier finds the repository's codespace and wakes it if asleep, or creates one on the largest machine your account allows, with GitHub's longest idle timeout (4 hours), and waits up to three minutes for it to become available. A codespace stops after its idle timeout and runs at most 12 hours at a time.
+Connect GitHub once in **Settings › Cloud** (a sign-in or a personal access token; the **Cloud** menu also offers **Connect GitHub…**), then choose **Cloud › Open a repository…** and search your repositories. Atelier finds the repository's codespace and wakes it if asleep, or creates one on the largest machine your account allows, with GitHub's longest idle timeout (4 hours), and waits up to three minutes for it to become available. A codespace stops after its idle timeout.
 
 - Atelier reaches the codespace with `gh codespace ssh`. The computer running the backend needs GitHub's CLI, `gh` (the server image includes it). You don't need to sign in to it: Atelier uses the token you connected.
 - Codespaces run on your GitHub account, so GitHub's usage and billing rules apply.
@@ -114,7 +114,9 @@ The mode picker under the message box decides how much the agent may do. Click i
 | **Plan mode** | Reads and plans only; you approve the plan before anything changes. |
 | **Bypass permissions** | Doesn't ask, not even for risky commands. Deny rules still block, and an ask rule still asks. |
 
-A prompt offers **Deny**, **Deny with reason…**, **Always allow** (this project, this session or everywhere, from the chevron) and **Allow once**. A card for an edit shows the file's line numbers and opens the whole file around the change. Rules, Auto mode's reviewer and what always asks are on [Permissions](/permissions/#the-prompt-and-always-allow).
+**Plan mode** has two ways, chosen in its side menu where the server offers them: **Manual** (you answer what it asks) and **Auto** (the chip reads **Plan · Auto**). In **Plan · Auto** the Auto mode reviewer answers in your place: reads and commands that change nothing go ahead, and nothing changes until you approve the plan. Bypass and **Plan · Auto** are only chosen from the menu. More on [Permissions](/permissions/#plan-mode).
+
+A prompt offers **Deny**, **Deny with reason…**, **Always allow** (this project, this session or everywhere, from the chevron) and **Allow once**. A card for an edit shows the file's line numbers and opens the whole file around the change. With **Settings › Code › Explain each change** on, the assistant says why in one short sentence before each edit, and the prompt shows it under the title. New sessions pick the setting up, and a running one keeps what it started with. Rules, Auto mode's reviewer and what always asks are on [Permissions](/permissions/#the-prompt-and-always-allow).
 
 ## The conversation
 
@@ -136,7 +138,7 @@ The model gets these tools. [Reference › Tools](/reference/tools/) lists each 
 | **Agent** | Starts a sub-agent. | No; its own calls do. |
 | **SendMessage**, **ListSessions** | Message your other sessions, or its own sub-agents. | Sending like a command. |
 | **Skill** | Loads a skill's instructions. | No. |
-| **Time**, **Usage** | The current date and time; how much of a plan's limits or an API's cost is used (offered only for a ChatGPT plan, a hosted API or a model with a price set). | No. |
+| **Time**, **Usage** | The current date and time; how much of a plan's limits or an API's cost is used (offered only for a ChatGPT plan, a Mistral Vibe plan, a hosted API or a model with a price set). | No. |
 | **ExitPlanMode** | Presents a plan for approval in Plan mode. | It is the approval. |
 | **WebSearch**, **WebFetch** | Search the web, fetch a page as Markdown. Each can be switched off in **Settings › Admin › Capabilities** ([Web search](/web-search/)). | No. |
 | **artifact** | Shows a file in the Artifact pane. | No. |
@@ -145,6 +147,8 @@ The model gets these tools. [Reference › Tools](/reference/tools/) lists each 
 | **ComputerAccess**, **FullControl** | Ask to use apps on your computer, and to take over the mouse and keyboard ([Computer use](/computer-use/)). Desktop app with computer use on only. | With its own card. ComputerAccess doesn't ask for an app you named yourself, nor in Bypass. |
 | **Screenshot**, **ComputerAction**, **OpenApp**, **ComputerApps** | See the screen, click, type and scroll, open apps, list your apps. | Looking never; clicking, typing and opening apps depend on the mode. |
 | Connector tools (`mcp__server__tool`) | Whatever your [connectors](/connectors/) provide. | Yes, until a rule says otherwise. |
+
+A session gets more tools where they apply: **Preview** (opens a page of the folder or a dev server in the [Browser](#browser) pane, desktop app), **Browser** (works in your own browser while the Atelier browser extension is connected, in tabs of its own, without asking for each page or click), **Decide** (asks the [decision model](/decision-models/), where an admin set one up), **GenerateImage**, **GenerateVideo** and **GenerateAudio** with **SaveImage**, **SaveVideo** and **SaveAudio** (make media and save it into the folder, where a provider for it is set up; saving counts as an edit), **ArtifactState** (reads what you set in an artifact's page) and **ToolSearch** (loads connector tools that are listed by name only).
 
 On Windows, **Bash** runs commands with Git Bash when it is installed, else PowerShell. Code sessions don't use [memory](/memory/).
 
@@ -222,12 +226,16 @@ Type `/` in the message box for commands, skills and your own commands. `@` find
 ## When a turn ends
 
 A model sometimes stops early: it says it hasn't tested what it built, hands you a test to run, or asks for an error
-message it could read itself. So in Code, and in a chat that works in a folder, a turn that used tools is checked when
+message it could read itself. So in Code, and in any chat that isn't temporary, a turn that used tools is checked when
 it ends. The session's own model reads the end of the conversation against what you asked. If the work isn't finished
 and the next step is one the model can take itself, it is told what the check found and goes on, at most three times
 a turn. An answer to a question, a turn in Plan mode and a turn that needs something only you can give are left as
 they are. The check is one short request and counts toward usage. `ATELIER_FINISH_CHECK=off` in the environment of the
 app or server turns it off. For work that must not stop until something is true, set a [goal](#goals).
+
+With **Settings › Code › Permanent goal mode** on (off by default), the assistant is also reminded of unfinished items on
+its task list, and a reply that ends with open items goes back to work while the list makes progress, at most four times.
+It stops when the reply asks you something. This can use more tokens.
 
 ## Goals
 
@@ -337,7 +345,7 @@ The ring next to the model shows how full the context window is. Click it for:
 
 - **Context window** with used and total tokens; the chevron opens the breakdown (messages, tools, skills, system prompt, free space) and the session's **Tokens in** and **Tokens out**, cache and **Cost** where priced.
 - How many tokens are left **until auto-compact**, and **Compact session**, which summarizes now (disabled while a reply runs).
-- **Cost** for a hosted API: this session, today and the last 7 days. For a ChatGPT Plan, **Plan usage limits** with each window's percentage and reset. For everything else **Your usage**: tokens today and over 7 days. The arrow opens **Settings › Usage**.
+- **Cost** for a hosted API: this session, today and the last 7 days. For a ChatGPT Plan, **Plan usage limits** with each window's percentage and reset; for Mistral Vibe, the same with its monthly allowance. For everything else **Your usage**: tokens today and over 7 days. The arrow opens **Settings › Usage**.
 
 Once you have a session in this mode, the Code home shows a **stats card** for **All**, **30d** or **7d**.
 
@@ -351,6 +359,7 @@ A turn has no step cap, but it stops when the same action ran 15 times with the 
 
 - The session's title menu: **Pin**, **Rename**, **Delete**, and on a server **Remote control: On** or **Off** for this session ([Remote control](/remote-control/)).
 - The folder chip (with **SSH** or **Codespace**, and **Offline** when its computer is unreachable), the branch, and a **N changed** button that opens the Diff.
+- The **Co-op** button, to work in the session together with other people ([Co-op](/co-op/)).
 
 ## Keeping it running
 

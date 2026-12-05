@@ -25,7 +25,7 @@ music, and plays it. On a paid service that's a real request, so it's a button y
 
 | Service | Notes |
 |---|---|
-| **OpenAI speech** | GPT-4o mini TTS takes directions for how to speak ("calm, a slight smile"); TTS-1 and TTS-1 HD don't. 13 voices. OpenAI retires these models on 6 January 2027. |
+| **OpenAI speech** | GPT-4o mini TTS takes directions for how to speak ("calm, a slight smile"); TTS-1 and TTS-1 HD don't. 13 voices on GPT-4o mini TTS, 9 on TTS-1 and TTS-1 HD. OpenAI retires these models on 6 January 2027. |
 | **ElevenLabs** | Every speech model your account has, with your voices, cloned ones included, read from your account. v3 and later follow audio tags such as `[whispers]`, which is how a direction reaches them. |
 | **Google Gemini audio** | Gemini's speech models with 30 voices, each with Google's word for it ("firm", "warm"), and a conversation between two speakers in one request. |
 | **xAI speech** | Grok's voices, listed for you, with its own tags such as `[laugh]`. |
@@ -34,6 +34,7 @@ music, and plays it. On a paid service that's a real request, so it's a button y
 | **Azure OpenAI speech** | Add each speech deployment by name as a model. |
 | **OpenRouter speech**, **Together AI speech** | Speech models from many vendors through one key. OpenRouter lists each model with its own voices; its Google and Fish models take two speakers. |
 | **Kokoro-FastAPI**, **Speaches**, **LocalAI**, **KoboldCpp**, **Chatterbox**, **Ollama**, **vLLM-Omni** | Servers on your own computer that speak OpenAI's format. Their voices come from the server. Kokoro's voices can be mixed, like `af_bella+af_sky`. |
+| **Fish Speech** | Fish Speech's own server on your computer. A voice is the id of a reference you added to it. |
 | **OpenAI-compatible speech** | Any other server with `/v1/audio/speech`, such as LiteLLM. |
 
 If you've added OpenAI, Mistral or OpenRouter as a text provider, **Use the key from …** on **OpenAI speech**, **Mistral
@@ -55,7 +56,7 @@ a Mistral Vibe key isn't offered.
 ### Not here, and why
 
 - **Suno and Udio.** Neither has a public API; the services that offer one are unofficial wrappers.
-- **Hume.** Hume shuts its speech API down on 13 November 2026.
+- **Hume.** Hume shut its speech API down on 13 November 2026.
 - **MiniMax music.** It takes no new accounts. MiniMax's speech is here.
 - **Voice cloning.** A voice you cloned in a service's own app shows among that service's voices and can be used. The
   assistant can't make a new voice from a recording.

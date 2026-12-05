@@ -4,8 +4,8 @@ description: How the desktop app and the server find, verify and install new ver
 ---
 
 The desktop app and the server update separately. The desktop app downloads new versions by itself and installs them when
-you restart it. The server updates when an admin presses **Update now**, by itself when an admin turns on **Update
-automatically**, or when you run `docker compose pull`.
+you restart it. The server updates by itself where its Compose file has the `updater` service (**Update automatically**,
+on by default), when an admin presses **Update now**, or when you run `docker compose pull`.
 
 ## The desktop app
 
@@ -41,7 +41,8 @@ source, so it can’t check for new versions. Get them from the Releases page." 
 - **Stable** is the default: released versions.
 - **Beta** gets new versions before they are stable. On Atelier's public feed that is whatever is published to the `beta`
   folder; on a server's feed it is the newest release including prereleases (a tag containing `-`, such as
-  `v0.3.0-beta.1`).
+  `v0.3.0-beta.1`). A stable release is published to the `beta` folder too when it is newer than the beta there, so
+  the beta channel does not fall behind stable.
 - Atelier never downgrades. Moving from Beta to Stable while the beta is newer keeps you on the beta until a stable version
   passes it.
 
@@ -124,8 +125,8 @@ still asks that server. What an update check sends is in [What leaves your machi
 
 ### Release notes
 
-The app does not show release notes. Changes are listed per version in `CHANGELOG.md` in the repository, and on the
-[releases page](https://github.com/TheOriUHD/atelier/releases) next to the packages.
+The app shows each version's notes in [What's new](#whats-new). Every change is listed per version in `CHANGELOG.md`
+in the repository, and on the [releases page](https://github.com/TheOriUHD/atelier/releases) next to the packages.
 
 ### Rolling back
 
@@ -142,7 +143,7 @@ The server tells admins in **Settings › Admin › Server**: its version, the n
 
 - With the Compose file's `updater` service, **Update now** pulls the new images and recreates the server and the sandbox.
   Everyone is disconnected for a minute or so and reconnects by themselves; replies being written stop. There is no
-  question first. To have it done for you without disturbing anyone, turn on **Update automatically** (below).
+  question first. **Update automatically** (below, on by default) does it for you without disturbing anyone.
 - Without it: `docker compose pull && docker compose up -d` on the host, in the folder with `compose.yaml`. Your data
   volume is kept.
 - A server built from source is updated by rebuilding it.
@@ -185,15 +186,16 @@ nothing is running; see [Run a server](/self-hosting/#updating-automatically) fo
 
 ## Publishing updates
 
-For people who build and distribute their own copy of Atelier. Atelier's own releases follow the same steps.
+For people who build and distribute their own copy of Atelier. Atelier's own releases are made by `pnpm release`
+(`deploy/ship/release.mjs`), which does the same steps on its own build machines.
 
 ### How the pieces fit
 
 | Part | Role |
 |---|---|
 | `electron-builder` | Builds the installers and writes `latest.yml` (Windows), `latest-mac.yml` and `latest-linux.yml`. |
-| The release workflow (`.github/workflows/release.yml`) | On a `v*` tag, builds the macOS, Windows and Linux packages on GitHub's runners and attaches them, with the update files, to the tag's release. A tag with `-` is a prerelease. |
-| The server image workflow (`.github/workflows/server-image.yml`) | On the same tag, builds the server, sandbox and updater images for amd64 and arm64. |
+| The release workflow (`.github/workflows/release.yml`) | Run by hand on a `v*` tag (**Actions › Package › Run workflow**, choosing the tag). Builds the macOS, Windows and Linux packages on GitHub's runners and attaches them, with the update files, to the tag's release. A tag with `-` is a prerelease. |
+| The server image workflow (`.github/workflows/server-image.yml`) | Run by hand with the version (**Actions › Server image › Run workflow**). Builds the server, sandbox and updater images for amd64 and arm64 and pushes each under that version and `:latest`. |
 | The public feed (`deploy/cloudflare`) | A Cloudflare Worker over an R2 bucket that serves `stable/` and `beta/` with byte ranges (downloads resume) and a download page. |
 | `deploy/cloudflare/publish.mjs` | Signs each package and uploads packages first, update files last. |
 | A server's feed (`ATELIER_UPDATES_REPO`) | Mirrors a GitHub release for the apps connected to that server. |
@@ -240,7 +242,7 @@ minutes. `curl https://<feed>/stable/latest.yml` shows what is published.
 
 Set `ATELIER_UPDATES_REPO` and `ATELIER_UPDATES_TOKEN` on the server. The apps connected to it then update from the newest
 GitHub release of that repository. Apps require a signature for every package, so each package needs a `<package>.sig` file next to it as a release
-asset. The release workflow makes them when the repository has an `UPDATE_SIGNING_KEY` secret;
+asset. The release workflow, when you run it, makes them if the repository has an `UPDATE_SIGNING_KEY` secret;
 otherwise run `node deploy/cloudflare/sign-release.mjs <folder with the packages>` with the key and upload the `.sig` files
 (`gh release upload <tag> <folder>/*.sig`). A signature is the base64 Ed25519 signature of the message described above;
 `deploy/cloudflare/signing.mjs` has the code (`signPackage`, `sha512Of`, `loadKey`). Without them, apps report "Atelier … is not signed, so it was not downloaded." Details:

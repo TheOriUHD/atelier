@@ -422,7 +422,8 @@ export const COMMANDS: Command[] = [
     },
   },
   {
-    name: 'bug',
+    // Not `bug`: that name is the report sender's (REPORT_COMMANDS), which this entry used to shadow.
+    name: 'diagnostics',
     description: 'Copy what helps with a problem report',
     run: async (ctx) => {
       const info = await ctx.conn.rpc.call('app.info', {}).catch(() => null);

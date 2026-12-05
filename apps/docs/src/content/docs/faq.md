@@ -53,8 +53,9 @@ server's models and keys, and its sessions open in the browser and the desktop a
 
 ### Is there a mobile app?
 
-No. There is no iOS or Android app, but the web app has a phone layout below 768 pixels wide, so you can open your own
-server in a phone's browser. See [Self-hosting](/self-hosting/).
+There is an Atelier app for iPhone and iPad. It is waiting for the App Store, and it needs an Atelier server to connect
+to. There is no Android app, but the web app has a phone layout below 768 pixels wide, so you can open your own server in
+a phone's browser. See [Self-hosting](/self-hosting/).
 
 ### Is Atelier open source?
 
@@ -91,13 +92,14 @@ Never paste API keys, tokens or invite codes into an issue.
 
 Local servers (**Ollama**, **llama.cpp**, and **LM Studio**, vLLM or any other server with an OpenAI-compatible API),
 hosted APIs (**Anthropic**, **OpenAI**, **Mistral**, **OpenRouter**, **OpenCode Zen**), and subscriptions you already have
-(**GitHub Copilot**, **ChatGPT Plan** and **Mistral Vibe**). You can connect several at once; the model
-picker groups models by provider. See [Providers](/providers/) and [Models](/models/).
+(**GitHub Copilot**, **ChatGPT Plan**, **Claude Plan** and **Mistral Vibe**). You can connect several at once; the model
+picker groups models by provider. A hosted provider you pay per use can also be shared with another Atelier by a one-time
+code. See [Providers](/providers/) and [Models](/models/).
 
 ### Do I need an API key?
 
-Not for local models: Ollama and llama.cpp need none. A hosted API needs a key from that provider, and ChatGPT Plan and
-GitHub Copilot use a sign-in instead. Mistral Vibe takes the key your Le Chat plan gives for Vibe. Keys are stored
+Not for local models: Ollama and llama.cpp need none. A hosted API needs a key from that provider, and ChatGPT Plan,
+Claude Plan and GitHub Copilot use a sign-in instead. Mistral Vibe takes the key your Le Chat plan gives for Vibe. Keys are stored
 encrypted, and only a masked ending is shown after you save one.
 
 ### How much does Atelier cost?
@@ -114,7 +116,7 @@ It depends on where the model runs:
   providers' published list prices for Anthropic, OpenAI and Mistral models unless an admin sets a price under **Settings ›
   Usage › Prices**; other models, and a ChatGPT or Mistral Vibe plan, count tokens only. The context ring's popover shows
   the session's cost.
-- **A ChatGPT, GitHub Copilot or Mistral Vibe plan** uses the plan's allowance. For ChatGPT Plan, the context popover shows
+- **A ChatGPT, Claude, GitHub Copilot or Mistral Vibe plan** uses the plan's allowance. For ChatGPT Plan, the context popover shows
   the plan's own limit windows (for example a 5-hour and a weekly window) and when they reset; for Mistral Vibe, the
   monthly allowance.
 - **OpenRouter's free models** cost nothing but are limited to 50 requests a day (1,000 once you have bought 10 credits).
@@ -128,6 +130,13 @@ Yes, with **ChatGPT Plan**, which is unofficial and can stop working when OpenAI
 OpenAI's Codex does and uses your plan's limits instead of per-token billing; it works in the desktop app and on a server
 (on a server everyone using the provider uses the admin's plan). **ChatGPT Chat**, which drove the ChatGPT web page, was
 discontinued on 5 December 2026. See [ChatGPT](/chatgpt/).
+
+### Can I use my Claude subscription?
+
+Yes, with **Claude Plan**, for a Claude Pro or Max plan: **Add provider › Claude Plan › Install and sign in** downloads
+Claude Code, Anthropic's own program (about 200 MB), and Atelier runs it unmodified. Usage counts against your plan instead
+of per-token billing. On a server each person signs in to their own plan under **Settings › Your models**, and a Claude
+plan can't be shared. See [Providers](/providers/#claude-plan).
 
 ### Can I use my GitHub Copilot subscription?
 
@@ -206,8 +215,9 @@ up, these are the requests Atelier makes by itself:
   every 5 minutes. If it is connected to a server whose admin set up updates, it asks that server first. A switch in
   **Settings › System** turns this off; see
   [How do I stop Atelier from checking for updates?](#how-do-i-stop-atelier-from-checking-for-updates) A self-hosted
-  server reads the newest version number from the same feed when an admin opens **Settings › Admin › Server**, and caches
-  it for 10 minutes. A server set up to serve desktop updates (`ATELIER_UPDATES_REPO` and `ATELIER_UPDATES_TOKEN`) asks
+  server with **Update automatically** on (the default) reads the newest version number from the same feed every minute.
+  With it off, it reads it only when an admin opens **Settings › Admin › Server** (at most every 10 minutes) or presses
+  **Check now**. A server set up to serve desktop updates (`ATELIER_UPDATES_REPO` and `ATELIER_UPDATES_TOKEN`) asks
   GitHub's API for its releases instead.
 - **Web search and web fetch**, on by default. Searches send the query to search engines, and pages are fetched when the
   model reads them.
@@ -443,8 +453,8 @@ proxy, the proxy must pass WebSockets and the address it uses must match the ser
 
 ### The model doesn't answer, or a provider shows "Unreachable"
 
-Open **Settings › Admin › Providers**: each provider has a status dot, an error line and **Test connection** in its edit
-dialog. Check the address and key, that the server runs, and (for Ollama with no models) that you pulled one, for example
+Open **Settings › Admin › Providers**: each provider has a status dot, an error line and **Test connection** in its ⋯
+menu. Check the address and key, that the server runs, and (for Ollama with no models) that you pulled one, for example
 `ollama pull qwen3`. Temporary failures retry on their own, with the retry number and elapsed time in the line under the
 transcript. See [Troubleshooting](/troubleshooting/).
 
@@ -458,6 +468,12 @@ done instead of writing the reply again. See [Troubleshooting](/troubleshooting/
 On macOS, a notarized build opens normally; if you see the malicious-software warning, the copy wasn't notarized
 (right-click **Open**). On Windows, the installer isn't code-signed: **More info**, then **Run anyway**. On Ubuntu 24.04, an
 AppImage needs `libfuse2t64` and may need `--no-sandbox`; the `.deb` avoids both. See [Install](/install/).
+
+### Can I read these docs as Markdown, or give them to a model?
+
+Yes. Every page of these docs is also a Markdown file at its address plus `.md`, for example
+`https://docs.atelierhq.dev/faq.md`. `https://docs.atelierhq.dev/llms.txt` lists them all in the sidebar's order, and
+`https://docs.atelierhq.dev/llms-full.txt` holds the guides in one file.
 
 ### Where can I read more?
 
