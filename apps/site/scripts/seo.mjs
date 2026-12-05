@@ -245,8 +245,8 @@ function appsPage() {
     }),
     tile({
       id: 'ios', cls: 'app-phone', icon: 'i-phone', status: 'Available', title: 'iPhone and iPad',
-      text: 'Your conversations and Code sessions on your phone, from your own server. Small models can run on the phone itself.',
-      meta: 'Free on the App Store. It needs iOS or iPadOS 26 and an Atelier server, or a desktop app that shares on your network.',
+      text: 'Your chats and Code sessions on your phone, from your own server.',
+      meta: 'Free. iOS and iPadOS 26 or later.',
       actions: `${APP_STORE_BADGE}${go('https://docs.atelierhq.dev/mobile/', 'Guide')}`,
       shot: `      <div class="app-shot"><picture><img src="/img/phone-code-640.webp" srcset="/img/phone-code-640.webp 640w, /img/phone-code-1160.webp 1160w" sizes="260px" width="1160" height="2521" alt="Atelier on an iPhone, listing the computers and Code sessions" loading="lazy"></picture></div>\n`,
     }),
