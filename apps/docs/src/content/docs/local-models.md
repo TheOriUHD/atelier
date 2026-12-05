@@ -274,8 +274,8 @@ that is loaded. A **Small model** on the same server is not used while the serve
 
 ## Prompted tool calling and the compact tier
 
-Atelier chooses the **compact** prompt tier for most local models (only a known list of large open models gets the full one;
-see [Models](/models/#prompt-tiers)). In the testing, gpt-oss-20b sent about 17,000 input tokens per run on the compact tier
+Atelier chooses the **Light** prompt size, built on the compact tier, for most local models (only a known list of large
+open models gets **Standard**, built on the full tier; see [Models](/models/#prompt-size)). In the testing, gpt-oss-20b sent about 17,000 input tokens per run on the compact tier
 and about 40,000 on the full one, with similar results (7/7 in both runs on the compact tier; 7/7 and 6/7 on the full one).
 All prompts are published verbatim in [Prompts](/prompts/).
 

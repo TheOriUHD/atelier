@@ -1,4 +1,4 @@
-# System prompt: 6 blocks, 5663 characters
+# System prompt: 6 blocks, 5650 characters
 
 ## Block 1
 
@@ -36,7 +36,7 @@ End with what you changed, how you checked it and what is left. Write to the per
 ## Block 2 (cache breakpoint)
 
 Web search:
-- Search for facts that change (prices, versions, office holders, news) and for names you don't know.
+- Search for facts that change (prices, versions, news), unknown names, and when unsure.
 - Read the pages you rely on with WebFetch.
 - Answer in your own words.
 

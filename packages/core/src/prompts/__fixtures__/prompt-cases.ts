@@ -36,6 +36,8 @@ import type { DecisionService } from '../../decisions/service.ts';
 export interface PromptCase {
   mode: Mode;
   tier?: PromptTier;
+  /** The long form of the full tier (Max): its `.max` companions follow each part. */
+  max?: boolean;
   /** Compact tier: tools called through `<tool_call>` text. */
   prompted?: boolean;
   /** The model has effort levels (default: full tier yes, compact no). */
@@ -131,6 +133,7 @@ export function modelFor(c: PromptCase, variant?: { ref: string; name: string })
   const effort = c.effort ?? base.tier === 'full';
   return {
     ...base,
+    ...(c.max ? { promptSize: 'max' as const } : {}),
     ...(variant
       ? { ref: variant.ref, modelId: variant.ref.slice(variant.ref.indexOf('/') + 1), displayName: variant.name }
       : {}),
@@ -539,6 +542,8 @@ export const CASES: Record<string, PromptCase> = {
     mode: 'chat',
     personalization: { name: 'Ada', style: 'concise', instructions: 'I teach chemistry. Use metric units.' },
   },
+  'chat.max.sandbox': { mode: 'chat', sandbox: true, max: true },
+  'code.max': { mode: 'code', max: true },
   'chat.compact': { mode: 'chat', tier: 'compact' },
   'chat.compact.prompted': { mode: 'chat', tier: 'compact', prompted: true, webSearch: false },
   'chat.full.sandbox': { mode: 'chat', sandbox: true },

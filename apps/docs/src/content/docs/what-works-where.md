@@ -71,10 +71,10 @@ per model in **Settings › Admin › Models** ([Models](/models/#the-model-pick
   model that can only switch thinking on or off gets a **Thinking** switch ([Reasoning and effort](/models/#reasoning-and-effort)).
 - **Ultracode** is in Code only, for every model, while an admin allows it. A model without the
   Agent tool works in phases without sub-agents, and small models may start few or none ([Ultracode](/effort/#ultracode)).
-- **The compact prompt tier**, which most local models get, leaves out TaskStop, ChangeDirectory, SendMessage,
+- **The Light prompt size**, which most local models get, leaves out TaskStop, ChangeDirectory, SendMessage,
   ListSessions, MemoryView, ChatRead, Time and Usage, and computer use's ComputerApps and OpenApp. To fit 16,000
-  characters it trims the skill list, connector tool descriptions and long instruction files. Set **Prompt tier** to
-  **Full** for a capable local model ([Prompt tiers](/models/#prompt-tiers)). Sub-agents on it stop after 150 model
+  characters it trims the skill list, connector tool descriptions and long instruction files. Set **Prompt size** to
+  **Standard** for a capable local model ([Prompt size](/models/#prompt-size)). Sub-agents on it stop after 150 model
   calls instead of 200 ([Sub-agents](/code/#sub-agents)).
 - **Small windows.** Code warns when a model's window is under 16,000 tokens, because long tasks then compact often
   ([Context length](/models/#context-length)).

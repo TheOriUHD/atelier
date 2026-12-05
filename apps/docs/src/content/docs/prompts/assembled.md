@@ -8,7 +8,7 @@ editUrl: false
 
 What a model really receives is more than the templates: the builder joins a core prompt, fragments, optional
 safeguards, an `<env>` block, instruction files, skills and personalization, and the request also carries the tool
-definitions. The files below are the complete assembled text of 50 typical sessions: every system block in
+definitions. The files below are the complete assembled text of 52 typical sessions: every system block in
 order (with the cache breakpoints marked), the notes on the first message, and the tools as JSON.
 
 They are produced by the project’s test suite with fixed inputs (the date 2026-01-15 in Europe/Berlin, fake model
@@ -30,6 +30,8 @@ prompts or replies.
 | [`code.compact.personality-relaxed`](/prompts/assembled/code.compact.personality-relaxed.txt) | Code, compact tier, with a built-in personality selected (relaxed, more emoji). | 22 KB |
 | [`chat.full.personality-custom`](/prompts/assembled/chat.full.personality-custom.txt) | Chat with a custom personality and a concise response style. | 36 KB |
 | [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 35 KB |
+| [`chat.max.sandbox`](/prompts/assembled/chat.max.sandbox.txt) | Chat with a conversation sandbox at the Max prompt size: the long form follows each part. | 71 KB |
+| [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 67 KB |
 | [`chat.compact`](/prompts/assembled/chat.compact.txt) | Chat, compact tier. | 14 KB |
 | [`chat.compact.prompted`](/prompts/assembled/chat.compact.prompted.txt) | Chat, compact tier, for a model that calls tools through text (prompted tool calls). | 11 KB |
 | [`chat.full.sandbox`](/prompts/assembled/chat.full.sandbox.txt) | Chat with a conversation sandbox, where its file and command tools run until it has a folder. | 54 KB |

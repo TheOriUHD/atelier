@@ -48,6 +48,7 @@ relative name override a template; overrides are read again when that folder cha
 | `fragments/search.full.md`, `fragments/search.compact.md` | Searching and citing, when the session has `WebSearch` |
 | `fragments/no-search.md` | Chat without `WebSearch` |
 | `fragments/artifacts.full.md`, `fragments/artifacts.compact.md` | When the session has `artifact` (Chat; Code's cores say how to show work with it instead) |
+| `chat.max.md`, `code.max.md`, `fragments/search.max.md`, `fragments/tasks.max.md` | The Max size's long playbooks: each follows its full-tier template (§1.8) |
 | `safeguards.full.md`, `safeguards.compact.md` | The optional safeguards block (§9) |
 | `notes/<key>.md` | One file per context note (§7) |
 | `strings/instructions-header.md` | The header above instruction files |
@@ -59,7 +60,7 @@ live in `<env>`, so the core text is the same for every model of a tier.
 **Guards.** Conditional text is wrapped in `<!-- if:<cond> -->…<!-- endif -->`, either around whole lines or inline
 within one line; `!` negates a condition and `&` joins conditions that must all hold (`Write&Edit`). The builder
 resolves guards before anything is sent. Conditions: a built-in tool name (`Agent`, `ExitPlanMode`, …),
-`mode=chat|work|code` (a `|` list), `tier=full` or `tier=compact`, `safeguards`, and `effort` (the model has effort levels). Note templates use
+`mode=chat|work|code` (a `|` list), `tier=full` or `tier=compact`, `size=light`, `size=standard` or `size=max` (§1.8), `safeguards`, and `effort` (the model has effort levels). Note templates use
 variable names as conditions (true when the variable isn't empty) and, rendered for a session's tools, built-in tool
 names, so a note that arrives later in a session (plan mode, the output-limit note) names only tools it has. An
 unknown condition is an error, also in an override, so a typo can't silently keep or drop text. Guards don't nest.
@@ -192,8 +193,8 @@ results.
 ### 1.6 Snapshot and rebuilds
 
 A session's snapshot (`SystemSnapshot` in `agent/chat-service.ts`) stores the blocks and the facts they were built from:
-prompt version, tier, model ref, safeguards hash, tool-set hash, memory-digest hash, date, listed skills, the frozen
-connector tools and what the compact budget cut (§1.8). A turn rebuilds it when the tier, the model, the person's
+prompt version, tier, size (stored only when it is `max`), model ref, safeguards hash, tool-set hash, memory-digest hash, date, listed skills, the frozen
+connector tools and what the compact budget cut (§1.8). A turn rebuilds it when the tier, the size (Standard to Max or back; Light is a change of tier), the model, the person's
 effective safeguards, their memory digest or the tool set changed; the same turn's notes announce the change (§7). The tool-set hash covers every tool's name,
 description and schema after ordering, connector tools as frozen, so a connector toggle, an admin capability change or
 an edited built-in description counts. Personalization, project, instruction-file and skill edits don't rebuild:
@@ -230,7 +231,35 @@ still matches the original and never writes `‹` into a file. The transcript tu
 of the model's replies (as text, never as HTML) and in what Copy copies, so people see what the quoted material said;
 a workspace file shown as Markdown stays as it is.
 
-### 1.8 Size budgets
+### 1.8 Sizes and budgets
+
+**Three sizes on two tiers.** The templates are written in two tiers, `compact` and `full`. A model gets one of three
+prompt sizes (`PromptSize` in `packages/protocol/src/models.ts`), each built on a tier (`tierOfSize`):
+
+| Size | Tier | What is sent |
+|---|---|---|
+| `light` | `compact` | The compact templates: the rules only, inside the compact total below. |
+| `standard` | `full` | The full templates: the rules with their reasons. |
+| `max` | `full` | The full templates, each followed by its `<name>.max` companion where one exists: `chat.max` after the Chat core, `code.max` after the Code core, `fragments/search.max` after the search fragment (with `WebSearch`), `fragments/tasks.max` after the task fragment. The companions are long playbooks (worked examples, recovering from failures, when to search, how to verify), and the whole prompt comes to about 15,000 tokens. A companion that doesn't exist adds nothing; a sub-agent with a prompt of its own gets no core companion. |
+
+The companions go in the cached prefix, so Max costs its full price once per cache lifetime. Every size tells the model
+to search when it is unsure, where the session has `WebSearch`: the compact and full search fragments both say so, and
+`fragments/search.max` adds when and how at length.
+
+**Choosing the size** (`promptSizeFor` in `providers/catalog.ts`): `light` for the compact tier. `max` only for a model
+of the full tier at a cloud provider that caches its prompt, isn't its family's budget line (mini, nano, micro, haiku,
+flash, lite, small, tiny, air, instant, fast, …) and has a window of at least 150,000 tokens, so the prompt takes at
+most a tenth of it. `standard` otherwise; Ollama and llama.cpp never get `max` automatically. An administrator's
+`models.overrides.<ref>.promptSize` wins, and wins over the older `promptTier` (`full` reads as `standard`, `compact`
+as `light`). `ModelInfo` carries `promptSize` (in use) and `promptSizeAuto` (the automatic choice, for the settings'
+"Automatic (…)" label) next to `tier`, which older apps keep reading.
+
+**In templates.** The guards `size=light`, `size=standard` and `size=max` (one value each, like `tier=`) hold for the
+session's size; without a size the tier's own applies (`light` for compact, `standard` for full). The session's snapshot is rebuilt when the size
+changes (§1.6).
+
+**Budgets.** These hold for Light and Standard; the `.max` companions are outside them.
+
 
 Checked by `builder.test.ts` on assembled prompts, with 10% tolerance: Code's core and fragments 18,000 characters
 (16,000 until 2026-11-23, raised for the rules on causes, real targets, deploys and shared machines that came out of

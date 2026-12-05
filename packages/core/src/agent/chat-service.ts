@@ -390,6 +390,8 @@ const PROMPT_VERSION = 5;
 interface SystemSnapshot {
   version: number;
   tier: string;
+  /** `max` when the long playbooks are in the blocks; absent otherwise (and in snapshots from before sizes). */
+  size?: 'max';
   modelRef: string;
   safeguardsHash: string;
   toolsetHash: string;
@@ -3321,6 +3323,7 @@ export class ChatService {
     const current =
       stored &&
       stored.tier === info.tier &&
+      (stored.size ?? null) === (info.promptSize === 'max' ? 'max' : null) &&
       stored.modelRef === info.ref &&
       stored.safeguardsHash === (safeguards?.hash ?? '') &&
       stored.toolsetHash === hash(sent(frozen)) &&
@@ -3340,6 +3343,7 @@ export class ChatService {
     const context: PromptContext = {
       mode: this.unified(row) ? 'chat' : row.mode,
       tier: info.tier,
+      ...(info.promptSize ? { size: info.promptSize } : {}),
       model: modelFacts(info, this.deps.settings().providers.find((p) => p.id === info.providerId)),
       date: date.long,
       timeZone: this.timeZone(),
@@ -3366,6 +3370,7 @@ export class ChatService {
     const snapshot: SystemSnapshot = {
       version: PROMPT_VERSION,
       tier: info.tier,
+      ...(info.promptSize === 'max' ? { size: 'max' as const } : {}),
       modelRef: info.ref,
       safeguardsHash: safeguards?.hash ?? '',
       toolsetHash: hash(sent(mcpTools)),

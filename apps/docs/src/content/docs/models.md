@@ -1,6 +1,6 @@
 ---
 title: Models
-description: How the model list works in Atelier, from the picker and the defaults to per-model overrides for context length, tool calling, vision and prompt tier.
+description: How the model list works in Atelier, from the picker and the defaults to per-model overrides for context length, tool calling, vision and prompt size.
 ---
 
 Every model Atelier can use is a `provider/model` pair: the provider's ID from [Providers](/providers/), a slash, and the id
@@ -125,7 +125,7 @@ Use it after pulling a new model, changing a memory budget, or restarting a mode
 | **Temperature** | 0 to 2 | Empty uses the provider's default. See [Temperature](#temperature). |
 | **Tool calling** | Automatic, Native, Prompted, None | See [Tool calling](#tool-calling-native-prompted-none). |
 | **Vision** | Automatic, Supported, Not supported | Whether images are sent to the model. |
-| **Prompt tier** | Automatic, Full, Compact | See [Prompt tiers](#prompt-tiers). |
+| **Prompt size** | Automatic, Light, Standard, Max | See [Prompt size](#prompt-size). |
 | **System prompt** | Text, up to 20,000 characters | Added after Atelier's own prompt whenever this model is used. See [A model's own system prompt](#a-models-own-system-prompt). |
 
 Saving writes each changed field to the settings file under `models.overrides["provider/model"]`; clearing a field removes
@@ -214,26 +214,52 @@ fails because the server is down also records **Prompted**; open **Edit override
 Use it when a server does not say whether a model supports tools (LM Studio, vLLM), or when a model answers with the call
 written out as text instead of making it.
 
-## Prompt tiers
+## Prompt size
 
-Atelier writes its instructions to the model in two sizes:
+Atelier writes its instructions to the model in three sizes:
 
-- **Full** for strong models: full sentences that give the reason for a rule, and every built-in tool.
-- **Compact** for small and local models: at most twelve short numbered rules, one example call per core tool, and a budget
-  of **16,000 characters** for the system prompt and tool list together, because local servers often run with a 4k to 8k
-  window. Over the budget, Atelier trims the skill list, then connector tool descriptions, then long instruction files. Eight
-  tools are not offered at all (TaskStop, ChangeDirectory, SendMessage, ListSessions, MemoryView, ChatRead, Time, Usage), nor computer use's ComputerApps and OpenApp.
+| Size | What the model gets | For |
+|---|---|---|
+| **Light** | The rules only: at most twelve short numbered rules and one example call per core tool. Saves tokens and leaves room in a small context window. | Small and local models |
+| **Standard** | The rules in full sentences, each with its reason, and every built-in tool. | Capable models |
+| **Max** | Standard, followed by long guides: worked examples, how to recover from failures, when to search, how to check the work. About 15,000 tokens in all. | Large cloud models that cache their prompt |
 
-The tier is chosen automatically: Anthropic and OpenAI models, ChatGPT Plan and GitHub Copilot are **Full**.
-Anything else is **Full** only when its id matches a known strong family, and **Compact** otherwise:
+Every size tells the model to search the web when it is unsure, wherever web search is on.
+
+**Light** also holds the system prompt and tool list together to **16,000 characters**, because local servers often run
+with a 4k to 8k window. Over the budget, Atelier trims the skill list, then connector tool descriptions, then long
+instruction files. Eight tools are not offered at all (TaskStop, ChangeDirectory, SendMessage, ListSessions, MemoryView,
+ChatRead, Time, Usage), nor computer use's ComputerApps and OpenApp.
+
+### How the automatic choice works
+
+Atelier first decides whether a model is strong enough for the longer prompts. Anthropic and OpenAI models, ChatGPT Plan
+and GitHub Copilot are. Anything else is only when its id matches a known strong family:
 `deepseek-` v3, v4, r1, r2, chat or reasoner; `kimi-k2`; `qwen3` 235b, 480b, max or plus (and the coder variants);
 `glm-4.5` and later (not Air); `gpt-oss-120b`; `gemini-…-pro`; `grok-3` and later; `mistral-large`; `mistral-medium`;
 `mistral-vibe-cli-latest` (the main Mistral Vibe model); `zai-glm-5` (GLM 5.3 on Mistral); `claude-…`. Routed ids such
-as `vendor/model` are matched by the part after the last slash. So `gpt-oss-20b` and mid-size Qwen3 models get **Compact**,
-and so do Mistral Small 4, Ministral 3, Codestral and Mistral Vibe Fast.
+as `vendor/model` are matched by the part after the last slash.
 
-Override it per model under **Prompt tier**: **Compact** for a model that struggles with the full prompt, **Full** for a capable
-local model that was given the compact one. The prompts are published verbatim in [Prompts](/prompts/).
+- A model that isn't on that list gets **Light**. So `gpt-oss-20b` and mid-size Qwen3 models get Light, and so do Mistral
+  Small 4, Ministral 3, Codestral and Mistral Vibe Fast.
+- A model on the list gets **Max** when all of this is true: it runs at a cloud provider, the provider caches the prompt
+  (so the long text is paid for in full only once), its context window is at least 150,000 tokens, and it isn't the
+  budget model of its family (names with mini, nano, haiku, flash, lite, small and the like).
+- Every other model on the list gets **Standard**. Models on your own Ollama or llama.cpp server never get Max
+  automatically, because every prompt token costs time on your own hardware.
+
+### Change it for one model
+
+In **Settings › Admin › Models**, open the model's ⋯ menu, choose **Edit overrides…** and set **Prompt size**.
+**Automatic** names what Atelier would choose, for example **Automatic (Standard)**. Choose **Light** for a model that
+struggles with a longer prompt, **Standard** for a capable local model that was given Light, and **Max** for a strong
+model whose work is worth the longer prompt. Back on **Automatic**, the model follows Atelier's choice again. A
+conversation that is already running gets the new size with its next message.
+
+Servers older than 0.10.17 know two sizes only. Connected to one, the same place shows **Prompt tier** with **Full**
+(Standard) and **Compact** (Light).
+
+The prompts are published verbatim in [Prompts](/prompts/).
 
 ## A model's own system prompt
 
@@ -283,7 +309,7 @@ dropped, and so is **Max output**. Leave it empty unless you have a reason.
 | A local model answers with the tool call written out as text | **Probe tool calling**, or set **Tool calling** to **Prompted**. |
 | A vision model "cannot view images" | **Vision: Supported**. |
 | Long tasks compact constantly, or "The conversation is too long for this model" | Raise the window where the model is loaded and set **Context length** to match; or lower it if you set it too high. |
-| A small model ignores instructions or loops | **Prompt tier: Compact**; check its context length first. |
+| A small model ignores instructions or loops | **Prompt size: Light**; check its context length first. |
 | Replies stop mid-sentence | Raise **Max output** (and see whether the server caps it). |
 | A model Atelier does not list | **Add model by id**. |
 

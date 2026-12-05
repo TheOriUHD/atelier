@@ -29,7 +29,7 @@ export function calculationLabel(model: ModelInfo): string {
 /** The caption's tooltip: why the model is in that state. */
 export function calculationDetail(model: ModelInfo, effective: string): string {
   const calculation = model.calculation;
-  if (calculation?.state === 'calculated') return `Effective request context: ${effective}. Model overrides take priority over the calculated budget.`;
+  if (calculation?.state === 'calculated') return `Effective request context: ${effective}. Model overrides take priority over the calculated budget.${calculation.detail ? ` ${calculation.detail}` : ''}`;
   return calculation?.detail ?? 'Not calculated. This server doesn’t say why; update it to see the reason.';
 }
 
@@ -38,7 +38,7 @@ export function describeCalculation(model: ModelInfo | undefined, name: string):
   if (!model) return `${name} is no longer listed by its server.`;
   const calculation = model.calculation;
   if (!calculation) return `Read ${name} again from its server.`;
-  if (calculation.state === 'calculated') return `${name}: ${formatTokens(model.calculatedContextLength ?? model.contextLength)} tokens of context fit the memory budget.`;
+  if (calculation.state === 'calculated') return `${name}: ${formatTokens(model.calculatedContextLength ?? model.contextLength)} tokens of context fit the memory budget.${calculation.detail ? ` ${calculation.detail}` : ''}`;
   return `${name}: ${calculation.detail ?? calculationLabel(model)}`;
 }
 

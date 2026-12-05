@@ -2,7 +2,7 @@
  * Static capability knowledge for ids whose APIs don't describe themselves (OpenAI) or as a fallback when
  * discovery metadata is missing (Anthropic). Detection always wins over the catalog; user overrides win over both.
  */
-import { ULTRACODE_LEVEL, type Capabilities, type Effort, type ModelInfo, type PromptTier, type ProviderType } from '@atelier/protocol';
+import { ULTRACODE_LEVEL, type Capabilities, type Effort, type ModelInfo, type PromptSize, type PromptTier, type ProviderType } from '@atelier/protocol';
 import type { ListedModel, ProviderInstance } from './types.ts';
 
 export interface CatalogEntry {
@@ -149,6 +149,27 @@ export function tierFor(type: ProviderType, modelId: string): PromptTier {
   const bare = (modelId.split('/').pop() ?? modelId).toLowerCase().replaceAll(':', '-');
   if (anthropicCatalog(bare) || openaiCatalog(bare)) return 'full';
   return FRONTIER.some((re) => re.test(bare)) ? 'full' : 'compact';
+}
+
+/** Provider kinds that run on the person's own hardware, where every prompt token costs their time. */
+const LOCAL_TYPES: ReadonlySet<ProviderType> = new Set(['ollama', 'llamacpp']);
+/** The smallest window Max is given to, and the share of a window the long prompt may take. */
+export const MAX_PROMPT_MIN_CONTEXT = 150_000;
+/** Roughly what the Max prompt and its tools come to, in tokens: it may take at most a tenth of the window. */
+export const MAX_PROMPT_TOKENS = 15_000;
+/** Budget lines of the model families: built to be cheap and fast, so they keep the Standard prompt. */
+const ECONOMY = /(^|[-_.])(mini|nano|micro|haiku|flash|lite|small|tiny|air|instant|fast|luna)([-_.]|$)/;
+
+/**
+ * The prompt size a model gets when nobody chose one. Light for the compact tier. Max only where the long prompt is
+ * cheap and has room: a cloud model of the full tier that caches its prompt, isn't its family's budget line, and has a
+ * window the prompt takes at most a tenth of. Everything else of the full tier gets Standard.
+ */
+export function promptSizeFor(model: { type: ProviderType; modelId: string; tier: PromptTier; contextLength: number; caching: boolean }): PromptSize {
+  if (model.tier === 'compact') return 'light';
+  const bare = (model.modelId.split('/').pop() ?? model.modelId).toLowerCase().replaceAll(':', '-');
+  const roomy = model.contextLength >= MAX_PROMPT_MIN_CONTEXT && model.contextLength >= MAX_PROMPT_TOKENS * 10;
+  return !LOCAL_TYPES.has(model.type) && model.caching && roomy && !ECONOMY.test(bare) ? 'max' : 'standard';
 }
 
 export const DEFAULT_CONTEXT = 32_768;

@@ -432,6 +432,10 @@ describe('assembled prompts', () => {
     expect((await size({ mode: 'chat' })).prefix).toBeLessThan(14_000 * 1.1);
     // A chat with its sandbox carries the task part too.
     expect((await size({ mode: 'chat', sandbox: true })).prefix).toBeLessThan(20_000 * 1.1);
+    // Max: the full tier's parts, each followed by its long companion.
+    expect((await size({ mode: 'code', max: true })).prefix).toBeLessThan(32_000 * 1.1);
+    expect((await size({ mode: 'chat', sandbox: true, max: true })).prefix).toBeLessThan(42_000 * 1.1);
+    expect((await size({ mode: 'chat', sandbox: true, max: true })).prefix).toBeGreaterThan((await size({ mode: 'chat', sandbox: true })).prefix + 15_000);
     expect((await size({ mode: 'code', tier: 'compact', skills: false })).tools).toBeLessThan(6_000 * 1.1);
     // Compact connector descriptions are cut to their first sentence.
     const connectors = await assemble({

@@ -164,7 +164,7 @@ A few settings help. In **Settings › Admin › Models**, open the ⋯ menu of 
 - **Probe tool calling** runs a one-shot test and records whether the model makes native tool calls or needs
   **prompted** tool calling, where Atelier describes the tools in the prompt and parses the calls from the reply.
 - **Edit overrides…** lets you set **Tool calling** (Automatic, Native, Prompted, None), **Context length**, **Max
-  output**, **Temperature**, **Vision** and **Prompt tier**. The **Compact** prompt tier suits smaller local models.
+  output**, **Temperature**, **Vision** and **Prompt size**. The **Light** prompt size suits smaller local models.
 
 With llama.cpp, a model whose template can't render tools gives "llama-server cannot render tool calls with its chat
 template. Start llama-server with --jinja (or a tool-capable --chat-template-file), or switch this model to prompted

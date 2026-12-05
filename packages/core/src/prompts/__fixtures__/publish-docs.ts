@@ -94,9 +94,13 @@ ${READING_GUIDE.trim()}
 
 Two tiers exist. The **full** tier is for capable models and explains the reason behind each rule. The **compact** tier
 is for local and small models: at most twelve short numbered rules, one example call per core tool, and the language
-rule repeated last. Atelier picks the tier from the model (Settings › Admin › Models can override it per model).
+rule repeated last. A model gets one of three prompt sizes: **Light** is the compact tier, **Standard** the full tier,
+and **Max** the full tier with the long form after it, for frontier models with a large context window and prompt
+caching. Atelier picks the size from the model (Settings › Admin › Models can override it per model).
 
 ${verbatim(`${mode}.full`, 'Full tier')}
+
+${verbatim(`${mode}.max`, 'Max: the long form', 'Follows the full tier for models that get the Max prompt size:')}
 
 ${verbatim(`${mode}.compact`, 'Compact tier')}
 
@@ -118,6 +122,8 @@ function sharedPage(): string {
 These prompts are not specific to one mode. Fragments join a mode’s core prompt when the session has the matching tool.
 ${READING_GUIDE}
 ${verbatim('fragments/search.full', 'Web search', 'The searching and citing guidance, joined when the session has the WebSearch tool. Full tier first, then compact.')}
+
+${verbatim('fragments/search.max', 'Web search (Max)', 'Follows the full tier’s guidance for models that get the Max prompt size:')}
 
 ${verbatim('fragments/search.compact', 'Web search (compact tier)')}
 
@@ -288,6 +294,8 @@ const CASE_INFO: Record<string, string> = {
   'chat.full.sandbox': 'Chat with a conversation sandbox, where its file and command tools run until it has a folder.',
   'chat.full.memory': 'Chat for a person with memory, with the memory tools and digest.',
   'chat.full.memory-explicit': 'Chat with memory where “Generate memory from chats” and chat search are off.',
+  'chat.max.sandbox': 'Chat with a conversation sandbox at the Max prompt size: the long form follows each part.',
+  'code.max': 'Code at the Max prompt size: the full tier followed by its long form.',
   'chat.compact': 'Chat, compact tier.',
   'chat.compact.prompted': 'Chat, compact tier, for a model that calls tools through text (prompted tool calls).',
   'chat.compact.sandbox': 'Chat, compact tier, with a conversation sandbox.',

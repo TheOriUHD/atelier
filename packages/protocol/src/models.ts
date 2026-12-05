@@ -86,6 +86,17 @@ export const ReasoningSupport = z.enum(['none', 'toggle', 'effort', 'budget']);
 export type ReasoningSupport = z.infer<typeof ReasoningSupport>;
 export const PromptTier = z.enum(['full', 'compact']);
 export type PromptTier = z.infer<typeof PromptTier>;
+/**
+ * How much system prompt a model gets. `light` is the compact tier (small and local models: the rules only, prompt and
+ * tools within one small budget), `standard` the full tier, `max` the full tier plus the long playbooks (frontier
+ * models with a large window and prompt caching). `tier` stays what older apps and servers read: `compact` for light,
+ * `full` for the other two.
+ */
+export const PromptSize = z.enum(['light', 'standard', 'max']);
+export type PromptSize = z.infer<typeof PromptSize>;
+export const PROMPT_SIZE_LABELS: Record<PromptSize, string> = { light: 'Light', standard: 'Standard', max: 'Max' };
+/** The tier a size is built on. */
+export const tierOfSize = (size: PromptSize): PromptTier => (size === 'light' ? 'compact' : 'full');
 
 export const Capabilities = z.object({
   tools: ToolSupport,
@@ -114,6 +125,8 @@ export const ModelInfo = z.object({
   /** Cached discovery inputs keep memory estimates available while a provider is offline. */
   contextEstimate: z.object({
     modelBytes: z.number().positive(),
+    /** The part of `modelBytes` the server keeps in system memory (a lookup table), which takes none of the memory budget. */
+    hostBytes: z.number().positive().optional(),
     metadata: z.object({
       trainedContext: z.number().positive(),
       layers: z.number().positive(),
@@ -141,6 +154,10 @@ export const ModelInfo = z.object({
     .optional(),
   capabilities: Capabilities,
   tier: PromptTier,
+  /** The prompt size in use (chosen automatically unless overridden); absent from servers before 0.10.17, where it is `tier`'s. */
+  promptSize: PromptSize.optional(),
+  /** What the automatic choice gives this model, for the settings' "Automatic (…)" label. */
+  promptSizeAuto: PromptSize.optional(),
   /** Where the capability data came from. */
   source: z.enum(['detected', 'catalog', 'default', 'override']),
   /** Effort levels the model accepts, when reasoning is 'effort'. */

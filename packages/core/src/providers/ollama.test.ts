@@ -490,6 +490,19 @@ describe('ollama adapter', () => {
     });
   }
 
+  it('reads the size of a table kept in system memory from the verbose tensor list, and keeps it out of the budget', async () => {
+    const info = { 'general.architecture': 'qwen4exp', 'qwen4exp.context_length': 1048576, 'qwen4exp.block_count': 41, 'qwen4exp.embedding_length': 2048, 'qwen4exp.embedding_length_per_layer_input': 128, 'qwen4exp.attention.head_count': 16, 'qwen4exp.attention.head_count_kv': 2, 'qwen4exp.attention.key_length': 256, 'qwen4exp.attention.value_length': 256 };
+    const { fetch, calls } = fakeFetch({
+      'GET /api/tags': () => jsonResponse({ models: [{ name: 'qwen4:35b-a3b', size: 36981025364 }] }),
+      'POST /api/show': (call) =>
+        jsonResponse({ capabilities: ['completion'], model_info: info, ...((call.body as { verbose?: boolean }).verbose ? { tensors: [{ name: 'per_layer_token_embd.weight', type: 'Q5_0', shape: [128, 160003584] }] } : {}) }),
+    });
+    const [model] = await createOllamaAdapter({ ...instance, vramGiB: 32e9 / 1024 ** 3 }, deps(fetch)).listModels();
+    expect(calls.filter((c) => c.url.endsWith('/api/show')).map((c) => c.body)).toEqual([{ model: 'qwen4:35b-a3b' }, { model: 'qwen4:35b-a3b', verbose: true }]);
+    expect(model!.contextEstimate).toMatchObject({ modelBytes: 36981025364, hostBytes: 14080315392 });
+    expect(model!.contextLength).toBe(83712);
+  });
+
   it('asks /api/show again for the arrays it left out when a memory budget sizes the context, and says why a model has no size', async () => {
     const { fetch, calls } = memoryServer();
     const models = await createOllamaAdapter({ ...instance, vramGiB: 29.8 }, deps(fetch)).listModels();

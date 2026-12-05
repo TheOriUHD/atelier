@@ -150,7 +150,7 @@ A model that answers but never uses tools, or writes tool calls as text, probabl
 **Settings › Admin › Models**, open the model's ⋯ menu and choose **Probe tool calling**: Atelier asks the model to call a
 test tool and records the result, "The model returned a native tool call." or "No native tool call; switched to prompted
 tool calling." You can also set **Tool calling** by hand in **Edit overrides…** (**Automatic**, **Native**, **Prompted**,
-**None**). Prompted describes the tools in the prompt for models without native support. A compact **Prompt tier** suits
+**None**). Prompted describes the tools in the prompt for models without native support. A **Light** **Prompt size** suits
 smaller local models. See [Models](/models/).
 
 For Ollama, "failed to parse grammar" or "failed to initialize samplers" make Atelier describe the model's tools in the prompt

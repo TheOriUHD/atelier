@@ -144,6 +144,7 @@ describe('ProviderRegistry', () => {
       db.insert(modelCache).values({ providerId, modelId, discoveredAt: Date.now(), info: { ...base, ref: `${providerId}/${modelId}`, providerId, modelId, ...extra } });
     await row('gpu', 'fits', { contextEstimate: { modelBytes: 8 * GiB, metadata } });
     await row('gpu', 'huge', { contextEstimate: { modelBytes: 40 * GiB, metadata } });
+    await row('gpu', 'table', { contextEstimate: { modelBytes: 40 * GiB, hostBytes: 32 * GiB, metadata } });
     await row('gpu', 'strange', { contextUnsized: { reason: 'architecture', architecture: 'mamba9' } });
     await row('gpu', 'nosize', { contextUnsized: { reason: 'size', architecture: 'llama' } });
     await row('gpu', 'noshow', { contextUnsized: { reason: 'metadata' } });
@@ -152,6 +153,9 @@ describe('ProviderRegistry', () => {
     await row('free', 'plain', { contextEstimate: { modelBytes: 8 * GiB, metadata } });
     const byRef = Object.fromEntries((await registry().listModels()).map((m) => [m.ref, m]));
     expect(byRef['gpu/fits']).toMatchObject({ calculatedContextLength: 57600, calculation: { state: 'calculated' } });
+    // A table the server keeps in system memory is not weighed against the budget, and the model says so.
+    expect(byRef['gpu/table']).toMatchObject({ calculatedContextLength: 57600, calculation: { state: 'calculated', detail: '34.4 GB of its 42.9 GB is a lookup table the server keeps in system memory, so 8.6 GB count against the memory budget.' } });
+    expect(byRef['gpu/fits']!.calculation).toEqual({ state: 'calculated' });
     expect(byRef['gpu/huge']!.calculatedContextLength).toBeUndefined();
     expect(byRef['gpu/huge']!.calculation).toEqual({ state: 'too-large', detail: expect.stringMatching(/^Its weights are 42\.9 GB, which leaves too little of the 17\.2 GB memory budget for a usable context\./) });
     expect(byRef['gpu/strange']!.calculation).toEqual({ state: 'unsupported', detail: expect.stringContaining('mamba9 architecture') });

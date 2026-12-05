@@ -10,7 +10,7 @@ import { DecisionAutoMode, DecisionServiceConfig } from './decisions.ts';
 import { ImageModelOverride, ImagePrice, ImageProviderConfig } from './images.ts';
 import { LimitsSettings } from './limits.ts';
 import { McpServerConfig, McpServerName } from './mcp.ts';
-import { ProviderId, ProviderType, PromptTier } from './models.ts';
+import { ProviderId, ProviderType, PromptSize, PromptTier } from './models.ts';
 
 export const Mode = z.enum(['chat', 'work', 'code']);
 export type Mode = z.infer<typeof Mode>;
@@ -63,6 +63,8 @@ export const ModelOverride = z
     toolCalling: z.enum(['native', 'prompted', 'none']),
     vision: z.boolean(),
     promptTier: PromptTier,
+    /** The prompt size for this model instead of the automatic choice; wins over the older `promptTier`. */
+    promptSize: PromptSize,
     /**
      * Extra system prompt for this model, added after Atelier's own in every mode (sub-agents too), with the
      * administrator's instructions. Admin-only: people who aren't admins never see it in the settings.

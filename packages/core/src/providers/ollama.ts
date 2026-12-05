@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { Effort, Part, RunPhase, StopReason, Usage } from '@atelier/protocol';
 import { DEFAULT_CONTEXT, clampEffort, listedModel } from './catalog.ts';
-import { estimateContext, inspectContext, type ContextMetadata } from './context-estimator.ts';
+import { estimateContext, hostTable, inspectContext, type ContextMetadata } from './context-estimator.ts';
 import { withPromptedTools } from './prompted-tools.ts';
 import { bearer, classifyError, guardStream, jsonHeaders, postStream, probe, requestJson } from './http.ts';
 import { parseNDJSON } from './ndjson.ts';
@@ -29,6 +29,8 @@ interface ShowInfo {
   capabilities: string[];
   contextLength?: number;
   contextMetadata?: ContextMetadata;
+  /** The part of the model's file that stays in system memory (a per-layer embedding table), so no memory budget pays for it. */
+  hostBytes?: number;
   /** `general.architecture`, for saying why a model's context can't be sized. */
   architecture?: string;
   /** Its metadata has fields the server left out unless asked `verbose` (`/api/show` answers long arrays with null). */
@@ -68,7 +70,11 @@ export function parseShow(json: unknown): ShowInfo {
   const architecture = str(modelInfo['general.architecture']);
   const ctxKey = architecture ? `${architecture}.context_length` : Object.keys(modelInfo).find((k) => k.endsWith('.context_length'));
   const contextLength = ctxKey ? num(modelInfo[ctxKey]) : undefined;
-  const { metadata, needsVerbose, architecture: inspected } = inspectContext(modelInfo);
+  const inspection = inspectContext(modelInfo);
+  const { metadata, architecture: inspected } = inspection;
+  // The tensor list, which sizes a table kept in system memory, also comes only with `verbose`.
+  const table = hostTable(modelInfo, body.tensors);
+  const needsVerbose = inspection.needsVerbose || table.needsVerbose;
   const listed = strings(rec(body.thinking).values);
   const details = rec(body.details);
   const families = [str(details.family), ...strings(details.families)].filter((f): f is string => !!f);
@@ -88,6 +94,7 @@ export function parseShow(json: unknown): ShowInfo {
     thinkLevels,
     ...(contextLength ? { contextLength } : {}),
     ...(metadata ? { contextMetadata: metadata } : {}),
+    ...(table.bytes ? { hostBytes: table.bytes } : {}),
     ...(inspected ? { architecture: inspected } : {}),
     ...(needsVerbose ? { needsVerbose } : {}),
     ...(replay ? { replay } : {}),
@@ -348,7 +355,8 @@ export function createOllamaAdapter(instance: ProviderInstance, deps: AdapterDep
     const caps = info?.capabilities ?? [];
     // Estimate from real weights + architecture when a budget is supplied. Otherwise retain the existing
     // at-most-32k default (ARCHITECTURE §9-A). Settings › Admin › Models overrides this after discovery.
-    const contextLength = estimateContext({ ...instance, modelBytes, metadata: info?.contextMetadata })
+    const hostBytes = info?.hostBytes;
+    const contextLength = estimateContext({ ...instance, modelBytes, hostBytes, metadata: info?.contextMetadata })
       ?? Math.min(info?.contextLength ?? DEFAULT_CONTEXT, DEFAULT_CONTEXT);
     const thinking = caps.includes('thinking');
     return listedModel(instance, name, {
@@ -356,7 +364,7 @@ export function createOllamaAdapter(instance: ProviderInstance, deps: AdapterDep
       contextLength,
       maxOutput: Math.min(contextLength, DEFAULT_CONTEXT),
       ...(modelBytes && info?.contextMetadata
-        ? { contextEstimate: { modelBytes, metadata: info.contextMetadata } }
+        ? { contextEstimate: { modelBytes, ...(hostBytes ? { hostBytes } : {}), metadata: info.contextMetadata } }
         : { contextUnsized: { reason: !info ? ('metadata' as const) : !modelBytes ? ('size' as const) : ('architecture' as const), ...(info?.architecture ? { architecture: info.architecture } : {}) } }),
       capabilities: {
         // Without a capabilities list (old servers) native support is assumed but unverified (source 'default').

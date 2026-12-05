@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contextMetadata, estimateContext, estimateContextResult, inspectContext } from './context-estimator.ts';
+import { contextMetadata, estimateContext, estimateContextResult, hostTable, inspectContext } from './context-estimator.ts';
 
 /** `/api/show` answers of a real Ollama 0.33 (the owner's server), trimmed to the language model's keys: plain, and verbose where that differs. */
 const VM = JSON.parse(readFileSync(new URL('./__fixtures__/ollama-vm-model-info.json', import.meta.url), 'utf8')) as Record<string, { modelBytes: number; modelInfo: Record<string, unknown>; verboseModelInfo?: Record<string, unknown> }>;
@@ -158,5 +158,55 @@ describe('local context estimate for the architectures `/api/show` hides arrays 
     expect(estimateContextResult({ vramGiB: 16, modelBytes: 5e9, metadata, parallelRequests: 0 })).toEqual({ reason: 'invalid' });
     expect(estimateContextResult({ vramGiB: 4, modelBytes: 5e9, metadata })).toMatchObject({ reason: 'fit' });
     expect(estimateContextResult({ vramGiB: 16, modelBytes: 5e9, metadata })).toEqual({ tokens: 40960 });
+  });
+});
+
+/**
+ * qwen4:35b-a3b as the owner's Ollama 0.40.21 answers `/api/show` (the keys the estimate reads). Its 36.98 GB file holds a
+ * 14.08 GB per-layer embedding table that the server's log shows in system memory ("CPU_Mapped model buffer size =
+ * 13428.04 MiB") while all 42 layers are on the GPU ("ROCm0 model buffer size = 20695.52 MiB").
+ */
+describe('a model whose file holds a table kept in system memory', () => {
+  const QWEN4_BYTES = 36981025364;
+  const qwen4 = {
+    'general.architecture': 'qwen4exp',
+    'qwen4exp.context_length': 1048576,
+    'qwen4exp.block_count': 41,
+    'qwen4exp.embedding_length': 2048,
+    'qwen4exp.embedding_length_per_layer_input': 128,
+    'qwen4exp.attention.head_count': 16,
+    'qwen4exp.attention.head_count_kv': 2,
+    'qwen4exp.attention.key_length': 256,
+    'qwen4exp.attention.value_length': 256,
+  };
+  const tensors = [
+    { name: 'token_embd.weight', type: 'Q4_K', shape: [2048, 248320] },
+    { name: 'per_layer_token_embd.weight', type: 'Q5_0', shape: [128, 160003584] },
+  ];
+
+  it('sizes the table from the tensor list, which needs a verbose answer', () => {
+    expect(hostTable(qwen4, undefined)).toEqual({ needsVerbose: true });
+    // 13428.04 MiB, the size the server logs for it.
+    expect(hostTable(qwen4, tensors)).toEqual({ bytes: 14080315392 });
+    expect(14080315392 / 1024 ** 2).toBeCloseTo(13428.04, 2);
+  });
+
+  it('leaves the file whole where nothing is known to stay in system memory, or the table can’t be sized', () => {
+    expect(hostTable(info, tensors)).toEqual({});
+    // gemma4 has such a table too, but no load of it was seen: it keeps counting in full.
+    expect(hostTable({ 'general.architecture': 'gemma4', 'gemma4.embedding_length_per_layer_input': 256 }, tensors)).toEqual({});
+    expect(hostTable(qwen4, [tensors[0]])).toEqual({});
+    expect(hostTable(qwen4, [{ ...tensors[1], type: 'Q9_X' }])).toEqual({});
+    expect(hostTable(qwen4, [{ ...tensors[1], shape: [100, 160003584] }])).toEqual({});
+  });
+
+  it('counts only the rest of the file against the budget', () => {
+    const metadata = contextMetadata(qwen4)!;
+    const hostBytes = hostTable(qwen4, tensors).bytes!;
+    // The whole file is larger than the owner's 32 GB budget; without the table 22.9 GB of it are.
+    expect(estimateContextResult({ vramGiB: VM_BUDGET, modelBytes: QWEN4_BYTES, metadata })).toEqual({ reason: 'fit', availableBytes: 0 });
+    expect(estimateContextResult({ vramGiB: VM_BUDGET, modelBytes: QWEN4_BYTES, hostBytes, metadata })).toEqual({ tokens: 83712 });
+    // A size that makes no sense is not subtracted.
+    for (const bad of [0, -1, Number.NaN, QWEN4_BYTES, QWEN4_BYTES * 2]) expect(estimateContextResult({ vramGiB: VM_BUDGET, modelBytes: QWEN4_BYTES, hostBytes: bad, metadata })).toMatchObject({ reason: 'fit' });
   });
 });

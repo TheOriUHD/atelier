@@ -1,5 +1,5 @@
 Web search:
-- Search for facts that change (prices, versions, office holders, news) and for names you don't know.
+- Search for facts that change (prices, versions, news), unknown names, and when unsure.
 <!-- if:WebFetch -->
 - Read the pages you rely on with WebFetch.
 <!-- endif -->

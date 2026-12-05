@@ -295,7 +295,7 @@ Pull requests (only when the person asks):
 
 A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
 
-**Chat, full tier**
+**Chat, max tier; Chat, full tier**
 
 ````text wrap
 Runs a shell command in the workspace and returns its output (stdout and stderr together) and exit code.
@@ -490,7 +490,7 @@ Puts up to four questions with fixed choices to the person and waits for their a
 
 A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
 
-**Chat, full tier**
+**Chat, full tier; Chat, max tier**
 
 ````text wrap
 Puts up to four questions with fixed choices to the person and waits for their answers.
@@ -741,7 +741,7 @@ Searches the web and returns up to 10 numbered results, each with a title, URL a
 
 A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
 
-**Chat, full tier**
+**Chat, full tier; Chat, max tier**
 
 ````text wrap
 Searches the web and returns up to 10 numbered results, each with a title, URL and snippet; for the first few, the most relevant passages of the page itself. Current events come from news feeds (with outlet and date), programming questions from Stack Overflow, Hacker News and GitHub plus the web.
@@ -1208,7 +1208,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 
 A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
 
-**Chat, full tier**
+**Chat, full tier; Chat, max tier**
 
 ````text wrap
 Creates or changes a standalone piece of content (a document, program, web page, React component, SVG or Mermaid diagram) shown in a panel next to the conversation. Every change makes a new version.
@@ -1316,7 +1316,7 @@ Returns what the person has picked or entered in an artifact's page, as the page
 
 A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
 
-**Chat, full tier**
+**Chat, full tier; Chat, max tier**
 
 ````text wrap
 Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.

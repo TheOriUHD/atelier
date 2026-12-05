@@ -27,6 +27,10 @@ struct AMModel: Identifiable, Equatable, Sendable {
     let calculation: String?
     let calculationDetail: String?
     let unsizedArchitecture: String?
+    /// The prompt size in use ("light", "standard" or "max") and what the automatic choice gives the model. Nil from a
+    /// server before prompt sizes, which only knows the two tiers.
+    let promptSize: String?
+    let promptSizeAuto: String?
     var id: String { ref }
 
     init(json: JSON) {
@@ -54,6 +58,8 @@ struct AMModel: Identifiable, Equatable, Sendable {
         calculation = json["calculation"]["state"].stringOrNil
         calculationDetail = json["calculation"]["detail"].stringOrNil
         unsizedArchitecture = json["contextUnsized"]["architecture"].stringOrNil
+        promptSize = json["promptSize"].stringOrNil
+        promptSizeAuto = json["promptSizeAuto"].stringOrNil
     }
 
     /// Under the context length: why the number is what it is, for a provider with a memory budget.
@@ -139,7 +145,27 @@ struct AMOverrideForm: Equatable {
     var temperature = ""
     var toolCalling = "auto"
     var vision = "auto"
+    /// The older two-way choice ("full" or "compact"), the only one a server before prompt sizes takes.
     var promptTier = "auto"
+    var promptSize = "auto"
+
+    static let sizes = ["light", "standard", "max"]
+    static func sizeLabel(_ size: String) -> String { size == "light" ? "Light" : size == "max" ? "Max" : "Standard" }
+    /// One plain line for the chosen size.
+    static func sizeHelp(_ size: String) -> String {
+        switch size {
+        case "light": "Light: the rules only. Saves tokens and leaves room in a small context window."
+        case "standard": "Standard: the rules, each with its reason."
+        case "max": "Max: Standard plus long guides with worked examples, about 15,000 tokens. Worth it where the prompt is cached."
+        default: "Automatic: Atelier picks the size that fits this model."
+        }
+    }
+    /// The size stored overrides ask for; one that only has the older tier shows as that tier's size.
+    static func size(of overrides: JSON) -> String {
+        if let size = overrides["promptSize"].stringOrNil { return size }
+        guard let tier = overrides["promptTier"].stringOrNil else { return "auto" }
+        return tier == "compact" ? "light" : "standard"
+    }
 
     enum Field: Hashable { case name, context, output, temperature }
 
@@ -152,6 +178,7 @@ struct AMOverrideForm: Equatable {
         toolCalling = overrides["toolCalling"].stringOrNil ?? "auto"
         vision = overrides["vision"].boolOrNil.map { $0 ? "yes" : "no" } ?? "auto"
         promptTier = overrides["promptTier"].stringOrNil ?? "auto"
+        promptSize = Self.size(of: overrides)
     }
 
     func errors() -> [Field: String] {
@@ -174,12 +201,17 @@ struct AMOverrideForm: Equatable {
             "toolCalling": toolCalling == "auto" ? nil : .string(toolCalling),
             "vision": vision == "auto" ? nil : .bool(vision == "yes"),
             "promptTier": promptTier == "auto" ? nil : .string(promptTier),
+            "promptSize": promptSize == "auto" ? nil : .string(promptSize),
         ]
     }
 
     /// The keys whose value differs from what is stored now.
+    /// A changed size writes `promptSize` and clears the older `promptTier`; an untouched one leaves both alone, so a
+    /// server before prompt sizes (whose form only shows the tier) is never sent `promptSize`.
     func changes(from stored: JSON) -> [(key: String, value: JSON?)] {
-        values().compactMap { key, value in
+        var values = values()
+        if promptSize == Self.size(of: stored) { values.removeValue(forKey: "promptSize") } else { values.updateValue(nil, forKey: "promptTier") }
+        return values.compactMap { key, value in
             let current = stored[key]
             if let value { return current == value ? nil : (key, value) }
             return current == .null ? nil : (key, nil)

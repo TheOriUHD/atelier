@@ -411,11 +411,23 @@ struct AMModelDetail: View {
             Picker("Reads images", selection: $form.vision) {
                 Text("Automatic").tag("auto"); Text("Yes").tag("yes"); Text("No").tag("no")
             }
-            Picker("Prompt size", selection: $form.promptTier) {
-                Text("Automatic").tag("auto"); Text("Full").tag("full"); Text("Compact").tag("compact")
+            if item.promptSize != nil {
+                Picker("Prompt size", selection: $form.promptSize) {
+                    Text(item.promptSizeAuto.map { "Automatic (\(AMOverrideForm.sizeLabel($0)))" } ?? "Automatic").tag("auto")
+                    ForEach(AMOverrideForm.sizes, id: \.self) { Text(AMOverrideForm.sizeLabel($0)).tag($0) }
+                }
+            } else {
+                // A server before prompt sizes: the two-way choice it knows.
+                Picker("Prompt size", selection: $form.promptTier) {
+                    Text("Automatic").tag("auto"); Text("Full").tag("full"); Text("Compact").tag("compact")
+                }
             }
         } header: { Text("What it can do") } footer: {
-            Text("Prompted tool calling describes the tools in the prompt, for models without native support. The compact prompt suits smaller local models.")
+            if item.promptSize != nil {
+                Text("Prompted tool calling describes the tools in the prompt, for models without native support. The prompt size is how much guidance Atelier sends the model with every chat. \(AMOverrideForm.sizeHelp(form.promptSize))")
+            } else {
+                Text("Prompted tool calling describes the tools in the prompt, for models without native support. The compact prompt suits smaller local models.")
+            }
         }
 
         AMButtonRow {

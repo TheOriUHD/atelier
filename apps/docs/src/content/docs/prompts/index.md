@@ -71,20 +71,25 @@ The request also carries the **tool definitions** ([Built-in tools](/reference/t
 person’s messages, each of which can carry a hidden [context-update note](/prompts/context-updates/) in front of it.
 
 The system prompt stays the same so the provider’s prompt cache keeps working. It is rebuilt only when the model, its
-tier, the safeguards, the memory digest or the set of tools changes (a connector switched on or off counts). Every
+prompt size, the safeguards, the memory digest or the set of tools changes (a connector switched on or off counts). Every
 other change (the date, the permission mode, plan mode, effort, new skills) reaches the model as a short note in the
 conversation, and so does the change that caused a rebuild. The design reasons, cache breakpoints and size budgets are
 in [How prompts are built](/prompts/design/).
 
-## Two tiers
+## Two tiers, three sizes
+
+The prompts are written in two tiers, and a model gets one of three sizes built from them: **Light** is the compact
+tier, **Standard** the full tier, and **Max** the full tier followed by long guides (worked examples, how to recover
+from failures, when to search, how to check the work), about 15,000 tokens in all. Max goes to large cloud models that
+cache their prompt. Every size tells the model to search the web when it is unsure, wherever web search is on.
 
 | Tier | For | Style |
 |---|---|---|
-| **Full** | Anthropic and OpenAI models, and large models Atelier recognizes by name | Calm sentences that give the reason for each rule. |
-| **Compact** | Every other model, which includes most local ones | At most twelve short numbered rules, the most important first, one example call per core tool, and the language rule repeated last. The whole system prompt plus the tools JSON is held to 16,000 characters where possible. |
+| **Full** (Standard and Max) | Anthropic and OpenAI models, and large models Atelier recognizes by name | Calm sentences that give the reason for each rule. |
+| **Compact** (Light) | Every other model, which includes most local ones | At most twelve short numbered rules, the most important first, one example call per core tool, and the language rule repeated last. The whole system prompt plus the tools JSON is held to 16,000 characters where possible. |
 
-Atelier picks the tier from the provider and the model id; **Settings › Admin › Models** can override it per model
-([Models](/models/)).
+Atelier picks the size from the provider, the model id, the context window and whether the prompt is cached;
+**Settings › Admin › Models** can override it per model ([Prompt size](/models/#prompt-size)).
 
 ## Change a prompt
 

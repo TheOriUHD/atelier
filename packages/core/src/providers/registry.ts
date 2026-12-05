@@ -10,6 +10,8 @@ import {
   isDeviceOnlyPlatform,
   isPersonalProviderId,
   modelRef,
+  tierOfSize,
+  type ProviderType,
   parseModelRef,
   presetOf,
   PROVIDER_LABELS,
@@ -28,8 +30,8 @@ import type { Db } from '../store/db.ts';
 import { modelCache } from '../store/schema.ts';
 import { interpolate } from '../util/interpolate.ts';
 import { ModelHiddenError, ModelUnavailableError, type ModelResolver, type ResolvedModel } from '../agent/chat-service.ts';
-import { tierFor } from './catalog.ts';
-import { estimateContextResult } from './context-estimator.ts';
+import { promptSizeFor, tierFor } from './catalog.ts';
+import { budgetBytes, estimateContextResult } from './context-estimator.ts';
 import { isAbortError, noAnswerError } from './http.ts';
 import { detectLocalServers } from './local-servers.ts';
 import { personalKeyId, type PersonalAccess, type PersonalRow } from './personal.ts';
@@ -73,10 +75,18 @@ function checkError(error: unknown, baseUrl: string, timeoutMs: number): string 
 /** Gigabytes as a person reads them: decimal, one decimal place only where it matters. */
 const gb = (bytes: number): string => String(Number((bytes / 1e9).toFixed(1)));
 
+type SizedWeights = { modelBytes: number; hostBytes?: number | undefined };
+
+/** What a calculated model keeps outside the budget, when it does: a lookup table the server leaves in system memory. */
+function hostDetail(size: SizedWeights): string | undefined {
+  if (budgetBytes(size) === size.modelBytes) return undefined;
+  return `${gb(size.modelBytes - budgetBytes(size))} GB of its ${gb(size.modelBytes)} GB is a lookup table the server keeps in system memory, so ${gb(budgetBytes(size))} GB count against the memory budget.`;
+}
+
 /** Why a model's weights leave too little of the memory budget for a usable context. */
-function tooLargeDetail(provider: ProviderConfig, modelBytes: number): string {
+function tooLargeDetail(provider: ProviderConfig, size: SizedWeights): string {
   const shared = (provider.modelsAtOnce ?? 1) > 1 ? ` (shared by ${provider.modelsAtOnce} models loaded at once)` : '';
-  return `Its weights are ${gb(modelBytes)} GB, which leaves too little of the ${gb((provider.vramGiB ?? 0) * 1024 ** 3)} GB memory budget${shared} for a usable context. Raise the budget or pick a smaller model.`;
+  return `Its weights are ${gb(budgetBytes(size))} GB${size.hostBytes ? ' (without the table kept in system memory)' : ''}, which leaves too little of the ${gb((provider.vramGiB ?? 0) * 1024 ** 3)} GB memory budget${shared} for a usable context. Raise the budget or pick a smaller model.`;
 }
 
 /** What discovery says about a model it could not size (cache rows from before it said anything are `pending`). */
@@ -204,15 +214,18 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     if (provider.type !== 'ollama') return { ...model, calculation: { state: 'not-applicable', detail: 'Only Ollama models are sized from a memory budget; this server sets its own context.' } };
     if (!model.contextEstimate) return { ...model, calculation: unsizedCalculation(model.contextUnsized) };
     const result = estimateContextResult({ ...provider, ...model.contextEstimate });
-    if ('tokens' in result) return { ...model, contextLength: result.tokens, calculatedContextLength: result.tokens, calculation: { state: 'calculated' } };
-    if (result.reason === 'fit') return { ...model, calculation: { state: 'too-large', detail: tooLargeDetail(provider, model.contextEstimate.modelBytes) } };
+    if ('tokens' in result) {
+      const detail = hostDetail(model.contextEstimate);
+      return { ...model, contextLength: result.tokens, calculatedContextLength: result.tokens, calculation: { state: 'calculated', ...(detail ? { detail } : {}) } };
+    }
+    if (result.reason === 'fit') return { ...model, calculation: { state: 'too-large', detail: tooLargeDetail(provider, model.contextEstimate) } };
     return { ...model, calculation: { state: 'unsupported', detail: 'The memory settings of this provider are not valid, so its memory use can’t be worked out.' } };
   }
 
   private configured(model: DiscoveredModel): ModelInfo {
     const settings = this.deps.settings.effective;
-    const info = applyOverrides(this.calculated(model), settings.models.overrides);
     const provider = this.providers.find((p) => p.id === model.providerId);
+    const info = applyOverrides(this.calculated(model), settings.models.overrides, provider?.type);
     const override = settings.models.overrides[model.ref];
     if (provider && presetOf(provider.baseUrl) === 'openrouter' && override?.hidden === undefined) {
       const selected = [...Object.values(settings.models.defaults), ...Object.values(settings.models.aliases)].includes(model.ref);
@@ -484,7 +497,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     const overrides = this.deps.settings.effective.models.overrides;
     return {
       status: { ...health, providerId: draft.id, modelCount: models.length, checkedAt: Date.now() },
-      models: models.map((m) => applyOverrides(m, overrides)),
+      models: models.map((m) => applyOverrides(m, overrides, draft.type)),
     };
   }
 
@@ -593,7 +606,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
 
   private personalInfo(model: DiscoveredModel, config: ProviderConfig, toolCalling: Record<string, ToolSupport | undefined>): ModelInfo {
     const tools = toolCalling[model.ref];
-    return applyOverrides(this.calculated(model, config), tools ? { [model.ref]: { toolCalling: tools } } : {});
+    return applyOverrides(this.calculated(model, config), tools ? { [model.ref]: { toolCalling: tools } } : {}, config.type);
   }
 
   /**
@@ -676,7 +689,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     const models = health.ok ? await adapter.listModels(AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)).catch(() => [] as DiscoveredModel[]) : [];
     return {
       status: { ...health, providerId: draft.id, modelCount: models.length, checkedAt: Date.now() },
-      models: models.map((m) => applyOverrides(m, {})),
+      models: models.map((m) => applyOverrides(m, {}, config.type)),
     };
   }
 
@@ -763,16 +776,27 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
   }
 }
 
-export function applyOverrides(m: DiscoveredModel, overrides: Settings['models']['overrides']): ModelInfo {
+/**
+ * `type` is the provider's kind, for the automatic prompt size (a local server never gets Max); without it the choice is
+ * made as for a cloud provider.
+ */
+export function applyOverrides(m: DiscoveredModel, overrides: Settings['models']['overrides'], type?: ProviderType): ModelInfo {
   const o = overrides[m.ref] ?? {};
   const tools = o.toolCalling ?? m.capabilities.tools;
+  const contextLength = o.contextLength ?? m.contextLength;
+  // The older two-way setting still decides the tier; within the full tier the size is then chosen automatically.
+  const tier = o.promptTier ?? m.tier;
+  const promptSizeAuto = promptSizeFor({ type: type ?? 'openai-compatible', modelId: m.modelId, tier: m.tier, contextLength, caching: m.capabilities.caching });
+  const promptSize = o.promptSize ?? (o.promptTier ? promptSizeFor({ type: type ?? 'openai-compatible', modelId: m.modelId, tier, contextLength, caching: m.capabilities.caching }) : promptSizeAuto);
   return {
     ...m,
     displayName: o.displayName ?? m.displayName,
-    contextLength: o.contextLength ?? m.contextLength,
+    contextLength,
     maxOutput: o.maxOutputTokens ?? m.maxOutput,
     capabilities: { ...m.capabilities, tools, vision: o.vision ?? m.capabilities.vision },
-    tier: o.promptTier ?? m.tier,
+    tier: tierOfSize(promptSize),
+    promptSize,
+    promptSizeAuto,
     // Adding a model by id, or giving it a system prompt, says nothing about its capabilities.
     source: Object.keys(o).some((k) => k !== 'manual' && k !== 'systemPrompt') ? 'override' : m.source,
     hidden: o.hidden ?? false,

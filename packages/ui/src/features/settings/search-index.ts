@@ -1057,6 +1057,8 @@ export const SETTINGS_INDEX = [
       'vision',
       'temperature',
       'overrides',
+      'prompt size',
+      'prompt tier',
     ],
   },
   { id: 'models.aliases.opus', page: 'models', label: 'opus', keywords: ALIAS_KEYWORDS },

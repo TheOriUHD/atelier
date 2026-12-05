@@ -108,7 +108,7 @@ with fewer tools.
    the background, from the small model or, when none is set, the session's own.
 4. **The prompt is assembled, or reused.** The system prompt and the tool list are *frozen* in a snapshot
    (`sessions.system_snapshot`), so provider prompt caches stay valid. The snapshot is rebuilt only when the model, its
-   prompt tier, the safeguards, the memory digest or the set of tools changes (a connector switched on or off counts).
+   prompt size, the safeguards, the memory digest or the set of tools changes (a connector switched on or off counts).
    Every other change (the date, the permission mode, new skills) reaches the model as a short `<context-update>`
    note in front of your next message, and so does a change that caused a rebuild (a new model or connector). See
    [Prompts](/prompts/) and [Context updates](/prompts/context-updates/).
@@ -287,7 +287,8 @@ it, with characters per token learned per model (4 until the first report).
 * **Context updates.** `agent/context-notes.ts` decides what to announce and records it in the hidden `context` part
   it adds, so each branch of the tree knows what it was told. Every note is listed on
   [Context updates](/prompts/context-updates/).
-* **Compact tier.** Small local models get a shorter prompt and a 16,000-character budget for system prompt plus tool
+* **Prompt sizes.** A model gets the Light, Standard or Max prompt ([Prompt size](/models/#prompt-size)). Light is
+  the compact tier: small local models get a shorter prompt and a 16,000-character budget for system prompt plus tool
   definitions; over it the skill list, connector descriptions and instruction files are cut in that order
   (`prompts/budget.ts`).
 * **Files outside the prompt.** Instruction files nested below the root join a tool result the first time a file tool

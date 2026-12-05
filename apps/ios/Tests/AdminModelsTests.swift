@@ -292,6 +292,38 @@ import XCTest
         XCTAssertEqual(change("vision"), .bool(true))
     }
 
+    func testThePromptSizeReplacesTheOlderTierOnlyWhenItIsChanged() {
+        let sized = model(#"{"ref":"p/a","providerId":"p","modelId":"a","displayName":"A","contextLength":200000,"maxOutput":1,"capabilities":{"tools":"native","vision":false,"pdf":false,"reasoning":"none","caching":true},"tier":"full","promptSize":"standard","promptSizeAuto":"max","source":"override","hidden":false,"favorite":false,"order":1}"#)
+        XCTAssertEqual(sized.promptSize, "standard"); XCTAssertEqual(sized.promptSizeAuto, "max")
+        let older = model(#"{"ref":"p/b","providerId":"p","modelId":"b","displayName":"B","contextLength":8192,"maxOutput":1,"capabilities":{"tools":"native","vision":false,"pdf":false,"reasoning":"none","caching":false},"tier":"compact","source":"detected","hidden":false,"favorite":false,"order":1}"#)
+        XCTAssertNil(older.promptSize, "a server before prompt sizes sends none, and keeps the two-way choice")
+
+        // Only the older tier is stored: it shows as that tier's size and is left alone until the size changes.
+        let stored = json(#"{"promptTier":"compact"}"#)
+        var form = AMOverrideForm(overrides: stored)
+        XCTAssertEqual(form.promptSize, "light")
+        XCTAssertTrue(form.changes(from: stored).isEmpty)
+        form.promptSize = "max"
+        var changes = form.changes(from: stored)
+        XCTAssertEqual(changes.map(\.key), ["promptSize", "promptTier"])
+        XCTAssertEqual(changes[0].value, .string("max")); XCTAssertNil(changes[1].value, "the older tier is cleared")
+
+        // Automatic removes both.
+        let both = json(#"{"promptSize":"max","promptTier":"full"}"#)
+        form = AMOverrideForm(overrides: both)
+        form.promptSize = "auto"
+        changes = form.changes(from: both)
+        XCTAssertEqual(changes.map(\.key), ["promptSize", "promptTier"])
+        XCTAssertTrue(changes.allSatisfy { $0.value == nil })
+
+        // The older server's form only moves the tier, so only the tier is written.
+        form = AMOverrideForm(overrides: json("{}"))
+        form.promptTier = "compact"
+        changes = form.changes(from: json("{}"))
+        XCTAssertEqual(changes.map(\.key), ["promptTier"])
+        XCTAssertEqual(changes[0].value, .string("compact"))
+    }
+
     func testTheOverrideFormChecksNumbers() {
         var form = AMOverrideForm()
         form.contextLength = "0"; form.maxOutput = "abc"; form.temperature = "2.5"

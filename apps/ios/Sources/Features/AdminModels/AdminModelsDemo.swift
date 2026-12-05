@@ -152,6 +152,9 @@ enum AMDemoData {
             "capabilities": ["tools": .string(tools), "vision": .bool(vision), "pdf": .bool(vision), "reasoning": .string(reasoning), "caching": false],
             "tier": .string(context < 40_000 ? "compact" : "full"), "source": .string(source), "hidden": .bool(hidden), "favorite": .bool(favorite), "order": 1000,
         ]
+        // As the server chooses: Light for small windows, Max for large cloud models, Standard otherwise.
+        let size = context < 40_000 ? "light" : context >= 150_000 && parts[0] != "ollama" ? "max" : "standard"
+        json["promptSize"] = .string(size); json["promptSizeAuto"] = .string(size)
         if free { json["free"] = true }
         if manual { json["manual"] = true }
         if let efforts { json["effortLevels"] = .array(efforts.map { .string($0) }); json["recommendedEffort"] = ["chat": "medium", "work": "high", "code": "high"] }
@@ -191,6 +194,7 @@ enum AMDemoData {
                 case "toolCalling": model = model.setting("capabilities", model["capabilities"].setting("tools", value))
                 case "vision": model = model.setting("capabilities", model["capabilities"].setting("vision", value))
                 case "promptTier": model = model.setting("tier", value)
+                case "promptSize": model = model.setting("promptSize", value).setting("tier", .string(value.string == "light" ? "compact" : "full"))
                 default: break
                 }
             }

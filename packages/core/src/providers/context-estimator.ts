@@ -36,6 +36,48 @@ export interface ContextInspection {
   architecture?: string;
 }
 
+/** Bytes per block and elements per block of the GGUF tensor types (ggml's own type table); a type not listed is not sized. */
+const TENSOR_BLOCKS: Record<string, [bytes: number, elements: number]> = {
+  F32: [4, 1],
+  F16: [2, 1],
+  BF16: [2, 1],
+  Q4_0: [18, 32],
+  Q4_1: [20, 32],
+  Q5_0: [22, 32],
+  Q5_1: [24, 32],
+  Q8_0: [34, 32],
+  Q2_K: [84, 256],
+  Q3_K: [110, 256],
+  Q4_K: [144, 256],
+  Q5_K: [176, 256],
+  Q6_K: [210, 256],
+};
+/**
+ * Architectures whose per-layer token embedding table is known to stay in system memory. Read off Ollama 0.40.21's own
+ * log of qwen4:35b-a3b with every layer on the GPU: "per_layer_token_embd.weight (size = 13428 MiB) lazy read enabled",
+ * "CPU_Mapped model buffer size = 13428.04 MiB" next to a 20695.52 MiB GPU buffer. It is a lookup table (a few rows per
+ * token), so it is part of the file's size but not of the memory budget.
+ */
+const HOST_TABLE_ARCHITECTURES = new Set(['qwen4exp']);
+const HOST_TABLE_TENSOR = 'per_layer_token_embd.weight';
+
+/** The part of a model's file that stays in system memory, from `/api/show`'s tensor list (sent only when asked `verbose`). */
+export function hostTable(modelInfo: unknown, tensors: unknown): { bytes?: number; needsVerbose?: boolean } {
+  const info = rec(modelInfo);
+  const architecture = str(info['general.architecture']);
+  if (!architecture || !HOST_TABLE_ARCHITECTURES.has(architecture) || info[`${architecture}.embedding_length_per_layer_input`] === undefined) return {};
+  if (!Array.isArray(tensors)) return { needsVerbose: true };
+  const tensor = tensors.map(rec).find((t) => t.name === HOST_TABLE_TENSOR);
+  const block = TENSOR_BLOCKS[str(tensor?.type) ?? ''];
+  const shape = tensor?.shape;
+  if (!block || !Array.isArray(shape) || shape.length === 0) return {};
+  const dims = shape.map(positive);
+  if (!dims.every((n) => n !== undefined) || dims[0]! % block[1] !== 0) return {};
+  // A quantized tensor is stored row by row, each row in whole blocks.
+  const bytes = (dims as number[]).reduce((total, n) => total * n, 1) / block[1] * block[0];
+  return Number.isSafeInteger(bytes) ? { bytes } : {};
+}
+
 const positive = (value: unknown): number | undefined => {
   const n = num(value);
   return n !== undefined && Number.isFinite(n) && Number.isInteger(n) && n > 0 ? n : undefined;
@@ -177,6 +219,8 @@ function qwenMetadata(info: Record<string, unknown>, architecture: string, train
 export interface ContextBudget {
   vramGiB?: number;
   modelBytes?: number;
+  /** The part of `modelBytes` that stays in system memory (a lookup table), so it takes none of the budget. */
+  hostBytes?: number;
   metadata?: ContextMetadata;
   parallelRequests?: number;
   modelsAtOnce?: number;
@@ -184,6 +228,11 @@ export interface ContextBudget {
 
 /** A size, or why there is none: no budget set, no weight size, no usable metadata, or the model doesn't fit. */
 export type ContextEstimate = { tokens: number } | { reason: 'budget' | 'size' | 'metadata' | 'invalid' | 'fit'; availableBytes?: number };
+
+/** The weights that count against the memory budget: the file without what stays in system memory. */
+export function budgetBytes({ modelBytes = 0, hostBytes }: Pick<ContextBudget, 'modelBytes' | 'hostBytes'>): number {
+  return hostBytes !== undefined && Number.isFinite(hostBytes) && hostBytes > 0 && hostBytes < modelBytes ? modelBytes - hostBytes : modelBytes;
+}
 
 export function estimateContextResult(options: ContextBudget): ContextEstimate {
   const { vramGiB, modelBytes, metadata } = options;
@@ -198,7 +247,7 @@ export function estimateContextResult(options: ContextBudget): ContextEstimate {
   // What does not grow with the context, for each request in flight: the sliding-window layers' caches and recurrent state.
   const windowCells = metadata.window ? Math.ceil((metadata.window.size + BATCH_SLACK) / CELL_PAD) * CELL_PAD : 0;
   const fixed = ((metadata.window ? metadata.window.kvBytesPerToken * windowCells : 0) + (metadata.stateBytes ?? 0)) * parallel;
-  const available = Math.max(0, (memory - Math.max(GiB / 2, memory * 0.05)) / models - modelBytes * 1.02 - fixed);
+  const available = Math.max(0, (memory - Math.max(GiB / 2, memory * 0.05)) / models - budgetBytes(options) * 1.02 - fixed);
   const perToken = (metadata.kvBytesPerToken ?? metadata.layers * metadata.kvHeads * (metadata.keyLength + metadata.valueLength) * KV_BYTES) * parallel;
   const tokens = Math.floor(available / perToken);
   // An unusably small window is not an allocation recommendation; retain the server fallback for CPU offload.

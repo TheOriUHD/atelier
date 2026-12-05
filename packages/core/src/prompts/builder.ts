@@ -4,7 +4,7 @@
  * addressed to the person. The result is frozen per session (stored as a snapshot) so prompt caches and replayed
  * thinking stay valid; later changes reach the model as `<context-update>` notes (agent/context-notes.ts).
  */
-import { APP, type Mode, type PromptTier, type UserPrefs } from '@atelier/protocol';
+import { APP, type Mode, type PromptSize, type PromptTier, type UserPrefs } from '@atelier/protocol';
 import { renderInstructions, type InstructionFile } from '../instructions/instructions.ts';
 import type { SystemBlock } from '../providers/types.ts';
 import { BUILTIN_TOOLS, type Tool } from '../tools/types.ts';
@@ -22,6 +22,8 @@ export interface ProjectContext {
 export interface PromptContext {
   mode: Mode;
   tier: PromptTier;
+  /** `max` adds the long playbooks (`<name>.max` templates) to the full tier; absent, it is the tier's own size. */
+  size?: PromptSize;
   model: ModelFacts;
   /** The session's start date (`Thursday, 2026-01-15`) and the time zone it was taken in. */
   date: string;
@@ -115,6 +117,7 @@ export function buildSystemPrompt(ctx: PromptContext): SystemBlock[] {
   const test: Condition = (cond) => {
     if (cond.startsWith('mode=')) return cond.slice(5).split('|').includes(ctx.mode);
     if (cond.startsWith('tier=')) return cond.slice(5) === ctx.tier;
+    if (cond.startsWith('size=')) return cond.slice(5) === (ctx.size ?? (ctx.tier === 'compact' ? 'light' : 'standard'));
     if (cond === 'safeguards') return !!ctx.safeguards;
     if (cond === 'effort') return ctx.hasEffortControl;
     if ((BUILTIN_TOOLS as readonly string[]).includes(cond)) return has(cond);
@@ -138,11 +141,21 @@ export function buildSystemPrompt(ctx: PromptContext): SystemBlock[] {
 
   // Blocks 1–2: the same for every session with this mode, tier and tool set (cache breakpoint 1).
   const prefix = [ctx.agentPrompt ?? fill(ctx.subagent ? 'subagent' : coreTemplate(ctx.mode, ctx.tier, ctx.overrides))];
+  // Max: each part of the full tier may have a longer companion, which follows it (`chat.max` after `chat.full`).
+  const max = ctx.size === 'max' && ctx.tier === 'full';
+  const more = (name: string) => {
+    if (max && hasTemplate(`${name}.max`, ctx.overrides)) prefix.push(fill(`${name}.max`));
+  };
+  if (!ctx.agentPrompt) more(ctx.subagent ? 'subagent' : ctx.mode === 'work' ? 'chat' : ctx.mode);
   if (has('WebSearch')) prefix.push(fill(`fragments/search.${ctx.tier}`));
+  if (has('WebSearch')) more('fragments/search');
   else if (ctx.mode !== 'code' && !ctx.subagent) prefix.push(fill('fragments/no-search'));
   // A chat that works as a task (Chat and Cowork are one): how to do one, with the folder or its own sandbox.
   // Only with the file tools (its sandbox or a folder): a chat on a server without a sandbox has neither.
-  if (ctx.mode === 'chat' && has('TodoWrite') && has('Write') && !ctx.subagent) prefix.push(fill(`fragments/tasks.${ctx.tier}`));
+  if (ctx.mode === 'chat' && has('TodoWrite') && has('Write') && !ctx.subagent) {
+    prefix.push(fill(`fragments/tasks.${ctx.tier}`));
+    more('fragments/tasks');
+  }
   // Chat's guidance on when to make an artifact; Code's core says when to show its work in one instead.
   if (has('artifact') && !ctx.subagent && ctx.mode !== 'code') prefix.push(fill(`fragments/artifacts.${ctx.tier}`));
   if (has('GenerateImage') && !ctx.subagent) prefix.push(fill(`fragments/images.${ctx.tier}`));
