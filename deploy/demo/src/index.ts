@@ -13,7 +13,7 @@ interface Env {
 /** Change this with anything the container's environment (below) depends on: the first request after a deploy that changes it
  * restarts the container. A running container keeps the environment it started with, and Cloudflare keeps it running across
  * deploys until it has been idle for `sleepAfter`. */
-const ENVIRONMENT_REVISION = '5';
+const ENVIRONMENT_REVISION = '6';
 
 export class AtelierDemo extends Container<Env> {
   defaultPort = 7340;

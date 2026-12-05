@@ -21,7 +21,7 @@ model added, running in a Cloudflare Container behind a Worker.
 
 ```sh
 # 1. The release's files (the version in Dockerfile and here must be the same):
-cid=$(docker create --platform linux/amd64 ghcr.io/theoriuhd/atelier:v0.10.2 true)
+cid=$(docker create --platform linux/amd64 ghcr.io/theoriuhd/atelier:v0.10.16 true)
 docker cp $cid:/app/server.mjs ~/atelier-demo/server.mjs && docker cp $cid:/app/ui ~/atelier-demo/ui && docker rm $cid
 # 2. The data (passwords are made and written to --creds, mode 600; the reviewer's go in the review notes):
 node scripts/seed.mjs --server ~/atelier-demo/server.mjs --out build/data --creds ~/atelier-demo/creds.json
