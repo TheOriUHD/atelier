@@ -222,7 +222,7 @@ Atelier writes its instructions to the model in three sizes:
 |---|---|---|
 | **Light** | The rules only: at most twelve short numbered rules and one example call per core tool. Saves tokens and leaves room in a small context window. | Small and local models |
 | **Standard** | The rules in full sentences, each with its reason, and every built-in tool. | Capable models |
-| **Max** | Standard, followed by long guides: worked examples, how to recover from failures, when to search, how to check the work. About 15,000 tokens in all. | Large cloud models that cache their prompt |
+| **Max** | Standard, followed by long guides: worked examples, how to recover from failures, when to search, how to check the work. About 15,000 tokens in all. | Chosen by hand for a strong model; never automatic |
 
 Every size tells the model to search the web when it is unsure, wherever web search is on.
 
@@ -244,11 +244,9 @@ as `vendor/model` are matched by the part after the last slash.
   Small 4, Ministral 3, Codestral and Mistral Vibe Fast.
 - One exception: a model off the list whose context window is at least 64,000 tokens, and that isn't a budget line, gets
   **Standard**. Light exists for small windows, and a local model with room follows the longer prompt better.
-- A model on the list gets **Max** when all of this is true: it runs at a cloud provider, the provider caches the prompt
-  (so the long text is paid for in full only once), its context window is at least 150,000 tokens, and it isn't the
-  budget model of its family (names with mini, nano, haiku, flash, lite, small and the like).
-- Every other model on the list gets **Standard**. Models on your own Ollama or llama.cpp server never get Max
-  automatically, because every prompt token costs time on your own hardware.
+- A model on the list gets **Standard**.
+- **Max** is never chosen automatically. In our tests it did not finish more tasks than Standard and was slower, so it
+  is yours to switch on for a model where you find it helps.
 
 ### Change it for one model
 
