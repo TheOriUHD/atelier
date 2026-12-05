@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.10.18] — 2026-12-05
+
 The documentation was checked page by page against the code, and four things it promised now work.
 
 - **`/loop` and `/goal` in chats.** The docs said `/loop` works in a chat and `/goal` in a chat with a folder, and the backend took both, but the chat page never offered the commands, so the text went to the model as a message. A chat that isn't temporary now has `/loop` (alone, it says how many loops run), and a chat with a folder has `/goal` with its bar above the message box.
