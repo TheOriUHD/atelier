@@ -4,8 +4,10 @@ import { promptSizeFor } from './catalog.ts';
 
 describe('the automatic prompt size', () => {
   const cloud = { type: 'anthropic' as const, tier: 'full' as const, contextLength: 200_000, caching: true };
-  it('is Light for the compact tier, whatever else is true', () => {
-    expect(promptSizeFor({ ...cloud, modelId: 'qwen3:8b', tier: 'compact' })).toBe('light');
+  it('is Light for the compact tier with a small window, and Standard once the window has room', () => {
+    expect(promptSizeFor({ ...cloud, type: 'ollama', modelId: 'qwen3:8b', tier: 'compact', contextLength: 32_768, caching: false })).toBe('light');
+    expect(promptSizeFor({ ...cloud, type: 'ollama', modelId: 'qwen4:35b-a3b', tier: 'compact', contextLength: 83_712, caching: false })).toBe('standard');
+    expect(promptSizeFor({ ...cloud, type: 'openai-compatible', modelId: 'some-mini', tier: 'compact', contextLength: 128_000 })).toBe('light');
   });
   it('is Max for a cloud frontier model with a large window and prompt caching', () => {
     expect(promptSizeFor({ ...cloud, modelId: 'claude-opus-5-5' })).toBe('max');

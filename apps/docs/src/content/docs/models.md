@@ -242,6 +242,8 @@ as `vendor/model` are matched by the part after the last slash.
 
 - A model that isn't on that list gets **Light**. So `gpt-oss-20b` and mid-size Qwen3 models get Light, and so do Mistral
   Small 4, Ministral 3, Codestral and Mistral Vibe Fast.
+- One exception: a model off the list whose context window is at least 64,000 tokens, and that isn't a budget line, gets
+  **Standard**. Light exists for small windows, and a local model with room follows the longer prompt better.
 - A model on the list gets **Max** when all of this is true: it runs at a cloud provider, the provider caches the prompt
   (so the long text is paid for in full only once), its context window is at least 150,000 tokens, and it isn't the
   budget model of its family (names with mini, nano, haiku, flash, lite, small and the like).

@@ -153,6 +153,8 @@ export function tierFor(type: ProviderType, modelId: string): PromptTier {
 
 /** Provider kinds that run on the person's own hardware, where every prompt token costs their time. */
 const LOCAL_TYPES: ReadonlySet<ProviderType> = new Set(['ollama', 'llamacpp']);
+/** From this window on, a model of the compact tier gets the Standard prompt: it and its tools take about a sixth of it at most. */
+export const STANDARD_MIN_CONTEXT = 64_000;
 /** The smallest window Max is given to, and the share of a window the long prompt may take. */
 export const MAX_PROMPT_MIN_CONTEXT = 150_000;
 /** Roughly what the Max prompt and its tools come to, in tokens: it may take at most a tenth of the window. */
@@ -161,13 +163,16 @@ export const MAX_PROMPT_TOKENS = 15_000;
 const ECONOMY = /(^|[-_.])(mini|nano|micro|haiku|flash|lite|small|tiny|air|instant|fast|luna)([-_.]|$)/;
 
 /**
- * The prompt size a model gets when nobody chose one. Light for the compact tier. Max only where the long prompt is
+ * The prompt size a model gets when nobody chose one. Light for the compact tier with a small window, Standard with a
+ * large one. Max only where the long prompt is
  * cheap and has room: a cloud model of the full tier that caches its prompt, isn't its family's budget line, and has a
  * window the prompt takes at most a tenth of. Everything else of the full tier gets Standard.
  */
 export function promptSizeFor(model: { type: ProviderType; modelId: string; tier: PromptTier; contextLength: number; caching: boolean }): PromptSize {
-  if (model.tier === 'compact') return 'light';
   const bare = (model.modelId.split('/').pop() ?? model.modelId).toLowerCase().replaceAll(':', '-');
+  // The compact tier exists for small windows. A model of that tier with a large one has room for the Standard prompt,
+  // which it follows better (Qwen 4 35B searched instead of guessing more often with it), unless it is a budget line.
+  if (model.tier === 'compact') return model.contextLength >= STANDARD_MIN_CONTEXT && !ECONOMY.test(bare) ? 'standard' : 'light';
   const roomy = model.contextLength >= MAX_PROMPT_MIN_CONTEXT && model.contextLength >= MAX_PROMPT_TOKENS * 10;
   return !LOCAL_TYPES.has(model.type) && model.caching && roomy && !ECONOMY.test(bare) ? 'max' : 'standard';
 }

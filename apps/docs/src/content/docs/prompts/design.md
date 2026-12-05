@@ -254,7 +254,7 @@ The companions go in the cached prefix, so Max costs its full price once per cac
 to search when it is unsure, where the session has `WebSearch`: the compact and full search fragments both say so, and
 `fragments/search.max` adds when and how at length.
 
-**Choosing the size** (`promptSizeFor` in `providers/catalog.ts`): `light` for the compact tier. `max` only for a model
+**Choosing the size** (`promptSizeFor` in `providers/catalog.ts`): `light` for the compact tier, except that a model of that tier with a window of at least 64,000 tokens that isn't a budget line gets `standard` (and with it the full tier). `max` only for a model
 of the full tier at a cloud provider that caches its prompt, isn't its family's budget line (mini, nano, micro, haiku,
 flash, lite, small, tiny, air, instant, fast, …) and has a window of at least 150,000 tokens, so the prompt takes at
 most a tenth of it. `standard` otherwise; Ollama and llama.cpp never get `max` automatically. An administrator's

@@ -11,6 +11,7 @@ import {
   isPersonalProviderId,
   modelRef,
   tierOfSize,
+  type PromptSize,
   type ProviderType,
   parseModelRef,
   presetOf,
@@ -784,10 +785,11 @@ export function applyOverrides(m: DiscoveredModel, overrides: Settings['models']
   const o = overrides[m.ref] ?? {};
   const tools = o.toolCalling ?? m.capabilities.tools;
   const contextLength = o.contextLength ?? m.contextLength;
-  // The older two-way setting still decides the tier; within the full tier the size is then chosen automatically.
+  // The older two-way setting still decides the tier; within it the size is then chosen automatically.
   const tier = o.promptTier ?? m.tier;
   const promptSizeAuto = promptSizeFor({ type: type ?? 'openai-compatible', modelId: m.modelId, tier: m.tier, contextLength, caching: m.capabilities.caching });
-  const promptSize = o.promptSize ?? (o.promptTier ? promptSizeFor({ type: type ?? 'openai-compatible', modelId: m.modelId, tier, contextLength, caching: m.capabilities.caching }) : promptSizeAuto);
+  const forTier = (): PromptSize => (tier === 'compact' ? 'light' : promptSizeFor({ type: type ?? 'openai-compatible', modelId: m.modelId, tier, contextLength, caching: m.capabilities.caching }));
+  const promptSize = o.promptSize ?? (o.promptTier ? forTier() : promptSizeAuto);
   return {
     ...m,
     displayName: o.displayName ?? m.displayName,
