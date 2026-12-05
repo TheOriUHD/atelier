@@ -38,6 +38,26 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.10.18',
+    intro: 'Loops and goals in chats, and documentation checked line by line against the code.',
+    highlights: [
+      {
+        icon: Repeat,
+        title: '/loop and /goal in chats',
+        body: 'A chat now takes /loop, which sends a prompt again every interval, and a chat that works in a folder takes /goal, which keeps it working until something is true. Both were promised in the docs and only worked in Code.',
+      },
+      {
+        icon: FileText,
+        title: 'Docs you can rely on',
+        body: 'Every page of the documentation was read against the code and corrected, most of all the security, privacy and data pages. There are new pages for the iPhone and iPad app and for the browser extension.',
+      },
+    ],
+    also: [
+      'Terminal app: /bug now sends a report to the developer; /diagnostics copies the versions and where the logs are.',
+      'In Auto mode, reading the terminal app’s own folder from another folder is reviewed like other credentials.',
+    ],
+  },
+  {
     version: '0.10.17',
     intro: 'Models look details up instead of guessing them, and each model gets instructions in the size that suits it.',
     highlights: [

@@ -4,6 +4,13 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+The documentation was checked page by page against the code, and four things it promised now work.
+
+- **`/loop` and `/goal` in chats.** The docs said `/loop` works in a chat and `/goal` in a chat with a folder, and the backend took both, but the chat page never offered the commands, so the text went to the model as a message. A chat that isn't temporary now has `/loop` (alone, it says how many loops run), and a chat with a folder has `/goal` with its bar above the message box.
+- **Terminal app: `/bug` sends a report.** Two commands were named `/bug`, and the older one, which copies the versions and where the logs are, won. That one is now `/diagnostics`; `/bug` (also `/report`) reports an issue to the Atelier developer as its help says. The sign-in hint for an older server says "From 0.6.0 on" instead of the terminal app's own version.
+- **Auto mode treats the terminal app's folder as credentials.** A read of `~/.atelier/cli` (its sign-in, its service token, its database) from another folder ran unreviewed in Auto mode; it now goes to the reviewer like `~/.atelier/data`.
+- **Documentation audit.** Every hand-written page was read against the code: about 2,300 statements, of which roughly 90 were wrong or outdated and about 100 things were missing. The security, privacy and data pages now say that a server asks the update feed every minute by default, that a server's images are not checked against Atelier's update key and that the updater holds the Docker socket, what Claude Plan runs and stores, what the owner of a shared provider can read, what a decision model receives, and that admins see each person's use against their limits. New pages: **iPhone and iPad app** and **Browser extension**. The lists of environment variables, `settings.json` keys, data-folder entries and settings pages are complete again.
+
 ## [0.10.17] — 2026-12-05
 
 Models look details up instead of guessing them, and each model gets its instructions in one of three sizes. Qwen 4 35B A3B gets its real context window on a 32 GB card.
