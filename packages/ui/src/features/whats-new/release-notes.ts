@@ -2,7 +2,7 @@ import { compareVersions } from '@atelier/protocol';
 // Clips are recorded from the real apps on throwaway data: apps/cli/scripts/record-clip.ts (see media/README.md).
 import cliClip from './media/atelier-cli.mp4';
 import cliPoster from './media/atelier-cli.jpg';
-import { PanelRight, AppWindow, Bell, Blocks, Bug, CircleStop, Lightbulb, ListChecks, Eye, Globe, Bot, Cloud, FileDiff, Film, FolderInput, GitBranch, History, Monitor, Link, Clock, Cpu, FileText, Gauge, Images, Keyboard, KeyRound, ListX, Mic, MessageSquareText, MessagesSquare, MousePointerClick, Network, Plug, RefreshCw, Repeat2, Server, ShieldCheck, Signpost, SlidersHorizontal, SquareTerminal, Timer, Users, Volume2, Wifi, type LucideIcon } from 'lucide-react';
+import { PanelRight, Search, AppWindow, Bell, Blocks, Bug, CircleStop, Lightbulb, ListChecks, Eye, Globe, Bot, Cloud, FileDiff, Film, FolderInput, GitBranch, History, Monitor, Link, Clock, Cpu, FileText, Gauge, Images, Keyboard, KeyRound, ListX, Mic, MessageSquareText, MessagesSquare, MousePointerClick, Network, Plug, RefreshCw, Repeat2, Server, ShieldCheck, Signpost, SlidersHorizontal, SquareTerminal, Timer, Users, Volume2, Wifi, type LucideIcon } from 'lucide-react';
 
 /**
  * A clip or picture that shows a larger feature off: it takes the dialog's full width above the feature's title. Clips are
@@ -37,6 +37,25 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
+  {
+    version: '0.10.17',
+    intro: 'Models look details up instead of guessing them, and each model gets instructions in the size that suits it.',
+    highlights: [
+      {
+        icon: Search,
+        title: 'Looks it up instead of guessing',
+        body: 'Asked about a product’s specs, price or version, a model now searches before it answers, also when the detail is only part of a comparison or a plan. A name it doesn’t know is searched, never declared not to exist. This helps small local models most.',
+      },
+      {
+        icon: Gauge,
+        title: 'Three prompt sizes',
+        body: 'Atelier writes its instructions as Light, Standard or Max and picks Light or Standard per model. A local model with a large context window now gets Standard. Max, the long form, is yours to switch on per model in Settings › Admin › Models › Edit overrides.',
+      },
+    ],
+    also: [
+      'Qwen 4 35B A3B is no longer marked too large for a 32 GB memory budget. Run Calculate context for it once after updating.',
+    ],
+  },
   {
     version: '0.10.16',
     intro: 'Atelier in your browser’s side panel, and your browser as a device of your server.',
