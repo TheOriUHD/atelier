@@ -58,7 +58,7 @@ export function reference(): string {
     '| `ATELIER_SERVER` | The server to use for this run, as `--server`. |',
     '| `ATELIER_TOKEN` | A sign-in to use instead of the stored one (CI); `atelier token` prints yours. Not kept. |',
     '| `ATELIER_CLI_CREDENTIALS` | `file`: keep secrets in `credentials.json` instead of the system’s store. |',
-    '| `ATELIER_NO_UPDATE_CHECK` | Set: no daily look for a newer version. |',
+    '| `ATELIER_NO_UPDATE_CHECK` | Set: Atelier CLI doesn’t look for a newer version by itself (it otherwise looks every six hours). |',
     '| `ATELIER_NO_BROWSER` | Set: never open a browser (it says the link instead). |',
     '| `ATELIER_RUNNER_DIR` | Use the runner builds in this folder. |',
     '| `NO_COLOR`, `FORCE_COLOR` | No colour; or this many colours (1: 16, 2: 256, 3: millions). |',

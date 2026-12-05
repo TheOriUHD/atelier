@@ -755,6 +755,9 @@ describe('Windows paths', () => {
     expect(credentialPath('C:\\Users\\me\\.SSH\\id_rsa')).toBe('credentials or keys');
     expect(credentialPath('C:\\Users\\me\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cookies')).toContain('browser');
     expect(credentialPath('C:\\work\\app\\src\\main.ts')).toBeNull();
+    // The terminal app keeps its sign-in and its service token under ~/.atelier/cli.
+    expect(credentialPath('/Users/me/.atelier/cli/credentials.json')).toBe("the app's private data");
+    expect(credentialPath('/Users/me/.atelier/cli/run/daemon.token')).toBe("the app's private data");
   });
 });
 

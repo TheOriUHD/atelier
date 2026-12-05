@@ -26,7 +26,7 @@ import { cliDevice } from '../daemon/daemon.ts';
 import { connectService, serviceTransport } from '../daemon/client.ts';
 import { credentialStore, tokenName } from '../keychain.ts';
 import type { CliPaths } from '../paths.ts';
-import { USER_AGENT, VERSION } from '../runtime.ts';
+import { USER_AGENT } from '../runtime.ts';
 import { colorDepth, Paint, palette, type Shade } from '../style.ts';
 import { holdInput, interactive, openUrl } from '../term.ts';
 import { Choices, FilterList, Form, TextLine, type Choice, type ListItem } from '../tui/inputs.tsx';

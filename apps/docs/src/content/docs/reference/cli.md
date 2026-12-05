@@ -102,7 +102,7 @@ Skills and commands of the folder and your account are listed in the same menu a
 | `/provider` (`/providers`) | Add a model provider, or its key again |
 | `/setup` | Go through the setup again |
 | `/doctor` | Check that everything works |
-| `/bug` | Copy what helps with a problem report |
+| `/diagnostics` | Copy what helps with a problem report |
 | `/quit` (`/exit`, `/q`) | Leave (a running reply goes on in the background) |
 | `/bug [--chat] <what happened>` (`/report`) | Report an issue to the Atelier developer (with diagnostics; --chat adds this conversation) |
 | `/feature [--chat] <what you would like>` | Request a feature from the Atelier developer (--diagnostics, --chat to attach them) |
@@ -136,7 +136,7 @@ Skills and commands of the folder and your account are listed in the same menu a
 | `ATELIER_SERVER` | The server to use for this run, as `--server`. |
 | `ATELIER_TOKEN` | A sign-in to use instead of the stored one (CI); `atelier token` prints yours. Not kept. |
 | `ATELIER_CLI_CREDENTIALS` | `file`: keep secrets in `credentials.json` instead of the system’s store. |
-| `ATELIER_NO_UPDATE_CHECK` | Set: no daily look for a newer version. |
+| `ATELIER_NO_UPDATE_CHECK` | Set: Atelier CLI doesn’t look for a newer version by itself (it otherwise looks every six hours). |
 | `ATELIER_NO_BROWSER` | Set: never open a browser (it says the link instead). |
 | `ATELIER_RUNNER_DIR` | Use the runner builds in this folder. |
 | `NO_COLOR`, `FORCE_COLOR` | No colour; or this many colours (1: 16, 2: 256, 3: millions). |
