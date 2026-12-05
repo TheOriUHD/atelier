@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atelier vs LibreChat: a LibreChat alternative that is easy to start · Atelier</title>
-<meta name="description" content="Atelier vs LibreChat: both are powerful, but Atelier starts with a download, not Docker, .env and YAML files. Setup, updates and licence compared. Facts checked on 16 November 2026.">
+<meta name="description" content="Atelier vs LibreChat: both are powerful, but Atelier starts with a download, not Docker, .env and YAML files. Setup, updates and licence compared. Facts checked on 5 December 2026.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
@@ -12,13 +12,13 @@
 <link rel="canonical" href="https://atelierhq.dev/compare/librechat/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Atelier vs LibreChat: a LibreChat alternative that is easy to start">
-<meta property="og:description" content="Atelier vs LibreChat: both are powerful, but Atelier starts with a download, not Docker, .env and YAML files. Setup, updates and licence compared. Facts checked on 16 November 2026.">
+<meta property="og:description" content="Atelier vs LibreChat: both are powerful, but Atelier starts with a download, not Docker, .env and YAML files. Setup, updates and licence compared. Facts checked on 5 December 2026.">
 <meta property="og:url" content="https://atelierhq.dev/compare/librechat/">
 <meta property="og:image" content="https://atelierhq.dev/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/librechat/","url":"https://atelierhq.dev/compare/librechat/","name":"Atelier vs LibreChat: a LibreChat alternative that is easy to start","description":"Atelier vs LibreChat: both are powerful, but Atelier starts with a download, not Docker, .env and YAML files. Setup, updates and licence compared. Facts checked on 16 November 2026.","dateModified":"2026-11-16","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"},{"@type":"ListItem","position":3,"name":"Atelier vs LibreChat","item":"https://atelierhq.dev/compare/librechat/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/librechat/","url":"https://atelierhq.dev/compare/librechat/","name":"Atelier vs LibreChat: a LibreChat alternative that is easy to start","description":"Atelier vs LibreChat: both are powerful, but Atelier starts with a download, not Docker, .env and YAML files. Setup, updates and licence compared. Facts checked on 5 December 2026.","dateModified":"2026-12-05","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"},{"@type":"ListItem","position":3,"name":"Atelier vs LibreChat","item":"https://atelierhq.dev/compare/librechat/"}]}]}</script>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=0.10.0">
 </head>
@@ -66,8 +66,8 @@
     <p class="crumbs"><a href="/compare/">Compare</a> / Atelier vs LibreChat</p>
     <h1>Atelier vs LibreChat</h1>
     <p class="lead">Both are powerful and both connect to many models. Atelier installs like any app, with no Docker, config files or account, and finds your local models by itself. LibreChat is an MIT-licensed web app you host with Docker, configured through .env and librechat.yaml, with agents, MCP, a sandboxed code interpreter and an admin panel.</p>
-    <p class="fine">Facts about LibreChat checked on 16 November 2026, from its own pages (listed at the end). Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
-    <p>LibreChat describes itself as an enhanced ChatGPT clone and brings all your AI conversations into one customizable interface. It has about 47,000 stars on GitHub; its newest releases (v0.8.8 and v0.8.9-rc1) were marked as pre-releases when this page was checked. It has no desktop app.</p>
+    <p class="fine">Facts about LibreChat checked on 5 December 2026, from its own pages (listed at the end). Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
+    <p>LibreChat describes itself as a self-hosted AI chat platform that unifies all major AI providers in a single interface. It has about 48,000 stars on GitHub; its newest release, v0.8.9, was marked as a pre-release when this page was checked. It has no desktop app.</p>
 
     <h2>At a glance</h2>
     <div class="table-wrap">
@@ -76,17 +76,17 @@
         <tbody>
         <tr><th scope="row">Getting started</th><td>Download the app and open it: choose “Run on this computer” and type your name. No Docker, no config files, no account. The macOS app is signed and notarized, so it opens like any other app.</td><td>Install Git and Docker, clone the repository, copy .env.example to .env and run docker compose up. Then open localhost:3080 and register; the first account becomes admin. Its docs say the stack needs at least 1 GiB of RAM and runs MongoDB, Meilisearch and a RAG API with PostgreSQL.</td></tr>
         <tr><th scope="row">Connecting your models</th><td>It finds Ollama, llama.cpp and LM Studio on their usual ports, and API keys set in the environment. Set up opens the provider form already filled in.</td><td>API keys go in .env, or each user enters their own. A custom endpoint such as Ollama needs librechat.yaml, .env and a docker-compose.override.yml, and from Docker the address is host.docker.internal or the host’s network address. An endpoint missing a required field is dropped without an error.</td></tr>
-        <tr><th scope="row">Updating</th><td>The desktop app downloads new versions by itself and installs them when you restart it. A server updates when an admin presses Update server, or with docker compose pull.</td><td>Its docs give manual steps for Docker: stop the stack, remove the images, git pull, docker compose pull and start again. The README says to read the changelog for breaking changes first.</td></tr>
+        <tr><th scope="row">Updating</th><td>The desktop app downloads new versions by itself and installs them when you restart it. A server with the updater service updates itself too; without it, docker compose pull.</td><td>Its docs give manual steps for Docker: stop the stack, remove the images, git pull, docker compose pull and start again. The README says to read the changelog for breaking changes first.</td></tr>
         <tr><th scope="row">When something goes wrong</th><td>A troubleshooting page, Copy diagnostics in Settings, and a report button (F1) that sends a screenshot and diagnostics only when you press Send.</td><td>Docs sections for port conflicts, containers that crash on startup, missing environment variables, endpoints that don’t appear and an empty Ollama model list.</td></tr>
         <tr><th scope="row">Licence</th><td>PolyForm Noncommercial 1.0.0: source-available, free for noncommercial use. Commercial use needs a license from the author. Not open source.</td><td>MIT.</td></tr>
         <tr><th scope="row">Ways to run it</th><td>Desktop apps for macOS, Windows and Linux, a web app you host with Docker, a terminal app and an app for iPhone and iPad, all on one backend.</td><td>Docker, npm and a Helm chart. It is a self-hosted web application, not a desktop app.</td></tr>
         <tr><th scope="row">Local models</th><td>Ollama, llama.cpp, LM Studio or any OpenAI-compatible server.</td><td>Ollama, Apple MLX, koboldcpp and other local servers it lists.</td></tr>
-        <tr><th scope="row">Hosted models</th><td>Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT or Mistral Vibe plan, or any OpenAI-compatible endpoint.</td><td>Anthropic, AWS Bedrock, OpenAI, Azure OpenAI, Google, Vertex AI, Mistral, Groq, OpenRouter and custom OpenAI-compatible endpoints.</td></tr>
+        <tr><th scope="row">Hosted models</th><td>Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT, Claude or Mistral Vibe plan, or any OpenAI-compatible endpoint.</td><td>Anthropic, AWS Bedrock, OpenAI, Azure OpenAI, Google, Vertex AI, Mistral, Groq, OpenRouter and custom OpenAI-compatible endpoints.</td></tr>
         <tr><th scope="row">Tools and MCP</th><td>MCP connectors, skills, sub-agents and hooks; it reads existing agent skills, commands and hooks where they already live.</td><td>Agents, MCP, skills, sub-agents, a sandboxed Code Interpreter API (Python, JavaScript, Go, Rust and more; its docs say an admin must deploy a separate service for it), web search and artifacts.</td></tr>
         <tr><th scope="row">Coding in a project folder</th><td>Code is a built-in mode: agentic sessions in a project folder, with permission rules, diffs and git.</td><td>Attached workspaces, which it labels highly experimental, let agents read, search and edit files and run commands, with Ask, Allow or Deny for writes and commands.</td></tr>
         <tr><th scope="row">Voice</th><td>Dictation in the message box (since 0.10.0): the Mac’s own speech recognition on a Mac, Atelier’s own speech model elsewhere. It also generates speech, music and sound.</td><td>Speech-to-text and text-to-speech through OpenAI, Azure OpenAI and ElevenLabs.</td></tr>
         <tr><th scope="row">Accounts and teams</th><td>Server mode has accounts, roles, invites and sign-in through an identity provider (OIDC). The desktop app runs on its own with no account.</td><td>An admin panel with users, groups and roles; OAuth2, LDAP and email sign-in; its site also lists SAML and two-factor sign-in.</td></tr>
-        <tr><th scope="row">Telemetry</th><td>None. The desktop app checks for new versions, and a report goes out only when you press Send.</td><td>Not stated in its README; it can export OpenTelemetry and Langfuse data for your own monitoring.</td></tr>
+        <tr><th scope="row">Telemetry</th><td>None. The desktop app and a server check for new versions, and a report goes out only when you press Send.</td><td>Not stated in its README; it can export OpenTelemetry and Langfuse data for your own monitoring.</td></tr>
         </tbody>
       </table>
     </div>
@@ -131,7 +131,7 @@
     <p><a class="btn btn-primary" href="/download/">Download Atelier</a> <a class="btn btn-quiet" href="https://docs.atelierhq.dev/getting-started/">Get started</a></p>
 
     <h2>Sources</h2>
-    <p class="fine">Read on 16 November 2026. Atelier’s side is from its <a href="https://docs.atelierhq.dev/">documentation</a>.</p>
+    <p class="fine">Read on 5 December 2026. Atelier’s side is from its <a href="https://docs.atelierhq.dev/">documentation</a>.</p>
     <ul class="sources">
       <li><a href="https://github.com/LibreChat-AI/LibreChat">LibreChat on GitHub</a></li>
       <li><a href="https://www.librechat.ai/docs/local/docker">LibreChat: Docker install</a></li>

@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/","url":"https://atelierhq.dev/compare/","name":"Atelier vs Open WebUI, LibreChat, LM Studio and more: easy to start, still powerful","description":"Atelier next to Open WebUI, LibreChat, LM Studio, AnythingLLM, Jan and Msty: how much setup each asks for, licence, coding agents, accounts and telemetry. Checked on 16 November 2026.","dateModified":"2026-11-16","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/","url":"https://atelierhq.dev/compare/","name":"Atelier vs Open WebUI, LibreChat, LM Studio and more: easy to start, still powerful","description":"Atelier next to Open WebUI, LibreChat, LM Studio, AnythingLLM, Jan and Msty: how much setup each asks for, licence, coding agents, accounts and telemetry. Checked on 16 November 2026.","dateModified":"2026-12-05","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"}]}]}</script>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=0.10.0">
 </head>
@@ -65,7 +65,7 @@
   <div class="wrap compare">
     <h1>Atelier compared with other self-hosted and local AI apps</h1>
     <p class="lead">Atelier is meant to be easy to start and still powerful. There are good ways to run AI on your own computer or server, and some ask a lot of you before the first message: containers, config files, networking. This is a plain comparison, from each project’s own pages, of how much each asks at the start and what it can do, next to six others.</p>
-    <p class="fine">Facts checked on 16 November 2026. Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
+    <p class="fine">Facts checked on 5 December 2026. Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
 
     <h2>At a glance</h2>
     <div class="table-wrap">
@@ -75,8 +75,8 @@
         <tr><th scope="row">Atelier</th><td>Download, open, type your name</td><td>PolyForm Noncommercial (source-available)</td><td>Desktop apps, Docker server, terminal app, iPhone and iPad app</td><td>Code mode in project folders</td><td>Server mode: accounts, roles, OIDC</td><td>None</td></tr>
         <tr><th scope="row"><a href="/compare/open-webui/">Open WebUI</a></th><td>A docker run command or pip, or a desktop installer</td><td>Open WebUI License (BSD-3-style with a branding clause)</td><td>Docker, pip, desktop apps</td><td>Open Terminal (separate project)</td><td>Roles, SSO, LDAP, SCIM</td><td>Not stated</td></tr>
         <tr><th scope="row"><a href="/compare/librechat/">LibreChat</a></th><td>Git, Docker, a .env file and docker compose</td><td>MIT</td><td>Docker, npm, Helm; web only</td><td>Agents, code interpreter, experimental workspaces</td><td>Admin panel, roles, OAuth2, LDAP</td><td>Not stated</td></tr>
-        <tr><th scope="row"><a href="/compare/lm-studio/">LM Studio</a></th><td>A desktop app that runs models itself</td><td>Proprietary (personal or internal business use)</td><td>Desktop apps, headless daemon</td><td>Bionic agent</td><td>Not stated</td><td>Not stated for the app</td></tr>
-        <tr><th scope="row"><a href="/compare/anythingllm/">AnythingLLM</a></th><td>A desktop app, or Docker</td><td>MIT</td><td>Desktop apps, Docker, mobile app</td><td>Agents with skills, MCP</td><td>Multi-user in Docker</td><td>Anonymous, can be turned off</td></tr>
+        <tr><th scope="row"><a href="/compare/lm-studio/">LM Studio</a></th><td>A desktop app that runs models itself</td><td>Proprietary (personal or internal business use)</td><td>Desktop apps, headless daemon</td><td>Bionic, a separate app</td><td>Optional; organizations and SSO</td><td>Model downloads and update checks only</td></tr>
+        <tr><th scope="row"><a href="/compare/anythingllm/">AnythingLLM</a></th><td>A desktop app, or Docker</td><td>MIT</td><td>Desktop apps, Docker, Android app</td><td>Agents with skills, MCP</td><td>Multi-user in Docker</td><td>Anonymous, can be turned off</td></tr>
         <tr><th scope="row">Jan</th><td>A desktop app</td><td>Apache 2.0</td><td>Desktop apps for Windows, macOS and Linux</td><td>Jan Agent, MCP</td><td>Not stated</td><td>Not stated</td></tr>
         <tr><th scope="row">Msty</th><td>A desktop app</td><td>Proprietary; Studio Free for individual work, paid tiers</td><td>Desktop apps, web and team deployment in paid tiers</td><td>Agent mode</td><td>SSO and roles in Teams</td><td>States zero product telemetry</td></tr>
         </tbody>
@@ -92,7 +92,7 @@
     </ul>
 
     <h2>Easy to start</h2>
-    <p>Download the app and open it: choose “Run on this computer” and type your name. No Docker, no config files, no account. The macOS app is signed and notarized, so it opens like any other app. It finds Ollama, llama.cpp and LM Studio on their usual ports, and API keys set in the environment. Set up opens the provider form already filled in. The desktop app downloads new versions by itself and installs them when you restart it. A server updates when an admin presses Update server, or with docker compose pull.</p>
+    <p>Download the app and open it: choose “Run on this computer” and type your name. No Docker, no config files, no account. The macOS app is signed and notarized, so it opens like any other app. It finds Ollama, llama.cpp and LM Studio on their usual ports, and API keys set in the environment. Set up opens the provider form already filled in. The desktop app downloads new versions by itself and installs them when you restart it. A server with the updater service updates itself too; without it, docker compose pull.</p>
 
     <h2>And nothing you give up</h2>
     <ul>
@@ -102,16 +102,17 @@
       <li>Computer use, co-op sessions with other people, Remote Control of a session on another of your computers, and a terminal app.</li>
       <li>One backend for all of it: the desktop app can be the server for a team, with accounts, roles and sign-in through your identity provider.</li>
     </ul>
-    <p>Desktop apps for macOS, Windows and Linux, a web app you host with Docker, a terminal app and an app for iPhone and iPad, all on one backend. None. The desktop app checks for new versions, and a report goes out only when you press Send.</p>
+    <p>Desktop apps for macOS, Windows and Linux, a web app you host with Docker, a terminal app and an app for iPhone and iPad, all on one backend. None. The desktop app and a server check for new versions, and a report goes out only when you press Send.</p>
     <p><a class="btn btn-primary" href="/download/">Download Atelier</a> <a class="btn btn-quiet" href="https://docs.atelierhq.dev/getting-started/">Get started</a></p>
 
     <h2>Sources</h2>
-    <p class="fine">Read on 16 November 2026. Each comparison page lists its own.</p>
+    <p class="fine">Read on 5 December 2026. Each comparison page lists its own.</p>
     <ul class="sources">
       <li><a href="https://github.com/janhq/jan">Jan on GitHub</a></li>
       <li><a href="https://jan.ai/">Jan website</a></li>
       <li><a href="https://msty.ai/pricing/">Msty pricing</a></li>
       <li><a href="https://msty.ai/products/studio/">Msty Studio</a></li>
+      <li><a href="https://msty.ai/">Msty</a></li>
     </ul>
   </div>
 </main>

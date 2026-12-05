@@ -18,13 +18,13 @@
     {
       "id": "medium",
       "title": "Medium (about 75 words)",
-      "text": "Atelier is a self-hosted AI workspace with two rooms: Chat, for conversations, projects, attachments and web search that cites its sources, and Code, for agentic sessions in your repositories, where you review the diff and decide what is committed. It works with local models (Ollama, llama.cpp, LM Studio) and hosted ones, comes as a desktop app for macOS, Windows and Linux and as a Docker server for a team, and sends no telemetry. It is source-available and free for noncommercial use."
+      "text": "Atelier is a self-hosted AI workspace with two rooms: Chat, for conversations, projects, attachments and web search that cites its sources, and Code, for agentic sessions in your repositories, where you review the diff and decide what is committed. It works with local models (Ollama, llama.cpp, LM Studio) and hosted ones, comes as a desktop app for macOS, Windows and Linux, a terminal app, an iPhone and iPad app and a Docker server for a team, and sends no telemetry. It is source-available and free for noncommercial use."
     }
   ],
   "facts": [
     ["Name", "Atelier (a capital A, one word)"],
     ["What it is", "A self-hosted AI workspace: Chat and Code on any model, local or hosted"],
-    ["Runs on", "macOS, Windows and Linux (desktop app), and Docker (server)"],
+    ["Runs on", "macOS, Windows and Linux (desktop app and terminal app), iPhone and iPad (App Store), and Docker (server)"],
     ["License", "Source-available under PolyForm Noncommercial 1.0.0; free for noncommercial use"],
     ["Status", "Beta"],
     ["Made by", "TheOriUHD, an independent project"],

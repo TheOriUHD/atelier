@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atelier vs Open WebUI: an Open WebUI alternative that is easy to start · Atelier</title>
-<meta name="description" content="Atelier vs Open WebUI: both are powerful, but Atelier starts with a download, not Docker and config files. Setup, updates and licence compared. Facts checked on 16 November 2026.">
+<meta name="description" content="Atelier vs Open WebUI: both are powerful, but Atelier starts with a download, not Docker and config files. Setup, updates and licence compared. Facts checked on 5 December 2026.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
@@ -12,13 +12,13 @@
 <link rel="canonical" href="https://atelierhq.dev/compare/open-webui/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Atelier vs Open WebUI: an Open WebUI alternative that is easy to start">
-<meta property="og:description" content="Atelier vs Open WebUI: both are powerful, but Atelier starts with a download, not Docker and config files. Setup, updates and licence compared. Facts checked on 16 November 2026.">
+<meta property="og:description" content="Atelier vs Open WebUI: both are powerful, but Atelier starts with a download, not Docker and config files. Setup, updates and licence compared. Facts checked on 5 December 2026.">
 <meta property="og:url" content="https://atelierhq.dev/compare/open-webui/">
 <meta property="og:image" content="https://atelierhq.dev/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/open-webui/","url":"https://atelierhq.dev/compare/open-webui/","name":"Atelier vs Open WebUI: an Open WebUI alternative that is easy to start","description":"Atelier vs Open WebUI: both are powerful, but Atelier starts with a download, not Docker and config files. Setup, updates and licence compared. Facts checked on 16 November 2026.","dateModified":"2026-11-16","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"},{"@type":"ListItem","position":3,"name":"Atelier vs Open WebUI","item":"https://atelierhq.dev/compare/open-webui/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/open-webui/","url":"https://atelierhq.dev/compare/open-webui/","name":"Atelier vs Open WebUI: an Open WebUI alternative that is easy to start","description":"Atelier vs Open WebUI: both are powerful, but Atelier starts with a download, not Docker and config files. Setup, updates and licence compared. Facts checked on 5 December 2026.","dateModified":"2026-12-05","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"},{"@type":"ListItem","position":3,"name":"Atelier vs Open WebUI","item":"https://atelierhq.dev/compare/open-webui/"}]}]}</script>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=0.10.0">
 </head>
@@ -66,8 +66,8 @@
     <p class="crumbs"><a href="/compare/">Compare</a> / Atelier vs Open WebUI</p>
     <h1>Atelier vs Open WebUI</h1>
     <p class="lead">Both are powerful and both run local and hosted models. The difference is the effort around them. Atelier installs like any app, with no Docker, config files or account, finds Ollama, llama.cpp and LM Studio by itself and downloads its own updates. Open WebUI is built to be hosted: Docker or pip, then connections and settings, with a large ecosystem behind it.</p>
-    <p class="fine">Facts about Open WebUI checked on 16 November 2026, from its own pages (listed at the end). Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
-    <p>Open WebUI describes itself as an extensible, self-hosted platform built to run entirely offline. It is far bigger than Atelier in community and ecosystem: about 159,000 stars on GitHub, with v0.13.3 the latest release when this page was checked. It also has a desktop app, which installs Open WebUI on your computer and starts it for you.</p>
+    <p class="fine">Facts about Open WebUI checked on 5 December 2026, from its own pages (listed at the end). Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
+    <p>Open WebUI describes itself as an extensible, self-hosted platform built to run entirely offline. It is far bigger than Atelier in community and ecosystem: about 160,000 stars on GitHub, with v0.13.5 the latest release when this page was checked. It also has a desktop app, which installs Open WebUI on your computer and starts it for you.</p>
 
     <h2>At a glance</h2>
     <div class="table-wrap">
@@ -76,17 +76,17 @@
         <tbody>
         <tr><th scope="row">Getting started</th><td>Download the app and open it: choose “Run on this computer” and type your name. No Docker, no config files, no account. The macOS app is signed and notarized, so it opens like any other app.</td><td>Docker: make a secret key with openssl, then run one docker run command (port, host mapping, data volume, secret key, image). Or pip install with Python 3.11 or 3.12. Or its desktop app, which needs an internet connection and 5 GB or more of disk.</td></tr>
         <tr><th scope="row">Connecting your models</th><td>It finds Ollama, llama.cpp and LM Studio on their usual ports, and API keys set in the environment. Set up opens the provider form already filled in.</td><td>It tries to connect to Ollama itself. From Docker the address is host.docker.internal, or you use --network=host, and Ollama on the host must listen beyond 127.0.0.1 (OLLAMA_HOST=0.0.0.0). Other providers go in Settings › Connections with a URL and a key.</td></tr>
-        <tr><th scope="row">Updating</th><td>The desktop app downloads new versions by itself and installs them when you restart it. A server updates when an admin presses Update server, or with docker compose pull.</td><td>Docker: remove the container, pull the image and run the command again. pip: pip install -U. The desktop app updates on quit once you turn automatic updates on. Its docs say to back up first, because migrations are one-way.</td></tr>
+        <tr><th scope="row">Updating</th><td>The desktop app downloads new versions by itself and installs them when you restart it. A server with the updater service updates itself too; without it, docker compose pull.</td><td>Docker: remove the container, pull the image and run the command again. pip: pip install -U. The desktop app updates on quit once you turn automatic updates on. Its docs say to back up first, because migrations are one-way.</td></tr>
         <tr><th scope="row">When something goes wrong</th><td>A troubleshooting page, Copy diagnostics in Settings, and a report button (F1) that sends a screenshot and diagnostics only when you press Send.</td><td>Thirteen troubleshooting guides in its docs: connection errors, Docker startup, audio, RAG, SSO, web search, performance and more.</td></tr>
         <tr><th scope="row">Licence</th><td>PolyForm Noncommercial 1.0.0: source-available, free for noncommercial use. Commercial use needs a license from the author. Not open source.</td><td>The Open WebUI License: BSD-3-style, plus a clause that bars removing its branding unless you have 50 or fewer users in 30 days, written permission or an enterprise licence. Its docs say versions since v0.6.6 are not OSI-approved open source.</td></tr>
         <tr><th scope="row">Ways to run it</th><td>Desktop apps for macOS, Windows and Linux, a web app you host with Docker, a terminal app and an app for iPhone and iPad, all on one backend.</td><td>pip install, a Docker image, and desktop apps for macOS, Windows and Linux.</td></tr>
         <tr><th scope="row">Local models</th><td>Ollama, llama.cpp, LM Studio or any OpenAI-compatible server.</td><td>Ollama and OpenAI-compatible servers.</td></tr>
-        <tr><th scope="row">Hosted models</th><td>Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT or Mistral Vibe plan, or any OpenAI-compatible endpoint.</td><td>OpenAI-compatible APIs; its docs also name Anthropic, vLLM and others.</td></tr>
+        <tr><th scope="row">Hosted models</th><td>Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT, Claude or Mistral Vibe plan, or any OpenAI-compatible endpoint.</td><td>OpenAI-compatible APIs; its docs also name Anthropic, vLLM and others.</td></tr>
         <tr><th scope="row">Tools and MCP</th><td>MCP connectors, skills, sub-agents and hooks; it reads existing agent skills, commands and hooks where they already live.</td><td>Python tools, MCP (Streamable HTTP) and OpenAPI servers. Documents go through RAG with 13 vector databases and hybrid search.</td></tr>
-        <tr><th scope="row">Coding in a project folder</th><td>Code is a built-in mode: agentic sessions in a project folder, with permission rules, diffs and git.</td><td>Open Terminal, a separate project, gives an agent files and a shell; v0.13.3 lets a chat pick a terminal and a working folder.</td></tr>
+        <tr><th scope="row">Coding in a project folder</th><td>Code is a built-in mode: agentic sessions in a project folder, with permission rules, diffs and git.</td><td>Open Terminal, a separate project you connect, gives an agent files and a shell. With it, v0.13.5 has folder workspaces, project instructions from an AGENTS.md or CLAUDE.md file, and machines reached over SSH.</td></tr>
         <tr><th scope="row">Voice</th><td>Dictation in the message box (since 0.10.0): the Mac’s own speech recognition on a Mac, Atelier’s own speech model elsewhere. It also generates speech, music and sound.</td><td>Speech-to-text, text-to-speech and realtime voice calls.</td></tr>
         <tr><th scope="row">Accounts and teams</th><td>Server mode has accounts, roles, invites and sign-in through an identity provider (OIDC). The desktop app runs on its own with no account.</td><td>Roles (RBAC), SSO with OIDC and LDAP, SCIM 2.0, multi-factor sign-in and admin usage dashboards.</td></tr>
-        <tr><th scope="row">Telemetry</th><td>None. The desktop app checks for new versions, and a report goes out only when you press Send.</td><td>Not stated in its README or features page; it can export OpenTelemetry data for your own monitoring.</td></tr>
+        <tr><th scope="row">Telemetry</th><td>None. The desktop app and a server check for new versions, and a report goes out only when you press Send.</td><td>Not stated in its README or features page; its desktop app’s README says it does not collect usage data. It can export OpenTelemetry data for your own monitoring.</td></tr>
         </tbody>
       </table>
     </div>
@@ -130,7 +130,7 @@
     <p><a class="btn btn-primary" href="/download/">Download Atelier</a> <a class="btn btn-quiet" href="https://docs.atelierhq.dev/getting-started/">Get started</a></p>
 
     <h2>Sources</h2>
-    <p class="fine">Read on 16 November 2026. Atelier’s side is from its <a href="https://docs.atelierhq.dev/">documentation</a>.</p>
+    <p class="fine">Read on 5 December 2026. Atelier’s side is from its <a href="https://docs.atelierhq.dev/">documentation</a>.</p>
     <ul class="sources">
       <li><a href="https://github.com/open-webui/open-webui">Open WebUI on GitHub</a></li>
       <li><a href="https://docs.openwebui.com/getting-started/quick-start/">Open WebUI quick start</a></li>

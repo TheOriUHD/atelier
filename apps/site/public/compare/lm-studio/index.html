@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atelier vs LM Studio: the workspace on top of your local models · Atelier</title>
-<meta name="description" content="Atelier vs LM Studio: LM Studio runs models, Atelier is the easy, powerful workspace on top of them. Setup, licence, servers and coding mode. Facts checked on 16 November 2026.">
+<meta name="description" content="Atelier vs LM Studio: LM Studio runs models, Atelier is the easy, powerful workspace on top of them. Setup, licence, servers and coding mode. Facts checked on 5 December 2026.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
@@ -12,13 +12,13 @@
 <link rel="canonical" href="https://atelierhq.dev/compare/lm-studio/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Atelier vs LM Studio: the workspace on top of your local models">
-<meta property="og:description" content="Atelier vs LM Studio: LM Studio runs models, Atelier is the easy, powerful workspace on top of them. Setup, licence, servers and coding mode. Facts checked on 16 November 2026.">
+<meta property="og:description" content="Atelier vs LM Studio: LM Studio runs models, Atelier is the easy, powerful workspace on top of them. Setup, licence, servers and coding mode. Facts checked on 5 December 2026.">
 <meta property="og:url" content="https://atelierhq.dev/compare/lm-studio/">
 <meta property="og:image" content="https://atelierhq.dev/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/lm-studio/","url":"https://atelierhq.dev/compare/lm-studio/","name":"Atelier vs LM Studio: the workspace on top of your local models","description":"Atelier vs LM Studio: LM Studio runs models, Atelier is the easy, powerful workspace on top of them. Setup, licence, servers and coding mode. Facts checked on 16 November 2026.","dateModified":"2026-11-16","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"},{"@type":"ListItem","position":3,"name":"Atelier vs LM Studio","item":"https://atelierhq.dev/compare/lm-studio/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://atelierhq.dev/compare/lm-studio/","url":"https://atelierhq.dev/compare/lm-studio/","name":"Atelier vs LM Studio: the workspace on top of your local models","description":"Atelier vs LM Studio: LM Studio runs models, Atelier is the easy, powerful workspace on top of them. Setup, licence, servers and coding mode. Facts checked on 5 December 2026.","dateModified":"2026-12-05","isPartOf":{"@id":"https://atelierhq.dev/#website"},"about":{"@id":"https://atelierhq.dev/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Atelier","item":"https://atelierhq.dev/"},{"@type":"ListItem","position":2,"name":"Compare","item":"https://atelierhq.dev/compare/"},{"@type":"ListItem","position":3,"name":"Atelier vs LM Studio","item":"https://atelierhq.dev/compare/lm-studio/"}]}]}</script>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=0.10.0">
 </head>
@@ -66,8 +66,8 @@
     <p class="crumbs"><a href="/compare/">Compare</a> / Atelier vs LM Studio</p>
     <h1>Atelier vs LM Studio</h1>
     <p class="lead">LM Studio is a proprietary desktop app that downloads and runs local models itself, with chat, document upload, MCP and a local API server. Atelier does not run models; it is the workspace on top of the ones you already run, LM Studio’s included. It finds LM Studio by itself, and adds Chat and Code in one app that can also be a shared server.</p>
-    <p class="fine">Facts about LM Studio checked on 16 November 2026, from its own pages (listed at the end). Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
-    <p>LM Studio is a model runner first: its site says it is powered by its own runtime, with MLX and llama.cpp under the hood. The two are often used together, since Atelier detects LM Studio’s local server on its default port.</p>
+    <p class="fine">Facts about LM Studio checked on 5 December 2026, from its own pages (listed at the end). Spotted a mistake? <a href="https://github.com/TheOriUHD/atelier/issues/new">Tell us</a>.</p>
+    <p>LM Studio is a model runner first: its site says it is powered by its own runtime, with MLX and llama.cpp under the hood. The two are often used together, since Atelier detects LM Studio’s local server on its default port. Its agent, Bionic, is a separate app from LM Studio, with optional paid cloud models.</p>
 
     <h2>At a glance</h2>
     <div class="table-wrap">
@@ -78,12 +78,12 @@
         <tr><th scope="row">Licence</th><td>PolyForm Noncommercial 1.0.0: source-available, free for noncommercial use. Commercial use needs a license from the author. Not open source.</td><td>Proprietary. Its terms grant a license for personal or internal business use.</td></tr>
         <tr><th scope="row">Ways to run it</th><td>Desktop apps for macOS, Windows and Linux, a web app you host with Docker, a terminal app and an app for iPhone and iPad, all on one backend.</td><td>Desktop apps for macOS (Apple silicon only, macOS 14 or newer), Windows (x64 and ARM) and Linux (x64 and ARM64). A headless daemon, llmster, can run on a Linux server, and a local API server listens on localhost:1234.</td></tr>
         <tr><th scope="row">Local models</th><td>Ollama, llama.cpp, LM Studio or any OpenAI-compatible server.</td><td>It downloads and runs models itself, with llama.cpp and MLX.</td></tr>
-        <tr><th scope="row">Hosted models</th><td>Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT or Mistral Vibe plan, or any OpenAI-compatible endpoint.</td><td>Not stated on the pages read.</td></tr>
+        <tr><th scope="row">Hosted models</th><td>Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, OpenCode Zen, a ChatGPT, Claude or Mistral Vibe plan, or any OpenAI-compatible endpoint.</td><td>Through its own paid cloud: hosted open models in the Bionic+ plan, and some closed models in the Pro plan.</td></tr>
         <tr><th scope="row">Tools and MCP</th><td>MCP connectors, skills, sub-agents and hooks; it reads existing agent skills, commands and hooks where they already live.</td><td>An MCP host since version 0.3.17, with local and remote servers, and document upload with RAG.</td></tr>
-        <tr><th scope="row">Coding in a project folder</th><td>Code is a built-in mode: agentic sessions in a project folder, with permission rules, diffs and git.</td><td>Bionic, which its site calls an agent for work and code; a project-folder coding mode is not described on its site.</td></tr>
+        <tr><th scope="row">Coding in a project folder</th><td>Code is a built-in mode: agentic sessions in a project folder, with permission rules, diffs and git.</td><td>Bionic, a separate app, can be pointed at a local folder: with Allow coding on it searches the repository, edits files, uses Git and runs shell commands there.</td></tr>
         <tr><th scope="row">Voice</th><td>Dictation in the message box (since 0.10.0): the Mac’s own speech recognition on a Mac, Atelier’s own speech model elsewhere. It also generates speech, music and sound.</td><td>Real-time voice transcription, processed locally.</td></tr>
-        <tr><th scope="row">Accounts and teams</th><td>Server mode has accounts, roles, invites and sign-in through an identity provider (OIDC). The desktop app runs on its own with no account.</td><td>Not stated on the pages read.</td></tr>
-        <tr><th scope="row">Telemetry</th><td>None. The desktop app checks for new versions, and a report goes out only when you press Send.</td><td>Not stated for the app; its cloud services are described as zero data retention.</td></tr>
+        <tr><th scope="row">Accounts and teams</th><td>Server mode has accounts, roles, invites and sign-in through an identity provider (OIDC). The desktop app runs on its own with no account.</td><td>No account is needed for local models; its cloud models need one. Teams can create an organization with shared credits or seats, and its enterprise page offers single sign-on.</td></tr>
+        <tr><th scope="row">Telemetry</th><td>None. The desktop app and a server check for new versions, and a report goes out only when you press Send.</td><td>Its privacy policy says it receives something only when you search for or download a model and when the app checks for updates. Its cloud services are described as zero data retention.</td></tr>
         </tbody>
       </table>
     </div>
@@ -108,7 +108,7 @@
     <ul>
       <li>It is a workspace, not a model runner: it works with any model server, hosted or local, and with several at once.</li>
       <li>It finds LM Studio, Ollama and llama.cpp by itself and fills in the provider form.</li>
-      <li>Code mode for project folders, and a server mode with accounts for sharing one setup with a team.</li>
+      <li>Chat and Code in one app, and a server you host yourself, with accounts, for sharing one setup with a team.</li>
       <li>Source-available, so you can read what it does; every system prompt is published.</li>
       <li>It runs on Intel Macs, which LM Studio does not support.</li>
     </ul>
@@ -116,7 +116,7 @@
     <h2>Choose LM Studio if</h2>
     <ul>
       <li>You want one app that downloads and runs local models.</li>
-      <li>You work alone and only on a Mac with Apple silicon, Windows or Linux.</li>
+      <li>Your computers are Macs with Apple silicon, Windows or Linux, and you are happy with its own cloud for hosted models.</li>
     </ul>
 
     <h2>Choose Atelier if</h2>
@@ -127,13 +127,18 @@
     <p><a class="btn btn-primary" href="/download/">Download Atelier</a> <a class="btn btn-quiet" href="https://docs.atelierhq.dev/getting-started/">Get started</a></p>
 
     <h2>Sources</h2>
-    <p class="fine">Read on 16 November 2026. Atelier’s side is from its <a href="https://docs.atelierhq.dev/">documentation</a>.</p>
+    <p class="fine">Read on 5 December 2026. Atelier’s side is from its <a href="https://docs.atelierhq.dev/">documentation</a>.</p>
     <ul class="sources">
       <li><a href="https://lmstudio.ai/">LM Studio</a></li>
       <li><a href="https://lmstudio.ai/terms">LM Studio terms</a></li>
       <li><a href="https://lmstudio.ai/docs/app/system-requirements">LM Studio system requirements</a></li>
       <li><a href="https://lmstudio.ai/docs/app/basics/lmstudio-vs-llmster-vs-lms">LM Studio, llmster and lms</a></li>
       <li><a href="https://lmstudio.ai/docs/app/mcp">LM Studio MCP</a></li>
+      <li><a href="https://lmstudio.ai/pricing">LM Studio pricing</a></li>
+      <li><a href="https://lmstudio.ai/enterprise">LM Studio enterprise</a></li>
+      <li><a href="https://lmstudio.ai/app-privacy">LM Studio app privacy policy</a></li>
+      <li><a href="https://lmstudio.ai/docs/bionic">Bionic documentation</a></li>
+      <li><a href="https://lmstudio.ai/docs/bionic/agent/code-project">Bionic: working in a code project</a></li>
     </ul>
     <p>More comparisons: <a href="/compare/">all of them</a>, <a href="/compare/open-webui/">Open WebUI</a>, <a href="/compare/librechat/">LibreChat</a>, <a href="/compare/anythingllm/">AnythingLLM</a>.</p>
   </div>

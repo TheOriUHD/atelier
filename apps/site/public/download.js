@@ -128,6 +128,8 @@
     });
     if (release) {
       $('#version-line').textContent = 'Version ' + release.version + (release.prerelease ? ', prerelease.' : ', beta.');
+      var cli = $('#cli-version');
+      if (cli && !release.prerelease) cli.textContent = 'v' + release.version;
       var notes = $('#notes-link');
       if (notes && release.releaseUrl) notes.href = release.releaseUrl;
     }
