@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.10.17] — 2026-12-05
+
 Models look details up instead of guessing them, and each model gets its instructions in one of three sizes. Qwen 4 35B A3B gets its real context window on a 32 GB card.
 
 - **Models look specs up instead of guessing them or denying a product exists.** Measured with planted answers that only a search returns: ten direct questions about a named product's specs, prices and versions, and eight where the detail is incidental (a comparison, a buying note, a build plan). GPT-6.2 Astra, GPT-6.1 Terra and GPT-6 Luna searched every time. Qwen 4 35B A3B on the Light prompt didn't: it compared two mini PCs from memory, gave a RAM limit from memory, and said a model newer than its training hadn't been announced. The search rules now say it outright in every size: details of a named product are looked up before they are stated, also when they are only part of the request, and a name the model doesn't recognize is searched, never declared not to exist. Light's "say what you don't know" became "look it up with your tools; without them, say so". Qwen 4 on Light went from 16 of 18 searched to 35 of 36 over two runs; on Standard from 17 of 18 to 18 of 18.
