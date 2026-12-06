@@ -58,6 +58,58 @@ describe('useFollowScroll', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' });
   });
 
+  it('lets go at the first small scroll up while a reply streams, instead of pulling the page back down', () => {
+    const { rerender } = render(<Page content={1} />);
+    const scroller = screen.getByTestId('scroller');
+    geometry(scroller, 600);
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('at-bottom').textContent).toBe('true');
+
+    // A gentle scroll: 8 pixels up, well inside the margin that counts as "near the bottom".
+    scroller.scrollTop = 592;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('at-bottom').textContent).toBe('false');
+    // The reply goes on: the page stays where the reader put it.
+    act(() => rerender(<Page content={2} />));
+    expect(scroller.scrollTop).toBe(592);
+    scroller.scrollTop = 580;
+    fireEvent.scroll(scroller);
+    act(() => rerender(<Page content={3} />));
+    expect(scroller.scrollTop).toBe(580);
+
+    // Scrolling back down to near the end takes the following up again.
+    scroller.scrollTop = 590;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('at-bottom').textContent).toBe('true');
+    act(() => rerender(<Page content={4} />));
+    expect(scroller.scrollTop).toBe(1000);
+  });
+
+  it('lets go at the wheel’s first step up, before the page has moved', () => {
+    const { rerender } = render(<Page content={1} />);
+    const scroller = screen.getByTestId('scroller');
+    geometry(scroller, 600);
+    fireEvent.scroll(scroller);
+    fireEvent.wheel(scroller, { deltaY: 3 });
+    expect(screen.getByTestId('at-bottom').textContent).toBe('true');
+    fireEvent.wheel(scroller, { deltaY: -3 });
+    expect(screen.getByTestId('at-bottom').textContent).toBe('false');
+    act(() => rerender(<Page content={2} />));
+    expect(scroller.scrollTop).toBe(600);
+  });
+
+  it('keeps following when the content shrinks and the scroll position falls with it', () => {
+    render(<Page content={1} />);
+    const scroller = screen.getByTestId('scroller');
+    geometry(scroller, 600);
+    fireEvent.scroll(scroller);
+    // A card above closed: 100 pixels less content, and the browser moved the position up to the new end.
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 900 });
+    scroller.scrollTop = 500;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('at-bottom').textContent).toBe('true');
+  });
+
   it('stays where the reader is when they scroll up on their own', () => {
     render(<Page content={1} />);
     const scroller = screen.getByTestId('scroller');

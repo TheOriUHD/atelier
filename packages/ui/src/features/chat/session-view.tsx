@@ -1,5 +1,5 @@
 /** Pieces the Chat and Code session pages share: the header, following the stream, the context meter and the built-in commands. */
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
   ArrowDown,
@@ -44,8 +44,13 @@ import type { SlashCommand } from './composer-menu.tsx';
 /** How long a smooth scroll to the bottom keeps the reader's own scroll events from ending the following. */
 const SMOOTH_MS = 700;
 
+/** This near the bottom, a reader who is scrolling down (or just arrived) is taken to be at it, and followed again. */
+const NEAR_BOTTOM_PX = 32;
+
 /**
- * Follows new content while the reader is at the bottom; stays put once they scroll up. `followSmooth` is for the
+ * Follows new content while the reader is at the bottom; stays put once they scroll up, by however little: a slow scroll
+ * up while a reply streams used to stay inside the "near the bottom" margin, so every new line pulled the page down
+ * again and the two fought, up and down. `followSmooth` is for the
  * moment a message is sent (and the arrow button): it brings the reader down to the new message with a scroll
  * animation instead of leaving them where they were.
  */
@@ -54,6 +59,8 @@ export function useFollowScroll(content: unknown) {
   const [atBottom, setAtBottom] = useState(true);
   // Until then the page scrolls to the bottom with an animation, and its scroll events aren't the reader's.
   const smoothUntil = useRef(0);
+  /** Where the scroll stood at the last scroll event, to tell which way this one went. */
+  const lastTop = useRef(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !atBottom) return;
@@ -61,6 +68,21 @@ export function useFollowScroll(content: unknown) {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     else el.scrollTop = el.scrollHeight;
   }, [content, atBottom]);
+  // The wheel (and a trackpad's two fingers) say which way the reader wants to go before the page has moved. Waiting for
+  // the scroll event is too late while a reply streams: the next line may have pulled the page down in between, and the
+  // reader's small step up is lost, again and again.
+  const wheeled = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || wheeled.current === el) return;
+    wheeled.current = el;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY >= 0 || e.ctrlKey || el.scrollHeight - el.clientHeight <= 1) return;
+      smoothUntil.current = 0;
+      setAtBottom(false);
+    };
+    el.addEventListener('wheel', onWheel, { passive: true });
+  });
   return {
     ref,
     atBottom,
@@ -73,9 +95,14 @@ export function useFollowScroll(content: unknown) {
       if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     },
     onScroll: (e: UIEvent<HTMLElement>) => {
-      if (Date.now() < smoothUntil.current) return;
       const el = e.currentTarget;
-      setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 32);
+      const up = el.scrollTop < lastTop.current - 0.5;
+      lastTop.current = el.scrollTop;
+      if (Date.now() < smoothUntil.current) return;
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+      // Up and no longer at the very end: the reader moved, and is left alone until they come back down. (Content that
+      // shrinks also lowers the scroll position, but leaves it at the end.) Following never scrolls up by itself.
+      setAtBottom(up ? below <= 1 : below < NEAR_BOTTOM_PX);
     },
   };
 }
