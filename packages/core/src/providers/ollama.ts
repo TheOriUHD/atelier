@@ -412,6 +412,15 @@ export function createOllamaAdapter(instance: ProviderInstance, deps: AdapterDep
       return toListed(modelId, info, num(tag.size));
     },
 
+    async modelsStamp(signal) {
+      const tags = await requestJson(deps, instance, url('/api/tags'), { headers: headers(), ...(signal ? { signal } : {}) });
+      return arr(rec(tags).models)
+        .map(rec)
+        .map((m) => `${str(m.name) ?? str(m.model) ?? ''}@${str(m.digest) ?? ''}@${str(m.modified_at) ?? ''}@${num(m.size) ?? ''}`)
+        .sort()
+        .join('\n');
+    },
+
     health(signal) {
       return probe(deps, instance, url('/api/version'), headers(), signal, async (res, latencyMs) => {
         if (!res.ok) return null;

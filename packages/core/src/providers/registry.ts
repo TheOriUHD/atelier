@@ -64,12 +64,50 @@ export interface RegistryDeps {
 const HEALTH_TIMEOUT_MS = 6_000;
 /** How long a subscription's allowance reading is shown before it is asked for again. */
 const PLAN_USAGE_TTL_MS = 30_000;
+/** How often the registry looks for providers whose next look is due (`watch`). */
+const WATCH_TICK_MS = 5_000;
+/** A server on this network is asked this often: a look costs it nothing, and its models change when someone pulls one. */
+const LOCAL_CHECK_MS = 30_000;
+/** A hosted provider is asked this often while it answers. */
+const HOSTED_CHECK_MS = 5 * 60_000;
+/** A provider that can't be reached is asked again this soon, so it is back within seconds of answering again. */
+const DOWN_CHECK_MS = 10_000;
+/** One that has been away longer than `LONG_DOWN_MS` (a computer that is switched off) is asked this often. */
+const LONG_DOWN_CHECK_MS = 30_000;
+const LONG_DOWN_MS = 5 * 60_000;
+/** One failed look at a provider that answered until now is tried again after this long before it counts as away. */
+const CONFIRM_DOWN_MS = 2_000;
+/** Where each person signs in for themselves, a failed check says "not signed in", not "unreachable": its models stay listed. */
+const SIGN_IN_TYPES: ReadonlySet<string> = new Set(['chatgpt', 'copilot', 'claude-code']);
+
+/** Whether `baseUrl` is on this computer or its network (a model server someone runs themselves). */
+function onLocalNetwork(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname;
+    return host === 'localhost' || host === '[::1]' || !host.includes('.') || /\.(local|lan|home|internal)$/.test(host) || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+/** What of a status people are told about: a look that changed none of it needs no announcement. */
+const statusKey = (s: ProviderStatus | undefined): string => (s ? JSON.stringify([s.ok, s.error ?? null, s.version ?? null, s.modelCount, s.warnings]) : '');
 /** Listing models may ask the server about each one in turn. */
 const DISCOVERY_TIMEOUT_MS = 15_000;
 
-/** Why a health check or model listing that threw failed, in words: a timeout names the server's address. */
+/** Why a health check or model listing that threw failed, in words: a timeout or a failed connection names the server's address. */
 function checkError(error: unknown, baseUrl: string, timeoutMs: number): string {
   if (isAbortError(error)) return noAnswerError(baseUrl, timeoutMs);
+  // What fetch says when no connection could be made at all ("fetch failed") tells a person nothing.
+  if (error instanceof TypeError && /fetch failed|failed to fetch|network/i.test(error.message)) {
+    let where = baseUrl;
+    try {
+      where = new URL(baseUrl).host;
+    } catch {
+      // Not an address: said as it was typed.
+    }
+    return `Couldn’t connect to ${where}. It may be switched off, or the network between here and there is down.`;
+  }
   return error instanceof Error ? error.message : 'Unreachable';
 }
 
@@ -125,6 +163,12 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
   private reported = new Map<string, { parallel?: number; modelsAtOnce?: number }>();
   /** Personal providers whose computer lent them at the last look, to discover one again when it comes back. */
   private reachable = new Set<string>();
+  /** What each provider's server said its model list was at the last discovery (`modelsStamp`), to notice a new one cheaply. */
+  private stamps = new Map<string, string>();
+  /** Since when each provider that can't be reached has been away. */
+  private downSince = new Map<string, number>();
+  /** The look at each provider that is under way, so two askers share one. */
+  private looking = new Map<string, Promise<{ status: boolean; models: boolean }>>();
 
   constructor(private readonly deps: RegistryDeps) {
     super();
@@ -252,8 +296,10 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
       const config = parsed && enabled.has(parsed.providerId) ? this.providers.find((p) => p.id === parsed.providerId) : undefined;
       return config && parsed ? [{ ...fallbackModel(config, parsed.modelId), manual: true }] : [];
     });
+    const away = new Set(this.providers.filter((p) => this.unreachable(p)).map((p) => p.id));
     return [...reported, ...manual]
       .map((m) => this.configured(m))
+      .map((m) => (away.has(m.providerId) ? { ...m, available: false } : m))
       .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.order - b.order || a.displayName.localeCompare(b.displayName));
   }
 
@@ -292,6 +338,8 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     if (!config.enabled) throw new ModelUnavailableError(`${config.name} is disabled.`);
     const info = await this.sharedInfo(config, parsed.modelId);
     if (await this.hiddenFrom(info, userId)) throw new ModelHiddenError(ref);
+    // A request is the moment its provider's state matters: a look that is due happens beside it, never before it.
+    void this.recheck({ soon: true, id: config.id }).catch(() => undefined);
     // Where each person signs in for themselves (Claude Plan), the request runs under this person's sign-in.
     const shared = await this.adapterFor(config);
     const adapter = shared.forUser ? this.personAdapter(config.id, shared, userId ?? null) : shared;
@@ -317,7 +365,8 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
 
   /** Shared models only: a person's own are nobody's fallback. */
   async firstAvailable(): Promise<string | undefined> {
-    return (await this.listModels()).find((m) => !m.hidden)?.ref;
+    const visible = (await this.listModels()).filter((m) => !m.hidden);
+    return (visible.find((m) => m.available !== false) ?? visible[0])?.ref;
   }
 
   // ------------------------------------------------------------- health
@@ -348,6 +397,8 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
       if (current.has(id)) continue;
       this.adapters.delete(id);
       this.statuses.delete(id);
+      this.stamps.delete(id);
+      this.downSince.delete(id);
     }
     const removed = [...this.known.keys()].some((id) => !current.has(id));
     const overridesKey = JSON.stringify(this.deps.settings.effective.models);
@@ -397,10 +448,12 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     return this.statusList();
   }
 
-  private async refreshOne(config: ProviderConfig, personal?: PersonalRow): Promise<void> {
+  /** Asks one provider for its health and its models; true when its stored models changed. */
+  private async refreshOne(config: ProviderConfig, personal?: PersonalRow): Promise<boolean> {
     const adapter = await this.adapterFor(config, personal);
     this.reported.delete(config.id);
     let timeoutMs = HEALTH_TIMEOUT_MS;
+    let stored = false;
     try {
       const health = await adapter.health(AbortSignal.timeout(timeoutMs));
       let models: DiscoveredModel[] = [];
@@ -408,9 +461,12 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
         timeoutMs = DISCOVERY_TIMEOUT_MS;
         const signal = AbortSignal.timeout(timeoutMs);
         models = await adapter.listModels(signal);
-        await this.storeModels(config.id, models);
+        stored = await this.storeModels(config.id, models);
         const reported = await adapter.serverLimits?.(signal).catch(() => undefined);
         if (reported) this.reported.set(config.id, reported);
+        const stamp = await adapter.modelsStamp?.(signal).catch(() => undefined);
+        if (stamp === undefined) this.stamps.delete(config.id);
+        else this.stamps.set(config.id, stamp);
       }
       this.statuses.set(config.id, { ...health, providerId: config.id, modelCount: models.length, checkedAt: Date.now() });
     } catch (error) {
@@ -424,6 +480,95 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
         checkedAt: Date.now(),
       });
     }
+    if (this.statuses.get(config.id)?.ok) this.downSince.delete(config.id);
+    else if (!this.downSince.has(config.id)) this.downSince.set(config.id, Date.now());
+    return stored;
+  }
+
+  // ------------------------------------------------- looking again, unasked
+
+  /**
+   * Whether the last look could not reach the provider, so its models can't answer now. Never where each person signs in
+   * for themselves: there a failed check is about one sign-in, and hiding the models would lock everyone else out.
+   */
+  private unreachable(config: ProviderConfig): boolean {
+    if (!config.enabled || SIGN_IN_TYPES.has(config.type)) return false;
+    const status = this.statuses.get(config.id);
+    return !!status && status.checkedAt > 0 && !status.ok;
+  }
+
+  /** Whether it is time to look at `config` again; `soon` when someone is about to use it or is reading the list. */
+  private due(config: ProviderConfig, now: number, soon: boolean): boolean {
+    const status = this.statuses.get(config.id);
+    // The first look belongs to the sync that follows every settings change.
+    if (!config.enabled || !status || status.checkedAt === 0) return false;
+    const age = now - status.checkedAt;
+    if (!status.ok) {
+      if (SIGN_IN_TYPES.has(config.type)) return age >= 60_000;
+      const away = now - (this.downSince.get(config.id) ?? now);
+      return age >= (soon ? DOWN_CHECK_MS / 3 : away < LONG_DOWN_MS ? DOWN_CHECK_MS : LONG_DOWN_CHECK_MS);
+    }
+    if (SIGN_IN_TYPES.has(config.type)) return false;
+    const every = config.type === 'ollama' || config.type === 'llamacpp' || onLocalNetwork(config.baseUrl) ? LOCAL_CHECK_MS : HOSTED_CHECK_MS;
+    return age >= (soon ? every / 3 : every);
+  }
+
+  /**
+   * Looks again at the providers whose look is due, and tells the windows only what changed: a provider that went away
+   * or came back, a model that was added or removed. Nobody has to press Test connection for that.
+   */
+  async recheck(options: { soon?: boolean; id?: string } = {}): Promise<void> {
+    const now = Date.now();
+    const due = this.providers.filter((p) => (!options.id || p.id === options.id) && this.due(p, now, options.soon ?? false));
+    if (due.length === 0) return;
+    const changed = await Promise.all(due.map((p) => this.look(p)));
+    if (changed.some((c) => c.status)) this.emit('status', this.statusList());
+    if (changed.some((c) => c.models)) this.emit('models', await this.listModels());
+  }
+
+  /** `recheck` on a timer while `active()` (someone is connected); returns how to stop it. */
+  watch(active: () => boolean = () => true): () => void {
+    const timer = setInterval(() => {
+      if (active()) void this.recheck().catch(() => undefined);
+    }, WATCH_TICK_MS);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
+
+  private look(config: ProviderConfig): Promise<{ status: boolean; models: boolean }> {
+    const running = this.looking.get(config.id);
+    if (running) return running;
+    const run = this.lookOnce(config).finally(() => this.looking.delete(config.id));
+    this.looking.set(config.id, run);
+    return run;
+  }
+
+  private async lookOnce(config: ProviderConfig): Promise<{ status: boolean; models: boolean }> {
+    const before = this.statuses.get(config.id);
+    const wasOk = before?.ok === true;
+    const adapter = await this.adapterFor(config);
+    const stamp = this.stamps.get(config.id);
+    if (before && wasOk && adapter.modelsStamp && stamp !== undefined) {
+      // A server that can say cheaply whether its list changed is only asked for all of it when it did.
+      try {
+        const health = await adapter.health(AbortSignal.timeout(HEALTH_TIMEOUT_MS));
+        if (health.ok && (await adapter.modelsStamp(AbortSignal.timeout(HEALTH_TIMEOUT_MS))) === stamp) {
+          const next = { ...health, providerId: config.id, modelCount: before.modelCount, checkedAt: Date.now() };
+          this.statuses.set(config.id, next);
+          return { status: statusKey(before) !== statusKey(next), models: false };
+        }
+      } catch {
+        // The full look below says what is wrong.
+      }
+    }
+    let stored = await this.refreshOne(config);
+    if (wasOk && !this.statuses.get(config.id)?.ok) {
+      // One request that failed is not an outage: a provider that answered until now is asked once more first.
+      await new Promise((resolve) => setTimeout(resolve, CONFIRM_DOWN_MS));
+      stored = (await this.refreshOne(config)) || stored;
+    }
+    const after = this.statuses.get(config.id);
+    return { status: statusKey(before) !== statusKey(after), models: stored || wasOk !== (after?.ok === true) };
   }
 
   private async storeModel(providerId: string, model: DiscoveredModel): Promise<void> {
@@ -431,12 +576,18 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
     await this.deps.db.insert(modelCache).values({ providerId, modelId: model.modelId, info: model as unknown as Record<string, unknown>, discoveredAt: Date.now() });
   }
 
-  private async storeModels(providerId: string, models: DiscoveredModel[]): Promise<void> {
+  /** Replaces a provider's discovered models; false, and nothing written, when they are the ones already stored. */
+  private async storeModels(providerId: string, models: DiscoveredModel[]): Promise<boolean> {
+    const rows = await this.deps.db.select().from(modelCache).where(eq(modelCache.providerId, providerId)).all();
+    const byId = (list: { modelId: string }[]) => [...list].sort((a, b) => a.modelId.localeCompare(b.modelId));
+    // Through JSON first, as the stored ones went: a field that is `undefined` here is absent there.
+    if (JSON.stringify(byId(rows.map((r) => r.info as unknown as DiscoveredModel))) === JSON.stringify(byId(models))) return false;
     const now = Date.now();
     await this.deps.db.delete(modelCache).where(eq(modelCache.providerId, providerId));
     for (const m of models) {
       await this.deps.db.insert(modelCache).values({ providerId, modelId: m.modelId, info: m as unknown as Record<string, unknown>, discoveredAt: now });
     }
+    return true;
   }
 
   // ------------------------------------------------------- for image providers on the same GPU

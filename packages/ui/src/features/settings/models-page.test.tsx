@@ -11,7 +11,7 @@ vi.mock('../../lib/rpc.ts', async (importOriginal) => {
   return { ...(await importOriginal<object>()), rpc: () => fakeRpc };
 });
 
-it('opens a compact library and lets admins search, page, and enable catalog models', async () => {
+it('opens a compact library and lets admins search, show more, and enable catalog models', async () => {
   const models = Array.from({ length: 105 }, (_, i) => model('router', `model-${String(i).padStart(3, '0')}`, { hidden: true }));
   resetBackend({
     'settings.get': () => snapshot({ providers: [{ id: 'router', name: 'OpenRouter', type: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1', enabled: true, headers: {} }] }),
@@ -24,8 +24,15 @@ it('opens a compact library and lets admins search, page, and enable catalog mod
   fireEvent.click(screen.getByRole('button', { name: 'Browse catalog' }));
   const table = screen.getByRole('table', { name: 'OpenRouter' });
   expect(within(table).getAllByRole('row')).toHaveLength(21);
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  // More rows come under the ones already there, so the page keeps its place.
+  fireEvent.click(screen.getByRole('button', { name: 'Show 20 more' }));
+  expect(screen.getByLabelText('Display name for model-000')).toBeTruthy();
   expect(screen.getByLabelText('Display name for model-020')).toBeTruthy();
+  expect(within(table).getAllByRole('row')).toHaveLength(41);
+  fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+  expect(within(table).getAllByRole('row')).toHaveLength(106);
+  fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+  expect(within(table).getAllByRole('row')).toHaveLength(21);
   fireEvent.change(screen.getByRole('textbox', { name: 'Search OpenRouter models' }), { target: { value: 'model-104' } });
   expect(within(table).getAllByRole('row')).toHaveLength(2);
   fireEvent.click(screen.getByRole('switch', { name: 'Show model-104 in the model picker' }));
@@ -146,4 +153,38 @@ it('keeps the plain label for a server that sends no calculation state', async (
   renderPage();
   const label = await screen.findByText('Not calculated');
   expect(label.getAttribute('title')).toContain('update it to see the reason');
+});
+
+it('sets a provider that can’t be reached aside, out of Calculate all, with a way to check it now', async () => {
+  const PC = { id: 'pc', name: 'Ollama PC', type: 'ollama' as const, baseUrl: 'http://192.168.20.236:11434', enabled: true, headers: {}, vramGiB: 16 };
+  const AWAY = model('pc', 'away', { available: false, calculation: { state: 'too-large', detail: 'Too large.' } });
+  const down: ProviderStatus = { ...status('pc', false), checkedAt: 5, error: 'Couldn’t connect to 192.168.20.236:11434.' };
+  let back = false;
+  resetBackend({
+    'settings.get': () => snapshot({ providers: [GPU, PC] }),
+    'models.list': () => [FITS, back ? { ...AWAY, available: undefined } : AWAY],
+    'providers.status': () => [status('gpu'), back ? status('pc') : down],
+    'providers.refresh': ({ id }: { id?: string }) => {
+      if (id === 'pc') back = true;
+      return [status('gpu'), back ? status('pc') : down];
+    },
+  });
+  renderPage();
+  const aside = await screen.findByRole('region', { name: 'Unavailable providers' });
+  expect(within(aside).getByText('Ollama PC')).toBeTruthy();
+  expect(within(aside).getByText('Couldn’t connect to 192.168.20.236:11434.')).toBeTruthy();
+  // Its models are folded away, and the reachable provider keeps its table.
+  expect(screen.queryByRole('table', { name: 'Ollama PC' })).toBeNull();
+  expect(screen.getByRole('table', { name: 'GPU' })).toBeTruthy();
+  fireEvent.click(within(aside).getByRole('button', { name: 'Show its model' }));
+  expect(within(aside).getByRole('table', { name: 'Ollama PC' })).toBeTruthy();
+
+  // Calculate all counts the models that can answer; the one that is away is named, not counted as a failure of its own.
+  fireEvent.click(screen.getByRole('button', { name: 'Calculate all' }));
+  expect(await screen.findByText('Calculated 1 of 1 models')).toBeTruthy();
+
+  fireEvent.click(within(aside).getByRole('button', { name: 'Check now' }));
+  expect(await screen.findByText('Ollama PC is back')).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Unavailable providers' })).toBeNull());
+  expect(screen.getByRole('table', { name: 'Ollama PC' })).toBeTruthy();
 });

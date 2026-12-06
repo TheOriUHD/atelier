@@ -50,3 +50,32 @@ describe('the model picker remembers the last model', () => {
     expect(callsTo('prefs.set')).toEqual([]);
   });
 });
+
+describe('a provider that can’t be reached', () => {
+  it('offers none of its models, except the one the conversation is on', async () => {
+    const away = { available: false };
+    const current = { ...model('pc', 'current'), ...away };
+    const other = { ...model('pc', 'other'), ...away };
+    resetBackend({
+      'settings.get': () => snapshot({ providers: [{ id: 'fake', name: 'Fake', type: 'ollama', baseUrl: 'http://localhost:11434', enabled: true, headers: {} }, { id: 'pc', name: 'Ollama PC', type: 'ollama', baseUrl: 'http://192.168.20.236:11434', enabled: true, headers: {} }] }),
+      'models.list': () => [B, current, other],
+      'prefs.get': () => defaultUserPrefs(),
+    });
+    function Current() {
+      const [open, setOpen] = useState(false);
+      return <ModelPicker model={current} mode="chat" effort={null} onModelChange={() => {}} onEffortChange={() => {}} open={open} onOpenChange={setOpen} />;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })}>
+        <TooltipProvider>
+          <Current />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /current/ }));
+    expect(await screen.findByRole('menuitemradio', { name: /beta/ })).toBeTruthy();
+    // Still shown, so the picker says what is chosen and why it may not answer.
+    expect(screen.getByRole('menuitemradio', { name: /current/ }).textContent).toContain('can’t be reached');
+    expect(screen.queryByRole('menuitemradio', { name: /other/ })).toBeNull();
+  });
+});

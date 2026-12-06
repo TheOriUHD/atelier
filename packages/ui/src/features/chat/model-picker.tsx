@@ -86,7 +86,7 @@ export interface ModelMenuProps {
 
 /** The composer's model list: the visible models by provider, or a way to add a provider when there are none. */
 export function ModelMenu({ value, label, onChange, automatic, 'aria-label': ariaLabel, disabled, align = 'end', open, onOpenChange }: ModelMenuProps) {
-  const groups = useModelGroups();
+  const groups = useModelGroups(value);
   const { account } = useAccount();
   const openSettings = useOpenSettings();
   const select = (next: string) => onChange(next === AUTOMATIC ? null : next);

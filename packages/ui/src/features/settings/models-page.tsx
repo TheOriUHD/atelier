@@ -18,9 +18,9 @@ import {
   toast,
 } from '../../components/ui/index.ts';
 import { useOpenSettings } from '../../app/navigation.ts';
-import { keys, useModels, useSetSetting, useSettings } from '../../lib/queries.ts';
+import { keys, useModels, useProviderStatus, useSetSetting, useSettings } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
-import { formatTokens } from '../chat/models.ts';
+import { formatTokens, providerAway } from '../chat/models.ts';
 import { calculationDetail, calculationLabel, describeCalculation, summarizeCalculation } from './models-calculation.ts';
 import { ModelOverridesDialog } from './model-overrides-dialog.tsx';
 import { isUnavailable, ModelSelect } from './model-select.tsx';
@@ -44,6 +44,18 @@ export function ModelsPage() {
     for (const p of settings?.providers ?? []) if (p.enabled && !byProvider.has(p.id)) byProvider.set(p.id, []);
     return [...byProvider];
   }, [models, settings?.providers]);
+  // A provider that can't be reached now: its models are set aside below, out of the pickers and out of Calculate all,
+  // until it answers again. The server marks its models; one that lists none is judged by its last check.
+  const { data: statuses } = useProviderStatus();
+  const isAway = ([providerId, group]: [string, ModelInfo[]]) => {
+    const discovered = group.filter((m) => !m.manual);
+    if (discovered.length > 0) return discovered.every(providerAway);
+    const status = statuses?.find((s) => s.providerId === providerId);
+    const type = settings?.providers.find((p) => p.id === providerId)?.type;
+    return !!status && status.checkedAt > 0 && !status.ok && type !== 'chatgpt' && type !== 'copilot' && type !== 'claude-code';
+  };
+  const reachable = groups.filter((g) => !isAway(g));
+  const away = groups.filter(isAway);
   const visible = models.filter((m) => !m.hidden);
   const list = settingEntry('models.list');
   const qc = useQueryClient();
@@ -56,7 +68,7 @@ export function ModelsPage() {
       await qc.invalidateQueries({ queryKey: keys.models });
       await qc.invalidateQueries({ queryKey: keys.providers });
       const offline = statuses.filter((status) => !status.ok).map((status) => providerNames.get(status.providerId) ?? status.providerId);
-      const summary = summarizeCalculation(fresh.filter((m) => !m.personal), (settings?.providers ?? []).some((p) => p.enabled && p.vramGiB !== undefined), offline);
+      const summary = summarizeCalculation(fresh.filter((m) => !m.personal && !providerAway(m)), (settings?.providers ?? []).some((p) => p.enabled && p.vramGiB !== undefined), offline);
       toast[summary.tone](summary.title, { description: summary.description });
     } catch (error) {
       toast.error(describeError(error).message);
@@ -85,13 +97,24 @@ export function ModelsPage() {
           providerNames={providerNames}
         />
       </SettingsSection>
-      <SettingsSection id="models.list" title={list.label} description={list.description} action={<Button size="sm" variant="ghost" leadingIcon={Calculator} loading={calculating} disabled={groups.length === 0} onClick={() => void calculateAll()}>Calculate all</Button>}>
+      <SettingsSection id="models.list" title={list.label} description={list.description} action={<Button size="sm" variant="ghost" leadingIcon={Calculator} loading={calculating} disabled={reachable.length === 0} onClick={() => void calculateAll()}>Calculate all</Button>}>
         {groups.length === 0 ? (
           <EmptyModels />
         ) : (
-          groups.map(([providerId, group]) => (
+          reachable.map(([providerId, group]) => (
             <ModelTable key={providerId} providerId={providerId} label={providerNames.get(providerId) ?? providerId} models={group} />
           ))
+        )}
+        {away.length > 0 && (
+          <section aria-label="Unavailable providers" className={reachable.length > 0 ? 'mt-6' : undefined}>
+            <h3 className="text-body-strong text-fg">Unavailable</h3>
+            <p className="mt-1 mb-3 text-footnote text-fg-muted">
+              Atelier can’t reach {away.length === 1 ? 'this provider' : 'these providers'} right now, so nobody is offered {away.length === 1 ? 'its' : 'their'} models. It keeps trying, and they are back by themselves within seconds of the provider answering again.
+            </p>
+            {away.map(([providerId, group]) => (
+              <AwayProvider key={providerId} providerId={providerId} label={providerNames.get(providerId) ?? providerId} models={group} error={statuses?.find((s) => s.providerId === providerId)?.error} />
+            ))}
+          </section>
         )}
       </SettingsSection>
       <SettingsSection
@@ -149,34 +172,86 @@ function ModelSelectRow({
   );
 }
 
+/** A provider that can't be reached: one line that says why, with its models folded away until someone asks for them. */
+function AwayProvider({ providerId, label, models, error }: { providerId: string; label: string; models: ModelInfo[]; error: string | undefined }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      const status = (await rpc().call('providers.refresh', { id: providerId })).find((s) => s.providerId === providerId);
+      await qc.invalidateQueries({ queryKey: keys.models });
+      await qc.invalidateQueries({ queryKey: keys.providers });
+      if (status?.ok) toast.success(`${label} is back`);
+      else toast.warning(`${label} still can’t be reached`, { description: status?.error });
+    } catch (e) {
+      toast.error(describeError(e).message);
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <div className="mb-3 rounded-xl border border-line last:mb-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="min-w-0">
+          <h4 className="flex items-center gap-2 text-body-strong text-fg">
+            {label}
+            <Badge tone="warning">Unreachable</Badge>
+          </h4>
+          <p className="mt-0.5 text-footnote text-fg-muted">{error ?? 'It didn’t answer the last check.'}</p>
+        </div>
+        <div className="flex items-center gap-1">
+          {models.length > 0 && (
+            <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? 'Hide models' : `Show ${models.length === 1 ? 'its model' : `its ${models.length} models`}`}
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" loading={checking} onClick={() => void check()}>
+            Check now
+          </Button>
+        </div>
+      </div>
+      {open && (
+        <div className="border-t border-line-subtle p-4">
+          <ModelTable providerId={providerId} label={label} models={models} bare />
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Narrow screens keep the columns readable and scroll the table sideways.
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_132px_216px_32px_44px_32px] items-center gap-x-3 max-md:min-w-160';
 
-function ModelTable({ providerId, label, models }: { providerId: string; label: string; models: ModelInfo[] }) {
+/** How many rows a provider's table starts with, and how many Show more adds. */
+const ROWS_STEP = 20;
+
+function ModelTable({ providerId, label, models, bare }: { providerId: string; label: string; models: ModelInfo[]; bare?: boolean }) {
   const { settings } = useSettings();
   const [catalog, setCatalog] = useState(false);
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
+  // Rows are added below the ones already there, never swapped for others: the page keeps its place while someone reads on.
+  const [rows, setRows] = useState(ROWS_STEP);
   const enabled = (model: ModelInfo) => !(settings?.models.overrides[model.ref]?.hidden ?? model.hidden);
   const active = models.filter(enabled);
   const query = search.trim().toLowerCase();
   const matches = (catalog ? models : active).filter((model) => !query || `${model.displayName} ${model.modelId}`.toLowerCase().includes(query));
-  const pageSize = 20;
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
-  const shown = matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const shown = matches.slice(0, rows);
+  const left = matches.length - shown.length;
   return (
-    <div className="mb-6 rounded-xl border border-line p-4 last:mb-0">
+    <div className={bare ? undefined : 'mb-6 rounded-xl border border-line p-4 last:mb-0'}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-body-strong text-fg">{label}</h3>
           <p className="text-footnote text-fg-muted">{active.length} enabled · {models.length} available</p>
         </div>
         <div className="flex items-center gap-1 rounded-lg bg-fill-ghost-hover p-1" role="group" aria-label={`${label} model view`}>
-          <Button size="sm" variant={catalog ? 'ghost' : 'secondary'} aria-pressed={!catalog} onClick={() => { setCatalog(false); setPage(0); }}>Enabled</Button>
-          <Button size="sm" variant={catalog ? 'secondary' : 'ghost'} aria-pressed={catalog} onClick={() => { setCatalog(true); setPage(0); }}>Browse catalog</Button>
+          <Button size="sm" variant={catalog ? 'ghost' : 'secondary'} aria-pressed={!catalog} onClick={() => { setCatalog(false); setRows(ROWS_STEP); }}>Enabled</Button>
+          <Button size="sm" variant={catalog ? 'secondary' : 'ghost'} aria-pressed={catalog} onClick={() => { setCatalog(true); setRows(ROWS_STEP); }}>Browse catalog</Button>
         </div>
       </div>
-      <TextField aria-label={`Search ${label} models`} placeholder="Search models by name or id…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} className="mb-3" />
+      <TextField aria-label={`Search ${label} models`} placeholder="Search models by name or id…" value={search} onChange={(event) => { setSearch(event.target.value); setRows(ROWS_STEP); }} className="mb-3" />
       {catalog && <p className="mb-3 text-footnote text-fg-muted">Choose which models appear in the picker. This library is shared across this installation.</p>}
       {matches.length === 0 && <div className="py-6 text-center text-body text-fg-muted">{query ? 'No matching models.' : catalog ? 'No models discovered yet.' : 'Your model library is empty. Browse the catalog to enable a model.'}</div>}
       <div role="table" aria-label={label} className="max-md:overflow-x-auto">
@@ -202,13 +277,18 @@ function ModelTable({ providerId, label, models }: { providerId: string; label: 
           <ModelRow key={m.ref} model={m} />
         ))}
       </div>
-      {matches.length > pageSize && <div className="mt-3 flex items-center justify-between gap-3 text-footnote text-fg-muted">
-        <span>{currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, matches.length)} of {matches.length}</span>
-        <div className="flex gap-1">
-          <Button size="sm" variant="ghost" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button>
-          <Button size="sm" variant="ghost" disabled={(currentPage + 1) * pageSize >= matches.length} onClick={() => setPage(currentPage + 1)}>Next</Button>
+      {matches.length > ROWS_STEP && (
+        <div className="mt-3 flex items-center justify-between gap-3 text-footnote text-fg-muted">
+          <span>
+            {left > 0 ? `Showing ${shown.length} of ${matches.length}` : `All ${matches.length} shown`}
+          </span>
+          <div className="flex gap-1">
+            {left > 0 && <Button size="sm" variant="ghost" onClick={() => setRows(rows + ROWS_STEP)}>Show {Math.min(ROWS_STEP, left)} more</Button>}
+            {left > ROWS_STEP && <Button size="sm" variant="ghost" onClick={() => setRows(matches.length)}>Show all</Button>}
+            {left === 0 && <Button size="sm" variant="ghost" onClick={() => setRows(ROWS_STEP)}>Show fewer</Button>}
+          </div>
         </div>
-      </div>}
+      )}
       <AddModelById providerId={providerId} label={label} models={models} />
     </div>
   );

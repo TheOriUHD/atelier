@@ -25,7 +25,7 @@ export async function defaultCodeModel(rpc: RpcClient<AppContract>, models: Mode
   const [prefs, settings] = await Promise.all([rpc.call('prefs.get', {}).catch(() => null), rpc.call('settings.get', {}).catch(() => null)]);
   const preferred = prefs?.models?.code;
   const system = settings ? defaultModelFor(settings.effective as Pick<Settings, 'models'>, 'code') : undefined;
-  return visible.find((m) => m.ref === preferred && m.available !== false) ?? visible.find((m) => m.ref === system) ?? visible.find((m) => !m.personal) ?? visible[0];
+  return visible.find((m) => m.ref === preferred && m.available !== false) ?? visible.find((m) => m.ref === system && m.available !== false) ?? visible.find((m) => !m.personal && m.available !== false) ?? visible.find((m) => m.ref === system) ?? visible.find((m) => !m.personal) ?? visible[0];
 }
 
 /** A model the person typed: its ref, its id or a part of its name. */

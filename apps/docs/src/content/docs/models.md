@@ -79,7 +79,7 @@ available" and has:
 
 - **Enabled** lists the visible ones. **Browse catalog** lists everything the provider reported, hidden ones included;
   turning on **Visible** adds a model to the Enabled list.
-- A search box and 20 models per page.
+- A search box and the first 20 models; **Show 20 more** and **Show all** add rows under them.
 - **Add model by id**: for a model the provider does not report (a router's `glm-5.3-flash-free`, say). Enter the id the
   provider uses, without spaces; an id already in the list is refused. Its ⋯ menu has **Remove**; models the provider
   reports can only be hidden.

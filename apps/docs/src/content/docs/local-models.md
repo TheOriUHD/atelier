@@ -30,8 +30,8 @@ your own computer, see [Your computer's models on a server](#your-computers-mode
 
 Install Ollama and pull a model with `ollama pull`. Atelier finds the running server and lists it under **Settings › Admin ›
 Providers** as something to **Set up**, or choose **Add provider › Ollama**. Atelier reads the model list when it starts, when
-the provider's settings change and when you choose **Test connection** in the provider's ⋯ menu, so use that after you pull
-another model.
+the provider's settings change, and by itself about every 30 seconds while someone is signed in, so a model you pull
+appears without anything to press. **Test connection** in the provider's ⋯ menu reads it at once.
 
 ### How Atelier lists models
 

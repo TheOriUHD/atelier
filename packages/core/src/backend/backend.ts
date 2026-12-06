@@ -953,6 +953,9 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   };
   imageRegistry.on('models', (m) => sendImageModels(async () => m, () => true));
   imageRegistry.on('personalModels', (userId) => sendImageModels(() => imageRegistry.listModels(), (c) => c.auth?.user.id === userId));
+  // Providers are looked at again by themselves while someone is signed in: one that went away leaves the pickers, one
+  // that came back or got a new model shows it, without an admin pressing Test connection.
+  const stopWatchingProviders = registry.watch(() => [...connections].some((c) => c.auth));
   const syncProviders = () => {
     void registry.syncWithSettings().catch((e: unknown) => platform.logger.error('provider refresh failed', e));
     void imageRegistry.syncWithSettings().catch((e: unknown) => platform.logger.error('image provider refresh failed', e));
@@ -3039,7 +3042,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       return { ok: true as const };
     },
     'providers.refresh': ({ id }) => registry.refresh(id),
-    'models.list': async (_input, ctx) => modelsFor(ctx.connection(), await registry.listModels(me(ctx).id)),
+    'models.list': async (_input, ctx) => {
+      // Someone is reading the list (a window opened, a picker asked again): a look that is nearly due happens now.
+      void registry.recheck({ soon: true }).catch(() => undefined);
+      return modelsFor(ctx.connection(), await registry.listModels(me(ctx).id));
+    },
     'models.probeTools': ({ ref }) => registry.probeTools(ref),
     'models.calculate': ({ ref }) => registry.calculate(ref),
 
@@ -4256,6 +4263,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
     async dispose(options) {
       autoUpdate?.stop();
+      stopWatchingProviders();
       await stopSharing();
       clearInterval(cleanupTimer);
       await audit.idle();

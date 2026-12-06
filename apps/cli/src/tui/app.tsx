@@ -475,8 +475,9 @@ export function App(props: AppProps) {
     const close = () => setOverlay(null);
     if (overlay.kind === 'model') {
       const items: PickItem<ModelInfo>[] = models
-        .filter((m) => !m.hidden)
-        .map((m) => ({ value: m, label: m.displayName, ...(m.available === false ? { hint: 'its computer is away' } : {}), group: m.personal ? 'Your models' : m.providerId, current: m.ref === model?.ref }));
+        // A provider that can't be reached is left out until it answers again; a person's own computer that is away stays, marked.
+        .filter((m) => !m.hidden && (m.available !== false || !!m.personal || m.ref === model?.ref))
+        .map((m) => ({ value: m, label: m.displayName, ...(m.available === false ? { hint: m.personal ? 'its computer is away' : 'its provider can’t be reached' } : {}), group: m.personal ? 'Your models' : m.providerId, current: m.ref === model?.ref }));
       return <ListPicker paint={paint} title="Model" items={items} onCancel={close} onPick={(m) => (close(), void commandCtx.setModel(m).catch(fail))} />;
     }
     if (overlay.kind === 'effort') {

@@ -154,6 +154,8 @@ export function withImageLimits(
     },
     ...(adapter.countTokens ? { countTokens: async (request: Parameters<NonNullable<ProviderAdapter['countTokens']>>[0]) => adapter.countTokens!(await fit(request)) } : {}),
     ...(adapter.serverLimits ? { serverLimits: (signal?: AbortSignal) => adapter.serverLimits!(signal) } : {}),
+    ...(adapter.refreshModel ? { refreshModel: (modelId: string, signal?: AbortSignal) => adapter.refreshModel!(modelId, signal) } : {}),
+    ...(adapter.modelsStamp ? { modelsStamp: (signal?: AbortSignal) => adapter.modelsStamp!(signal) } : {}),
     ...(adapter.planUsage ? { planUsage: (signal?: AbortSignal) => adapter.planUsage!(signal) } : {}),
   };
   return wrapped;

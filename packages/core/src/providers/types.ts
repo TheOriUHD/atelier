@@ -118,6 +118,11 @@ export interface ProviderAdapter {
   /** One model again, discovered afresh (its size and metadata); null when the server no longer lists it. */
   refreshModel?(modelId: string, signal?: AbortSignal): Promise<ListedModel | null>;
   health(signal?: AbortSignal): Promise<HealthResult>;
+  /**
+   * A short text that changes when the server's model list does (a model pulled, removed or updated), from one cheap
+   * request. With it the registry asks for the whole list, which may cost a request per model, only after a change.
+   */
+  modelsStamp?(signal?: AbortSignal): Promise<string>;
   stream(request: ChatRequest): AsyncIterable<StreamEvent>;
   /** Exact input token count when the provider exposes one (Anthropic count_tokens, llama.cpp /tokenize). */
   countTokens?(request: Omit<ChatRequest, 'signal'> & { signal?: AbortSignal }): Promise<number>;

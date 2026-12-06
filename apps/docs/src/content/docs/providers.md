@@ -9,9 +9,12 @@ models the admin leaves visible, in the model picker (see [Models](/models/)).
 
 ![Settings › Admin › Providers, with a detected provider, a connected Ollama server and Add provider](/img/providers-2496.webp)
 
-Atelier checks every enabled provider when it starts and whenever you add, edit, enable or disable one, and again on
-**Test connection** in a provider's ⋯ menu or **Calculate all** on the Models page. After you pull a new model on a local
-server, use one of those to see it.
+Atelier checks every enabled provider when it starts and whenever you add, edit, enable or disable one. While someone is
+signed in it keeps looking by itself: a server on your computer or network every 30 seconds, a hosted provider every 5
+minutes, and one that can't be reached every 10 seconds (every 30 once it has been away for 5 minutes). A model you pull
+on a local server appears within half a minute, for everyone, with nothing to press. **Test connection** in a provider's
+⋯ menu and **Calculate all** on the Models page check at once. Providers each person signs in to themselves (ChatGPT Plan,
+Claude Plan, GitHub Copilot) are not polled.
 
 ## Add a provider
 
@@ -497,8 +500,13 @@ latency, number of models, for local servers its request limit, and the key's la
   defaults and aliases that name the provider's models stay in settings; a default that points at a removed model shows as
   "no longer available".
 
-If a provider is unreachable, its models stay in the picker from the last successful listing, and a conversation using one fails
-with a "Cannot reach…" message until the server is back.
+If a provider can't be reached (two checks in a row failed), its models leave every model picker until it answers again, so
+nobody starts a chat on a server that is off. New chats start on the next available model. A conversation that is already
+on one of its models keeps it, marked "Its provider can't be reached right now"; sending a message still tries, and fails
+with a "Cannot reach…" message while the server is away. The models, their settings and their calculated context are
+kept: on **Settings › Admin › Models** the provider moves to **Unavailable** with the reason and a **Check now** button.
+It is back in the pickers within seconds of answering again. This does not apply to ChatGPT Plan, Claude Plan and GitHub
+Copilot, where a failed check is about one person's sign-in.
 
 ## Sharing a GPU
 

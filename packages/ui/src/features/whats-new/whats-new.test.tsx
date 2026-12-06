@@ -120,6 +120,36 @@ describe('the dialog over several versions', () => {
 });
 
 describe('the host', () => {
+  it('waits for the window to be in front, and a click beside the notes does not mark them as seen', async () => {
+    resetBackend({ 'prefs.get': () => prefsWith('0.0.1'), 'prefs.set': () => prefsWith(APP.version, '0.0.1') });
+    // After an update the app comes back by itself, behind what the person is doing.
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    try {
+      mount();
+      await later();
+      await later();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      focused.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await later();
+      const dialog = await screen.findByRole('dialog', { name: /What’s new in Atelier/ });
+      // The click that lands beside the dialog closes nothing and records nothing.
+      fireEvent.pointerDown(document.body);
+      fireEvent.mouseDown(document.body);
+      fireEvent.click(document.body);
+      await later();
+      expect(dialog.isConnected).toBe(true);
+      expect(callsTo('prefs.set')).toEqual([]);
+    } finally {
+      focused.mockRestore();
+    }
+  });
+
+  it('shows a release to someone who ran its beta: the beta itself has no notes, the release shows everything since', () => {
+    expect(real.releaseNotesSince('0.10.15', '0.10.17-beta.1')).toEqual([]);
+    expect(real.releaseNotesSince('0.10.15', '0.10.17').map((n) => n.version)).toEqual(['0.10.17', '0.10.16']);
+  });
+
   it('shows the notes once after an update, and remembers it was seen and where the person came from', async () => {
     resetBackend({ 'prefs.get': () => prefsWith('0.0.1'), 'prefs.set': () => prefsWith(APP.version, '0.0.1') });
     mount();

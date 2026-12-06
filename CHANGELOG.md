@@ -4,6 +4,11 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Providers are checked without anyone asking.** They were checked at start and on a settings change, and then never again: a provider whose one check failed stayed "fetch failed" until an admin pressed Test connection, a computer that had been off for days still offered its models, and a model pulled on Ollama didn't appear. While someone is signed in, the registry now looks again by itself (`ProviderRegistry.watch`/`recheck`): a server on this computer or network every 30 seconds, a hosted provider every 5 minutes, one that can't be reached every 10 seconds (30 after 5 minutes away), and a request or a read of the model list brings a nearly due look forward. Ollama is asked for its whole list (a request per model) only when `/api/tags` changed (`modelsStamp`); unchanged models are not rewritten and nothing is announced. A provider that answered until now is asked a second time before it counts as away. Providers each person signs in to (ChatGPT Plan, Claude Plan, Copilot) are not polled.
+- **A provider that can't be reached leaves the pickers.** Its models are sent with `available: false`: the model pickers (app, terminal app; the phone app greys them out) leave them out, new chats start on the next available model, and a conversation already on one keeps it with "Its provider can't be reached right now". It is back within seconds of answering. On **Settings › Admin › Models** such a provider moves to an **Unavailable** section with the reason, **Check now** and its models folded away, and Calculate all no longer counts them. "fetch failed" now reads "Couldn't connect to *host*…".
+- **Models page: Show more instead of pages.** Previous/Next swapped the rows and moved the whole page under the pointer. The table now adds 20 rows under the ones shown (**Show 20 more**, **Show all**, **Show fewer**).
+- **What's New waits for you.** After an update the app restarts by itself, often behind another window; the notes opened there, and the click that brought the window forward closed them and marked the version as seen. They now open only in a focused window, and a click beside them no longer closes them.
+
 ## [0.10.18] — 2026-12-05
 
 The documentation was checked page by page against the code, and four things it promised now work.

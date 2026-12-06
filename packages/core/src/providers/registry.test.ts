@@ -446,6 +446,140 @@ describe('ProviderRegistry', () => {
   });
 });
 
+describe('looking at providers again, unasked', () => {
+  const listed = (providerId: string, modelId: string): import('./types.ts').ListedModel => ({
+    ref: `${providerId}/${modelId}`,
+    providerId,
+    modelId,
+    displayName: modelId,
+    contextLength: 8192,
+    maxOutput: 2048,
+    capabilities: { tools: 'native', vision: false, pdf: false, reasoning: 'none', caching: false },
+    tier: 'compact',
+    source: 'detected',
+  });
+  /** A server that can be switched off and given models, counting what it is asked. */
+  function server(options: { stamp?: boolean } = {}) {
+    const state = { up: true, models: ['small'], health: 0, lists: 0 };
+    const create = (instance: ProviderInstance): ProviderAdapter => ({
+      type: instance.type,
+      health: async () => {
+        state.health++;
+        if (!state.up) throw new TypeError('fetch failed');
+        return { ok: true, latencyMs: 3, warnings: [] };
+      },
+      listModels: async () => {
+        state.lists++;
+        return state.models.map((m) => listed(instance.id, m));
+      },
+      ...(options.stamp ? { modelsStamp: async () => state.models.join(',') } : {}),
+      stream: async function* () {
+        yield { type: 'finish' as const, reason: 'end' as const };
+      },
+    });
+    const r = new ProviderRegistry({ db, settings, secrets, env: {}, createAdapter: create, adapterDeps: { fetch: offline, readBlob: async () => new Uint8Array() } });
+    return { r, state };
+  }
+  const OLLAMA = { id: 'pc', type: 'ollama' as const, name: 'Ollama PC', baseUrl: 'http://192.168.20.236:11434', headers: {}, enabled: true };
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('takes a provider that stops answering out of the list of usable models, and brings it back within seconds', async () => {
+    const { r, state } = server();
+    await r.save(OLLAMA);
+    const events: string[] = [];
+    r.on('status', (s) => events.push(`status:${s[0]!.ok}`));
+    r.on('models', (m) => events.push(`models:${m.map((x) => `${x.modelId}${x.available === false ? '(away)' : ''}`).join(',')}`));
+    expect((await r.listModels())[0]?.available).toBeUndefined();
+
+    // Nothing is due yet, so nothing is asked and nothing announced.
+    await r.recheck();
+    expect(events).toEqual([]);
+
+    state.up = false;
+    await vi.advanceTimersByTimeAsync(31_000);
+    const look = r.recheck();
+    // One failed request is not an outage: it is asked once more before its models leave the pickers.
+    await vi.advanceTimersByTimeAsync(2_500);
+    await look;
+    expect(events).toEqual(['status:false', 'models:small(away)']);
+    expect(r.statusList()[0]).toMatchObject({ ok: false, error: expect.stringContaining('192.168.20.236') });
+    // Its models stay known (their settings, their calculation), marked as unable to answer; a request may still try.
+    expect(await r.listModels()).toMatchObject([{ ref: 'pc/small', available: false }]);
+    expect((await r.resolve('pc/small')).info.modelId).toBe('small');
+
+    // Still away: looked at again, announced once.
+    await vi.advanceTimersByTimeAsync(11_000);
+    await r.recheck();
+    expect(events).toHaveLength(2);
+
+    state.up = true;
+    await vi.advanceTimersByTimeAsync(11_000);
+    await r.recheck();
+    expect(events.slice(2)).toEqual(['status:true', 'models:small']);
+    expect((await r.listModels())[0]?.available).toBeUndefined();
+  });
+
+  it('recovers by itself from one failed check at start', async () => {
+    const { r, state } = server();
+    state.up = false;
+    await r.save(OLLAMA);
+    expect(r.statusList()[0]?.ok).toBe(false);
+    state.up = true;
+    const stop = r.watch();
+    await vi.advanceTimersByTimeAsync(16_000);
+    stop();
+    expect(r.statusList()[0]).toMatchObject({ ok: true, modelCount: 1 });
+    expect(await r.listModels()).toMatchObject([{ ref: 'pc/small' }]);
+  });
+
+  it('shows a model added on the server without anyone testing the connection, asking for the whole list only when it changed', async () => {
+    const { r, state } = server({ stamp: true });
+    await r.save(OLLAMA);
+    const seen: string[][] = [];
+    r.on('models', (m) => seen.push(m.map((x) => x.modelId)));
+    expect(state.lists).toBe(1);
+    const stop = r.watch();
+    await vi.advanceTimersByTimeAsync(65_000);
+    // Two looks, each one cheap question: the list was the same, so it was not read again and nobody was told anything.
+    expect(state.lists).toBe(1);
+    expect(seen).toEqual([]);
+    state.models.push('new');
+    await vi.advanceTimersByTimeAsync(36_000);
+    stop();
+    expect(state.lists).toBe(2);
+    expect(seen).toEqual([['new', 'small']]);
+    expect(r.statusList()[0]?.modelCount).toBe(2);
+  });
+
+  it('asks a hosted provider far less often, and leaves alone one that people sign in to themselves', async () => {
+    const { r, state } = server();
+    await r.save({ id: 'cloud', type: 'openai-compatible', name: 'Cloud', baseUrl: 'https://api.example.com/v1', headers: {}, enabled: true });
+    const asked = state.health;
+    const stop = r.watch(() => true);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(state.health).toBe(asked);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(state.health).toBe(asked + 1);
+    stop();
+    // Nobody connected: nothing is asked at all.
+    const idle = r.watch(() => false);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    idle();
+    expect(state.health).toBe(asked + 1);
+  });
+
+  it('never hides the models of a provider where each person signs in for themselves', async () => {
+    const { r, state } = server();
+    await r.save({ id: 'plan', type: 'claude-code', name: 'Claude Plan', baseUrl: 'https://claude.ai', headers: {}, enabled: true });
+    state.up = false;
+    await r.refresh('plan');
+    expect(r.statusList()[0]?.ok).toBe(false);
+    expect((await r.listModels())[0]?.available).toBeUndefined();
+  });
+});
+
 describe('personal providers', () => {
   const OWN = 'u-aaaaaaaaaa';
   const IMAGE_SERVER = 'u-iiiiiiiiii';

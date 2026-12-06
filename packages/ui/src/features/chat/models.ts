@@ -65,8 +65,12 @@ export function formatTokens(n: number): string {
   return String(n);
 }
 
-/** One-line capability summary for pickers: "200K context · vision · reasoning"; a personal model whose computer is away says so. */
+/** A shared model whose provider can't be reached now (a server that is off, a service that is down): no picker offers it. */
+export const providerAway = (m: Pick<ModelInfo, 'available' | 'personal'>): boolean => m.available === false && !m.personal;
+
+/** One-line capability summary for pickers: "200K context · vision · reasoning"; a model that can't answer now says why. */
 export function modelSubtitle(m: ModelInfo): string {
+  if (providerAway(m)) return 'Its provider can’t be reached right now';
   if (m.available === false) return `${m.personal?.deviceName ?? 'Its computer'} isn’t connected`;
   const caps = [`${formatTokens(m.contextLength)} context`];
   if (m.capabilities.vision) caps.push('vision');
@@ -79,9 +83,11 @@ export function modelSubtitle(m: ModelInfo): string {
 
 /**
  * Visible models grouped by provider, favorites first, then by configured order and name. The person's own models
- * (personal providers) are grouped by the computer they run on, `offline` while it isn't connected.
+ * (personal providers) are grouped by the computer they run on, `offline` while it isn't connected. A provider that
+ * can't be reached is left out with all its models until it answers again; only `keep`, the model a conversation is
+ * on, stays listed so the picker still shows what is chosen.
  */
-export function useModelGroups(): { providerId: string; label: string; models: ModelInfo[]; offline: boolean }[] {
+export function useModelGroups(keep?: string | null): { providerId: string; label: string; models: ModelInfo[]; offline: boolean }[] {
   const { data: models } = useModels();
   const { settings } = useSettings();
   return useMemo(() => {
@@ -89,7 +95,7 @@ export function useModelGroups(): { providerId: string; label: string; models: M
     const groups = new Map<string, ModelInfo[]>();
     for (const m of models ?? []) {
       const key = m.personal ? `device:${m.personal.deviceId}` : m.providerId;
-      if (!m.hidden) groups.set(key, [...(groups.get(key) ?? []), m]);
+      if (!m.hidden && (!providerAway(m) || m.ref === keep)) groups.set(key, [...(groups.get(key) ?? []), m]);
     }
     return [...groups].map(([providerId, list]) => ({
       providerId,
@@ -97,12 +103,12 @@ export function useModelGroups(): { providerId: string; label: string; models: M
       models: list.sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.order - b.order || a.displayName.localeCompare(b.displayName)),
       offline: list.every((m) => m.available === false),
     }));
-  }, [models, settings?.providers]);
+  }, [models, settings?.providers, keep]);
 }
 
 /**
  * The model a new session in `mode` starts with: the person's preferred model while it is enabled, else
- * the system default, else the first visible model. The preference as this screen started with it (`useSteadyPrefs`):
+ * the system default, else the first visible model, passing over one whose provider can't be reached. The preference as this screen started with it (`useSteadyPrefs`):
  * another device of the person's picking a model doesn't change it here.
  */
 export function useDefaultModel(mode: Mode): ModelInfo | undefined {
@@ -112,6 +118,6 @@ export function useDefaultModel(mode: Mode): ModelInfo | undefined {
   const preferred = prefs?.models[mode];
   const systemDefault = settings ? defaultModelFor(settings, mode) : undefined;
   return (
-    models?.find((m) => m.ref === preferred && !m.hidden && m.available !== false) ?? models?.find((m) => m.ref === systemDefault) ?? models?.find((m) => !m.hidden && !m.personal)
+    models?.find((m) => m.ref === preferred && !m.hidden && m.available !== false) ?? models?.find((m) => m.ref === systemDefault && m.available !== false) ?? models?.find((m) => !m.hidden && !m.personal && m.available !== false) ?? models?.find((m) => m.ref === systemDefault) ?? models?.find((m) => !m.hidden && !m.personal)
   );
 }

@@ -103,14 +103,14 @@ function VersionNotes({ notes, latest }: { notes: ReleaseNotes; latest: boolean 
  * What's new, as a dialog: the newest version first, then every earlier one since the person's last update (newest
  * first, at most MAX_VERSIONS in all; the full changelog has the rest). `notes` is newest first and never empty.
  */
-export function WhatsNewDialog({ notes, open, onOpenChange }: { notes: readonly ReleaseNotes[]; open: boolean; onOpenChange(open: boolean): void }) {
+export function WhatsNewDialog({ notes, open, onOpenChange, keepOpen }: { notes: readonly ReleaseNotes[]; open: boolean; onOpenChange(open: boolean): void; /** A click beside it doesn't close it: only its buttons and Escape do. */ keepOpen?: boolean }) {
   const shown = notes.slice(0, MAX_VERSIONS);
   const latest = shown[0];
   if (!latest) return null;
   const left = notes.length - shown.length;
   const wide = shown.some((n) => n.highlights.some((h) => h.media));
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal={keepOpen === true}>
       <DialogContent
         width={wide ? 720 : 600}
         // The top, not the buttons at the bottom: focus there would scroll the notes past their title.
@@ -197,8 +197,23 @@ export function WhatsNewHost() {
       if (used.data === undefined) return;
       if (!used.data) return void record();
     } else if (seen === undefined) return;
-    const timer = setTimeout(() => setOpen(true), 700);
-    return () => clearTimeout(timer);
+    // Only in a window the person is looking at. After an update the app restarts by itself, often behind what they are
+    // doing: opened there, the notes were closed by the click that brought the window forward, and never seen.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attended = () => document.visibilityState === 'visible' && document.hasFocus();
+    const arm = () => {
+      clearTimeout(timer);
+      // After the click that brought the window forward has landed.
+      if (attended()) timer = setTimeout(() => attended() && setOpen(true), 700);
+    };
+    arm();
+    window.addEventListener('focus', arm);
+    document.addEventListener('visibilitychange', arm);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', arm);
+      document.removeEventListener('visibilitychange', arm);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `record` only wraps the stable mutation
   }, [has, settled, closed, seen, used.data]);
 
@@ -207,6 +222,8 @@ export function WhatsNewHost() {
     <WhatsNewDialog
       notes={notes}
       open={open}
+      // Closing it is what marks the version as seen, so a stray click beside it must not.
+      keepOpen
       onOpenChange={(next) => {
         setOpen(next);
         if (next || settled) return;
