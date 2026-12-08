@@ -1,10 +1,10 @@
 /**
  * Images in the transcript open bigger in the `Lightbox`; the images a run of tool calls looked at show as thumbnails
- * on its summary line (design/components.md › Transcript).
+ * on its summary line (design/components.md › Transcript). A right-click on any of them copies or saves it.
  */
 import { useState, type ReactNode } from 'react';
 import { PreviewCard } from '@base-ui/react/preview-card';
-import { Lightbox, cn, type LightboxImage } from '../../components/ui/index.ts';
+import { Lightbox, cn, useImageMenu, type LightboxImage } from '../../components/ui/index.ts';
 import { popupMotionClass, positionerClass, popupCollisionPadding } from '../../components/ui/styles.ts';
 import { blobUrl } from '../../lib/platform.ts';
 import type { ActivityStepView } from './turns.ts';
@@ -12,13 +12,22 @@ import type { ActivityStepView } from './turns.ts';
 /** An image that opens in the lightbox on click, with the rest of `group` a step away. */
 export function ZoomableImage({ group, index = 0, className }: { group: readonly LightboxImage[]; index?: number; className?: string }) {
   const [open, setOpen] = useState<number | null>(null);
+  const menu = useImageMenu();
   const image = group[index];
   if (!image) return null;
   return (
     <>
-      <button type="button" aria-label={image.alt ? undefined : 'Open image'} onClick={() => setOpen(index)} className="max-w-full cursor-zoom-in rounded-lg outline-none focus-ring">
+      <button
+        type="button"
+        aria-label={image.alt ? undefined : 'Open image'}
+        onClick={() => setOpen(index)}
+        onContextMenu={(e) => menu.onContextMenu(image, e)}
+        onKeyDown={(e) => menu.onKeyDown(image, e)}
+        className="max-w-full cursor-zoom-in rounded-lg outline-none focus-ring"
+      >
         <img src={image.src} alt={image.alt ?? ''} loading="lazy" className={cn('cursor-zoom-in', className)} />
       </button>
+      {menu.menu}
       <Lightbox images={group} index={open} onIndexChange={setOpen} />
     </>
   );
@@ -71,8 +80,10 @@ export function ViewedImages({ images }: { images: readonly ViewedImage[] }) {
 }
 
 function Thumbnail({ image, position, total, onOpen }: { image: ViewedImage; position: number; total: number; onOpen(): void }) {
+  const menu = useImageMenu();
   return (
     <PreviewCard.Root>
+      {menu.menu}
       <PreviewCard.Trigger
         delay={250}
         closeDelay={100}
@@ -81,6 +92,8 @@ function Thumbnail({ image, position, total, onOpen }: { image: ViewedImage; pos
             type="button"
             aria-label={`${image.tool} image ${position + 1} of ${total}`}
             onClick={onOpen}
+            onContextMenu={(e) => menu.onContextMenu(image, e)}
+            onKeyDown={(e) => menu.onKeyDown(image, e)}
             className="h-6 w-8 shrink-0 cursor-zoom-in overflow-hidden rounded-[6px] border border-line bg-fill-ghost-hover outline-none focus-ring"
           />
         }

@@ -5,7 +5,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../lib/queries.ts';
-import { Toaster, TooltipProvider } from '../components/ui/index.ts';
+import { ImageMenuContext, Toaster, TooltipProvider } from '../components/ui/index.ts';
+import { imageMenuItems } from '../features/chat/image-menu-items.ts';
 import { PanelRoot } from './panel-app.tsx';
 import { getTransport } from '../lib/platform.ts';
 import { startPanelBlobs } from './blobs.ts';
@@ -17,7 +18,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <PanelRoot />
+        <ImageMenuContext.Provider value={imageMenuItems}>
+          <PanelRoot />
+        </ImageMenuContext.Provider>
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

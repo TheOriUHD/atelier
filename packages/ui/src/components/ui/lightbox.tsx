@@ -4,6 +4,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { cn } from './cn.ts';
 import { Dialog } from './dialog.tsx';
 import { IconButton } from './icon-button.tsx';
+import { useImageMenu } from './image-menu.tsx';
 import { FITTED, PAN_STEP, ZOOM_STEP, distance, doubleClickScale, dragged, middle, settle, wheelScale, zoomAt, type Point, type ZoomView } from './lightbox-zoom.ts';
 import { dialogBackdropClass } from './styles.ts';
 
@@ -39,7 +40,7 @@ export interface LightboxProps {
 /**
  * An image over the app, fitted to the window, with its group's other images a step away (arrow buttons and keys).
  * Wheel, pinch, double-click, the zoom buttons and + − 0 zoom in; a drag or the arrow keys then pan. Escape, the close
- * button and a click beside the image close it.
+ * button and a click beside the image close it. A right-click on the image offers to copy or save it (`ImageMenuContext`).
  */
 export function Lightbox({ images, index, onIndexChange, actions, details, detailsOpen = false, onDetailsOpenChange, finalFocus }: LightboxProps) {
   const open = index !== null && images.length > 0;
@@ -60,6 +61,7 @@ export function Lightbox({ images, index, onIndexChange, actions, details, detai
 function LightboxBody({ images, at, onIndexChange, actions, details, detailsOpen, onDetailsOpenChange, finalFocus }: Omit<LightboxProps, 'index'> & { at: number; detailsOpen: boolean }) {
   const image = images[at];
   const several = images.length > 1;
+  const imageMenu = useImageMenu();
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const viewNow = useRef(FITTED);
@@ -233,6 +235,7 @@ function LightboxBody({ images, at, onIndexChange, actions, details, detailsOpen
             src={image.src}
             alt={image.alt ?? ''}
             draggable={false}
+            onContextMenu={(e) => imageMenu.onContextMenu(image, e)}
             style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
             className={cn('max-h-[90vh] max-w-[min(90vw,100%)] rounded-xl object-contain shadow-lg select-none', gliding && 'transition-transform duration-(--at-duration-base) ease-out', zoomed && 'will-change-transform')}
           />
@@ -265,6 +268,7 @@ function LightboxBody({ images, at, onIndexChange, actions, details, detailsOpen
           </span>
         </>
       )}
+      {imageMenu.menu}
       {/* Fingers pinch on a phone, and the tile would sit under the thumb. */}
       <span className={cn(control('bottom-4 left-4'), 'flex items-center max-md:hidden')}>
         <IconButton icon={Minus} label="Zoom out" size="md" disabled={!zoomed} onClick={() => zoomTo(view.scale / ZOOM_STEP, { x: 0, y: 0 }, true)} />

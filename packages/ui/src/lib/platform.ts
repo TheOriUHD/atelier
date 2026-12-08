@@ -273,6 +273,11 @@ export function blobUrl(sha256: string): string {
   return surface === 'desktop' ? `${APP.scheme}-blob://${sha256}` : new URL(`api/blobs/${sha256}`, document.baseURI).toString();
 }
 
+/** The stored file an address made by `blobUrl` points at (the desktop's scheme or the server's /api/blobs), if it is one. */
+export function blobOfUrl(src: string): string | null {
+  return /^(?:[a-z]+-blob:\/\/|[^?#]*\/api\/blobs\/)([0-9a-f]{64})(?:[?#/]|$)/i.exec(src)?.[1] ?? null;
+}
+
 /** Saves a stored file under `name`: a Save dialog on the desktop, a download in the browser. */
 export async function saveBlob(sha256: string, name: string): Promise<void> {
   if (desktop) {

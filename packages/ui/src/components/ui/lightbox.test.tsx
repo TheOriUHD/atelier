@@ -1,6 +1,8 @@
 import { useState, type ComponentProps } from 'react';
 import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { Copy, Download } from 'lucide-react';
+import { ImageMenuContext } from './image-menu.tsx';
 import { Lightbox } from './lightbox.tsx';
 
 const images = [
@@ -278,5 +280,33 @@ describe('Lightbox slots', () => {
     render(<Lightbox images={images} index={0} onIndexChange={() => {}} />);
     await screen.findByRole('dialog', { name: 'Image' });
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+  });
+});
+
+describe('the image right-click menu', () => {
+  it('offers what the app provides on the expanded image, and runs it for that image', async () => {
+    const ran: string[] = [];
+    render(
+      <ImageMenuContext.Provider value={(image) => [{ label: 'Copy image', icon: Copy, run: () => ran.push(`copy ${image.src}`) }, { label: 'Save image…', icon: Download, run: () => ran.push(`save ${image.src}`) }]}>
+        <Harness start={2} />
+      </ImageMenuContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Image' });
+    fireEvent.contextMenu(dialog.querySelector('img')!, { clientX: 200, clientY: 150 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Save image…' }));
+    expect(ran).toEqual(['save https://x.test/c.png']);
+    // The lightbox stays open: choosing from the menu is not a click beside the image.
+    expect(screen.getByRole('dialog', { name: 'Image' })).toBeTruthy();
+  });
+
+  it('leaves the right-click to the browser where the app offers nothing', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Image' });
+    const event = createEvent.contextMenu(dialog.querySelector('img')!);
+    fireEvent(dialog.querySelector('img')!, event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

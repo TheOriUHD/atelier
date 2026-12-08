@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { Copy, Download } from 'lucide-react';
+import { ImageMenuContext } from '../../components/ui/index.ts';
 import type { ToolResultPart } from '@atelier/protocol';
 import { ToolActivity } from './parts.tsx';
 import { toolLabel, viewedImages, ZoomableImage } from './images.tsx';
@@ -107,5 +109,30 @@ describe('ZoomableImage', () => {
     expect(within(dialog).getByText('2 of 2')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Previous image' }));
     expect(within(dialog).getByRole('img', { name: 'A' })).toBeTruthy();
+  });
+});
+
+describe('a right-click on an image in a message', () => {
+  it('offers to copy or save that image, from the keyboard too', async () => {
+    const ran: string[] = [];
+    const items = (image: { src: string }) => [
+      { label: 'Copy image', icon: Copy, run: () => ran.push(`copy ${image.src}`) },
+      { label: 'Save image…', icon: Download, run: () => ran.push(`save ${image.src}`) },
+    ];
+    render(
+      <ImageMenuContext.Provider value={items}>
+        <ZoomableImage group={[{ src: 'atelier-blob://a', alt: 'Attachment' }]} />
+      </ImageMenuContext.Provider>,
+    );
+    const button = screen.getByRole('button', { name: 'Attachment' });
+    fireEvent.contextMenu(button, { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy image' }));
+    expect(ran).toEqual(['copy atelier-blob://a']);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.keyDown(button, { key: 'F10', shiftKey: true });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Save image…' }));
+    expect(ran).toEqual(['copy atelier-blob://a', 'save atelier-blob://a']);
+    // No lightbox: the right-click didn't open the image.
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

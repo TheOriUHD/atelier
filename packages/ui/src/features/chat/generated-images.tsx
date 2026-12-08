@@ -38,21 +38,9 @@ export function useImageReference(attachments: Pick<Attachments, 'items' | 'rest
   );
 }
 
-/** Images go on the clipboard only with the async Clipboard API, which browsers keep to https and localhost. */
-export const canCopyImages = () => typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function';
+import { canCopyImages, pngOf } from '../../lib/image-files.ts';
 
-/** The clipboard takes PNG everywhere, and little else, so anything other goes through a canvas. */
-async function pngOf(src: string): Promise<Blob> {
-  const blob = await (await fetch(src)).blob();
-  if (blob.type === 'image/png') return blob;
-  const bitmap = await createImageBitmap(blob);
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  return new Promise((resolve, reject) => canvas.toBlob((png) => (png ? resolve(png) : reject(new Error('No PNG came out'))), 'image/png'));
-}
+export { canCopyImages };
 
 interface ImageAction {
   id: string;
