@@ -64,7 +64,7 @@ export function TemporaryBar({ onLeave }: { onLeave(): void }) {
 /** The new temporary chat's greeting: the mark and a serif heading, like the usual one. */
 export function TemporaryHeading() {
   return (
-    <h1 className="mb-[30px] flex items-center gap-3 font-chat text-greeting leading-10 text-fg max-md:my-auto">
+    <h1 className="mb-[30px] flex items-center gap-3 font-serif text-greeting leading-10 text-fg max-md:my-auto">
       <BrandMark className="size-8" />
       You’re in a temporary chat
     </h1>

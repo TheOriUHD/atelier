@@ -8,7 +8,7 @@ import { Link } from '@tanstack/react-router';
 import { parseChatHits, parseChatRead, parseMemoryHits, parseMemoryUpdate, type ToolCallPart, type ToolResultPart } from '@atelier/protocol';
 import { ThinkingDots } from '../../components/ui/index.ts';
 import { SESSION_ROUTE, useOpenMemory } from '../../app/navigation.ts';
-import { Summary } from './parts.tsx';
+import { Chevron, Summary } from './parts.tsx';
 import type { ActivityStepView } from './turns.ts';
 
 type ToolStep = Extract<ActivityStepView, { kind: 'tool' }>;
@@ -62,9 +62,8 @@ export function splitMemorySteps(steps: readonly ActivityStepView[]): ({ kind: '
 
 const ROW = 'flex w-full min-w-0 flex-col gap-0.5 px-3 py-2 text-left text-body outline-none focus-ring hover:bg-fill-ghost-hover';
 
-/** One memory step (or lookups in a row), folded to its line. */
-export function MemoryStep({ steps }: { steps: ToolStep[] }) {
-  const [open, setOpen] = useState(false);
+/** What a memory step (or lookups in a row) says and the memories or chats it opens to. */
+function useMemoryRows(steps: ToolStep[]) {
   const openMemory = useOpenMemory();
   const first = steps[0]!;
   const running = steps.some((s) => s.running);
@@ -131,6 +130,13 @@ export function MemoryStep({ steps }: { steps: ToolStep[] }) {
     else if (first.result?.isError) rows = [<li key="error" className="px-3 py-2 text-body text-danger-text">{resultText(first.result)}</li>];
   }
 
+  return { label, running, failed, rows };
+}
+
+/** One memory step (or lookups in a row), folded to its line. */
+export function MemoryStep({ steps }: { steps: ToolStep[] }) {
+  const [open, setOpen] = useState(false);
+  const { label, running, failed, rows } = useMemoryRows(steps);
   return (
     <div className="flex flex-col">
       <Summary open={open} onToggle={() => setOpen((o) => !o)}>
@@ -140,5 +146,27 @@ export function MemoryStep({ steps }: { steps: ToolStep[] }) {
       </Summary>
       {open && rows.length > 0 && <ul className="mt-2 overflow-hidden rounded-2xl inset-ring inset-ring-line">{rows}</ul>}
     </div>
+  );
+}
+
+/** A memory step as a row in a run's opened list: its line, opening to the memories or chats it touched. */
+export function MemoryStepRow({ steps }: { steps: ToolStep[] }) {
+  const [open, setOpen] = useState(false);
+  const { label, running, failed, rows } = useMemoryRows(steps);
+  return (
+    <li className="border-t border-line first:border-t-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-9 w-full items-center gap-2 px-3 text-left text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover"
+      >
+        <span className="min-w-0 flex-1 truncate text-fg">{label}</span>
+        {running && <ThinkingDots />}
+        {failed && !running && <span className="text-danger-text">Failed</span>}
+        <Chevron open={open} />
+      </button>
+      {open && rows.length > 0 && <ul className="mx-3 mb-3 overflow-hidden rounded-xl inset-ring inset-ring-line">{rows}</ul>}
+    </li>
   );
 }

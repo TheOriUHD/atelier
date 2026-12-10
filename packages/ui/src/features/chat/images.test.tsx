@@ -55,7 +55,7 @@ describe('Viewed images on an activity line', () => {
     expect(thumbs.map((b) => blobOf(b.querySelector('img')!))).toEqual(['sha8', 'sha9', 'sha10']);
     expect(thumbs[0]!.className.split(' ')).toEqual(expect.arrayContaining(['h-6', 'w-8', 'rounded-[6px]', 'border', 'cursor-zoom-in']));
     // Same line as the summary.
-    expect(group.parentElement!.contains(screen.getByRole('button', { name: /Used Read/ }))).toBe(true);
+    expect(group.parentElement!.contains(screen.getByRole('button', { expanded: false, name: /^Read / }))).toBe(true);
   });
 
   it('shows no thumbnails when nothing was looked at', () => {

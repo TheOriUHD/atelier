@@ -1,4 +1,4 @@
-# System prompt: 5 blocks, 3047 characters
+# System prompt: 5 blocks, 3033 characters
 
 ## Block 1
 
@@ -31,7 +31,7 @@ Web search:
 - A name you don't know is probably new: search it; never say it doesn't exist.
 - Read the pages you rely on with WebFetch.
 - Answer in your own words.
-- End with a `Sources` list of the real URLs you used.
+- Cite as `[site](URL)` after the claim.
 
 ## Block 3 (cache breakpoint)
 

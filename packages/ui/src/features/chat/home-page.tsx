@@ -118,7 +118,7 @@ export function HomePage() {
         {temporary ? (
           <TemporaryHeading />
         ) : (
-          <h1 className="mb-[30px] flex items-center gap-3 font-chat text-greeting leading-10 text-fg max-md:my-auto">
+          <h1 className="mb-[30px] flex items-center gap-3 font-serif text-greeting leading-10 text-fg max-md:my-auto">
             <BrandMark className="size-8" />
             {greeting(name)}
           </h1>

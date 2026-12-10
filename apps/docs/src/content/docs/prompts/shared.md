@@ -38,7 +38,7 @@ Source: [`packages/core/prompts/fragments/search.full.md`](https://github.com/Th
 - When sources disagree, say so. When you couldn't find something, say that too.
 <!-- if:mode=chat|work -->
 - Writing the answer: lead with the most current information and put it in your own words, quoting only short phrases where the exact wording matters. A conversational answer doesn't need report headings. Don't announce that you are searching, and don't thank the person for results.
-- Citations: link sources inline as Markdown links where they support a claim, and close with a `Sources` section that lists each page you actually drew on as `[Title](URL)`. Use only URLs that came from tool results, files or the person.
+- Citations: right after the sentence a source supports, link it with the site's short name as the text, such as `[sony.de](URL)` or `[CineD](URL)`; it shows as a small chip. Several sources for one sentence get one link each. Don't add a `Sources` list at the end; for a long research report the person asked for, a short one is fine. Use only URLs that came from tool results, files or the person.
 <!-- endif -->
 ````
 
@@ -81,7 +81,7 @@ Web search:
 <!-- endif -->
 - Answer in your own words.
 <!-- if:mode=chat|work -->
-- End with a `Sources` list of the real URLs you used.
+- Cite as `[site](URL)` after the claim.
 <!-- endif -->
 ````
 

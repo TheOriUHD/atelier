@@ -71,9 +71,16 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.r
  * come in the order their tools were first used.
  */
 export function activitySummary(calls: readonly Pick<ToolCallPart, 'name' | 'input'>[], root: string | null): string {
+  const line = activityPhrases(calls, root).join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** `activitySummary`'s phrases, lowercase, in the order their tools were first used. */
+export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'input'>[], root: string | null): string[] {
   const groups = new Map<string, Pick<ToolCallPart, 'name' | 'input'>[]>();
   for (const call of calls) {
-    const group = call.name === 'Glob' ? 'Grep' : call.name;
+    const group =
+      call.name === 'Glob' ? 'Grep' : call.name === 'MemoryView' ? 'MemorySearch' : call.name === 'MemoryUpdate' ? `MemoryUpdate:${str(asRecord(call.input).op)}` : call.name;
     groups.set(group, [...(groups.get(group) ?? []), call]);
   }
   const file = (call: Pick<ToolCallPart, 'input'>) => {
@@ -109,7 +116,23 @@ export function activitySummary(calls: readonly Pick<ToolCallPart, 'name' | 'inp
       case 'WebSearch':
         return plural(n, 'searched the web', 'searched the web # times');
       case 'WebFetch':
-        return plural(n, 'fetched a page', 'fetched # pages');
+        return plural(n, 'read a page', 'read # pages');
+      case 'MemorySearch':
+      case 'MemoryView':
+        return 'looked at memories';
+      case 'MemoryUpdate:delete':
+        return plural(n, 'forgot a memory', 'forgot # memories');
+      case 'MemoryUpdate:update':
+        return plural(n, 'updated a memory', 'updated # memories');
+      case 'MemoryUpdate:create':
+      case 'MemoryUpdate:':
+        return plural(n, 'saved a memory', 'saved # memories');
+      case 'ChatSearch':
+        return 'searched past chats';
+      case 'ChatRead':
+        return plural(n, 'read a past chat', 'read # past chats');
+      case 'GenerateImage':
+        return plural(n, 'made an image', 'made # images');
       case 'BashOutput':
         return 'checked command output';
       case 'KillShell':
@@ -158,9 +181,21 @@ export function activitySummary(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return `used ${name}`;
     }
   });
-  const line = phrases.join(', ');
+  return phrases;
+}
+
+/**
+ * Phrases as one sentence, at most `max` of them and then how many more: "Searched the web, read 4 pages, looked at
+ * memories and 2 more". The first letter is capitalized.
+ */
+export function joinPhrases(phrases: readonly string[], max = 3): string {
+  const list = phrases.filter(Boolean);
+  const shown = list.length > max + 1 ? list.slice(0, max) : list;
+  const rest = list.length - shown.length;
+  const line = rest ? `${shown.join(', ')} and ${rest} more` : shown.join(', ');
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
+
 
 export function computerActions(input: unknown): Record<string, unknown>[] {
   const actions = asRecord(input).actions;

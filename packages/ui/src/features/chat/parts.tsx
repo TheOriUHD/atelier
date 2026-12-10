@@ -8,7 +8,9 @@ import { useOpenSettings } from '../../app/navigation.ts';
 import { blobUrl } from '../../lib/platform.ts';
 import type { ActivityStepView } from './turns.ts';
 import { WithViewedImages, ZoomableImage } from './images.tsx';
-import { MemoryStep, splitMemorySteps } from './memory-steps.tsx';
+import { MEMORY_TOOLS, MemoryStepRow, memoryStepLabel, splitMemorySteps } from './memory-steps.tsx';
+import { activityPhrases, joinPhrases } from '@atelier/client/tools.ts';
+import { activityLabel } from '@atelier/client/activity.ts';
 
 /** The newest thought, as a one-line live summary. */
 export function lastLine(text: string): string {
@@ -124,17 +126,19 @@ export const NoticeRows = createContext<(step: NoticeStep) => ReactNode>(() => n
 export const NoticePhrases = createContext<(steps: readonly ActivityStepView[]) => string[]>(() => []);
 
 /**
- * "ToolActivity": a run of tool calls (and the thinking between them) as one summary line that opens
- * into a bordered list; each 36px row opens to its input and output. Memory and past-chat calls get lines of their own.
+ * "ToolActivity": a run of tool calls (and the thinking between them) as one summary line ("Searched the web, read 4
+ * pages, looked at memories and 2 more") that opens into a bordered list; each 36px row opens to its input and output.
+ * Memory and past-chat steps are rows of their own that open to the memories or chats they touched.
  */
 export function ToolActivity({ steps, turnSince }: { steps: ActivityStepView[]; turnSince?: number }) {
-  const segments = splitMemorySteps(steps);
-  if (segments.every((s) => s.kind === 'other')) return <GenericActivity steps={steps} turnSince={turnSince} />;
-  return (
-    <div className="flex flex-col gap-2.5">
-      {segments.map((s) => (s.kind === 'memory' ? <MemoryStep key={s.steps[0]!.key} steps={s.steps} /> : <GenericActivity key={s.steps[0]!.key} steps={s.steps} turnSince={turnSince} />))}
-    </div>
-  );
+  return <GenericActivity steps={steps} turnSince={turnSince} />;
+}
+
+/** What a running step says: "Searching the web", "Looking at memories", or the thinking's last line. */
+function runningLabel(step: ActivityStepView): string {
+  if (step.kind === 'thinking') return lastLine(step.text) || 'Thinking…';
+  if (step.kind !== 'tool') return 'Working';
+  return MEMORY_TOOLS.has(step.call.name) ? memoryStepLabel(step.call, true) : activityLabel([step], null);
 }
 
 /** `turnSince`: when the person's message was sent. The line counts the whole turn from there, not the step it is in. */
@@ -146,8 +150,7 @@ function GenericActivity({ steps, turnSince }: { steps: ActivityStepView[]; turn
   const tools = steps.filter((s) => s.kind === 'tool');
   const failed = tools.filter((s) => s.result?.isError).length;
   const said = useContext(NoticePhrases)(steps);
-  const used = tools.length ? `Used ${[...new Set(tools.map((s) => s.call.name))].join(', ')}` : '';
-  const finished = [used, ...said].filter(Boolean).join(', ');
+  const finished = joinPhrases([...activityPhrases(tools.map((s) => s.call), null), ...said]) || 'Thought';
 
   return (
     <div className="flex flex-col">
@@ -156,14 +159,12 @@ function GenericActivity({ steps, turnSince }: { steps: ActivityStepView[]; turn
           {current ? (
             <>
               <ThinkingDots />
-              <span className="truncate">
-                {current.kind === 'tool' ? current.call.name : current.kind === 'thinking' ? lastLine(current.text) || 'Thinking…' : 'Working'}
-              </span>
+              <span className="truncate">{runningLabel(current)}</span>
               {since !== undefined && <span className="text-fg-muted tabular-nums">{elapsed(now, since)}</span>}
             </>
           ) : (
             <span className="truncate">
-              {finished.charAt(0).toUpperCase() + finished.slice(1)}
+              {finished}
               {failed > 0 && <span className="text-danger-text"> · {failed} failed</span>}
             </span>
           )}
@@ -171,9 +172,11 @@ function GenericActivity({ steps, turnSince }: { steps: ActivityStepView[]; turn
       </WithViewedImages>
       {open && (
         <ul className="mt-2 overflow-hidden rounded-2xl inset-ring inset-ring-line">
-          {steps.map((step) => (
-            <StepRow key={step.key} step={step} now={now} />
-          ))}
+          {splitMemorySteps(steps).flatMap((segment) =>
+            segment.kind === 'memory'
+              ? [<MemoryStepRow key={segment.steps[0]!.key} steps={segment.steps} />]
+              : segment.steps.map((step) => <StepRow key={step.key} step={step} now={now} />),
+          )}
         </ul>
       )}
     </div>

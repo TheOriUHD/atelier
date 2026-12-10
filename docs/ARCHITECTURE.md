@@ -899,7 +899,7 @@ and their tests. In short:
 ## 15. UI: fonts, icons, tokens, component inventory
 
 **Fonts: configurable.** All fonts are self-hosted woff2 with variable axes (Fontsource packages, imported in `packages/ui/src/styles.css`), bundled with their OFL license texts.
-- **Bundled defaults:** **Source Serif 4** is the "Atelier Serif" (assistant replies). **Inter** is the "Atelier Sans" (UI and user messages); its variable axis covers the 360/460/540 weights the design uses. **JetBrains Mono** is the default code font. Swapping a bundled default means changing the font roles in `design/tokens/tokens.json` and the import in `styles.css`.
+- **Bundled defaults:** **Inter** is the "Atelier Sans" (UI, user messages and, since 0.10.19, assistant replies by default). **Source Serif 4** is the "Atelier Serif" (greetings and page titles, and replies for whoever picks it); its variable axis covers the 360/460/540 weights the design uses. **JetBrains Mono** is the default code font. Swapping a bundled default means changing the font roles in `design/tokens/tokens.json` and the import in `styles.css`.
 - **Settings › General › Appearance:**
   - *Chat font* is a dropdown with Atelier Serif / Atelier Sans / System / OpenDyslexic. Each option renders in its own font.
   - *Transcript text size* (S/M/L), *Transcript width* (Narrow/Medium/Wide), *Motion* (System/Reduced) and *Theme* (icon segmented: system/light/dark).

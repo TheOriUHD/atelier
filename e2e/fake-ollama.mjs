@@ -4,6 +4,7 @@
  * Speaks the subset of the native API the Ollama adapter uses. The reply is picked from keywords in
  * the last user message:
  *   "markdown" → headings, list, table, code, math, mermaid    "think" → thinking, then text
+ *   "cited"    → a researched answer: gist, sections, a table, and sources cited as `[site](URL)` chips
  *   "artifact" → an `artifact` tool call (HTML page)              "slow"  → ~12s stream (stop/reconnect tests)
  *   "fail"     → HTTP 500                                         "context?" → project instructions + document names it was given
  *   "safeguards?" → whether the optional content settings block reached its system prompt
@@ -26,6 +27,30 @@
 import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 11500);
+const CITED = `The **Harbor H2** is a small electric ferry for short city crossings. It carries **48 passengers** and charges at each pier in about six minutes, so it never needs a long stop. [harborworks.example](https://www.harborworks.example/h2) [CityTransit](https://citytransit.example/news/h2)
+
+## What it carries
+
+| | Harbor H2 |
+| --- | --- |
+| Passengers | 48 seated |
+| Bicycles | 12 |
+| Crossing speed | 9 knots |
+| Charge at the pier | about 6 minutes |
+
+## Why the short charge matters
+
+**Charging at every stop** means a battery a third the size of a ferry that charges once a day. That saves weight, and a lighter hull needs less power. [CityTransit](https://citytransit.example/news/h2)
+
+The catch is the piers: each one needs a charger, and **the first line spent more on piers than on boats**. [portreview.example](https://portreview.example/h2-costs)
+
+## Where it fits
+
+- **Short crossings:** under ten minutes, where the charge fits in the stop.
+- **Busy lines:** at least two boats, so one can wait at a charger.
+
+For a crossing of under ten minutes with chargers at both ends, it is the cheaper boat to run.`;
+
 const MODELS = [
   { name: 'fake-chat:8b', capabilities: ['completion', 'tools'], ctx: 32768 },
   { name: 'fake-think:14b', capabilities: ['completion', 'tools', 'thinking'], ctx: 65536, think: ['low', 'medium', 'high'] },
@@ -220,6 +245,8 @@ async function chat(req, res) {
   const long = /\blong\b/i.test(lastUser);
   const text = /markdown/i.test(lastUser)
     ? MARKDOWN
+    : /\bcited\b/i.test(lastUser)
+      ? CITED
     : /\bshellblock\b/i.test(lastUser)
       ? 'Run this:\n\n```bash\necho from-the-block\n```\n'
     : /slow/i.test(lastUser)

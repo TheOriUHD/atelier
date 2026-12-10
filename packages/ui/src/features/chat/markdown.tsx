@@ -23,6 +23,7 @@ import { useResolvedTheme } from '../../lib/theme.ts';
 import { CodeBlock, CodeFrame, CodePre, useHighlightedLines } from './code-block.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { ZoomableImage } from './images.tsx';
+import { isSourceLink, siteOf } from './source-link.ts';
 import './markdown.css';
 
 const Katex = lazy(() => import('./katex.tsx'));
@@ -133,9 +134,11 @@ function InlineCode({ node, className, children }: ComponentProps<'code'> & Extr
 
 function Link({ node: _node, href, children, ...props }: ComponentProps<'a'> & ExtraProps) {
   const external = !!href && /^(https?:|mailto:)/i.test(href);
+  const source = typeof children === 'string' && isSourceLink(children, href);
   return (
     <a
       {...props}
+      {...(source ? { 'data-source': '', title: href, 'aria-label': `Source: ${siteOf(href)}` } : {})}
       href={href === 'streamdown:incomplete-link' ? undefined : href}
       onClick={
         external

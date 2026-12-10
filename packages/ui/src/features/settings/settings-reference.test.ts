@@ -15,7 +15,7 @@ const FILE = join(import.meta.dirname, '../../../../../apps/docs/src/content/doc
 /** Rows whose label says it all in Settings; the reference says what they offer. */
 const EXTRA: Record<string, string> = {
   'appearance.theme': 'Light, Dark, or System (follow the operating system).',
-  'appearance.chatFont': 'Atelier Serif, Atelier Sans, System, or OpenDyslexic.',
+  'appearance.chatFont': 'The font of replies: Atelier Sans (the default), Atelier Serif, System, or OpenDyslexic.',
   'usage.byDay': 'A chart of tokens per day, split by Chat and Code.',
   'system.updates': 'Where an update stands, with **Check now**, which looks for a new version right away. See [Updates](/updates/).',
   'system.version': 'The version of the desktop app you are running.',

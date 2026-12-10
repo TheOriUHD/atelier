@@ -28,7 +28,7 @@ describe('settings schema', () => {
   it('fills per-user preference defaults separately', () => {
     const p = defaultUserPrefs();
     expect(p.appearance.theme).toBe('system');
-    expect(p.appearance.chatFont).toBe('serif');
+    expect(p.appearance.chatFont).toBe('sans');
     expect(p.appearance.interfaceFont).toBe('sans');
     expect(p.code).toEqual({ font: '', syntaxTheme: { light: 'atelier-light', dark: 'atelier-dark' }, transcriptView: 'normal', suggestions: true, permanentGoalMode: false, explainChanges: false });
     expect(UserPrefs.safeParse({ appearance: { theme: 'neon' } }).success).toBe(false);

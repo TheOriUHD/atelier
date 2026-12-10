@@ -16,7 +16,7 @@ see are hidden in the app.
 | Setting | What it does |
 |---|---|
 | **Theme** | Light, Dark, or System (follow the operating system). |
-| **Chat font** | Atelier Serif, Atelier Sans, System, or OpenDyslexic. |
+| **Chat font** | The font of replies: Atelier Sans (the default), Atelier Serif, System, or OpenDyslexic. |
 | **Transcript text size** | Size of the conversation transcript text. |
 | **Transcript width** | Maximum width of the transcript and composer columns. |
 | **Motion** | Reduce animation in streaming responses and other interface elements. |

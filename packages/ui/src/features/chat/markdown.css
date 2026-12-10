@@ -12,12 +12,13 @@
   overflow-wrap: break-word;
 }
 
-/* Vertical rhythm: ~8px between paragraphs and lists, more around headings and blocks (margins collapse). */
+/* Vertical rhythm: 12px between paragraphs and lists, more above headings and around blocks (margins collapse). */
 .atelier-prose > * {
-  margin-block: 8px;
+  margin-block: 12px;
 }
 .atelier-prose > :is(h1, h2, h3, h4, h5, h6) {
-  margin-top: 20px;
+  margin-top: 24px;
+  margin-bottom: 8px;
 }
 .atelier-prose > [data-prose-block],
 .atelier-prose > hr {
@@ -32,6 +33,10 @@
 
 .atelier-prose :is(h1, h2, h3, h4, h5, h6) {
   font-weight: var(--at-weight-bold);
+  text-wrap: balance;
+}
+.atelier-prose p {
+  text-wrap: pretty;
 }
 .atelier-prose h1 {
   font-size: var(--at-text-prose-h1-size);
@@ -60,7 +65,7 @@
 }
 .atelier-prose li + li,
 .atelier-prose li > :is(ul, ol, p + p) {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .atelier-prose strong {
@@ -71,6 +76,29 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
+}
+/* A citation ("[sony.de](…)" after a claim): a small chip, not underlined text. */
+.atelier-prose a[data-source] {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--at-color-fill-ghost-hover);
+  color: var(--at-color-text-secondary);
+  font-family: var(--at-font-ui);
+  font-size: 12px;
+  line-height: 19px;
+  font-weight: var(--at-weight-regular);
+  text-decoration: none;
+  vertical-align: 1px;
+  white-space: nowrap;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.atelier-prose a[data-source]:hover {
+  color: var(--at-color-text-primary);
+  background: var(--at-color-fill-ghost-selected);
 }
 .atelier-prose blockquote {
   border-left: 2px solid var(--at-color-border-strong);

@@ -20,8 +20,8 @@ const THEMES: SegmentedControlItem<Appearance['theme']>[] = [
 
 /** Each option previews itself in its own typeface. */
 const CHAT_FONTS: { value: Appearance['chatFont']; label: string; family: string }[] = [
-  { value: 'serif', label: 'Atelier Serif', family: 'var(--at-font-serif)' },
   { value: 'sans', label: 'Atelier Sans', family: 'var(--at-font-sans)' },
+  { value: 'serif', label: 'Atelier Serif', family: 'var(--at-font-serif)' },
   { value: 'system', label: 'System', family: 'var(--at-font-system)' },
   { value: 'dyslexic', label: 'OpenDyslexic', family: 'var(--at-font-dyslexic)' },
 ];

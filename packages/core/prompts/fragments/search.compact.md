@@ -6,5 +6,5 @@ Web search:
 <!-- endif -->
 - Answer in your own words.
 <!-- if:mode=chat|work -->
-- End with a `Sources` list of the real URLs you used.
+- Cite as `[site](URL)` after the claim.
 <!-- endif -->

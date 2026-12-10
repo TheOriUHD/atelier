@@ -420,7 +420,8 @@ export const UserPrefs = z.object({
   appearance: z
     .object({
       theme: z.enum(['system', 'light', 'dark']).default('system'),
-      chatFont: z.enum(['serif', 'sans', 'system', 'dyslexic']).default('serif'),
+      /** The assistant's replies. Sans since 0.10.19; Atelier Serif stays for greetings and titles. */
+      chatFont: z.enum(['serif', 'sans', 'system', 'dyslexic']).default('sans'),
       /** Menus, the sidebar and panels. */
       interfaceFont: z.enum(['sans', 'system', 'dyslexic']).default('sans'),
       textSize: z.enum(['s', 'm', 'l']).default('m'),
@@ -429,7 +430,7 @@ export const UserPrefs = z.object({
     })
     .default({
       theme: 'system',
-      chatFont: 'serif',
+      chatFont: 'sans',
       interfaceFont: 'sans',
       textSize: 'm',
       transcriptWidth: 'medium',
