@@ -5,7 +5,7 @@ import { Badge, Button, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem
 import { ITEM_GAPS, LINE, ROW_GAPS } from './rows.ts';
 import { blobUrl } from '../../lib/platform.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
-import { queuedLabel, resetFromSnapshot, turnStart, type LiveSessionState } from '../../lib/live-session.ts';
+import { markRetrying, queuedLabel, resetFromSnapshot, shownMessages, turnStart, type LiveSessionState } from '../../lib/live-session.ts';
 import { useModels } from '../../lib/queries.ts';
 import { useLowestIndicatorOnly } from '../../lib/lowest-indicator.ts';
 import { sessionNoun } from '../../lib/sessions.ts';
@@ -22,6 +22,7 @@ import { GeneratedImages } from './generated-images.tsx';
 import { AreaPreview } from '../images/area-preview.tsx';
 import { ChangeAreaProvider } from '../images/change-area.tsx';
 import { SessionImagesProvider } from '../images/session-images.tsx';
+import { SessionSourcesProvider } from './session-sources.tsx';
 import { GeneratedVideos } from './generated-videos.tsx';
 import { GeneratedAudio } from './generated-audio.tsx';
 import { ZoomableImage } from './images.tsx';
@@ -66,6 +67,9 @@ export function Transcript({
 }) {
   const coop = useCoopView();
   const { data: models } = useModels();
+  // A retry just asked for: the reply it replaces leaves the page at once, not when the new one's first words arrive.
+  const shown = shownMessages(live);
+  if (shown !== live.messages) live = { ...live, messages: shown };
   const turns = groupTurns(live.messages);
   const running = live.session?.status === 'running';
   const busy = running || live.session?.status === 'waiting';
@@ -84,6 +88,7 @@ export function Transcript({
   return (
     <ChangeAreaProvider sessionId={sessionId}>
     <SessionImagesProvider messages={live.messages}>
+    <SessionSourcesProvider messages={live.messages}>
     <NoticeRows.Provider value={noticeRow}>
     <NoticePhrases.Provider value={noticePhrases}>
     <div ref={column} data-transcript-turns className={cn('mx-auto flex w-full max-w-[calc(var(--at-transcript-max)+48px)] flex-col px-6 pt-9 pb-10 max-md:px-4', ROW_GAPS)}>
@@ -160,6 +165,7 @@ export function Transcript({
     </div>
     </NoticePhrases.Provider>
     </NoticeRows.Provider>
+    </SessionSourcesProvider>
     </SessionImagesProvider>
     </ChangeAreaProvider>
   );
@@ -230,17 +236,23 @@ function carryOn(sessionId: string) {
 }
 
 function retry(sessionId: string, messageId: string) {
+  markRetrying(sessionId, messageId);
   return rpc()
     .call('chat.retry', { sessionId, messageId })
-    .catch((e: unknown) => reportError(sessionId, e));
+    .catch((e: unknown) => {
+      markRetrying(sessionId, null);
+      reportError(sessionId, e);
+    });
 }
 
 /** The same question answered again by another model, as a new version of the reply; the conversation goes on with it. */
 async function retryWith(sessionId: string, messageId: string, model: string) {
+  markRetrying(sessionId, messageId);
   try {
     await rpc().call('sessions.update', { id: sessionId, model });
     await rpc().call('chat.retry', { sessionId, messageId });
   } catch (e) {
+    markRetrying(sessionId, null);
     toast.error(describeError(e).message);
   }
 }

@@ -47,6 +47,11 @@ export interface LiveSessionState {
   typing?: Record<string, number>;
   /** Co-op, on a guest's computer: the host's computer can't be reached right now (the `host_away` event, or a call that said so). */
   hostAway?: boolean;
+  /**
+   * A retry was asked for after this message: what came after it is hidden at once, until the new reply arrives or the
+   * run ends. The old reply stays in `messages`, so the new one still finds it as its sibling (the 1/2 switcher).
+   */
+  retryingAfter?: string | null;
   /** Co-op: the emoji people put on messages, by message id. */
   reactions?: Record<string, { emoji: string; participants: string[] }[]>;
   /** Co-op: what the host's backend refused last (a model the person may not use…), shown above the message box until dismissed. */
@@ -177,6 +182,13 @@ function unknownParent(state: LiveSessionState, event: RunEvent): boolean {
   return !known(event.message.id) && !known(event.message.parentId);
 }
 
+/** The messages to show: all of them, or up to the one a retry starts after. */
+export function shownMessages(state: Pick<LiveSessionState, 'messages' | 'retryingAfter'>): Message[] {
+  if (!state.retryingAfter) return state.messages;
+  const at = state.messages.findIndex((m) => m.id === state.retryingAfter);
+  return at < 0 ? state.messages : state.messages.slice(0, at + 1);
+}
+
 export function applyEvent(state: LiveSessionState, event: RunEvent): LiveSessionState {
   // Output of the streaming reply ends the phase before it, should its own event go missing.
   if (state.phase && (event.type === 'part' || event.type === 'delta') && event.messageId === state.streamingMessageId) state = { ...state, phase: null };
@@ -200,6 +212,7 @@ export function applyEvent(state: LiveSessionState, event: RunEvent): LiveSessio
         ...state,
         messages,
         siblings,
+        ...(state.retryingAfter && m.parentId === state.retryingAfter ? { retryingAfter: null } : {}),
         streamingMessageId: m.role === 'assistant' && !m.stopReason ? m.id : state.streamingMessageId,
         ...(m.role === 'tool' ? { toolOutput: {}, toolProgress: {} } : {}),
         ...(m.role === 'user' && m.author ? { typing: doneTyping(state.typing, [m.author]) } : {}),
@@ -235,7 +248,13 @@ export function applyEvent(state: LiveSessionState, event: RunEvent): LiveSessio
     case 'status': {
       // Waiting on the person is still the same run; anything else but running ends it.
       const runStartedAt = event.runStartedAt ?? (event.status === 'running' || event.status === 'waiting' ? (state.runStartedAt ?? null) : null);
-      return { ...state, session: state.session ? { ...state.session, status: event.status } : null, runStartedAt, ...(event.status !== 'running' ? { streamingMessageId: null, phase: null } : {}) };
+      return {
+        ...state,
+        session: state.session ? { ...state.session, status: event.status } : null,
+        runStartedAt,
+        ...(event.status !== 'running' ? { streamingMessageId: null, phase: null } : {}),
+        ...(event.status !== 'running' && event.status !== 'waiting' ? { retryingAfter: null } : {}),
+      };
     }
     case 'context':
       return { ...state, context: event.context };

@@ -64,6 +64,11 @@ export const ToolResultPart = z.object({
   saved: z.object({ blob: z.string(), mime: z.string() }).optional(),
   /** Where an Edit landed, as the file stood then: the transcript's diff numbers its lines from it. */
   edit: EditPlace.optional(),
+  /**
+   * Pictures a page WebFetch read showed (its lead picture), kept so a reply can show them (`atelier-image:` + their
+   * id). The model gets only their ids in `content`, never the pixels.
+   */
+  pictures: z.array(z.object({ blob: z.string(), mime: z.string(), url: z.string() })).max(4).optional(),
 });
 /** A reply's quoted passage: at most this many characters, and this many passages to a message. */
 export const QUOTE_MAX_CHARS = 4_000;

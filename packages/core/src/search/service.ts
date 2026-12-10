@@ -25,7 +25,7 @@ import { worthReading, type ExcerptReader } from './excerpt.ts';
 import { checkQuery } from './guard.ts';
 import { Limiter, systemClock, type Clock } from './limiter.ts';
 import { diversify, fuse } from './merge.ts';
-import { aboutQuery, answersQuery, FRESHNESS_DAYS, onDomain, sharesNothing } from './text.ts';
+import { aboutQuery, answersQuery, FRESHNESS_DAYS, missesKeyTerm, onDomain, sharesNothing } from './text.ts';
 import { detectTopic, leansNews } from './topic.ts';
 
 export interface SearchConfig {
@@ -316,7 +316,13 @@ export class SearchService {
         outcomes.set(engine.id, attempt);
         const now = this.clock.now();
         if (attempt.outcome === 'ok') {
-          if (answersQuery(req.query, attempt.results)) {
+          if (missesKeyTerm(req.query, attempt.results)) {
+            // Pages about the brand, not the model the query names: no answer, but the engine may be right that there
+            // is nothing (a model too new to be indexed), so it isn't held against it.
+            outcomes.set(engine.id, { outcome: 'empty' });
+            emptied.set(engine.id, engine);
+            this.breakers.release(engine.family);
+          } else if (answersQuery(req.query, attempt.results)) {
             this.breakers.success(engine.family, now);
             answered.push({ engine, results: attempt.results });
             if (attempt.results.length >= ENOUGH) break;
@@ -366,7 +372,7 @@ export class SearchService {
 
     // Everything open-web said no: Wikipedia answers factual queries whatever the engines think of this address.
     const wiki = await this.attempt(this.floor, req, signal, false);
-    if (wiki.outcome === 'ok' && answersQuery(req.query, wiki.results, true)) {
+    if (wiki.outcome === 'ok' && answersQuery(req.query, wiki.results, true) && !missesKeyTerm(req.query, wiki.results)) {
       const note = 'General web search is unavailable right now (the search engines are limiting requests), so these results come from Wikipedia only. Say so if the question needs current or non-encyclopedic information.';
       return { results: this.finish(wiki.results, req), engine: this.floor.name, cached: false, note };
     }

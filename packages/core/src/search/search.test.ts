@@ -11,7 +11,7 @@ import { checkQuery } from './guard.ts';
 import { Limiter, type Clock } from './limiter.ts';
 import { diversify, fuse } from './merge.ts';
 import { SearchService, SearchUnavailable, type SearchConfig } from './service.ts';
-import { answersQuery, canonicalUrl, onDomain, operators, unwrapUrl } from './text.ts';
+import { answersQuery, canonicalUrl, missesKeyTerm, onDomain, operators, unwrapUrl } from './text.ts';
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '__fixtures__', name), 'utf8');
 const signal = new AbortController().signal;
@@ -253,6 +253,11 @@ describe('SearchService', () => {
       `<!doctype html><html><body><ol id="b_results">${items.map(([t, u, sn]) => `<li class="b_algo"><h2><a href="${u}">${t}</a></h2><div class="b_caption"><p>${sn}</p></div></li>`).join('')}</ol></body></html>`,
       { status: 200, headers: { 'content-type': 'text/html' } },
     );
+  const ddgPage = (items: [title: string, url: string, snippet: string][]) =>
+    new Response(
+      `<!doctype html><html><body>${items.map(([t, u, sn]) => `<div class="result web-result"><a class="result__a" href="${u}">${t}</a><a class="result__snippet" href="${u}">${sn}</a></div>`).join('')}</body></html>`,
+      { status: 200, headers: { 'content-type': 'text/html' } },
+    );
   const company: [string, string, string][] = [
     ['Apple (Deutschland)', 'https://www.apple.com/de/', 'Entdecke die Welt von Apple.'],
     ['Apple', 'https://www.apple.com/', 'Discover the innovative world of Apple.'],
@@ -283,6 +288,30 @@ describe('SearchService', () => {
     expect(requests.filter((r) => r.host === 'www.bing.com')).toHaveLength(4);
     expect(requests.some((r) => r.host === 'en.wikipedia.org')).toBe(false);
     expect((await s.status()).engines.find((e) => e.id === 'bing')).not.toMatchObject({ state: 'limited' });
+  });
+
+  it('turns away the brand\'s pages for a query that names one of its models, and asks another engine', async () => {
+    // Bing from a server's address, 2026-12-10: the same page about Sony for "Sony FX5 …", "Sony FX3 …" or "Sony".
+    const brand: [string, string, string][] = [
+      ['Sony Deutschland - Neueste Technologie-News', 'https://www.sony.de/', 'Entdecken Sie das Sortiment von Sony.'],
+      ['PlayStation® Official Site', 'https://www.playstation.com/en-us/', 'Explore PS5 consoles.'],
+      ['Sony Store Online', 'https://www.sony.de/store/', 'Das Sony Alpha System: Kameras und Objektive.'],
+      ['Sony Electronics - Televisions, Audio, Cameras', 'https://electronics.sony.com/', 'Cameras, TVs and more.'],
+    ];
+    const model: [string, string, string][] = [
+      ['Sony FX5 review', 'https://www.cined.com/sony-fx5-review/', 'The FX5 is Sony\'s new cinema camera.'],
+      ['Sony FX-5 specifications', 'https://www.petapixel.com/fx5/', 'Full-frame sensor, 4K 120p.'],
+      ['Sony FX5 hands-on', 'https://www.dpreview.com/fx5', 'First look at the camera.'],
+    ];
+    const { s } = service([hosts.bing(() => bingPage(brand)), hosts.ddg(() => ddgPage(model))]);
+    const answer = await s.search(q('Sony FX5 camera specifications'), signal);
+    expect(answer.engine).toBe('DuckDuckGo');
+    expect(answer.results[0]!.url).toContain('fx5');
+    // A query without a model name still takes the company's pages.
+    const results = (rows: [string, string, string][]) => rows.map(([title, url, snippet]) => ({ title, url, snippet }));
+    expect(missesKeyTerm('Sony cameras', results(brand))).toBe(false);
+    expect(missesKeyTerm('Sony FX5 camera specifications', results(brand))).toBe(true);
+    expect(missesKeyTerm('Sony FX5', results(model.slice(1, 2)))).toBe(false);
   });
 
   it('believes "no results" only when two engines agree', async () => {

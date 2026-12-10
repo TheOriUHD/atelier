@@ -160,6 +160,18 @@ export function createLiveSessions(options: LiveSessionsOptions) {
     isShared(sessionId: string): boolean {
       return isCoopMirror(sessionId) || !!entries.get(sessionId)?.store.getState().session?.coop;
     },
+    /**
+     * A retry of `messageId` (a reply, or the person's message it answers) was asked for: hides what came after the
+     * person's message right away. `null` shows it again (the retry was refused).
+     */
+    markRetrying(sessionId: string, messageId: string | null): void {
+      const entry = entries.get(sessionId);
+      if (!entry) return;
+      const { messages } = entry.store.getState();
+      const target = messageId ? messages.find((m) => m.id === messageId) : undefined;
+      const anchor = target ? (target.role === 'user' ? target.id : target.parentId) : null;
+      entry.store.setState({ retryingAfter: anchor ?? null });
+    },
     /** Replaces local state with a snapshot returned by a call (e.g. switching branches). */
     resetFromSnapshot(sessionId: string, snapshot: SessionSnapshot): void {
       const entry = entries.get(sessionId);

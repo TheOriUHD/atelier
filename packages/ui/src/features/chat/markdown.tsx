@@ -23,13 +23,14 @@ import { useResolvedTheme } from '../../lib/theme.ts';
 import { CodeBlock, CodeFrame, CodePre, useHighlightedLines } from './code-block.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { ZoomableImage } from './images.tsx';
-import { isSourceLink, siteOf } from './source-link.ts';
+import { isSourceLink } from './source-link.ts';
+import { SourceChip } from './source-chip.tsx';
 import './markdown.css';
 
 const Katex = lazy(() => import('./katex.tsx'));
 const MermaidDiagram = lazy(() => import('./mermaid-diagram.tsx'));
 
-type HastNode = { type: string; value?: string; children?: HastNode[] };
+type HastNode = { type: string; tagName?: string; value?: string; children?: HastNode[] };
 
 /** Source text of a node. Inline code may already be split into animated word spans, so read the tree. */
 const textOf = (node: HastNode | undefined): string =>
@@ -134,11 +135,12 @@ function InlineCode({ node, className, children }: ComponentProps<'code'> & Extr
 
 function Link({ node: _node, href, children, ...props }: ComponentProps<'a'> & ExtraProps) {
   const external = !!href && /^(https?:|mailto:)/i.test(href);
-  const source = typeof children === 'string' && isSourceLink(children, href);
+  // While a reply streams, its words are wrapped in spans for the fade, so read the text from the tree.
+  const label = textOf(_node as HastNode | undefined);
+  if (href && isSourceLink(label, href)) return <SourceChip href={href} label={label} />;
   return (
     <a
       {...props}
-      {...(source ? { 'data-source': '', title: href, 'aria-label': `Source: ${siteOf(href)}` } : {})}
       href={href === 'streamdown:incomplete-link' ? undefined : href}
       onClick={
         external
@@ -175,7 +177,21 @@ function MarkdownImage({ node: _node, alt, src }: ComponentProps<'img'> & ExtraP
   return <ZoomableImage group={[{ src: own ? blobUrl(own.blob) : src, alt: alt ?? '' }]} className="max-w-full rounded-lg" />;
 }
 
+/** A paragraph of nothing but pictures (a reply's lead pictures, one line of `![…](…)`) is a row of them. */
+function Paragraph({ node, children, ...props }: ComponentProps<'p'> & ExtraProps) {
+  const kids = (node as HastNode | undefined)?.children ?? [];
+  const pictures = kids.filter((k) => k.type === 'element' && k.tagName === 'img').length;
+  const onlyPictures = pictures > 0 && kids.every((k) => (k.type === 'element' && k.tagName === 'img') || (k.type === 'text' && !k.value?.trim()));
+  if (!onlyPictures) return <p {...props}>{children}</p>;
+  return (
+    <div data-prose-block data-pictures={Math.min(pictures, 3)} className="atelier-pictures">
+      {children}
+    </div>
+  );
+}
+
 const components: Components = {
+  p: Paragraph,
   code: Code,
   inlineCode: InlineCode,
   a: Link,
@@ -257,6 +273,9 @@ export function withImageIds(text: string, images: ImageIndex): string {
   return out;
 }
 
+/** More text than a reply has in its first moments: a reply this long when it mounts was already under way. */
+const JOINED_MIDWAY_CHARS = 160;
+
 /** New words are wrapped and staggered by Streamdown; markdown.css fades each one in over 600ms. */
 const animated: AnimateOptions = { animation: 'fadeIn', duration: 600, stagger: 30 };
 const linkSafety = { enabled: false };
@@ -267,13 +286,16 @@ const linkSafety = { enabled: false };
  */
 export const Markdown = memo(function Markdown({ text, streaming, verbatim = false }: { text: string; streaming: boolean; verbatim?: boolean }) {
   const images = useSessionImages();
+  // Coming back to a chat while a reply streams mounts all of its text at once: faded in word by word, the page would
+  // sit empty and then type the reply out again. Such a reply shows at once and stays without the fade.
+  const [joinedMidway] = useState(() => streaming && text.length > JOINED_MIDWAY_CHARS);
   return (
     <Streamdown
       className="atelier-prose"
       components={components}
       remarkPlugins={verbatim ? verbatimPlugins : remarkPlugins}
       animated={animated}
-      isAnimating={streaming}
+      isAnimating={streaming && !joinedMidway}
       parseIncompleteMarkdown={streaming}
       linkSafety={linkSafety}
       controls={false}

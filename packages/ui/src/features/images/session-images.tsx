@@ -18,7 +18,7 @@ export type ImageIndex = ReadonlyMap<string, SessionImage>;
 const NONE: ImageIndex = new Map();
 
 /**
- * Every image a conversation shows: attached, read by a tool or made. The mask of a marked area is no picture to show,
+ * Every image a conversation shows: attached, read by a tool, made, or a page's picture WebFetch kept. The mask of a marked area is no picture to show,
  * and isn't here.
  */
 export function imageIndex(messages: readonly Message[]): ImageIndex {
@@ -33,6 +33,7 @@ export function imageIndex(messages: readonly Message[]): ImageIndex {
       else if (part.type === 'tool_result') {
         for (const content of part.content) if (content.type === 'image') add(content.blob, content.mime);
         for (const made of part.generated ?? []) add(made.blob, made.mime);
+        for (const picture of part.pictures ?? []) add(picture.blob, picture.mime);
       }
     }
   }

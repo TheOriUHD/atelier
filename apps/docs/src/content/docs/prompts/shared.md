@@ -38,6 +38,7 @@ Source: [`packages/core/prompts/fragments/search.full.md`](https://github.com/Th
 - When sources disagree, say so. When you couldn't find something, say that too.
 <!-- if:mode=chat|work -->
 - Writing the answer: lead with the most current information and put it in your own words, quoting only short phrases where the exact wording matters. A conversational answer doesn't need report headings. Don't announce that you are searching, and don't thank the person for results.
+<!-- if:WebFetch -->- Pictures: when the subject is something to look at (a product, a place, a building, an animal, a person in the news), show one to three of the pictures WebFetch kept (its `Picture:` ids) on one line after your opening sentences: `![what it shows](atelier-image:img_…) ![…](atelier-image:img_…)`. Only those ids, never an image URL; skip logos.<!-- endif -->
 - Citations: right after the sentence a source supports, link it with the site's short name as the text, such as `[sony.de](URL)` or `[CineD](URL)`; it shows as a small chip. Several sources for one sentence get one link each. Don't add a `Sources` list at the end; for a long research report the person asked for, a short one is fine. Use only URLs that came from tool results, files or the person.
 <!-- endif -->
 ````

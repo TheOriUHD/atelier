@@ -19,6 +19,8 @@ export interface ToolOutput {
   saved?: { blob: string; mime: string };
   /** Where an Edit landed, for the transcript's line numbers. */
   edit?: EditPlace;
+  /** Pictures a fetched page showed, for the reply to show; the model only gets their ids. */
+  pictures?: { blob: string; mime: string; url: string }[];
 }
 
 /** What a built-in tool's description depends on: it is a pure function of these, so the tools JSON stays byte-stable. */

@@ -17,7 +17,8 @@ export function siteOf(href: string | undefined): string | null {
 /** Whether a link with this text and address is a citation chip. */
 export function isSourceLink(text: string, href: string | undefined): boolean {
   const site = siteOf(href);
-  const name = text.trim().toLowerCase().replace(/^www\d?\./, '');
+  // "PetaPixel: shipping", "CineD – lab test": the site's name and which of its pages.
+  const name = text.split(/:\s|\s[–—|-]\s/)[0]!.trim().toLowerCase().replace(/^www\d?\./, '');
   if (!site || !name || name.length > 40) return false;
   if (name === site || site.endsWith(`.${name}`)) return true;
   // The site's name without its ending: "cined" for cined.com, "slashcam" for slashcam.de, "sony" for sony.co.uk.

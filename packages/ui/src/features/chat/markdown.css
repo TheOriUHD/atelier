@@ -77,9 +77,42 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
-/* A citation ("[sony.de](…)" after a claim): a small chip, not underlined text. */
-.atelier-prose a[data-source] {
-  display: inline-block;
+/* A reply's pictures in a row (markdown.tsx › Paragraph): same height, cropped to fill, three at most a row. */
+.atelier-prose .atelier-pictures {
+  display: grid;
+  grid-template-columns: repeat(var(--pictures, 1), minmax(0, 1fr));
+  gap: 4px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.atelier-prose .atelier-pictures[data-pictures='1'] { --pictures: 1; }
+.atelier-prose .atelier-pictures[data-pictures='2'] { --pictures: 2; }
+.atelier-prose .atelier-pictures[data-pictures='3'] { --pictures: 3; }
+.atelier-prose .atelier-pictures > * {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.atelier-prose .atelier-pictures img {
+  display: block;
+  width: 100%;
+  height: 220px;
+  max-width: none;
+  object-fit: cover;
+  border-radius: 0;
+}
+.atelier-prose .atelier-pictures[data-pictures='1'] img {
+  height: auto;
+  max-height: 340px;
+  object-fit: contain;
+  background: var(--at-color-fill-ghost-hover);
+}
+
+/* A citation ("[sony.de](…)" after a claim): a small chip centred on the line, not underlined text (source-chip.tsx). */
+.atelier-prose .atelier-source-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
   margin-inline-start: 4px;
   padding: 0 8px;
   border-radius: 999px;
@@ -87,19 +120,21 @@
   color: var(--at-color-text-secondary);
   font-family: var(--at-font-ui);
   font-size: 12px;
-  line-height: 19px;
   font-weight: var(--at-weight-regular);
-  text-decoration: none;
-  vertical-align: 1px;
+  line-height: 1;
+  vertical-align: middle;
+  position: relative;
+  top: -0.1em;
   white-space: nowrap;
   max-width: 14em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
 }
-.atelier-prose a[data-source]:hover {
+.atelier-prose .atelier-source-chip:is(:hover, [data-popup-open], :focus-visible) {
   color: var(--at-color-text-primary);
   background: var(--at-color-fill-ghost-selected);
 }
+
 .atelier-prose blockquote {
   border-left: 2px solid var(--at-color-border-strong);
   padding-left: 14px;

@@ -18,6 +18,37 @@ describe('displayMathLines', () => {
 });
 
 describe('Markdown', () => {
+  it('shows a source named after its site as a chip, also while the reply streams', () => {
+    const text = 'Ships in November. [PetaPixel: shipping](https://petapixel.com/2026/11/16/x/) and [a long story](https://petapixel.com/y/).';
+    for (const streaming of [false, true]) {
+      const { container, unmount } = render(<Markdown streaming={streaming} text={text} />);
+      const chip = container.querySelector('[data-source]')!;
+      expect(chip.tagName).toBe('BUTTON');
+      expect(chip.getAttribute('aria-label')).toBe('Source: petapixel.com');
+      expect(chip.textContent).toBe('PetaPixel: shipping');
+      expect([...container.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['a long story']);
+      unmount();
+    }
+  });
+
+  it('puts a line of nothing but pictures in a row, and leaves a picture inside text where it is', () => {
+    const { container } = render(<Markdown streaming={false} text={'![a](https://x.test/a.jpg) ![b](https://x.test/b.jpg)\n\nText with ![c](https://x.test/c.jpg) inside.'} />);
+    const row = container.querySelector('.atelier-pictures')!;
+    expect(row.getAttribute('data-pictures')).toBe('2');
+    expect(row.querySelectorAll('img')).toHaveLength(2);
+    expect(container.querySelector('p')!.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  it('shows a reply that was already under way at once, without fading its words in again', () => {
+    const long = 'Word '.repeat(80);
+    const joined = render(<Markdown streaming text={long} />);
+    expect(joined.container.querySelector('[data-sd-animate]')).toBeNull();
+    joined.unmount();
+    const fresh = render(<Markdown streaming text="The first words" />);
+    fresh.rerender(<Markdown streaming text="The first words of a reply" />);
+    expect(fresh.container.querySelector('[data-sd-animate]')).not.toBeNull();
+  });
+
   it('renders blocks with our components instead of the shadcn defaults', () => {
     const { container } = render(
       <Markdown

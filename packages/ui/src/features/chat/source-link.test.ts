@@ -14,6 +14,9 @@ describe('source links', () => {
     expect(isSourceLink('slashcam', 'https://www.slashcam.de/news/single/x.html')).toBe(true);
     expect(isSourceLink('Sony', 'https://www.sony.co.uk/x')).toBe(true);
     expect(isSourceLink('docs.python.org', 'https://docs.python.org/3/')).toBe(true);
+    expect(isSourceLink('PetaPixel', 'https://petapixel.com/2026/07/22/x/')).toBe(true);
+    expect(isSourceLink('PetaPixel: shipping', 'https://petapixel.com/2026/11/16/x/')).toBe(true);
+    expect(isSourceLink('CineD – lab test', 'https://www.cined.com/x')).toBe(true);
   });
 
   it('leave ordinary links alone', () => {

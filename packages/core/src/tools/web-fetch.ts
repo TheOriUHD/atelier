@@ -4,6 +4,7 @@
  * followed silently, so `WebFetch(domain:…)` permission rules can't be sidestepped.
  */
 import { Readability } from '@mozilla/readability';
+import { imageId } from '@atelier/protocol';
 import { parseHTML } from 'linkedom';
 import { NodeHtmlMarkdown } from 'node-html-markdown';
 import { canExtractText, extractText } from '../files/text-extract.ts';
@@ -23,7 +24,13 @@ export interface WebFetchDeps {
   lookup?: Lookup;
   /** Answers `prompt` about the page with a small model, or null when none is configured (the page itself is returned). */
   summarize(content: string, prompt: string, ctx: { sessionId: string; signal: AbortSignal }): Promise<string | null>;
+  /** Keeps a page's picture in the blob store; its hash. Without it, pictures aren't fetched. */
+  keepPicture?(bytes: Uint8Array, mime: string): Promise<string>;
 }
+
+/** Pictures a reply may show: raster formats only (an SVG can carry script). */
+const PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+const MAX_PICTURE_BYTES = 6 * 1024 * 1024;
 
 interface Input {
   url: string;
@@ -96,16 +103,51 @@ export function createWebFetchTool(deps: WebFetchDeps): Tool<Input> {
       const mime = (res.headers.get('content-type') ?? 'text/html').split(';')[0]!.trim().toLowerCase();
 
       let content: string;
-      if (mime === 'text/html' || mime === 'application/xhtml+xml') content = htmlToMarkdown(new TextDecoder().decode(bytes), url.href);
+      let meta: PageMeta = {};
+      if (mime === 'text/html' || mime === 'application/xhtml+xml') {
+        const html = new TextDecoder().decode(bytes);
+        meta = pageMeta(html, url.href);
+        content = htmlToMarkdown(html, url.href);
+      }
       else if (canExtractText(mime)) content = (await extractText(bytes, mime, MAX_CHARS)).text;
       else return textOutput(`Can't read ${mime} content.`, true);
 
       const truncated = content.length > MAX_CHARS;
       if (truncated) content = `${content.slice(0, MAX_CHARS)}\n\n[Truncated at ${MAX_CHARS.toLocaleString('en')} characters.]`;
       const answer = input.prompt ? await deps.summarize(content, input.prompt, { sessionId: ctx.sessionId, signal: ctx.signal }) : null;
-      return textOutput(`Source: ${url.href}\n\n${answer ?? content}`);
+      // The title and the lead picture head the result: the reply can show the picture, and a citation chip the title.
+      const picture = meta.image && deps.keepPicture ? await fetchPicture(meta.image, deps, ctx.signal) : null;
+      const head = [
+        `Source: ${url.href}`,
+        ...(meta.title ? [`Title: ${meta.title}`] : []),
+        ...(picture ? [`Picture: ${imageId(picture.blob)} (the page's lead picture; a reply shows it with ![what it shows](atelier-image:${imageId(picture.blob)}))`] : []),
+      ];
+      const output = textOutput(`${head.join('\n')}\n\n${answer ?? content}`);
+      return picture ? { ...output, pictures: [picture] } : output;
     },
   };
+}
+
+/** A page's lead picture, kept in the blob store; null when it can't be had (any failure leaves the page's text alone). */
+async function fetchPicture(src: string, deps: WebFetchDeps, signal: AbortSignal): Promise<{ blob: string; mime: string; url: string } | null> {
+  try {
+    const url = new URL(src);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    const pin = await resolvePublicHost(url.hostname, deps.allowPrivateNetworks(), deps.lookup);
+    const res = await deps.fetch(url.href, {
+      redirect: 'manual',
+      pin,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+      headers: { 'User-Agent': 'Atelier WebFetch', Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.8' },
+    });
+    const mime = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!res.ok || !PICTURE_TYPES.has(mime)) return null;
+    const bytes = await readCapped(res, MAX_PICTURE_BYTES);
+    if (!bytes || bytes.byteLength < 2_000) return null;
+    return { blob: await deps.keepPicture!(bytes, mime), mime, url: url.href };
+  } catch {
+    return null;
+  }
 }
 
 /** The body, or null once it exceeds `max` bytes (the rest is never downloaded). */
@@ -131,6 +173,22 @@ export async function readCapped(res: Response, max: number): Promise<Uint8Array
     at += c.byteLength;
   }
   return out;
+}
+
+export interface PageMeta {
+  title?: string;
+  /** The page's lead picture (`og:image`, `twitter:image`), absolute and http(s). */
+  image?: string;
+}
+
+/** A page's title and lead picture from its head. */
+export function pageMeta(html: string, url: string): PageMeta {
+  const { document } = parseHTML(html);
+  const content = (selector: string) => document.querySelector(selector)?.getAttribute('content')?.trim() || undefined;
+  const title = (content('meta[property="og:title"]') ?? document.querySelector('title')?.textContent?.trim())?.replace(/\s+/g, ' ').slice(0, 200) || undefined;
+  const raw = content('meta[property="og:image"]') ?? content('meta[property="og:image:url"]') ?? content('meta[name="twitter:image"]');
+  const image = raw ? URL.parse(raw, url) : null;
+  return { ...(title ? { title } : {}), ...(image && /^https?:$/.test(image.protocol) ? { image: image.href } : {}) };
 }
 
 /** Main content of an HTML page as Markdown with absolute links; the whole body when Readability finds no article. */

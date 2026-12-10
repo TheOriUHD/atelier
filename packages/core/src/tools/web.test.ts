@@ -30,6 +30,27 @@ describe('WebFetch', () => {
     expect(md).not.toContain('Pricing');
   });
 
+  it('heads the result with the title and keeps the lead picture for the reply, never an SVG', async () => {
+    const page = (image: string) =>
+      `<html><head><meta property="og:title" content="FX5 review"><meta property="og:image" content="${image}"></head><body><article><p>${'Text. '.repeat(60)}</p></article></body></html>`;
+    const kept: string[] = [];
+    const make = (image: string, type: string) =>
+      createWebFetchTool({
+        ...publicDns,
+        summarize: async () => null,
+        keepPicture: async (bytes, mime) => (kept.push(mime), 'ab12cd34'.padEnd(64, '0')),
+        fetch: async (url) =>
+          url.includes('/img/') ? new Response(new Uint8Array(4_000), { headers: { 'content-type': type } }) : new Response(page(image), { headers: { 'content-type': 'text/html' } }),
+      });
+    const out = await make('/img/lead.jpg', 'image/jpeg').run({ url: 'https://news.example/fx5' }, ctx);
+    expect(text(out)).toMatch(/^Source: https:\/\/news\.example\/fx5\nTitle: FX5 review\nPicture: img_ab12cd34 \(the page's lead picture; a reply shows it with !\[what it shows\]\(atelier-image:img_ab12cd34\)\)\n\n/);
+    expect(out.pictures).toEqual([{ blob: 'ab12cd34'.padEnd(64, '0'), mime: 'image/jpeg', url: 'https://news.example/img/lead.jpg' }]);
+    const svg = await make('/img/lead.svg', 'image/svg+xml').run({ url: 'https://news.example/fx5' }, ctx);
+    expect(svg.pictures).toBeUndefined();
+    expect(text(svg)).not.toContain('Picture:');
+    expect(kept).toEqual(['image/jpeg']);
+  });
+
   it('follows same-host redirects and reports cross-host ones', async () => {
     const seen: string[] = [];
     const tool = createWebFetchTool({

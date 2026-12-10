@@ -9,7 +9,7 @@ import type { LiveSessionState } from '@atelier/client/live-state.ts';
 import { rpc } from './rpc.ts';
 import { getTransport } from './platform.ts';
 
-export { applyEvent, QUEUE_HELP, queuedLabel, turnStart, TYPING_LAPSE_MS, type LiveSessionState } from '@atelier/client/live-state.ts';
+export { applyEvent, QUEUE_HELP, queuedLabel, shownMessages, turnStart, TYPING_LAPSE_MS, type LiveSessionState } from '@atelier/client/live-state.ts';
 export { LEAVE_TEMPORARY_MS } from '@atelier/client/live-sessions.ts';
 
 const live = createLiveSessions({ rpc, onReconnect: (handler) => void getTransport().onReconnect(handler) });
@@ -66,4 +66,6 @@ export const showCoopNotice = (sessionId: string, text: string | null): void => 
 export const isSharedSession = (sessionId: string): boolean => live.isShared(sessionId);
 
 /** Replaces local state with a snapshot returned by a call (e.g. switching branches). */
+/** A retry was asked for: hide the old reply at once (`null`: the retry was refused, show it again). */
+export const markRetrying = (sessionId: string, messageId: string | null): void => live.markRetrying(sessionId, messageId);
 export const resetFromSnapshot = (sessionId: string, snapshot: SessionSnapshot): void => live.resetFromSnapshot(sessionId, snapshot);

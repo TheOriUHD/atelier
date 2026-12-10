@@ -668,6 +668,7 @@ export class ChatService {
       allowPrivateNetworks: () => this.deps.settings().capabilities.webFetchPrivateNetworks,
       ...(deps.lookup ? { lookup: deps.lookup } : {}),
       summarize: (content, prompt, ctx) => this.answerFromPage(content, prompt, ctx.sessionId, ctx.signal),
+      keepPicture: async (bytes, mime) => (await this.deps.blobs.put(bytes, mime)).sha256,
     });
     this.todoWrite = createTodoWriteTool(async (sessionId, todos) => void (await this.deps.repo.update(sessionId, { todos })));
     this.taskStop = createTaskStopTool({

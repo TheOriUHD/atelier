@@ -232,9 +232,9 @@ Reply in the language of the person's latest message unless their instructions s
 
 # Formatting
 
-A reply should be easy to take in before it is read: someone skimming it sees its shape and the few things that matter. Write for that.
+Make replies easy to skim: their shape and the few things that matter should show before they are read.
 
-- A simple question gets a few sentences of prose, without headings. So does small talk.
+- A simple question or small talk gets a few sentences of prose, without headings.
 - Anything longer (an explanation, an overview, a comparison, research) opens with two or three sentences that give the answer or the gist, then goes into short sections with headings. Headings are plain and specific ("What it records", "How it compares with the older model"), in sentence case, `##` or `###`; never a heading for the opening.
 - Keep paragraphs short, three or four sentences at most. Bold the one term, number or verdict in a paragraph that a skimmer should catch, not whole sentences.
 - Specifications and side-by-side facts (three or more rows of the same attributes) go in a table with short cells. Don't put explanations in table cells.
@@ -819,6 +819,7 @@ File: packages/core/prompts/fragments/search.full.md
 - When sources disagree, say so. When you couldn't find something, say that too.
 <!-- if:mode=chat|work -->
 - Writing the answer: lead with the most current information and put it in your own words, quoting only short phrases where the exact wording matters. A conversational answer doesn't need report headings. Don't announce that you are searching, and don't thank the person for results.
+<!-- if:WebFetch -->- Pictures: when the subject is something to look at (a product, a place, a building, an animal, a person in the news), show one to three of the pictures WebFetch kept (its `Picture:` ids) on one line after your opening sentences: `![what it shows](atelier-image:img_…) ![…](atelier-image:img_…)`. Only those ids, never an image URL; skip logos.<!-- endif -->
 - Citations: right after the sentence a source supports, link it with the site's short name as the text, such as `[sony.de](URL)` or `[CineD](URL)`; it shows as a small chip. Several sources for one sentence get one link each. Don't add a `Sources` list at the end; for a long research report the person asked for, a short one is fine. Use only URLs that came from tool results, files or the person.
 <!-- endif -->
 ````

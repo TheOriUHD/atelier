@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@atelier/protocol';
-import { applyEvent, turnStart, type LiveSessionState } from './live-session.ts';
+import { applyEvent, shownMessages, turnStart, type LiveSessionState } from './live-session.ts';
 
 const msg = (id: string, parentId: string | null, role: Message['role'], text = ''): Message => ({
   id,
@@ -150,3 +150,21 @@ describe('turnStart', () => {
   });
 });
 
+
+describe('a retry', () => {
+  it('hides the old reply at once and keeps it as the new one\'s sibling', () => {
+    const retrying = { ...base, retryingAfter: 'u1' };
+    expect(shownMessages(retrying).map((m) => m.id)).toEqual(['u1']);
+    const next = applyEvent(retrying, { type: 'message', sessionId: 's', message: msg('a2', 'u1', 'assistant') } as never);
+    expect(next.retryingAfter).toBeNull();
+    expect(shownMessages(next).map((m) => m.id)).toEqual(['u1', 'a2']);
+    expect(next.siblings.a2).toEqual(['a1', 'a2']);
+  });
+
+  it('shows the old reply again when the run ends without a new one', () => {
+    const ended = applyEvent({ ...base, retryingAfter: 'u1' }, { type: 'status', sessionId: 's', status: 'idle' } as never);
+    expect(shownMessages(ended).map((m) => m.id)).toEqual(['u1', 'a1']);
+    const running = applyEvent({ ...base, retryingAfter: 'u1' }, { type: 'status', sessionId: 's', status: 'running' } as never);
+    expect(running.retryingAfter).toBe('u1');
+  });
+});

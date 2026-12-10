@@ -138,6 +138,23 @@ function namesFirstResult(words: readonly string[], results: readonly { url: str
   }
 }
 
+/**
+ * The query's names of one particular thing: words of letters and digits ("FX5", "A7S", "M4", "RTX5090"). A page that
+ * has none of them is about something else, however many of the other words it shares ("Sony", "camera").
+ */
+export function keyTerms(query: string): string[] {
+  return queryWords(query).filter((w) => /\p{L}/u.test(w) && /\p{N}/u.test(w));
+}
+
+/** Results that leave out a name the query asks about (keyTerms): Bing's answer for "Sony" to "Sony FX5 specs". */
+export function missesKeyTerm(query: string, results: readonly { title: string; url: string; snippet: string }[]): boolean {
+  const terms = keyTerms(query);
+  if (!terms.length) return false;
+  const { haystack } = queryOverlap(query, results);
+  const squashed = haystack.replace(/[^\p{L}\p{N}]+/gu, '');
+  return terms.some((t) => !haystack.includes(t) && !squashed.includes(t));
+}
+
 /** A page with nothing in common with the query: the decoy kind of wrong, as opposed to a loose match. */
 export function sharesNothing(query: string, results: readonly { title: string; url: string; snippet: string }[]): boolean {
   const { words, found } = queryOverlap(query, results);
