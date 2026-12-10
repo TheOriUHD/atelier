@@ -25,7 +25,7 @@ import { worthReading, type ExcerptReader } from './excerpt.ts';
 import { checkQuery } from './guard.ts';
 import { Limiter, systemClock, type Clock } from './limiter.ts';
 import { diversify, fuse } from './merge.ts';
-import { aboutQuery, answersQuery, FRESHNESS_DAYS, missesKeyTerm, onDomain, sharesNothing } from './text.ts';
+import { aboutQuery, answersQuery, FRESHNESS_DAYS, frontPagesOnly, missesKeyTerm, onDomain, sharesNothing } from './text.ts';
 import { detectTopic, leansNews } from './topic.ts';
 
 export interface SearchConfig {
@@ -301,6 +301,8 @@ export class SearchService {
     const outcomes = new Map<string, Attempt>();
     const answered: { engine: Engine; results: SearchResult[] }[] = [];
     const emptied = new Map<string, Engine>();
+    /** Engines that answered with pages for something else (front pages, the brand instead of its model). */
+    const strayed = new Set<string>();
     let doubtful: { engine: Engine; results: SearchResult[] } | null = null;
     let offline = 0;
 
@@ -316,7 +318,8 @@ export class SearchService {
         outcomes.set(engine.id, attempt);
         const now = this.clock.now();
         if (attempt.outcome === 'ok') {
-          if (missesKeyTerm(req.query, attempt.results)) {
+          if (missesKeyTerm(req.query, attempt.results) || frontPagesOnly(req.query, attempt.results)) {
+            strayed.add(engine.id);
             // Pages about the brand, not the model the query names: no answer, but the engine may be right that there
             // is nothing (a model too new to be indexed), so it isn't held against it.
             outcomes.set(engine.id, { outcome: 'empty' });
@@ -368,7 +371,11 @@ export class SearchService {
         note: 'These results only loosely match the query (the engine answered with general pages, such as a company\'s own site). Say so if they do not help.',
       };
     }
-    if (reached.size >= 2) return { results: [], engine: [...emptied.values()].map((e) => e.name).join(' and '), cached: false, empty: true };
+    // Nothing but pages for something else: not "there is nothing", which a model would pass on as a fact.
+    const strayNote =
+      'The search engines answered with general pages (such as sites\' front pages) instead of results for this query, which they do when they limit requests from this address. Web search isn\'t working well from here right now: say so, and don\'t conclude that what was asked about doesn\'t exist.';
+    const onlyStrayed = emptied.size > 0 && [...emptied.keys()].every((id) => strayed.has(id));
+    if (reached.size >= 2) return { results: [], engine: [...emptied.values()].map((e) => e.name).join(' and '), cached: false, empty: true, ...(onlyStrayed ? { note: strayNote } : {}) };
 
     // Everything open-web said no: Wikipedia answers factual queries whatever the engines think of this address.
     const wiki = await this.attempt(this.floor, req, signal, false);
@@ -377,7 +384,7 @@ export class SearchService {
       return { results: this.finish(wiki.results, req), engine: this.floor.name, cached: false, note };
     }
     if (reached.size === 1) {
-      return { results: [], engine: [...emptied.values()][0]!.name, cached: false, empty: true, note: 'Only one search engine could be reached, so this may be incomplete.' };
+      return { results: [], engine: [...emptied.values()][0]!.name, cached: false, empty: true, note: onlyStrayed ? strayNote : 'Only one search engine could be reached, so this may be incomplete.' };
     }
     const now = this.clock.now();
     const waits = this.web.flatMap((e) => {

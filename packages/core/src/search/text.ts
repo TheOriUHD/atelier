@@ -155,6 +155,32 @@ export function missesKeyTerm(query: string, results: readonly { title: string; 
   return terms.some((t) => !haystack.includes(t) && !squashed.includes(t));
 }
 
+/** A site's front page or a top section of it (`sony.de/`, `playstation.com/de-de/`, `sony.de/store/`). */
+function frontPage(url: string): boolean {
+  const parsed = URL.parse(url);
+  if (!parsed) return false;
+  const segments = parsed.pathname.split('/').filter(Boolean).map((s) => s.toLowerCase());
+  const locale = (s: string) => /^[a-z]{2}([-_][a-z]{2})?$/.test(s);
+  const section = (s: string) => SECTIONS.has(s);
+  if (segments.length === 0) return true;
+  if (segments.length === 1) return locale(segments[0]!) || section(segments[0]!);
+  return segments.length === 2 && locale(segments[0]!) && section(segments[1]!);
+}
+
+const SECTIONS = new Set(['store', 'shop', 'home', 'top', 'index', 'index.html', 'products', 'start', 'welcome']);
+
+/**
+ * A page of mostly front pages for a query that asks something specific (four or more meaningful words): an engine's
+ * stand-in for requests it distrusts. Bing from a flagged address answers "Sony cinema line FX lineup" or "Canon R5 II
+ * review" with the brand's home pages, which look like an answer and send a model off asking what was meant.
+ */
+export function frontPagesOnly(query: string, results: readonly { url: string }[]): boolean {
+  if (queryWords(query).length < 4) return false;
+  const first = results.slice(0, 8);
+  const front = first.filter((r) => frontPage(r.url)).length;
+  return first.length >= 3 && front >= Math.max(3, Math.ceil(first.length * 0.5));
+}
+
 /** A page with nothing in common with the query: the decoy kind of wrong, as opposed to a loose match. */
 export function sharesNothing(query: string, results: readonly { title: string; url: string; snippet: string }[]): boolean {
   const { words, found } = queryOverlap(query, results);

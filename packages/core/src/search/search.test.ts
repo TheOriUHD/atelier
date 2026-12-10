@@ -11,7 +11,7 @@ import { checkQuery } from './guard.ts';
 import { Limiter, type Clock } from './limiter.ts';
 import { diversify, fuse } from './merge.ts';
 import { SearchService, SearchUnavailable, type SearchConfig } from './service.ts';
-import { answersQuery, canonicalUrl, missesKeyTerm, onDomain, operators, unwrapUrl } from './text.ts';
+import { answersQuery, canonicalUrl, frontPagesOnly, missesKeyTerm, onDomain, operators, unwrapUrl } from './text.ts';
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '__fixtures__', name), 'utf8');
 const signal = new AbortController().signal;
@@ -265,12 +265,15 @@ describe('SearchService', () => {
     ['Apple Support', 'https://support.apple.com/', 'Get help.'],
   ];
 
-  it('takes a company\'s own pages as the answer to a query that names the company, not Wikipedia', async () => {
+  it('takes a page of the company\'s front pages as no answer to a specific query (Bing\'s stand-in for a flagged address)', async () => {
     const { s, requests } = service([hosts.bing(() => bingPage(company)), hosts.wiki(() => new Response(fixture('wikipedia.json')))]);
     const answer = await s.search(q('Apple event September 2026 keynote products announced'), signal);
-    expect(answer).toMatchObject({ engine: 'Bing' });
-    expect(answer.note).toBeUndefined();
-    expect(requests.some((r) => r.host === 'en.wikipedia.org')).toBe(false);
+    // No results, and a note that says why: not "nothing exists", which a model would pass on.
+    expect(answer).toMatchObject({ results: [], empty: true, note: expect.stringContaining('isn\'t working well') });
+    expect(requests.some((r) => r.host === 'en.wikipedia.org')).toBe(true);
+    // A short query for the company itself still gets them.
+    expect(frontPagesOnly('Apple store', company.map(([title, url, snippet]) => ({ title, url, snippet })))).toBe(false);
+    expect(frontPagesOnly('Apple event September keynote', company.map(([title, url, snippet]) => ({ title, url, snippet })))).toBe(true);
   });
 
   it('offers loosely matching pages with a warning instead of the encyclopedia, and never holds them against the engine', async () => {
