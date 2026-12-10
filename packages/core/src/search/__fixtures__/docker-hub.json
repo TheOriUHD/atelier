@@ -1,0 +1,198 @@
+{
+ "total": 53794,
+ "results": [
+  {
+   "id": "library/postgres",
+   "name": "postgres",
+   "slug": "postgres",
+   "type": "image",
+   "publisher": {
+    "id": "33ef574274c011e4bea40242ac11001b",
+    "name": "library"
+   },
+   "created_at": "2014-06-05T20:01:35Z",
+   "updated_at": "2026-12-10T19:08:28.380859Z",
+   "short_description": "The PostgreSQL object-relational database system provides reliability and data integrity.",
+   "source": "store",
+   "star_count": 15070,
+   "rate_plans": [
+    {
+     "id": "library/postgres",
+     "repositories": [
+      {
+       "name": "postgres",
+       "namespace": "library",
+       "description": "The PostgreSQL object-relational database system provides reliability and data integrity.",
+       "type": "image",
+       "pull_count": "1B+",
+       "is_automated": false,
+       "is_official": true,
+       "is_trusted": false,
+       "last_pushed_at": "2026-12-10T19:08:28.380859Z",
+       "last_pulled_at": "2026-12-10T19:08:25.231001Z",
+       "archived": false
+      }
+     ],
+     "operating_systems": [
+      {
+       "name": "linux",
+       "label": "Linux"
+      },
+      {
+       "name": "unknown",
+       "label": "unknown"
+      }
+     ],
+     "architectures": [
+      {
+       "name": "amd64",
+       "label": "x86-64"
+      },
+      {
+       "name": "arm64",
+       "label": "ARM 64"
+      },
+      {
+       "name": "mips64le",
+       "label": "mips64le"
+      },
+      {
+       "name": "riscv64",
+       "label": "riscv64"
+      },
+      {
+       "name": "s390x",
+       "label": "IBM Z"
+      },
+      {
+       "name": "unknown",
+       "label": "unknown"
+      },
+      {
+       "name": "386",
+       "label": "386"
+      },
+      {
+       "name": "arm",
+       "label": "arm"
+      },
+      {
+       "name": "ppc64le",
+       "label": "ppc64le"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dhi/postgres",
+   "name": "PostgreSQL",
+   "slug": "dhi/postgres",
+   "type": "dhi",
+   "publisher": {
+    "id": "b3ca4e261ea244c3a662a24602a90a2a",
+    "name": "dhi"
+   },
+   "created_at": "2025-03-13T08:09:32.46221Z",
+   "updated_at": "2026-12-10T12:17:11.09837614Z",
+   "short_description": "The PostgreSQL object-relational database system provides reliability and data integrity.",
+   "source": "verified_publisher",
+   "star_count": 0,
+   "rate_plans": [
+    {
+     "id": "dhi/postgres",
+     "repositories": [
+      {
+       "name": "postgres",
+       "namespace": "dhi",
+       "description": "A minimal PostgreSQL image",
+       "type": "image",
+       "pull_count": "10M+",
+       "is_automated": false,
+       "is_official": false,
+       "is_trusted": false,
+       "last_pushed_at": "2026-12-10T18:01:06.152511Z",
+       "last_pulled_at": "2026-12-10T19:14:01.150966Z",
+       "archived": false
+      }
+     ],
+     "operating_systems": [
+      {
+       "name": "linux",
+       "label": "Linux"
+      }
+     ],
+     "architectures": [
+      {
+       "name": "amd64",
+       "label": "x86-64"
+      },
+      {
+       "name": "arm64",
+       "label": "ARM 64"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cimg/postgres",
+   "name": "cimg/postgres",
+   "slug": "cimg/postgres",
+   "type": "image",
+   "publisher": {
+    "id": "1361ad8d08ac45509945c3d52c1e82aa",
+    "name": "CircleCI"
+   },
+   "created_at": "2021-06-03T17:52:01.060874Z",
+   "updated_at": "2026-11-20T18:33:10.285865Z",
+   "short_description": "",
+   "source": "verified_publisher",
+   "star_count": 9,
+   "rate_plans": [
+    {
+     "id": "cimg/postgres",
+     "repositories": [
+      {
+       "name": "postgres",
+       "namespace": "cimg",
+       "description": "",
+       "type": "image",
+       "pull_count": "500M+",
+       "is_automated": false,
+       "is_official": false,
+       "is_trusted": false,
+       "last_pushed_at": "2026-11-20T18:33:10.285865Z",
+       "last_pulled_at": "2026-12-06T00:58:58.970167Z",
+       "archived": false
+      }
+     ],
+     "operating_systems": [
+      {
+       "name": "linux",
+       "label": "Linux"
+      },
+      {
+       "name": "unknown",
+       "label": "unknown"
+      }
+     ],
+     "architectures": [
+      {
+       "name": "amd64",
+       "label": "x86-64"
+      },
+      {
+       "name": "arm64",
+       "label": "ARM 64"
+      },
+      {
+       "name": "unknown",
+       "label": "unknown"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

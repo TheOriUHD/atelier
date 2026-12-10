@@ -1,0 +1,53 @@
+[
+ {
+  "name": "rails",
+  "downloads": 830386015,
+  "version": "8.1.4.1",
+  "version_downloads": 8289605,
+  "platform": "ruby",
+  "authors": "David Heinemeier Hansson",
+  "info": "Ruby on Rails is a full-stack web framework optimized for programmer happiness and sustainable productivity. It encourages beautiful code by favoring convention over configuration.",
+  "licenses": [
+   "MIT"
+  ],
+  "project_uri": "https://rubygems.org/gems/rails",
+  "gem_uri": "https://rubygems.org/gems/rails-8.1.4.1.gem",
+  "homepage_uri": "https://rubyonrails.org",
+  "documentation_uri": "https://api.rubyonrails.org/v8.1.4.1/",
+  "source_code_uri": "https://github.com/rails/rails/tree/v8.1.4.1"
+ },
+ {
+  "name": "rails-i18n",
+  "downloads": 150113324,
+  "version": "8.1.2",
+  "version_downloads": 89924,
+  "platform": "ruby",
+  "authors": "Rails I18n Group",
+  "info": "A set of common locale data and translations to internationalize and/or localize your Rails applications.",
+  "licenses": [
+   "MIT"
+  ],
+  "project_uri": "https://rubygems.org/gems/rails-i18n",
+  "gem_uri": "https://rubygems.org/gems/rails-i18n-8.1.2.gem",
+  "homepage_uri": "https://github.com/svenfuchs/rails-i18n",
+  "documentation_uri": null,
+  "source_code_uri": null
+ },
+ {
+  "name": "rails-html-sanitizer",
+  "downloads": 749139497,
+  "version": "1.7.2",
+  "version_downloads": 11394635,
+  "platform": "ruby",
+  "authors": "Rafael Mendonça França, Kasper Timm Hansen, Mike Dalessio",
+  "info": "HTML sanitization for Rails applications",
+  "licenses": [
+   "MIT"
+  ],
+  "project_uri": "https://rubygems.org/gems/rails-html-sanitizer",
+  "gem_uri": "https://rubygems.org/gems/rails-html-sanitizer-1.7.2.gem",
+  "homepage_uri": "https://github.com/rails/rails-html-sanitizer",
+  "documentation_uri": "https://www.rubydoc.info/gems/rails-html-sanitizer/1.7.2",
+  "source_code_uri": "https://github.com/rails/rails-html-sanitizer/tree/v1.7.2"
+ }
+]

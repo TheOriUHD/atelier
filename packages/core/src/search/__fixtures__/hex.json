@@ -1,0 +1,85 @@
+[
+ {
+  "name": "phoenix",
+  "html_url": "https://hex.pm/packages/phoenix",
+  "docs_html_url": "https://phoenix.hexdocs.pm/",
+  "meta": {
+   "links": {
+    "github": "https://github.com/phoenixframework/phoenix"
+   },
+   "description": "Productive. Reliable. Fast. A productive web framework that\ndoes not compromise speed or maintainability.",
+   "licenses": [
+    "MIT"
+   ],
+   "maintainers": []
+  },
+  "downloads": {
+   "all": 162660128,
+   "day": 114322,
+   "recent": 7525605,
+   "week": 634207
+  },
+  "latest_stable_version": "1.8.18",
+  "latest_version": "1.8.18",
+  "inserted_at": "2014-04-21T22:38:32.000000Z",
+  "updated_at": "2026-12-10T10:22:18.456273Z",
+  "retirements": {}
+ },
+ {
+  "name": "phoenix_pubsub",
+  "html_url": "https://hex.pm/packages/phoenix_pubsub",
+  "docs_html_url": "https://phoenix-pubsub.hexdocs.pm/",
+  "meta": {
+   "links": {
+    "github": "https://github.com/phoenixframework/phoenix_pubsub"
+   },
+   "description": "Distributed PubSub and Presence platform",
+   "licenses": [
+    "MIT"
+   ],
+   "maintainers": []
+  },
+  "downloads": {
+   "all": 144668244,
+   "day": 113430,
+   "recent": 7374204,
+   "week": 619396
+  },
+  "latest_stable_version": "2.4.1",
+  "latest_version": "2.4.1",
+  "inserted_at": "2016-01-28T16:26:22.735476Z",
+  "updated_at": "2026-10-08T13:13:28.164874Z",
+  "retirements": {
+   "2.1.2": {
+    "message": "memory leak in Presence update",
+    "reason": "invalid"
+   }
+  }
+ },
+ {
+  "name": "phoenix_template",
+  "html_url": "https://hex.pm/packages/phoenix_template",
+  "docs_html_url": "https://phoenix-template.hexdocs.pm/",
+  "meta": {
+   "links": {
+    "GitHub": "https://github.com/phoenixframework/phoenix_template"
+   },
+   "description": "Template rendering for Phoenix",
+   "licenses": [
+    "MIT"
+   ],
+   "maintainers": []
+  },
+  "downloads": {
+   "all": 47671783,
+   "day": 108432,
+   "recent": 6979932,
+   "week": 596363
+  },
+  "latest_stable_version": "1.1.0",
+  "latest_version": "1.1.0",
+  "inserted_at": "2022-10-05T13:47:49.933885Z",
+  "updated_at": "2026-09-21T17:10:09.315444Z",
+  "retirements": {}
+ }
+]

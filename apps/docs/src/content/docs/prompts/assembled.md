@@ -24,12 +24,12 @@ prompts or replies.
 |---|---|---|
 | [`chat.full`](/prompts/assembled/chat.full.txt) | Chat, full tier, web search on: the baseline. | 37 KB |
 | [`chat.full.no-web`](/prompts/assembled/chat.full.no-web.txt) | Chat with web search and fetch switched off by an administrator. | 30 KB |
-| [`chat.full.project`](/prompts/assembled/chat.full.project.txt) | Chat inside a project: its instructions and files. | 37 KB |
+| [`chat.full.project`](/prompts/assembled/chat.full.project.txt) | Chat inside a project: its instructions and files. | 38 KB |
 | [`chat.full.organization`](/prompts/assembled/chat.full.organization.txt) | Chat with an administrator’s instructions for everyone. | 38 KB |
 | [`chat.full.personality-technical`](/prompts/assembled/chat.full.personality-technical.txt) | Chat with a built-in personality selected (technical and earnest). | 38 KB |
 | [`code.compact.personality-relaxed`](/prompts/assembled/code.compact.personality-relaxed.txt) | Code, compact tier, with a built-in personality selected (relaxed, more emoji). | 22 KB |
 | [`chat.full.personality-custom`](/prompts/assembled/chat.full.personality-custom.txt) | Chat with a custom personality and a concise response style. | 38 KB |
-| [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 37 KB |
+| [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 38 KB |
 | [`chat.max.sandbox`](/prompts/assembled/chat.max.sandbox.txt) | Chat with a conversation sandbox at the Max prompt size: the long form follows each part. | 73 KB |
 | [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 67 KB |
 | [`chat.compact`](/prompts/assembled/chat.compact.txt) | Chat, compact tier. | 14 KB |
@@ -38,41 +38,41 @@ prompts or replies.
 | [`chat.compact.sandbox`](/prompts/assembled/chat.compact.sandbox.txt) | Chat, compact tier, with a conversation sandbox. | 21 KB |
 | [`chat.full.folder`](/prompts/assembled/chat.full.folder.txt) | Chat given one of the person’s folders: the file and command tools work there. | 57 KB |
 | [`chat.full.memory`](/prompts/assembled/chat.full.memory.txt) | Chat for a person with memory, with the memory tools and digest. | 46 KB |
-| [`chat.full.memory-explicit`](/prompts/assembled/chat.full.memory-explicit.txt) | Chat with memory where “Generate memory from chats” and chat search are off. | 43 KB |
+| [`chat.full.memory-explicit`](/prompts/assembled/chat.full.memory-explicit.txt) | Chat with memory where “Generate memory from chats” and chat search are off. | 44 KB |
 | [`chat.compact.memory`](/prompts/assembled/chat.compact.memory.txt) | Chat, compact tier, with memory. | 20 KB |
 | [`chat.full.computer`](/prompts/assembled/chat.full.computer.txt) | Chat in the desktop app with computer use on: the computer use tools. | 66 KB |
 | [`chat.full.browser`](/prompts/assembled/chat.full.browser.txt) | Chat with computer use on and Atelier for Chrome connected: the Browser tool. | 74 KB |
 | [`chat.full.images`](/prompts/assembled/chat.full.images.txt) | Chat with an image model: GenerateImage and how to use it. | 44 KB |
-| [`code.full.images`](/prompts/assembled/code.full.images.txt) | Code with an image model: GenerateImage and SaveImage. | 61 KB |
+| [`code.full.images`](/prompts/assembled/code.full.images.txt) | Code with an image model: GenerateImage and SaveImage. | 62 KB |
 | [`code.compact.images`](/prompts/assembled/code.compact.images.txt) | Code, compact tier, with an image model: the shorter GenerateImage schema. | 24 KB |
-| [`chat.full.videos`](/prompts/assembled/chat.full.videos.txt) | Chat with a video model: GenerateVideo and how to use it. | 41 KB |
-| [`code.full.videos`](/prompts/assembled/code.full.videos.txt) | Code with a video model: GenerateVideo and SaveVideo. | 59 KB |
+| [`chat.full.videos`](/prompts/assembled/chat.full.videos.txt) | Chat with a video model: GenerateVideo and how to use it. | 42 KB |
+| [`code.full.videos`](/prompts/assembled/code.full.videos.txt) | Code with a video model: GenerateVideo and SaveVideo. | 60 KB |
 | [`code.compact.videos`](/prompts/assembled/code.compact.videos.txt) | Code, compact tier, with a video model: the shorter GenerateVideo schema. | 23 KB |
 | [`chat.full.audio`](/prompts/assembled/chat.full.audio.txt) | Chat with a sound model: GenerateAudio for speech, music and sound effects, and how to use it. | 44 KB |
 | [`code.full.audio`](/prompts/assembled/code.full.audio.txt) | Code with a sound model: GenerateAudio and SaveAudio. | 62 KB |
-| [`code.compact.audio`](/prompts/assembled/code.compact.audio.txt) | Code, compact tier, with a sound model: the shorter GenerateAudio schema. | 23 KB |
+| [`code.compact.audio`](/prompts/assembled/code.compact.audio.txt) | Code, compact tier, with a sound model: the shorter GenerateAudio schema. | 24 KB |
 | [`chat.full.decide`](/prompts/assembled/chat.full.decide.txt) | Chat with a decision model: the Decide tool, for sorting many texts at once. | 40 KB |
-| [`code.full.decide`](/prompts/assembled/code.full.decide.txt) | Code with a decision model: the Decide tool. | 57 KB |
+| [`code.full.decide`](/prompts/assembled/code.full.decide.txt) | Code with a decision model: the Decide tool. | 58 KB |
 | [`code.compact.computer`](/prompts/assembled/code.compact.computer.txt) | Code, compact tier, with computer use on. | 26 KB |
 | [`code.compact.browser`](/prompts/assembled/code.compact.browser.txt) | Code, compact tier, with computer use on and Atelier for Chrome connected. | 31 KB |
-| [`code.full.desktop`](/prompts/assembled/code.full.desktop.txt) | Code, full tier, written from the desktop app: Preview opens web pages in its Browser pane. | 56 KB |
+| [`code.full.desktop`](/prompts/assembled/code.full.desktop.txt) | Code, full tier, written from the desktop app: Preview opens web pages in its Browser pane. | 57 KB |
 | [`code.compact.desktop`](/prompts/assembled/code.compact.desktop.txt) | Code, compact tier, written from the desktop app (Preview). | 22 KB |
 | [`code.full.terminal`](/prompts/assembled/code.full.terminal.txt) | Code, full tier, written from the terminal app: no artifact pane, and the note saying where the person is. | 53 KB |
 | [`code.full`](/prompts/assembled/code.full.txt) | Code, full tier: the baseline. | 55 KB |
 | [`code.full.plan`](/prompts/assembled/code.full.plan.txt) | Code in plan mode. | 55 KB |
 | [`code.full.scratch`](/prompts/assembled/code.full.scratch.txt) | Code started with No folder: a scratch folder of its own. | 54 KB |
 | [`code.full.no-effort`](/prompts/assembled/code.full.no-effort.txt) | Code on a model without effort levels, web search off. | 49 KB |
-| [`code.full.subagent`](/prompts/assembled/code.full.subagent.txt) | A sub-agent started by the Agent tool. | 28 KB |
+| [`code.full.subagent`](/prompts/assembled/code.full.subagent.txt) | A sub-agent started by the Agent tool. | 29 KB |
 | [`code.full.defined-agent`](/prompts/assembled/code.full.defined-agent.txt) | A sub-agent defined by an agent file with its own prompt. | 6 KB |
 | [`code.compact`](/prompts/assembled/code.compact.txt) | Code, compact tier. | 21 KB |
 | [`code.compact.prompted`](/prompts/assembled/code.compact.prompted.txt) | Code, compact tier, with prompted tool calls. | 17 KB |
 | [`code.compact.connectors`](/prompts/assembled/code.compact.connectors.txt) | Code, compact tier, with three connectors of twenty tools each. | 40 KB |
 | [`code.compact.budget`](/prompts/assembled/code.compact.budget.txt) | Code, compact tier, over the 16,000 character budget: how the builder trims the skill list, connectors and instruction files. | 21 KB |
-| [`safeguards.chat.full`](/prompts/assembled/safeguards.chat.full.txt) | Chat with the administrator’s optional safeguards on. | 39 KB |
+| [`safeguards.chat.full`](/prompts/assembled/safeguards.chat.full.txt) | Chat with the administrator’s optional safeguards on. | 40 KB |
 | [`safeguards.chat.compact`](/prompts/assembled/safeguards.chat.compact.txt) | Chat, compact tier, with safeguards on. | 15 KB |
 | [`safeguards.code.full.all`](/prompts/assembled/safeguards.code.full.all.txt) | Code with every safeguard category on. | 58 KB |
 | [`safeguards.code.compact.all`](/prompts/assembled/safeguards.code.compact.all.txt) | Code, compact tier, with every safeguard category on. | 22 KB |
-| [`safeguards.chat.full.person-on`](/prompts/assembled/safeguards.chat.full.person-on.txt) | Chat where the person turned safeguards on for themselves. | 39 KB |
+| [`safeguards.chat.full.person-on`](/prompts/assembled/safeguards.chat.full.person-on.txt) | Chat where the person turned safeguards on for themselves. | 40 KB |
 | [`safeguards.code.full.subagent`](/prompts/assembled/safeguards.code.full.subagent.txt) | A sub-agent inheriting the person’s safeguards (some categories on). | 30 KB |
 
 ## One file with everything

@@ -21,6 +21,7 @@ import { googleNews } from './engines/google-news.ts';
 import { hackerNews } from './engines/hacker-news.ts';
 import { stackExchange } from './engines/stack-exchange.ts';
 import { wikipedia } from './engines/wikipedia.ts';
+import { community, moreDev, moreNews, moreWeb, reference, science } from './engines/index.ts';
 import { worthReading, type ExcerptReader } from './excerpt.ts';
 import { checkQuery } from './guard.ts';
 import { Limiter, systemClock, type Clock } from './limiter.ts';
@@ -57,6 +58,8 @@ export interface SearchDeps {
   topic?(query: string, signal: AbortSignal): Promise<Topic | null>;
   /** Reads the relevant passages of a result page; without it results carry their snippets only. */
   excerpt?: ExcerptReader | undefined;
+  /** Only Atelier's first engines (four general, two news, three developer, Wikipedia): for tests that know them. */
+  coreOnly?: boolean;
   /** Replacement result-page URLs, for tests that must not reach the internet. */
   endpoints?: Partial<Record<'duckduckgo' | 'duckduckgo-lite' | 'brave' | 'bing' | 'wikipedia' | 'bing-news' | 'google-news' | 'hacker-news' | 'stack-exchange' | 'github', string>> | undefined;
   clock?: Clock;
@@ -113,6 +116,8 @@ const READ_PAGES = 3;
 /// "Latest", "today": the person wants the newest stories first.
 const NEWEST = /\b(?:latest|newest|today|tonight|yesterday|breaking|recent(?:ly)?|this (?:week|weekend|morning)|just)\b/i;
 const TTL_MS = 10 * 60_000;
+/// How long the general engines are tried one after another before the search answers with what it has.
+const LADDER_MS = 25_000;
 const TTL_FRESH_MS = 2 * 60_000;
 
 export class SearchService {
@@ -123,17 +128,25 @@ export class SearchService {
   private readonly web: Engine[];
   private readonly news: Engine[];
   private readonly dev: Engine[];
+  private readonly science: Engine[];
+  private readonly community: Engine[];
+  private readonly reference: Engine[];
   private readonly floor: Engine;
 
   constructor(private readonly deps: SearchDeps) {
     this.clock = deps.clock ?? systemClock;
     // The families keep their own gaps; a few more in flight lets the feeds and the APIs answer together.
-    this.limiter = new Limiter(this.clock, 4);
+    this.limiter = new Limiter(this.clock, 8);
     const at = deps.endpoints ?? {};
     // Preference order; Bing is last because it is the least reliable without a browser's history.
-    this.web = [duckDuckGo(at.duckduckgo), brave(at.brave), duckDuckGoLite(at['duckduckgo-lite']), bing(at.bing)];
-    this.news = [bingNews(at['bing-news']), googleNews(at['google-news'])];
-    this.dev = [stackExchange(at['stack-exchange']), hackerNews(at['hacker-news']), gitHub(at.github)];
+    // Tests that name their endpoints get exactly those engines, never the internet.
+    const only = !!deps.endpoints || !!deps.coreOnly;
+    this.web = [duckDuckGo(at.duckduckgo), brave(at.brave), duckDuckGoLite(at['duckduckgo-lite']), bing(at.bing), ...(only ? [] : moreWeb())];
+    this.news = [bingNews(at['bing-news']), googleNews(at['google-news']), ...(only ? [] : moreNews())];
+    this.dev = [stackExchange(at['stack-exchange']), hackerNews(at['hacker-news']), gitHub(at.github), ...(only ? [] : moreDev())];
+    this.science = only ? [] : science();
+    this.community = only ? [] : community();
+    this.reference = only ? [] : reference();
     this.floor = wikipedia(at.wikipedia);
   }
 
@@ -175,7 +188,8 @@ export class SearchService {
     if (own) return { mode: config.provider, engines: [] };
     const seen = new Set<string>();
     const engines: EngineStatus[] = [];
-    const groups = [['web', this.web], ['news', this.news], ['dev', this.dev]] as const;
+    // Older apps know only these three kinds: science, community and reference engines count as web.
+    const groups = [['web', this.web], ['news', this.news], ['dev', this.dev], ['web', this.science], ['web', this.community], ['web', this.reference]] as const;
     for (const [kind, list] of groups)
       for (const e of list) {
         if (seen.has(e.family)) continue;
@@ -223,7 +237,7 @@ export class SearchService {
     const alongside = topic !== 'news' ? settle(this.ladder(req, webStop.signal)) : null;
     let gathered: { engine: Engine; results: SearchResult[] }[];
     try {
-      gathered = await this.gather(topic === 'dev' ? this.dev : this.news, req, signal);
+      gathered = await this.gather(this.specialists(topic), req, signal);
     } catch (error) {
       webStop.abort();
       signal.removeEventListener('abort', forward);
@@ -268,7 +282,9 @@ export class SearchService {
         // Results that share nothing with the query are an index's guess, not an answer.
         if (attempt.outcome === 'ok' && !sharesNothing(req.query, attempt.results)) {
           this.breakers.success(engine.family, now);
-          return { engine, results: attempt.results };
+          // Posts, videos and accounts are matched loosely by their sites: only those about the query count.
+          const results = this.community.includes(engine) ? attempt.results.filter((r) => aboutQuery(req.query, r)) : attempt.results;
+          return results.length ? { engine, results } : null;
         }
         if (attempt.outcome === 'blocked') this.breakers.block(engine.family, now);
         else this.breakers.release(engine.family);
@@ -276,6 +292,14 @@ export class SearchService {
       }),
     );
     return found.filter((f): f is { engine: Engine; results: SearchResult[] } => f !== null);
+  }
+
+  /** The engines that know a topic best; a general query that leans news asks the news feeds. */
+  private specialists(topic: Topic): Engine[] {
+    if (topic === 'dev') return this.dev;
+    if (topic === 'science') return this.science.length ? this.science : this.news;
+    if (topic === 'community') return this.community.length ? this.community : this.news;
+    return this.news;
   }
 
   /** Results inside the freshness window; those without a date (most web pages) stay. */
@@ -305,12 +329,16 @@ export class SearchService {
     const strayed = new Set<string>();
     let doubtful: { engine: Engine; results: SearchResult[] } | null = null;
     let offline = 0;
+    const started = this.clock.now();
 
     for (let pass = 0; pass < 2 && answered.length === 0; pass++) {
       // The engine that can go now before one that would have to wait its turn: bursts of searches use both indexes.
       const order = [...this.web].sort((a, b) => Number(this.limiter.waitFor(a.family) > READY_MS) - Number(this.limiter.waitFor(b.family) > READY_MS));
       for (const engine of order) {
-        if (pass === 1 && !emptied.has(engine.id)) continue;
+        // An engine that sent pages for something else would only send them again.
+        if (pass === 1 && (!emptied.has(engine.id) || strayed.has(engine.id))) continue;
+        // Many engines in turn, some slow to refuse: past this, the search answers with what it has.
+        if (this.clock.now() - started > LADDER_MS) break;
         // DuckDuckGo's Lite page is only another way into the backend that just refused.
         const siblingBlocked = this.web.some((e) => e !== engine && e.family === engine.family && outcomes.get(e.id)?.outcome === 'blocked');
         if (siblingBlocked || !this.breakers.allow(engine.family, this.clock.now())) continue;
@@ -378,10 +406,14 @@ export class SearchService {
     if (reached.size >= 2) return { results: [], engine: [...emptied.values()].map((e) => e.name).join(' and '), cached: false, empty: true, ...(onlyStrayed ? { note: strayNote } : {}) };
 
     // Everything open-web said no: Wikipedia answers factual queries whatever the engines think of this address.
-    const wiki = await this.attempt(this.floor, req, signal, false);
-    if (wiki.outcome === 'ok' && answersQuery(req.query, wiki.results, true) && !missesKeyTerm(req.query, wiki.results)) {
-      const note = 'General web search is unavailable right now (the search engines are limiting requests), so these results come from Wikipedia only. Say so if the question needs current or non-encyclopedic information.';
-      return { results: this.finish(wiki.results, req), engine: this.floor.name, cached: false, note };
+    // The reference sources (dictionaries, maps, books, structured facts) answer alongside it.
+    const [wiki, more] = await Promise.all([this.attempt(this.floor, req, signal, false), this.gather(this.reference, req, signal)]);
+    const fits = (results: SearchResult[]) => answersQuery(req.query, results, true) && !missesKeyTerm(req.query, results);
+    const floor = [...(wiki.outcome === 'ok' && fits(wiki.results) ? [{ engine: this.floor, results: wiki.results }] : []), ...more.filter((m) => fits(m.results))];
+    if (floor.length) {
+      const names = floor.map((f) => f.engine.name);
+      const note = `General web search is unavailable right now (the search engines are limiting requests), so these results come from ${sentence(names)} only. Say so if the question needs current or non-encyclopedic information.`;
+      return { results: this.finish(fuse(floor.map((f) => f.results)), req), engine: sentence(names), cached: false, note };
     }
     if (reached.size === 1) {
       return { results: [], engine: [...emptied.values()][0]!.name, cached: false, empty: true, note: onlyStrayed ? strayNote : 'Only one search engine could be reached, so this may be incomplete.' };

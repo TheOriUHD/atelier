@@ -1,0 +1,46 @@
+{
+ "hits": {
+  "hits": [
+   {
+    "_id": "VeVfUM_0lCSRGn8YwqJaoA_xbHI",
+    "_index": "file_01",
+    "_score": 41.8976,
+    "_source": {
+     "abstract": "JSON (JavaScript Object Notation) encoder/decoder",
+     "author": "ISHIGAKI",
+     "date": "2026-12-07T10:30:17",
+     "documentation": "JSON",
+     "release": "JSON-4.12"
+    }
+   },
+   {
+    "_id": "_47ooeRPhJk9gw_WjqIKmjdOmsg",
+    "_index": "file_01",
+    "_score": 29.681166,
+    "_source": {
+     "abstract": "Perl Runtime for JSON Model",
+     "author": "ZXHZ",
+     "date": "2025-08-10T11:04:20",
+     "documentation": "JSON::JsonModel",
+     "release": "JSON-JsonModel-1.999003"
+    }
+   },
+   {
+    "_id": "9iBubioP5_bqaQo6kv_Ak5M9N5o",
+    "_index": "file_01",
+    "_score": 29.681166,
+    "_source": {
+     "abstract": "compact, readable JSON formatting",
+     "author": "YAIRLENGA",
+     "date": "2026-07-02T11:11:53",
+     "documentation": "JSON::JSONFold",
+     "release": "JSON-JSONFold-0.2.2"
+    }
+   }
+  ],
+  "max_score": 41.8976,
+  "total": 5824
+ },
+ "timed_out": false,
+ "took": 80
+}

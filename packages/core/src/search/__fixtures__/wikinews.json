@@ -1,0 +1,49 @@
+{
+ "batchcomplete": "",
+ "continue": {
+  "sroffset": 10,
+  "continue": "-||"
+ },
+ "query": {
+  "searchinfo": {
+   "totalhits": 3640
+  },
+  "search": [
+   {
+    "ns": 0,
+    "title": "Pope Leo XIV visits four nations in Africa",
+    "pageid": 3093065,
+    "snippet": "Guinea. The visit marked Leo&#039;s second major foreign trip as pope since his <span class=\"searchmatch\">election</span> in May last year. The regions of the continent being visited are among",
+    "timestamp": "2026-05-04T02:12:34Z"
+   },
+   {
+    "ns": 0,
+    "title": "Monta publishes its 2025 EV charger ranking, including hardware performance",
+    "pageid": 3082835,
+    "snippet": "charger ranking, including hardware performance Green Party wins major by-<span class=\"searchmatch\">election</span> in northern England city of Manchester Göbeklitepe, Taş Tepeler and life",
+    "timestamp": "2026-05-04T00:28:31Z"
+   },
+   {
+    "ns": 0,
+    "title": "Green Party wins major by-election in northern England city of Manchester",
+    "pageid": 3079772,
+    "snippet": "Andrew Gwynne. The <span class=\"searchmatch\">election</span> marks the first parliamentary by-<span class=\"searchmatch\">election</span> won by a Green Party candidate, and the first Green Party <span class=\"searchmatch\">election</span> win in the North",
+    "timestamp": "2026-04-03T10:01:00Z"
+   },
+   {
+    "ns": 0,
+    "title": "White House deletes Truth Social post portraying Obamas as apes",
+    "pageid": 3074862,
+    "snippet": "apparent rash breaks out on neck, reports say Green Party wins major by-<span class=\"searchmatch\">election</span> in northern England city of Manchester Read more All articles in category",
+    "timestamp": "2026-04-03T09:27:46Z"
+   },
+   {
+    "ns": 0,
+    "title": "Opposition leader Tarique Rahman returns to Bangladesh after 17 years",
+    "pageid": 3061605,
+    "snippet": "preparations for general <span class=\"searchmatch\">elections</span> scheduled for early 2026, under an interim government led by Nobel laureate Muhammad Yunus. The <span class=\"searchmatch\">elections</span> follow a student-led",
+    "timestamp": "2026-05-04T00:13:30Z"
+   }
+  ]
+ }
+}

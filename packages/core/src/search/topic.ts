@@ -23,6 +23,13 @@ const DEV_SHAPE = /\w+::\w+|\b[a-z]{3,}[A-Z]\w+\b|\b\w+\(\)|(?:^|\s)--?[a-z][\w-
 /** Questions the general engines answer better than any feed, whatever else the words say ("weather today"). */
 const ORDINARY = /\b(?:weather|forecast|temperature|time in|time zone|convert|conversion|define|definition|meaning of|translate|translation|exchange rate|stock price|opening hours|near me|recipe|directions to)\b/i;
 
+/** Research: papers, studies, the literature. */
+const SCIENCE =
+  /\b(?:papers?|stud(?:y|ies)|research(?:ers)?|journal|peer[- ]reviewed|preprints?|arxiv|pubmed|doi|meta[- ]analys[ie]s|systematic review|clinical trials?|randomi[sz]ed|cohort|citations?|abstract|hypothesis|theorem|proof of|dataset|benchmark results?|et al\.?)\b/gi;
+/** What people think of something: experiences, opinions, recommendations. */
+const COMMUNITY =
+  /\b(?:reddit|lemmy|forum|opinions?|experiences?|worth it|anyone (?:tried|using|else)|recommend(?:ations?|ed)?|thoughts on|people say|user reviews?|complaints?|vs\.?|versus|regret|long[- ]term)\b/gi;
+
 function distinct(re: RegExp, text: string): number {
   const flags = re.flags.includes('g') ? re.flags : `${re.flags}g`;
   return new Set([...text.matchAll(new RegExp(re.source, flags))].map((m) => m[0].toLowerCase())).size;
@@ -41,9 +48,12 @@ function scores(query: string, now: Date): { news: number; dev: number; ordinary
 export function detectTopic(query: string, now: Date = new Date()): Topic {
   const { news, dev, ordinary } = scores(query, now);
   if (ordinary) return 'general';
+  const science = distinct(SCIENCE, query);
+  if (science >= 2 || (science === 1 && /\b(?:arxiv|pubmed|doi|peer[- ]reviewed|preprints?|papers|studies|journals?|meta[- ]analys[ie]s|clinical trials?)\b/i.test(query))) return 'science';
   // "latest" and "new" next to a programming word are about the thing, not about the news: a tie goes to programming.
   if (news >= 2 && news > dev) return 'news';
   if (dev >= 1 && (news < 2 || dev >= news)) return 'dev';
+  if (distinct(COMMUNITY, query) >= 1) return 'community';
   return 'general';
 }
 

@@ -1,4 +1,4 @@
-# System prompt: 6 blocks, 16577 characters
+# System prompt: 6 blocks, 16582 characters
 
 ## Block 1
 
@@ -169,9 +169,9 @@ In plan mode, presents your plan and asks the person to approve it.
 Arguments JSON Schema: {"type":"object","properties":{"plan":{"type":"string","minLength":1,"maxLength":20000,"description":"The implementation plan, in Markdown."}},"required":["plan"],"additionalProperties":false}
 
 ### WebSearch
-Searches the web and returns up to 10 results with title, URL and snippet.
+Searches the web; up to 10 results (title, URL, snippet).
 - Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.
-Arguments JSON Schema: {"type":"object","properties":{"query":{"type":"string","description":"A short search query."},"allowed_domains":{"type":"array","items":{"type":"string"},"description":"Only results from these domains."},"blocked_domains":{"type":"array","items":{"type":"string"},"description":"No results from these domains."},"freshness":{"type":"string","enum":["day","week","month","year"]},"topic":{"type":"string","enum":["news","dev","general"]}},"required":["query"],"additionalProperties":false}
+Arguments JSON Schema: {"type":"object","properties":{"query":{"type":"string","description":"A short search query."},"allowed_domains":{"type":"array","items":{"type":"string"},"description":"Only results from these domains."},"blocked_domains":{"type":"array","items":{"type":"string"},"description":"No results from these domains."},"freshness":{"type":"string","enum":["day","week","month","year"]},"topic":{"type":"string","enum":["news","dev","science","community","general"]}},"required":["query"],"additionalProperties":false}
 
 ### WebFetch
 Fetches a web page and returns its text, or an answer to `prompt` about it.

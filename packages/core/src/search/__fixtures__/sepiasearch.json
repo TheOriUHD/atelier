@@ -1,0 +1,531 @@
+{
+ "total": 1339,
+ "data": [
+  {
+   "id": 265091,
+   "uuid": "a34247b0-12b6-456f-b8b8-d098e3a3a88a",
+   "shortUUID": "magVwZoX9W3L9DNbt1oytu",
+   "score": 1,
+   "createdAt": "2025-03-03T23:09:09.037Z",
+   "updatedAt": "2026-11-19T20:37:31.796Z",
+   "publishedAt": "2025-03-04T14:42:03.558Z",
+   "originallyPublishedAt": null,
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": null,
+    "label": "Unknown"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "name": "Inaugural Thunderbird + Rust Office Hours",
+   "description": "Welcome, Rustaceans, to the inaugural Thunderbird + Rust Office Hours! Our Office Hours host (and Sr. Developer Relations Engineer) Heather Ellsworth is joined by Desktop Software Engineer Brendan Abolivier, who gives us a broad overview of how an...",
+   "truncatedDescription": "Welcome, Rustaceans, to the inaugural Thunderbird + Rust Office Hours! Our Office Hours host (and Sr. Developer Relations Engineer) Heather Ellsworth is joined by Desktop Software Engineer Brendan Abolivier, who gives us a broad overview of how an...",
+   "duration": 2671,
+   "thumbnailPath": "/lazy-static/thumbnails/6fa764ba-d9dc-430e-b7dc-d96b0eec2e0b.jpg",
+   "thumbnailUrl": "https://sepiasearch.org/images-proxy/6pFphyyM71rCN47RsSfAiw/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy90aHVtYm5haWxzLzZmYTc2NGJhLWQ5ZGMtNDMwZS1iN2RjLWQ5NmIwZWVjMmUwYi5qcGc",
+   "previewPath": "/lazy-static/thumbnails/c9051933-215c-438b-8d5d-1cb9c41df784.jpg",
+   "previewUrl": "https://sepiasearch.org/images-proxy/_zStP-cDuC8g3puEHq1oDQ/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy90aHVtYm5haWxzL2M5MDUxOTMzLTIxNWMtNDM4Yi04ZDVkLTFjYjljNDFkZjc4NC5qcGc",
+   "embedPath": "/videos/embed/magVwZoX9W3L9DNbt1oytu",
+   "embedUrl": "https://tilvids.com/videos/embed/magVwZoX9W3L9DNbt1oytu",
+   "url": "https://tilvids.com/videos/watch/a34247b0-12b6-456f-b8b8-d098e3a3a88a",
+   "isLocal": false,
+   "views": 133,
+   "viewers": 0,
+   "downloads": 0,
+   "likes": 4,
+   "dislikes": 0,
+   "comments": 0,
+   "isLive": false,
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "aspectRatio": 1.7778,
+   "aiUsage": {
+    "id": 1,
+    "label": "Not specified"
+   },
+   "commercialContent": {
+    "id": 1,
+    "label": "None"
+   },
+   "recommendationScope": {
+    "id": 1,
+    "label": "All videos"
+   },
+   "channel": {
+    "id": 3897,
+    "name": "thunderbird_channel",
+    "displayName": "Thunderbird",
+    "url": "https://tilvids.com/video-channels/thunderbird_channel",
+    "host": "tilvids.com",
+    "avatars": [
+     {
+      "url": "https://sepiasearch.org/images-proxy/VUk_tT0qZOIYz_MVljQHeA/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzLzFiMTJiODljLTNmOWYtNDNiMS04ZDgwLWZhMTg5ZTY4MWRlMS5wbmc",
+      "path": "/lazy-static/avatars/1b12b89c-3f9f-43b1-8d80-fa189e681de1.png",
+      "fileUrl": "https://sepiasearch.org/images-proxy/VUk_tT0qZOIYz_MVljQHeA/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzLzFiMTJiODljLTNmOWYtNDNiMS04ZDgwLWZhMTg5ZTY4MWRlMS5wbmc",
+      "width": 48,
+      "createdAt": "2026-05-25T03:58:15.272Z",
+      "updatedAt": "2026-05-25T03:58:15.272Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/cK4Wz5nMZ8HnaXgKndbzzQ/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzLzUxMzViM2Y1LTUxNTUtNDY5Zi1hZWIxLWQ4ZTk5YmEzZTZhZS5wbmc",
+      "path": "/lazy-static/avatars/5135b3f5-5155-469f-aeb1-d8e99ba3e6ae.png",
+      "fileUrl": "https://sepiasearch.org/images-proxy/cK4Wz5nMZ8HnaXgKndbzzQ/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzLzUxMzViM2Y1LTUxNTUtNDY5Zi1hZWIxLWQ4ZTk5YmEzZTZhZS5wbmc",
+      "width": 120,
+      "createdAt": "2026-05-25T03:58:15.261Z",
+      "updatedAt": "2026-05-25T03:58:15.261Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/254TrR7_wZ5RIJjirJoFYA/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzLzQxODEyYmEwLWViMmQtNDcxZC05NjBmLTJhYzQxYTZhYTU0Ny5wbmc",
+      "path": "/lazy-static/avatars/41812ba0-eb2d-471d-960f-2ac41a6aa547.png",
+      "fileUrl": "https://sepiasearch.org/images-proxy/254TrR7_wZ5RIJjirJoFYA/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzLzQxODEyYmEwLWViMmQtNDcxZC05NjBmLTJhYzQxYTZhYTU0Ny5wbmc",
+      "width": 600,
+      "createdAt": "2026-05-25T03:58:15.247Z",
+      "updatedAt": "2026-05-25T03:58:15.247Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/klVrDI2yD3Ibtryp2KeznQ/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzL2EyNjRmYTA0LTNlMjYtNDU0Yy04NTQ5LTMwMzJjZmNhMDUwMy5wbmc",
+      "path": "/lazy-static/avatars/a264fa04-3e26-454c-8549-3032cfca0503.png",
+      "fileUrl": "https://sepiasearch.org/images-proxy/klVrDI2yD3Ibtryp2KeznQ/dGlsdmlkcy5jb20/aHR0cHM6Ly90aWx2aWRzLmNvbS9sYXp5LXN0YXRpYy9hdmF0YXJzL2EyNjRmYTA0LTNlMjYtNDU0Yy04NTQ5LTMwMzJjZmNhMDUwMy5wbmc",
+      "width": 1500,
+      "createdAt": "2026-05-25T03:58:15.242Z",
+      "updatedAt": "2026-05-25T03:58:15.242Z"
+     }
+    ]
+   },
+   "hotScore": 1.2911288283116722e-15,
+   "rawHotScore": 6518.534760056879
+  },
+  {
+   "id": 559230,
+   "uuid": "696a2c05-7ecd-4292-a270-459409eea548",
+   "shortUUID": "e1ZoLkBBDcfZyj8hWALZLd",
+   "score": 0.996969696969697,
+   "createdAt": "2024-06-09T08:10:34.716Z",
+   "updatedAt": "2026-12-02T18:19:23.750Z",
+   "publishedAt": "2024-06-09T18:35:40.871Z",
+   "originallyPublishedAt": "2023-09-10T00:00:00.000Z",
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": 2,
+    "label": "Attribution - Share Alike"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "name": "Rust 101 - 1: Course intro",
+   "description": "Introducing the Rust 101 series and how to install Rust.\r\n\r\nRust 101 is a series of videos explaining how to write programs in Rust.\r\n\r\nHow to install Rust: https://rustup.rs/\r\nSlides: http://artificialworlds.net/presentations/rust-101/0-intro\r\nEx...",
+   "truncatedDescription": "Introducing the Rust 101 series and how to install Rust.\r\n\r\nRust 101 is a series of videos explaining how to write programs in Rust.\r\n\r\nHow to install Rust: https://rustup.rs/\r\nSlides: http://artificialworlds.net/presentations/rust-101/0-intro\r\nEx...",
+   "duration": 584,
+   "thumbnailPath": "/lazy-static/thumbnails/b6f9f1f1-67c8-4539-80bf-2d980b933bf6.jpg",
+   "thumbnailUrl": "https://sepiasearch.org/images-proxy/jQQ4OEP1eEeTigrQdYHI-w/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL3RodW1ibmFpbHMvYjZmOWYxZjEtNjdjOC00NTM5LTgwYmYtMmQ5ODBiOTMzYmY2LmpwZw",
+   "previewPath": "/lazy-static/thumbnails/71bad2c7-0432-4804-a912-260deb8afbb2.jpg",
+   "previewUrl": "https://sepiasearch.org/images-proxy/tFtl02w20NF7pHzwtb-RkA/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL3RodW1ibmFpbHMvNzFiYWQyYzctMDQzMi00ODA0LWE5MTItMjYwZGViOGFmYmIyLmpwZw",
+   "embedPath": "/videos/embed/e1ZoLkBBDcfZyj8hWALZLd",
+   "embedUrl": "https://video.infosec.exchange/videos/embed/e1ZoLkBBDcfZyj8hWALZLd",
+   "url": "https://video.infosec.exchange/videos/watch/696a2c05-7ecd-4292-a270-459409eea548",
+   "isLocal": false,
+   "views": 478,
+   "viewers": 0,
+   "downloads": 3,
+   "likes": 9,
+   "dislikes": 0,
+   "comments": 2,
+   "isLive": false,
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "aspectRatio": 1.7778,
+   "aiUsage": {
+    "id": 1,
+    "label": "Not specified"
+   },
+   "commercialContent": {
+    "id": 1,
+    "label": "None"
+   },
+   "recommendationScope": {
+    "id": 1,
+    "label": "All videos"
+   },
+   "channel": {
+    "id": 23520,
+    "name": "andybalaam_lectures",
+    "displayName": "Andy Balaam's programming lectures",
+    "url": "https://video.infosec.exchange/video-channels/andybalaam_lectures",
+    "host": "video.infosec.exchange",
+    "avatars": [
+     {
+      "url": "https://sepiasearch.org/images-proxy/o_eky_QbEKL1dDAZOanNqw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvODY4NTQyOGItNTQ2NS00MjRlLWI0YzQtMjk0NWQ4NWNkM2M5LmpwZw",
+      "path": "/lazy-static/avatars/8685428b-5465-424e-b4c4-2945d85cd3c9.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/o_eky_QbEKL1dDAZOanNqw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvODY4NTQyOGItNTQ2NS00MjRlLWI0YzQtMjk0NWQ4NWNkM2M5LmpwZw",
+      "width": 48,
+      "createdAt": "2024-06-09T07:56:04.071Z",
+      "updatedAt": "2024-06-09T07:56:04.071Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/eFpNGwexnlS0lohmj9SEXg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNGM0YmFlYzQtMTcwNC00MGEzLTk0ZDUtYmUzZTkxYTdiZGQyLmpwZw",
+      "path": "/lazy-static/avatars/4c4baec4-1704-40a3-94d5-be3e91a7bdd2.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/eFpNGwexnlS0lohmj9SEXg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNGM0YmFlYzQtMTcwNC00MGEzLTk0ZDUtYmUzZTkxYTdiZGQyLmpwZw",
+      "width": 120,
+      "createdAt": "2024-06-09T07:56:04.071Z",
+      "updatedAt": "2024-06-09T07:56:04.071Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/S1rOy1bfqGFKUnMpz9Urhg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvN2I1MjIwMjUtZWUxNy00NzAwLTllY2ItYjVlMTNmMDVmM2QxLmpwZw",
+      "path": "/lazy-static/avatars/7b522025-ee17-4700-9ecb-b5e13f05f3d1.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/S1rOy1bfqGFKUnMpz9Urhg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvN2I1MjIwMjUtZWUxNy00NzAwLTllY2ItYjVlMTNmMDVmM2QxLmpwZw",
+      "width": 600,
+      "createdAt": "2024-06-09T07:56:04.070Z",
+      "updatedAt": "2024-06-09T07:56:04.070Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/L0EZuVG72lixXv0cB6uEGw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNjE0Mjg3ZmQtY2U2OC00MGI1LWJmMzYtOGVmMzcwY2M4NGQzLmpwZw",
+      "path": "/lazy-static/avatars/614287fd-ce68-40b5-bf36-8ef370cc84d3.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/L0EZuVG72lixXv0cB6uEGw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNjE0Mjg3ZmQtY2U2OC00MGI1LWJmMzYtOGVmMzcwY2M4NGQzLmpwZw",
+      "width": 1500,
+      "createdAt": "2024-06-09T07:56:04.069Z",
+      "updatedAt": "2024-06-09T07:56:04.069Z"
+     }
+    ]
+   },
+   "hotScore": 8.729334080010006e-25,
+   "rawHotScore": 6262.990049738886
+  },
+  {
+   "id": 138804,
+   "uuid": "f8e9baa2-9f19-4061-91f4-2d35fada767e",
+   "shortUUID": "wJJJ7DRh3fCvHq6KuZY3t9",
+   "score": 0.996969696969697,
+   "createdAt": "2023-09-10T07:09:25.974Z",
+   "updatedAt": "2026-11-16T09:29:24.589Z",
+   "publishedAt": "2023-09-10T07:10:45.251Z",
+   "originallyPublishedAt": null,
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": 2,
+    "label": "Attribution - Share Alike"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "name": "Rust 101 - 1: Course intro",
+   "description": "Introducing the Rust 101 series and how to install Rust.\r\n\r\nRust 101 is a series of videos explaining how to write programs in Rust.\r\n\r\nHow to install Rust: https://rustup.rs/\r\nSlides: http://artificialworlds.net/presentations/rust-101/0-intro\r\nExercises: https://101-rs.tweede.golf/0-install/mod.html\r\n\r\nFollow the \"Exercises\" link to find the other tools you might want to install to follow along.\r\n\r\nThe course materials for this series are developed by tweede golf. You can find more information at https://github.com/tweedegolf/101-rs and you can sponsor the work at https://github.com/sponsors/tweedegolf . They are released under the Creative Commons Attribution Share Alike 4.0 International license.\r\n\r\nThis series of videos is copyright 2023 Andy Balaam and the tweede golf contributors and is released under the [Creative Commons Attribution Share Alike 4.0 International license](https://creativecommons.org/licenses/by-sa/4.0/).",
+   "truncatedDescription": "Introducing the Rust 101 series and how to install Rust.\r\n\r\nRust 101 is a series of videos explaining how to write programs in Rust.\r\n\r\nHow to install Rust: https://rustup.rs/\r\nSlides: http://artificialworlds.net/presentations/rust-101/0-intro\r\nEx...",
+   "duration": 584,
+   "thumbnailPath": "/lazy-static/thumbnails/548ccc41-0e24-4868-8355-d225b65012a8.jpg",
+   "thumbnailUrl": "https://sepiasearch.org/images-proxy/5CnjWiaXhEH3mURKiqJOCg/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL3RodW1ibmFpbHMvNTQ4Y2NjNDEtMGUyNC00ODY4LTgzNTUtZDIyNWI2NTAxMmE4LmpwZw",
+   "previewPath": "/lazy-static/thumbnails/5a0d08de-4aee-4b37-b4e6-86bab6d59465.jpg",
+   "previewUrl": "https://sepiasearch.org/images-proxy/kt2v0O-ZRLdpJmKRmW9pgw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL3RodW1ibmFpbHMvNWEwZDA4ZGUtNGFlZS00YjM3LWI0ZTYtODZiYWI2ZDU5NDY1LmpwZw",
+   "embedPath": "/videos/embed/wJJJ7DRh3fCvHq6KuZY3t9",
+   "embedUrl": "https://diode.zone/videos/embed/wJJJ7DRh3fCvHq6KuZY3t9",
+   "url": "https://diode.zone/videos/watch/f8e9baa2-9f19-4061-91f4-2d35fada767e",
+   "isLocal": false,
+   "views": 327,
+   "viewers": 0,
+   "downloads": 2,
+   "likes": 9,
+   "dislikes": 0,
+   "comments": 0,
+   "isLive": false,
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "aspectRatio": null,
+   "aiUsage": {
+    "id": 1,
+    "label": "Not specified"
+   },
+   "commercialContent": {
+    "id": 1,
+    "label": "None"
+   },
+   "recommendationScope": {
+    "id": 1,
+    "label": "All videos"
+   },
+   "channel": {
+    "id": 11048,
+    "name": "andybalaam_lectures",
+    "displayName": "Andy Balaam moved to video.infosec.exchange",
+    "url": "https://diode.zone/video-channels/andybalaam_lectures",
+    "host": "diode.zone",
+    "avatars": [
+     {
+      "url": "https://sepiasearch.org/images-proxy/rwhsTYAw_72dzxocPL2YlA/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvY2U3ZjE3Y2UtMWZiNC00ZTQ4LWJiN2MtZTQ0ZjcyZmM3ODA2LmpwZw",
+      "path": "/lazy-static/avatars/ce7f17ce-1fb4-4e48-bb7c-e44f72fc7806.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/rwhsTYAw_72dzxocPL2YlA/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvY2U3ZjE3Y2UtMWZiNC00ZTQ4LWJiN2MtZTQ0ZjcyZmM3ODA2LmpwZw",
+      "width": 48,
+      "height": 48,
+      "createdAt": "2026-10-20T01:20:24.752Z",
+      "updatedAt": "2026-10-20T01:20:24.752Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/zyYads2f3JjG-4IMk0sebw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvZmJkYWI5ZWItMTM5YS00NzA0LTlhZGMtZDg2NTUyMDlkZGY3LmpwZw",
+      "path": "/lazy-static/avatars/fbdab9eb-139a-4704-9adc-d8655209ddf7.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/zyYads2f3JjG-4IMk0sebw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvZmJkYWI5ZWItMTM5YS00NzA0LTlhZGMtZDg2NTUyMDlkZGY3LmpwZw",
+      "width": 120,
+      "height": 120,
+      "createdAt": "2026-10-20T01:20:24.667Z",
+      "updatedAt": "2026-10-20T01:20:24.667Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/xQfGpJJAA1QxLLX8QhUvRQ/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvNTViYjE5YzQtNzUyMC00ZjZlLWJmZjgtYjUzMWMwNzRkN2QzLmpwZw",
+      "path": "/lazy-static/avatars/55bb19c4-7520-4f6e-bff8-b531c074d7d3.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/xQfGpJJAA1QxLLX8QhUvRQ/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvNTViYjE5YzQtNzUyMC00ZjZlLWJmZjgtYjUzMWMwNzRkN2QzLmpwZw",
+      "width": 600,
+      "height": 600,
+      "createdAt": "2026-10-20T01:20:24.490Z",
+      "updatedAt": "2026-10-20T01:20:24.490Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/6YVeEfKUanVnP0rz1qA0Pw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvOWRmNzA0MjYtNGFiYS00YWI4LThiNDYtNTNkMmEyYjUxYTA1LmpwZw",
+      "path": "/lazy-static/avatars/9df70426-4aba-4ab8-8b46-53d2a2b51a05.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/6YVeEfKUanVnP0rz1qA0Pw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvOWRmNzA0MjYtNGFiYS00YWI4LThiNDYtNTNkMmEyYjUxYTA1LmpwZw",
+      "width": 1500,
+      "height": 1500,
+      "createdAt": "2026-10-20T01:20:24.399Z",
+      "updatedAt": "2026-10-20T01:20:24.399Z"
+     }
+    ]
+   },
+   "rawHotScore": 5684.886645815907
+  },
+  {
+   "id": 559231,
+   "uuid": "87dae48e-64fc-416c-b219-2fb9f32b0bba",
+   "shortUUID": "hM1kfLDFWk5oDkirk4ypP9",
+   "score": 0.996969696969697,
+   "createdAt": "2024-06-09T08:10:41.645Z",
+   "updatedAt": "2026-11-22T13:20:37.819Z",
+   "publishedAt": "2024-06-09T18:59:23.672Z",
+   "originallyPublishedAt": "2023-09-11T00:00:00.000Z",
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": 2,
+    "label": "Attribution - Share Alike"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "name": "Rust 101 - 2: Language basics",
+   "description": "An introduction to the Rust language basics.\r\n\r\n* What Rust is and why you might want to learn it\r\n* Examining a simple program\r\n* Learning about the types of variable you can have (numbers, strings, tuples, arrays)\r\n* Introducing control flow wit...",
+   "truncatedDescription": "An introduction to the Rust language basics.\r\n\r\n* What Rust is and why you might want to learn it\r\n* Examining a simple program\r\n* Learning about the types of variable you can have (numbers, strings, tuples, arrays)\r\n* Introducing control flow wit...",
+   "duration": 3663,
+   "thumbnailPath": "/lazy-static/thumbnails/788da342-30ba-4ee1-95c1-1d8cfb02b3a2.jpg",
+   "thumbnailUrl": "https://sepiasearch.org/images-proxy/zrrXopunU3q0ix4kEsl3cQ/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL3RodW1ibmFpbHMvNzg4ZGEzNDItMzBiYS00ZWUxLTk1YzEtMWQ4Y2ZiMDJiM2EyLmpwZw",
+   "previewPath": "/lazy-static/thumbnails/5a4b39bb-2b7b-48ea-8b2c-59832eb16bb1.jpg",
+   "previewUrl": "https://sepiasearch.org/images-proxy/49N0iyrw9oMw0C8__1rhPQ/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL3RodW1ibmFpbHMvNWE0YjM5YmItMmI3Yi00OGVhLThiMmMtNTk4MzJlYjE2YmIxLmpwZw",
+   "embedPath": "/videos/embed/hM1kfLDFWk5oDkirk4ypP9",
+   "embedUrl": "https://video.infosec.exchange/videos/embed/hM1kfLDFWk5oDkirk4ypP9",
+   "url": "https://video.infosec.exchange/videos/watch/87dae48e-64fc-416c-b219-2fb9f32b0bba",
+   "isLocal": false,
+   "views": 317,
+   "viewers": 0,
+   "downloads": 1,
+   "likes": 5,
+   "dislikes": 0,
+   "comments": 0,
+   "isLive": false,
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "aspectRatio": 1.7778,
+   "aiUsage": {
+    "id": 1,
+    "label": "Not specified"
+   },
+   "commercialContent": {
+    "id": 1,
+    "label": "None"
+   },
+   "recommendationScope": {
+    "id": 1,
+    "label": "All videos"
+   },
+   "channel": {
+    "id": 23520,
+    "name": "andybalaam_lectures",
+    "displayName": "Andy Balaam's programming lectures",
+    "url": "https://video.infosec.exchange/video-channels/andybalaam_lectures",
+    "host": "video.infosec.exchange",
+    "avatars": [
+     {
+      "url": "https://sepiasearch.org/images-proxy/o_eky_QbEKL1dDAZOanNqw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvODY4NTQyOGItNTQ2NS00MjRlLWI0YzQtMjk0NWQ4NWNkM2M5LmpwZw",
+      "path": "/lazy-static/avatars/8685428b-5465-424e-b4c4-2945d85cd3c9.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/o_eky_QbEKL1dDAZOanNqw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvODY4NTQyOGItNTQ2NS00MjRlLWI0YzQtMjk0NWQ4NWNkM2M5LmpwZw",
+      "width": 48,
+      "createdAt": "2024-06-09T07:56:04.071Z",
+      "updatedAt": "2024-06-09T07:56:04.071Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/eFpNGwexnlS0lohmj9SEXg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNGM0YmFlYzQtMTcwNC00MGEzLTk0ZDUtYmUzZTkxYTdiZGQyLmpwZw",
+      "path": "/lazy-static/avatars/4c4baec4-1704-40a3-94d5-be3e91a7bdd2.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/eFpNGwexnlS0lohmj9SEXg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNGM0YmFlYzQtMTcwNC00MGEzLTk0ZDUtYmUzZTkxYTdiZGQyLmpwZw",
+      "width": 120,
+      "createdAt": "2024-06-09T07:56:04.071Z",
+      "updatedAt": "2024-06-09T07:56:04.071Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/S1rOy1bfqGFKUnMpz9Urhg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvN2I1MjIwMjUtZWUxNy00NzAwLTllY2ItYjVlMTNmMDVmM2QxLmpwZw",
+      "path": "/lazy-static/avatars/7b522025-ee17-4700-9ecb-b5e13f05f3d1.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/S1rOy1bfqGFKUnMpz9Urhg/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvN2I1MjIwMjUtZWUxNy00NzAwLTllY2ItYjVlMTNmMDVmM2QxLmpwZw",
+      "width": 600,
+      "createdAt": "2024-06-09T07:56:04.070Z",
+      "updatedAt": "2024-06-09T07:56:04.070Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/L0EZuVG72lixXv0cB6uEGw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNjE0Mjg3ZmQtY2U2OC00MGI1LWJmMzYtOGVmMzcwY2M4NGQzLmpwZw",
+      "path": "/lazy-static/avatars/614287fd-ce68-40b5-bf36-8ef370cc84d3.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/L0EZuVG72lixXv0cB6uEGw/dmlkZW8uaW5mb3NlYy5leGNoYW5nZQ/aHR0cHM6Ly92aWRlby5pbmZvc2VjLmV4Y2hhbmdlL2xhenktc3RhdGljL2F2YXRhcnMvNjE0Mjg3ZmQtY2U2OC00MGI1LWJmMzYtOGVmMzcwY2M4NGQzLmpwZw",
+      "width": 1500,
+      "createdAt": "2024-06-09T07:56:04.069Z",
+      "updatedAt": "2024-06-09T07:56:04.069Z"
+     }
+    ]
+   },
+   "hotScore": 2.3306112264032035e-32,
+   "rawHotScore": 6083.179139526508
+  },
+  {
+   "id": 138878,
+   "uuid": "6b08bb1f-b3ef-40d4-addf-cf45e1da1a7a",
+   "shortUUID": "edA5GjBK7yHWWkXi9Gt3TL",
+   "score": 0.996969696969697,
+   "createdAt": "2023-09-11T04:39:42.514Z",
+   "updatedAt": "2026-11-16T09:59:27.450Z",
+   "publishedAt": "2023-09-11T04:40:27.541Z",
+   "originallyPublishedAt": null,
+   "category": {
+    "id": 15,
+    "label": "Science & Technology"
+   },
+   "licence": {
+    "id": 2,
+    "label": "Attribution - Share Alike"
+   },
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "privacy": {
+    "id": 1,
+    "label": "Public"
+   },
+   "name": "Rust 101 - 2: Language basics",
+   "description": "An introduction to the Rust language basics.\r\n\r\n* What Rust is and why you might want to learn it\r\n* Examining a simple program\r\n* Learning about the types of variable you can have (numbers, strings, tuples, arrays)\r\n* Introducing control flow with if, for, while and loop\r\n* Talking about functions and expressions\r\n* Preparing ourselves for the next video, which is about memory management\r\n\r\nIf you'd like to learn more about Unicode and character sets, try my video [Interesting Characters](https://diode.zone/w/gNpErrnzszRi55rtDzcubH) where I share how surprisingly interesting this whole area is.\r\n\r\nLinks: \r\n* Florian Gilcher on \"Why Learn Rust?\": https://youtu.be/l8Qk5Nh6qsg\r\n* Slides: http://artificialworlds.net/presentations/rust-101/A1-intro-to-rust\r\n* Exercises: https://101-rs.tweede.golf/A1-language-basics/mod.html\r\n\r\nRust 101 is a series of videos explaining how to write programs in Rust. The course materials for this series are developed by tweede golf. You can find more information at https://github.com/tweedegolf/101-rs and you can sponsor the work at https://github.com/sponsors/tweedegolf . They are released under the Creative Commons Attribution Share Alike 4.0 International license.\r\n\r\nThis series of videos is copyright 2023 Andy Balaam and the tweede golf contributors and is released under the [Creative Commons Attribution Share Alike 4.0 International license](https://creativecommons.org/licenses/by-sa/4.0/).",
+   "truncatedDescription": "An introduction to the Rust language basics.\r\n\r\n* What Rust is and why you might want to learn it\r\n* Examining a simple program\r\n* Learning about the types of variable you can have (numbers, strings, tuples, arrays)\r\n* Introducing control flow wit...",
+   "duration": 3663,
+   "thumbnailPath": "/lazy-static/thumbnails/77c60f5b-8127-4e56-8f57-2c9621da94d4.jpg",
+   "thumbnailUrl": "https://sepiasearch.org/images-proxy/CQ0j981AbashXwko8CdaWQ/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL3RodW1ibmFpbHMvNzdjNjBmNWItODEyNy00ZTU2LThmNTctMmM5NjIxZGE5NGQ0LmpwZw",
+   "previewPath": "/lazy-static/thumbnails/9cc81eda-d9e8-4613-bafc-bad35761fa13.jpg",
+   "previewUrl": "https://sepiasearch.org/images-proxy/YnygBaLVBHj6rzwJWtxQ9w/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL3RodW1ibmFpbHMvOWNjODFlZGEtZDllOC00NjEzLWJhZmMtYmFkMzU3NjFmYTEzLmpwZw",
+   "embedPath": "/videos/embed/edA5GjBK7yHWWkXi9Gt3TL",
+   "embedUrl": "https://diode.zone/videos/embed/edA5GjBK7yHWWkXi9Gt3TL",
+   "url": "https://diode.zone/videos/watch/6b08bb1f-b3ef-40d4-addf-cf45e1da1a7a",
+   "isLocal": false,
+   "views": 252,
+   "viewers": 0,
+   "downloads": 3,
+   "likes": 3,
+   "dislikes": 0,
+   "comments": 0,
+   "isLive": false,
+   "nsfw": false,
+   "nsfwFlags": 0,
+   "nsfwSummary": null,
+   "aspectRatio": null,
+   "aiUsage": {
+    "id": 1,
+    "label": "Not specified"
+   },
+   "commercialContent": {
+    "id": 1,
+    "label": "None"
+   },
+   "recommendationScope": {
+    "id": 1,
+    "label": "All videos"
+   },
+   "channel": {
+    "id": 11048,
+    "name": "andybalaam_lectures",
+    "displayName": "Andy Balaam moved to video.infosec.exchange",
+    "url": "https://diode.zone/video-channels/andybalaam_lectures",
+    "host": "diode.zone",
+    "avatars": [
+     {
+      "url": "https://sepiasearch.org/images-proxy/rwhsTYAw_72dzxocPL2YlA/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvY2U3ZjE3Y2UtMWZiNC00ZTQ4LWJiN2MtZTQ0ZjcyZmM3ODA2LmpwZw",
+      "path": "/lazy-static/avatars/ce7f17ce-1fb4-4e48-bb7c-e44f72fc7806.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/rwhsTYAw_72dzxocPL2YlA/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvY2U3ZjE3Y2UtMWZiNC00ZTQ4LWJiN2MtZTQ0ZjcyZmM3ODA2LmpwZw",
+      "width": 48,
+      "height": 48,
+      "createdAt": "2026-10-20T01:20:24.752Z",
+      "updatedAt": "2026-10-20T01:20:24.752Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/zyYads2f3JjG-4IMk0sebw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvZmJkYWI5ZWItMTM5YS00NzA0LTlhZGMtZDg2NTUyMDlkZGY3LmpwZw",
+      "path": "/lazy-static/avatars/fbdab9eb-139a-4704-9adc-d8655209ddf7.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/zyYads2f3JjG-4IMk0sebw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvZmJkYWI5ZWItMTM5YS00NzA0LTlhZGMtZDg2NTUyMDlkZGY3LmpwZw",
+      "width": 120,
+      "height": 120,
+      "createdAt": "2026-10-20T01:20:24.667Z",
+      "updatedAt": "2026-10-20T01:20:24.667Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/xQfGpJJAA1QxLLX8QhUvRQ/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvNTViYjE5YzQtNzUyMC00ZjZlLWJmZjgtYjUzMWMwNzRkN2QzLmpwZw",
+      "path": "/lazy-static/avatars/55bb19c4-7520-4f6e-bff8-b531c074d7d3.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/xQfGpJJAA1QxLLX8QhUvRQ/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvNTViYjE5YzQtNzUyMC00ZjZlLWJmZjgtYjUzMWMwNzRkN2QzLmpwZw",
+      "width": 600,
+      "height": 600,
+      "createdAt": "2026-10-20T01:20:24.490Z",
+      "updatedAt": "2026-10-20T01:20:24.490Z"
+     },
+     {
+      "url": "https://sepiasearch.org/images-proxy/6YVeEfKUanVnP0rz1qA0Pw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvOWRmNzA0MjYtNGFiYS00YWI4LThiNDYtNTNkMmEyYjUxYTA1LmpwZw",
+      "path": "/lazy-static/avatars/9df70426-4aba-4ab8-8b46-53d2a2b51a05.jpg",
+      "fileUrl": "https://sepiasearch.org/images-proxy/6YVeEfKUanVnP0rz1qA0Pw/ZGlvZGUuem9uZQ/aHR0cHM6Ly9kaW9kZS56b25lL2xhenktc3RhdGljL2F2YXRhcnMvOWRmNzA0MjYtNGFiYS00YWI4LThiNDYtNTNkMmEyYjUxYTA1LmpwZw",
+      "width": 1500,
+      "height": 1500,
+      "createdAt": "2026-10-20T01:20:24.399Z",
+      "updatedAt": "2026-10-20T01:20:24.399Z"
+     }
+    ]
+   },
+   "rawHotScore": 5474.434937435544
+  }
+ ]
+}

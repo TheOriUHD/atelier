@@ -297,8 +297,9 @@ makers. What it does send:
   › System › Check for updates automatically** turns this off, and **Check now** still looks. See
   [How do I stop Atelier from checking for updates?](/faq/#how-do-i-stop-atelier-from-checking-for-updates)
 - **Web search and web fetch**, on by default. A search sends its query text to search engines (the built-in search tries
-  DuckDuckGo, Brave and Bing in turn, and Wikipedia when they refuse; news searches also go to Bing News and Google News,
-  programming searches to Stack Overflow, Hacker News and GitHub), and the first result pages are fetched from your
+  DuckDuckGo, Brave and Bing first and about 70 engines in all, like SearXNG: more general engines in turn when those
+  refuse, news feeds, developer sources, research indexes and communities by topic; see [Web search](/web-search/) and
+  [Privacy](/privacy/) for the list), and the first result pages are fetched from your
   computer, or from the server. Settings › Admin › Capabilities turns them off or points them at your own SearXNG, Brave
   Search or Tavily.
 

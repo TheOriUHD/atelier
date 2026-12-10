@@ -1,0 +1,161 @@
+{
+ "type_": "Comments",
+ "comments": [
+  {
+   "comment": {
+    "id": 3294940,
+    "creator_id": 778439,
+    "post_id": 4178026,
+    "content": "I can only speak out of my own experience, which is mostly C++, C#, C and Rust, but I also know a bit of Haskell, Java, Fortran, PHP, Visual Basic, and, to my deepest regret, also JavaScript.\n\nFor additional context: I have been working in game development for the last 7 years, my main language is C++ for Unreal, but I've also worked on some Unity projects with C# as main language. Before I switched to game dev I worked in material science, and used C, mostly.  I use Rust for my spare time projects, and the game company I work at is planning to introduce it into our Unreal projects some point later this year.\n\nOf all the languages I mentioned above, (Safe) Rust and Haskell are the only ones ",
+    "removed": false,
+    "published": "2023-08-31T10:32:23.851035Z",
+    "deleted": false,
+    "ap_id": "https://discuss.tchncs.de/comment/2544085",
+    "local": false,
+    "path": "0.3294940",
+    "distinguished": false,
+    "language_id": 0
+   },
+   "creator": {
+    "name": "soulsource"
+   },
+   "post": {
+    "id": 4178026,
+    "name": "Why Rust is the most admired language among developers?",
+    "ap_id": "https://programming.dev/post/2375239",
+    "published": "2023-08-31T07:21:16.859275Z"
+   },
+   "community": {
+    "name": "rust",
+    "title": "Rust",
+    "actor_id": "https://programming.dev/c/rust"
+   },
+   "counts": {
+    "comment_id": 3294940,
+    "score": 51,
+    "upvotes": 52,
+    "downvotes": 1,
+    "published": "2023-08-31T10:32:23.851035Z",
+    "child_count": 27
+   }
+  },
+  {
+   "comment": {
+    "id": 2227276,
+    "creator_id": 645494,
+    "post_id": 2761194,
+    "content": "After years, and many languages, I still have to say Ada. Kotlin, Rust, Julia, and Nim are my current contenders to overtake, but here's what Ada does well enough to still be my preferred tool *when appropriate*:\n\n - **strictness**: typically my code works the first time it successfully compiles with few or no bugs. Rust is *almost* on par in this respect.\n - **structure**: a corollary of the above is that it forces me to \"plan ahead\" more than just \"start coding\" which I find fits my programming style better, and leads to better \"Unix Philosophy\" product designs. I haven't found any other language that has the same effect other than *maybe* Haskell.\n - **speed**: I honestly find that Ada co",
+    "removed": false,
+    "published": "2023-08-03T16:46:02.252466Z",
+    "deleted": false,
+    "ap_id": "https://lemmy.ca/comment/1857148",
+    "local": false,
+    "path": "0.2227276",
+    "distinguished": false,
+    "language_id": 37
+   },
+   "creator": {
+    "name": "lambdabeta",
+    "display_name": "Lambda"
+   },
+   "post": {
+    "id": 2761194,
+    "name": "What's your favorite programming language and what about it do you like?",
+    "ap_id": "https://reddthat.com/post/1187116",
+    "published": "2023-08-03T16:02:16.036458Z"
+   },
+   "community": {
+    "name": "asklemmy",
+    "title": "Asklemmy",
+    "actor_id": "https://lemmy.ml/c/asklemmy"
+   },
+   "counts": {
+    "comment_id": 2227276,
+    "score": 46,
+    "upvotes": 48,
+    "downvotes": 2,
+    "published": "2023-08-03T16:46:02.252466Z",
+    "child_count": 4
+   }
+  },
+  {
+   "comment": {
+    "id": 14220131,
+    "creator_id": 711801,
+    "post_id": 21257207,
+    "content": "> Cargo is doing too many things at once. It's a build system but also a package manager but also manages dependencies? Idk what to even call it.\n\nSomewhat agreed, but it's a **very** difficult problem to solve. No language has yet come up with the perfect build tool. JS is on what, like the 12th build tool in as many years now? Some serious throwing stones in glass houses vibes here.\n\n> Syntax is very confusing for no reason. You can't just look at rust code and immediately know what it does.\n\nStrongly disagree on this point. Those extra glyphs in Rust are not just cosmetic, each one means something very specific and conveys **very** important information.\n\n> Having to pollute your code &, ",
+    "removed": false,
+    "published": "2024-10-10T23:23:04.528386Z",
+    "deleted": false,
+    "ap_id": "https://lemmy.world/comment/12822311",
+    "local": false,
+    "path": "0.14220131",
+    "distinguished": false,
+    "language_id": 0
+   },
+   "creator": {
+    "name": "orclev"
+   },
+   "post": {
+    "id": 21257207,
+    "name": "My frustrations with Rust. Why is this the most loved language?",
+    "ap_id": "https://sh.itjust.works/post/26446317",
+    "published": "2024-10-10T22:01:32.772367Z"
+   },
+   "community": {
+    "name": "rust",
+    "title": "Rust",
+    "actor_id": "https://programming.dev/c/rust"
+   },
+   "counts": {
+    "comment_id": 14220131,
+    "score": 46,
+    "upvotes": 48,
+    "downvotes": 2,
+    "published": "2024-10-10T23:23:04.528386Z",
+    "child_count": 0
+   }
+  },
+  {
+   "comment": {
+    "id": 22073655,
+    "creator_id": 5955557,
+    "post_id": 38589140,
+    "content": "* Decides effectively on a whim to use a Python web framework not designed for async.\n* Gets frustrated that async patterns are difficult.\n* Refuses to switch to framework that's natively async, deciding instead to rewrite entire codebase in Javascript.\n* Writes smug blog post patting themselves on the back.",
+    "removed": false,
+    "published": "2025-11-06T10:11:08.390610Z",
+    "deleted": false,
+    "ap_id": "https://lemmy.world/comment/20343348",
+    "local": false,
+    "path": "0.22073655",
+    "distinguished": false,
+    "language_id": 0
+   },
+   "creator": {
+    "name": "felbane"
+   },
+   "post": {
+    "id": 38589140,
+    "name": "Why we migrated from Python to Node.js",
+    "ap_id": "https://programming.dev/post/40296960",
+    "published": "2025-11-06T09:00:32.443377Z"
+   },
+   "community": {
+    "name": "programming",
+    "title": "Programming",
+    "actor_id": "https://programming.dev/c/programming"
+   },
+   "counts": {
+    "comment_id": 22073655,
+    "score": 39,
+    "upvotes": 39,
+    "downvotes": 0,
+    "published": "2025-11-06T10:11:08.390610Z",
+    "child_count": 0
+   }
+  }
+ ],
+ "posts": [],
+ "communities": [],
+ "users": []
+}

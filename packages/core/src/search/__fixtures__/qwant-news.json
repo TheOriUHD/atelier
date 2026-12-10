@@ -1,0 +1,14 @@
+{
+ "status": "success",
+ "data": {
+  "query": { "locale": "en_us", "query": "nvidia" },
+  "result": {
+   "total": 3,
+   "items": [
+    { "_id": "q1", "title": "Nvidia CEO apologizes to lawmakers", "url": "https://www.bbc.com/news/articles/nvidia-huang-congress", "desc": "Jensen Huang said he showed poor judgment about security.", "date": 1796904300000, "press_name": "BBC News", "domain": "www.bbc.com", "media": [{ "pict": { "url": "https://s2.qwant.com/thumbr/0x0/1.jpg" } }] },
+    { "_id": "q2", "title": "Chip stocks slip as probe widens", "url": "https://www.ft.com/content/chip-stocks", "desc": "Semiconductor shares fell.", "date": 1796800000000, "press_name": "Financial Times", "domain": "www.ft.com", "media": [] },
+    { "_id": "q3", "title": "Broken entry", "url": "javascript:void(0)", "desc": "", "date": 1796800000000 }
+   ]
+  }
+ }
+}

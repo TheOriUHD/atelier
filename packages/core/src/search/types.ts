@@ -17,7 +17,7 @@ export interface SearchResult {
 }
 
 /** What a query is about decides which sources are asked first (topic.ts). */
-export type Topic = 'news' | 'dev' | 'general';
+export type Topic = 'news' | 'dev' | 'science' | 'community' | 'general';
 
 export type Freshness = 'day' | 'week' | 'month' | 'year';
 

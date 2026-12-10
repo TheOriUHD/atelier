@@ -1,0 +1,14 @@
+[
+ {
+  "URL": "https://ryhl.io/blog/async-what-is-blocking/",
+  "Title": "Async: What is blocking? – Alice Ryhl",
+  "Snippet": " will be using the Tokio runtime for the examples, but the points raised here apply to any asynchronous runtime. If you remember only one thing from this article, this should be it",
+  "Description": "The async/await feature in Rust is implemented using a mechanism known as cooperative scheduling, and this has some important consequences for people who write asynchronous Ru"
+ },
+ {
+  "URL": "https://lib.rs/",
+  "Title": "Lib.rs — home for Rust crates // Lib.rs",
+  "Snippet": " jni cbindgen pyo3-async-runtimes interoptopus khqr-ffi wit-bindgen-c empowerops-rs-utils rpi-plugin-sdk quickjs-capi and 2014 more… Profiling Figure out the performance of your co",
+  "Description": ""
+ }
+]

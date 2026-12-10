@@ -1,0 +1,100 @@
+{
+ "details": "https://www.tagesschau.de/api2u/search",
+ "searchText": "klima",
+ "pageSize": 10,
+ "resultPage": 0,
+ "totalItemCount": 209,
+ "searchResults": [
+  {
+   "sophoraId": "wdr-baeume-statt-wasser-anwohner-kaempfen-um-belsenpark-teich-100",
+   "externalId": "tagesschau_fm-story-WDR-3720fb57-b711-4b9b-a768-7f94d01b291d",
+   "title": "Bäume statt Wasser: Anwohner kämpfen um \"Belsenpark\"-Teich",
+   "date": "2026-12-10T20:27:00.000+01:00",
+   "updateCheckUrl": "https://www.tagesschau.de/api2u/wdr-baeume-statt-wasser-anwohner-kaempfen-um-belsenpark-teich-100.json?view=hasChanged&lastKnown=FFBC500259A320A030B074EE6C20CB89",
+   "topline": "Nordrhein-Westfalen",
+   "firstSentence": "Seit drei Monaten liegt der Teich am Belsenplatz trocken.",
+   "details": "https://www.tagesschau.de/api2u/inland/regional/nordrheinwestfalen/wdr-baeume-statt-wasser-anwohner-kaempfen-um-belsenpark-teich-100.json",
+   "detailsweb": "https://www.tagesschau.de/inland/regional/nordrheinwestfalen/wdr-baeume-statt-wasser-anwohner-kaempfen-um-belsenpark-teich-100.html",
+   "shareURL": "https://www1.wdr.de/nrw/duesseldorf/aerger-um-teich-duesseldorf-oberkassel-100.html",
+   "regionId": 10,
+   "regionIds": [
+    10
+   ],
+   "breakingNews": false,
+   "type": "story"
+  },
+  {
+   "sophoraId": "wdr-anwohner-kaempfen-um-belsenpark-teich-100",
+   "externalId": "tagesschau_fm-videoobject-WDR-862bca6c-e3c5-4c63-8c67-5fea42e39f8e",
+   "title": "Anwohner kämpfen um \"Belsenpark\"-Teich",
+   "date": "2026-12-10T20:01:07.000+01:00",
+   "updateCheckUrl": "https://www.tagesschau.de/api2u/wdr-anwohner-kaempfen-um-belsenpark-teich-100.json?view=hasChanged&lastKnown=B931F9DC444256C1AAD5EAC6B3BD899F",
+   "alttext": "Ein Teich in einem Park",
+   "type": "video"
+  },
+  {
+   "sophoraId": "wdr-koelner-rettungsdienst-verfehlt-zielzeiten-100",
+   "externalId": "tagesschau_fm-videoobject-WDR-9f9fc15a-f187-44a1-87aa-365eab0a7823",
+   "title": "Kölner Rettungsdienst verfehlt Zielzeiten",
+   "date": "2026-12-10T18:58:31.000+01:00",
+   "updateCheckUrl": "https://www.tagesschau.de/api2u/wdr-koelner-rettungsdienst-verfehlt-zielzeiten-100.json?view=hasChanged&lastKnown=174CAD0EA881C1C93350E7211B70F9E8",
+   "alttext": "Ein Rettungswagen in einer Halle und die Seitentür steht offen.",
+   "type": "video"
+  },
+  {
+   "sophoraId": "wdr-ziel-verfehlt-koelner-rettungsdienst-braucht-zu-oft-zu-lang-zum-einsatzort-100",
+   "externalId": "tagesschau_fm-story-WDR-29f9baaf-a2ef-42c0-8881-759f45fe7b5d",
+   "title": "Ziel verfehlt: Kölner Rettungsdienst braucht zu oft zu lang zum Einsatzort",
+   "date": "2026-12-10T17:50:00.000+01:00",
+   "updateCheckUrl": "https://www.tagesschau.de/api2u/wdr-ziel-verfehlt-koelner-rettungsdienst-braucht-zu-oft-zu-lang-zum-einsatzort-100.json?view=hasChanged&lastKnown=2AF7D1324F075EAC1E3E422DACB84779",
+   "topline": "Nordrhein-Westfalen",
+   "firstSentence": "Nicht überall in Köln sind die Rettungskräfte innerhalb von 8 Minuten am Einsatzort.",
+   "details": "https://www.tagesschau.de/api2u/inland/regional/nordrheinwestfalen/wdr-ziel-verfehlt-koelner-rettungsdienst-braucht-zu-oft-zu-lang-zum-einsatzort-100.json",
+   "detailsweb": "https://www.tagesschau.de/inland/regional/nordrheinwestfalen/wdr-ziel-verfehlt-koelner-rettungsdienst-braucht-zu-oft-zu-lang-zum-einsatzort-100.html",
+   "shareURL": "https://www1.wdr.de/nrw/koeln/ausbau-rettungsdienst-koeln-100.html",
+   "regionId": 10,
+   "regionIds": [
+    10
+   ],
+   "breakingNews": false,
+   "type": "story"
+  },
+  {
+   "sophoraId": "wdr-erneuerbare-energien-gesetz-was-sich-fuer-private-solaranlagen-aendert-100",
+   "externalId": "tagesschau_fm-story-WDR-4bf1f247-d3d6-4022-954f-96c2964e1f02",
+   "title": "Was sich für private Solaranlagen ändert",
+   "date": "2026-12-10T15:18:00.000+01:00",
+   "updateCheckUrl": "https://www.tagesschau.de/api2u/wdr-erneuerbare-energien-gesetz-was-sich-fuer-private-solaranlagen-aendert-100.json?view=hasChanged&lastKnown=41CC64B90616CDCD8A98C623A0B1A387",
+   "topline": "Nordrhein-Westfalen",
+   "firstSentence": "Der Bundestag hat die lange umstrittenen Energiegesetze verabschiedet.",
+   "details": "https://www.tagesschau.de/api2u/inland/regional/nordrheinwestfalen/wdr-erneuerbare-energien-gesetz-was-sich-fuer-private-solaranlagen-aendert-100.json",
+   "detailsweb": "https://www.tagesschau.de/inland/regional/nordrheinwestfalen/wdr-erneuerbare-energien-gesetz-was-sich-fuer-private-solaranlagen-aendert-100.html",
+   "shareURL": "https://www1.wdr.de/wirtschaft/weniger-foerderung-erneuerbare-energien-auswirkungen-100.html",
+   "regionId": 10,
+   "regionIds": [
+    10
+   ],
+   "breakingNews": false,
+   "type": "story"
+  },
+  {
+   "sophoraId": "hr-worum-geht-es-beim-streit-um-die-reform-des-hessischen-klimagesetzes-fragen-und-antworten-100",
+   "externalId": "tagesschau_fm-story-id-3c0794c3-9e45-470f-8ddb-b092edd90145",
+   "title": "Hessen will Klimagesetz ändern - Landesregierung erntet Kritik",
+   "date": "2026-12-10T09:18:14.283+01:00",
+   "updateCheckUrl": "https://www.tagesschau.de/api2u/hr-worum-geht-es-beim-streit-um-die-reform-des-hessischen-klimagesetzes-fragen-und-antworten-100.json?view=hasChanged&lastKnown=2B17453A54CC8A3FC84F64F319B0FA03",
+   "topline": "Hessen",
+   "firstSentence": "Die Landesregierung will das hessische Klimagesetz ändern, einige Umweltschützer und Wissenschaftler befürchten einen \"klimapolitischen Kahlschlag\".",
+   "details": "https://www.tagesschau.de/api2u/inland/regional/hessen/hr-worum-geht-es-beim-streit-um-die-reform-des-hessischen-klimagesetzes-fragen-und-antworten-100.json",
+   "detailsweb": "https://www.tagesschau.de/inland/regional/hessen/hr-worum-geht-es-beim-streit-um-die-reform-des-hessischen-klimagesetzes-fragen-und-antworten-100.html",
+   "shareURL": "https://www.hessenschau.de/politik/hessen-will-klimagesetz-aendern---landesregierung-erntet-kritik-v1,klima-novelle-100.html",
+   "regionId": 7,
+   "regionIds": [
+    7
+   ],
+   "breakingNews": false,
+   "type": "story"
+  }
+ ],
+ "type": "search"
+}

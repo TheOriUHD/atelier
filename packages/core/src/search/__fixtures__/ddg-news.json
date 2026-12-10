@@ -1,0 +1,78 @@
+{
+ "ads": [],
+ "count_top_us_news_domains": null,
+ "next": "news.js?q=nvidia&l=us-en&o=json&p=-1&s=30&df=w&vqd=4-206583774705813320478436205414275452789&noamp=1&u=bing",
+ "query": "nvidia",
+ "queryEncoded": "nvidia",
+ "query_category": null,
+ "response_type": "news",
+ "results": [
+  {
+   "date": 1796932140,
+   "excerpt": "The <b>Nvidia</b> scandal has exposed the differences between two men widely seen as the leading Republican presidential contenders for 2028.",
+   "fetch_image": 1,
+   "image": "https://static01.nyt.com/images/2026/12/10/us/10dc-vance-rubio/10dc-vance-rubio-articleLarge.jpg?quality=75&auto=avif&disable=upscale",
+   "image_token": "75d7b33461014990dd5b9219d492c7b42e97228010deef31c319dc52f9dcd741",
+   "relative_time": "2 hours ago",
+   "source": "The New York Times",
+   "syndicate": "bing",
+   "title": "Rubio and Vance Diverge on Nvidia, Iran and the Future of 'America First'",
+   "url": "https://www.nytimes.com/2026/12/10/us/politics/rubio-vance-nvidia.html",
+   "use_relevancy": 0
+  },
+  {
+   "date": 1796904300,
+   "excerpt": "<b>Nvidia&#x27;s</b> embattled CEO Jensen Huang has apologized for having &quot;poor judgment about security.&quot; He arrived Thursday on Capitol Hill for a classified interview as lawmakers probe how his company&#x27;s chips made their way to China.",
+   "image": "https://dims.apnews.com/dims4/default/aebb15e/2147483647/strip/true/crop/5400x3600+0+0/resize/599x399!/quality/90/?url=https%3A%2F%2Fassets.apnews.com%2F3e%2Fa7%2F2ae38b5023583773233790d40d55%2Ffac0ab656a0341cdb30b250c58b1e296",
+   "image_token": "0b9b98da4201fea1cd4023144e8ac52e71e09ff33fc9c251c068410a78142c7d",
+   "motion_thumbnail": "https://prod-streaming-video-msn-com.akamaized.net/v1/eus012/884824a9-d703-42d5-bdfa-64212bc7d3e0/8c993862-baf0-4155-841f-b66a511caf80_650.mp4",
+   "relative_time": "10 hours ago",
+   "source": "Associated Press News",
+   "syndicate": "bing",
+   "title": "Nvidia CEO Jensen Huang apologizes for poor judgment about security",
+   "url": "https://apnews.com/article/nvidia-jensen-huang-congress-china-80e060ae08258803638e588ab1c1a921",
+   "use_relevancy": 0
+  },
+  {
+   "date": 1796896980,
+   "excerpt": "Europe has long been in the middle of superpower jockeying for tech supremacy. Now it&#x27;s balancing its interests amid suspicions heightened by evidence of a lax U.S.",
+   "fetch_image": 1,
+   "image": "https://static01.nyt.com/images/2026/12/09/multimedia/09Biz-Nvidia-Europe-04-fmtp/09Biz-Nvidia-Europe-04-fmtp-articleLarge.jpg?quality=75&auto=avif&disable=upscale",
+   "image_token": "72d0cf6d2fd9ff817a7bc3ba9221156e976cbc70160f21cfb4aa741337c531ad",
+   "relative_time": "12 hours ago",
+   "source": "The New York Times",
+   "syndicate": "bing",
+   "title": "Nvidia Saga Is a 'Game Changer' for Europe's Ties to the U.S. and China",
+   "url": "https://www.nytimes.com/2026/12/10/business/nvidia-europe-asml-us.html",
+   "use_relevancy": 0
+  },
+  {
+   "date": 1796929207,
+   "excerpt": "<b>Nvidia</b> chief executive Jensen Huang returned to Capitol Hill on Thursday after hours of testimony last week.",
+   "fetch_image": 1,
+   "image": "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/AA2jg4xZ.img?w=768&h=512&m=6&x=468&y=238&s=84&d=84",
+   "image_token": "5b87e8afcbbf885a0f389575c370bd2b0520f2de99805a356a866d07645d7f0b",
+   "relative_time": "3 hours ago",
+   "source": "The Washington Post",
+   "syndicate": "bing",
+   "title": "Nvidia pitches dramatic overhaul of chip exports in Huang's testimony",
+   "url": "https://www.msn.com/en-us/news/other/nvidia-pitches-dramatic-overhaul-of-chip-exports-in-huang-s-testimony/ar-AA2jfRH3",
+   "use_relevancy": 0
+  },
+  {
+   "date": 1796933940,
+   "excerpt": "The chipmaking giant said it was making a &quot;significant change&quot; in how it does business overseas, amid mounting scrutiny of its security and compliance with U.S. export laws.",
+   "image": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/5340x3004+0+278/resize/1400/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2Fdc%2Ffa%2F43f448b248d7aa26e730f4cef8d1%2Fgettyimages-2309241218.jpg",
+   "image_token": "09037e7ce577d2f9c13fa1955b4ad5af5a2863f1ed73976171821f37d4bc9eac",
+   "relative_time": "1 hour ago",
+   "source": "NPR",
+   "syndicate": "bing",
+   "title": "Jensen Huang tells lawmakers Nvidia will overhaul chip sales outside the U.S.",
+   "url": "https://www.npr.org/2026/12/10/nx-s1-6070743/nvidia-jensen-huang-house-intelligence-hearing",
+   "use_relevancy": 0
+  }
+ ],
+ "vqd": {
+  "nvidia": "4-206583774705813320478436205414275452789"
+ }
+}

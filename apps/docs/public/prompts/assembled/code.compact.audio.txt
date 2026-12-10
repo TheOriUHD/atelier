@@ -91,7 +91,7 @@ Sound models you can use with GenerateAudio, and what each makes:
 - eleven/music_v2_5 (Eleven Music): music; 3 to 600 seconds, usually 30; sings lyrics, or instrumental
 </context-update>
 
-# Tools: 18, 12741 characters of JSON
+# Tools: 18, 12746 characters of JSON
 
 [
   {
@@ -532,7 +532,7 @@ Sound models you can use with GenerateAudio, and what each makes:
   },
   {
     "name": "WebSearch",
-    "description": "Searches the web and returns up to 10 results with title, URL and snippet.\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
+    "description": "Searches the web; up to 10 results (title, URL, snippet).\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -568,6 +568,8 @@ Sound models you can use with GenerateAudio, and what each makes:
           "enum": [
             "news",
             "dev",
+            "science",
+            "community",
             "general"
           ]
         }

@@ -102,6 +102,12 @@ describe('topic', () => {
     ['what is the capital of Australia', 'general'],
     ['best pasta recipe', 'general'],
     ['Windows 11 24H2 release notes', 'general'],
+    ['sparse autoencoder interpretability papers', 'science'],
+    ['meta-analysis intermittent fasting', 'science'],
+    ['clinical trial results for semaglutide study', 'science'],
+    ['Sony FX5 vs FX3 worth it', 'community'],
+    ['anyone tried the Framework laptop long term', 'community'],
+    ['Sony FX5 review', 'general'],
   ])('%s is %s', (query, topic) => {
     expect(detectTopic(query, now)).toBe(topic);
   });
@@ -157,7 +163,7 @@ describe('SearchService by topic', () => {
       if (!handler) throw Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } });
       return handler(url, init);
     };
-    const s = new SearchService({ fetch, config: async () => ({ provider: 'auto' }), clock, ...(excerpt ? { excerpt } : {}) });
+    const s = new SearchService({ fetch, config: async () => ({ provider: 'auto' }), clock, coreOnly: true, ...(excerpt ? { excerpt } : {}) });
     return { s, requests, c };
   }
   const news = (url: string) => (url.includes('/news/search') ? text(fixture('bing-news.xml')) : html('bing.html'));

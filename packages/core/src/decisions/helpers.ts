@@ -14,6 +14,8 @@ const TOPIC: DecisionQuestion = {
   options: [
     { value: 'news', description: 'Current events: recent news, announcements, results, releases, prices or anything that changes from day to day.' },
     { value: 'dev', description: 'Programming: code, errors, libraries, frameworks, tools, APIs or software development.' },
+    { value: 'science', description: 'Research: scientific papers, studies, medicine, the academic literature.' },
+    { value: 'community', description: 'What people think: experiences, opinions, recommendations, comparisons from people who used something.' },
     { value: 'general', description: 'Anything else: facts, how-tos, products, places, people, definitions.' },
   ],
 };

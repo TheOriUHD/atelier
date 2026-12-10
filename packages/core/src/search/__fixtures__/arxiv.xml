@@ -1,0 +1,141 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/QBDxuRGoQaCEJTy6nBiSPzNCoDI</id>
+  <title>arXiv Query: search_query=all:crispr AND all:base AND all:editing&amp;id_list=&amp;start=0&amp;max_results=3</title>
+  <updated>2026-12-10T21:47:48Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:crispr+AND+(all:base+AND+all:editing)&amp;start=0&amp;max_results=3&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>3</opensearch:itemsPerPage>
+  <opensearch:totalResults>15</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2404.18021v2</id>
+    <title>CRISPR-GPT for Agentic Automation of Gene-editing Experiments</title>
+    <updated>2025-08-21T04:15:28Z</updated>
+    <link href="https://arxiv.org/abs/2404.18021v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2404.18021v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The introduction of genome engineering technology has transformed biomedical research, making it possible to make precise changes to genetic information. However, creating an efficient gene-editing system requires a deep understanding of CRISPR technology, and the complex experimental systems under investigation. While Large Language Models (LLMs) have shown promise in various tasks, they often lack specific knowledge and struggle to accurately solve biological design problems. In this work, we introduce CRISPR-GPT, an LLM agent augmented with domain knowledge and external tools to automate and enhance the design process of CRISPR-based gene-editing experiments. CRISPR-GPT leverages the reasoning ability of LLMs to facilitate the process of selecting CRISPR systems, designing guide RNAs, recommending cellular delivery methods, drafting protocols, and designing validation experiments to confirm editing outcomes. We showcase the potential of CRISPR-GPT for assisting non-expert researchers with gene-editing experiments from scratch and validate the agent's effectiveness in a real-world use case. Furthermore, we explore the ethical and regulatory considerations associated with automated gene-editing design, highlighting the need for responsible and transparent use of these tools. Our work aims to bridge the gap between beginner biological researchers and CRISPR genome engineering techniques, and demonstrate the potential of LLM agents in facilitating complex biological discovery tasks. The published version of this draft is available at https://www.nature.com/articles/s41551-025-01463-z.</summary>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.HC" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-04-27T22:59:17Z</published>
+    <arxiv:comment>Accepted to Nature Biomedical Engineering</arxiv:comment>
+    <arxiv:primary_category term="cs.AI"/>
+    <author>
+      <name>Yuanhao Qu</name>
+    </author>
+    <author>
+      <name>Kaixuan Huang</name>
+    </author>
+    <author>
+      <name>Ming Yin</name>
+    </author>
+    <author>
+      <name>Kanghong Zhan</name>
+    </author>
+    <author>
+      <name>Dyllan Liu</name>
+    </author>
+    <author>
+      <name>Di Yin</name>
+    </author>
+    <author>
+      <name>Henry C. Cousins</name>
+    </author>
+    <author>
+      <name>William A. Johnson</name>
+    </author>
+    <author>
+      <name>Xiaotong Wang</name>
+    </author>
+    <author>
+      <name>Mihir Shah</name>
+    </author>
+    <author>
+      <name>Russ B. Altman</name>
+    </author>
+    <author>
+      <name>Denny Zhou</name>
+    </author>
+    <author>
+      <name>Mengdi Wang</name>
+    </author>
+    <author>
+      <name>Le Cong</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2305.05093v1</id>
+    <title>Prokaryotic genome editing based on the subtype I-B-Svi CRISPR-Cas system</title>
+    <updated>2023-05-08T23:32:47Z</updated>
+    <link href="https://arxiv.org/abs/2305.05093v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2305.05093v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Type I CRISPR-Cas systems are the most common among six types of CRISPR-Cas systems, however, non-self-targeting genome editing based on a single Cas3 of type I CRISPR-Cas systems has not been reported. Here, we present the subtype I-B-Svi CRISPR-Cas system (with three confirmed CRISPRs and a cas gene cluster) and genome editing based on this system found in Streptomyces virginiae IBL14. Importantly, like the animal-derived bacterial protein SpCas9 (1368 amino-acids), the single, compact, non-animal-derived bacterial protein SviCas3 (771 amino-acids) can also direct template-based microbial genome editing through the target cell's own homology-directed repair system, which breaks the view that the genome editing based on type I CRISPR-Cas systems requires a full Cascade. Notably, no off-target changes or indel-formation were detected in the analysis of potential off-target sites. This discovery broadens our understanding of the diversity of type I CRISPR-Cas systems and will facilitate new developments in genome editing tools.</summary>
+    <category term="q-bio.GN" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-05-08T23:32:47Z</published>
+    <arxiv:comment>113 pages, 10 figures, and 6 tables</arxiv:comment>
+    <arxiv:primary_category term="q-bio.GN"/>
+    <author>
+      <name>Wang-Yu Tong</name>
+    </author>
+    <author>
+      <name>De-Xiang Yong</name>
+    </author>
+    <author>
+      <name>Xin Xu</name>
+    </author>
+    <author>
+      <name>Cai-Hua Qiu</name>
+    </author>
+    <author>
+      <name>Yan Zhang</name>
+    </author>
+    <author>
+      <name>Xing-Wang Yang</name>
+    </author>
+    <author>
+      <name>Ting-Ting Xia</name>
+    </author>
+    <author>
+      <name>Qing-Yang Liu</name>
+    </author>
+    <author>
+      <name>Su-Li Cao</name>
+    </author>
+    <author>
+      <name>Yan Sun</name>
+    </author>
+    <author>
+      <name>Xue Li</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2502.12675v1</id>
+    <title>Fast Antibiotic resistance-Based gene editing of mammalian cells with CRISPR-Cas9 (FAB-CRISPR)</title>
+    <updated>2025-02-18T09:30:03Z</updated>
+    <link href="https://arxiv.org/abs/2502.12675v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2502.12675v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Protein tagging with CRISPR-Cas9 enables the investigation of protein function in its native environment but is limited by low homology-directed repair (HDR) efficiency causing low knock-in rates. We present a detailed pipeline using HDR donor plasmids containing antibiotic resistance cassettes for rapid selection of gene-edited cells. Our protocol streamlines N- or C-terminal tagging in human cells, enabling HDR donor plasmid preparation in a single cloning step.</summary>
+    <category term="q-bio.SC" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-02-18T09:30:03Z</published>
+    <arxiv:primary_category term="q-bio.SC"/>
+    <author>
+      <name>Petia Adarska</name>
+    </author>
+    <author>
+      <name>Eleanor Fox</name>
+    </author>
+    <author>
+      <name>Joshua Heyza</name>
+    </author>
+    <author>
+      <name>Carlo Barnaba</name>
+    </author>
+    <author>
+      <name>Jens Schmidt</name>
+    </author>
+    <author>
+      <name>Francesca Bottanelli</name>
+    </author>
+  </entry>
+</feed>

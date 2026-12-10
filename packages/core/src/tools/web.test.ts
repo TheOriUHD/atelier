@@ -133,7 +133,7 @@ describe('WebSearch', () => {
       calls.push({ url, init });
       return respond(url, init);
     };
-    const service = new SearchService({ fetch, config: async () => config, clock: instantClock() });
+    const service = new SearchService({ fetch, config: async () => config, clock: instantClock(), coreOnly: true });
     return { t: createWebSearchTool({ service }), calls };
   }
   const results = [

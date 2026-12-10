@@ -1,0 +1,12 @@
+{
+ "statusCode": 200,
+ "message": "Success",
+ "result": {
+  "pagination": { "size": 10, "total_size": 2 },
+  "articles": [
+   { "id": "ABC1", "canonical_url": "/technology/nvidia-ceo-apologizes-lawmakers-2026-12-10/", "basic_headline": "Nvidia CEO apologizes to lawmakers", "title": "Nvidia CEO apologizes to lawmakers over chip exports", "web": "Nvidia CEO apologizes to lawmakers over chip exports", "description": "Nvidia Chief Executive Jensen Huang told U.S. lawmakers on Thursday he had shown poor judgment.", "display_time": "2026-12-10T18:04:00.000Z", "published_time": "2026-12-10T17:55:12.000Z", "kicker": { "name": "Technology" } },
+   { "id": "ABC2", "canonical_url": "/markets/us/chip-stocks-slip-2026-12-09/", "web": "Chip stocks slip as Nvidia probe widens", "description": "Semiconductor shares fell on Wednesday.", "display_time": "2026-12-09T14:30:00.000Z", "kicker": { "name": "Markets" } },
+   { "id": "ABC3", "description": "An entry without a headline is skipped.", "canonical_url": "/world/x/" }
+  ]
+ }
+}

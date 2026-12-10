@@ -89,7 +89,7 @@ Video models you can use with GenerateVideo, the person's choice first:
 - fal/kling/v4/text-to-video (Kling 4.0): 3 to 30 seconds, usually 5; 720p/1080p; 16:9 or 9:16 or 1:1; silent; can start from an image; prompt in plain sentences
 </context-update>
 
-# Tools: 18, 12613 characters of JSON
+# Tools: 18, 12618 characters of JSON
 
 [
   {
@@ -530,7 +530,7 @@ Video models you can use with GenerateVideo, the person's choice first:
   },
   {
     "name": "WebSearch",
-    "description": "Searches the web and returns up to 10 results with title, URL and snippet.\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
+    "description": "Searches the web; up to 10 results (title, URL, snippet).\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -566,6 +566,8 @@ Video models you can use with GenerateVideo, the person's choice first:
           "enum": [
             "news",
             "dev",
+            "science",
+            "community",
             "general"
           ]
         }

@@ -1,0 +1,13 @@
+{
+ "kind": "Listing",
+ "data": {
+  "after": "t3_abc125",
+  "dist": 4,
+  "children": [
+   { "kind": "t3", "data": { "title": "Is Tokio still the default async runtime in 2026?", "permalink": "/r/rust/comments/abc123/is_tokio_still_the_default_async_runtime_in_2026/", "url": "https://www.reddit.com/r/rust/comments/abc123/is_tokio_still_the_default_async_runtime_in_2026/", "is_self": true, "selftext": "I'm starting a **new** project and wonder whether [smol](https://github.com/smol-rs/smol) is worth a look.", "subreddit_name_prefixed": "r/rust", "score": 412, "num_comments": 187, "created_utc": 1796500000, "over_18": false } },
+   { "kind": "t3", "data": { "title": "Async Rust: a year in review", "permalink": "/r/rust/comments/abc124/async_rust_a_year_in_review/", "url": "https://blog.rust-lang.org/2026/11/30/async-review.html", "is_self": false, "selftext": "", "subreddit_name_prefixed": "r/rust", "score": 980, "num_comments": 1, "created_utc": 1796000000, "over_18": false } },
+   { "kind": "t3", "data": { "title": "NSFW thread", "permalink": "/r/x/comments/abc125/nsfw/", "url": "https://example.com/", "is_self": false, "selftext": "", "subreddit_name_prefixed": "r/x", "score": 3, "num_comments": 0, "created_utc": 1796000000, "over_18": true } },
+   { "kind": "t5", "data": { "title": "r/rust", "permalink": "/r/rust/" } }
+  ]
+ }
+}

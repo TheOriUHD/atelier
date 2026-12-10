@@ -1,0 +1,81 @@
+{
+ "objects": [
+  {
+   "downloads": {
+    "monthly": 900453118,
+    "weekly": 224072352
+   },
+   "updated": "2026-12-10T11:34:11.590Z",
+   "package": {
+    "name": "express",
+    "keywords": [
+     "express",
+     "framework",
+     "sinatra",
+     "web",
+     "http",
+     "rest",
+     "restful",
+     "router",
+     "app",
+     "api"
+    ],
+    "version": "5.3.0",
+    "description": "Fast, unopinionated, minimalist web framework",
+    "date": "2026-10-09T12:56:54.505Z",
+    "links": {
+     "homepage": "https://expressjs.com/",
+     "repository": "git+https://github.com/expressjs/express.git",
+     "bugs": "https://github.com/expressjs/express/issues",
+     "npm": "https://www.npmjs.com/package/express"
+    }
+   }
+  },
+  {
+   "downloads": {
+    "monthly": 403766841,
+    "weekly": 100992784
+   },
+   "updated": "2026-12-10T11:29:34.163Z",
+   "package": {
+    "name": "@types/express",
+    "keywords": [],
+    "version": "5.0.6",
+    "description": "TypeScript definitions for express",
+    "date": "2025-12-01T20:35:51.488Z",
+    "links": {
+     "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/express",
+     "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+     "npm": "https://www.npmjs.com/package/@types/express"
+    }
+   }
+  },
+  {
+   "downloads": {
+    "monthly": 26031149,
+    "weekly": 6584738
+   },
+   "updated": "2026-12-10T11:34:32.266Z",
+   "package": {
+    "name": "swagger-ui-express",
+    "keywords": [
+     "swagger",
+     "express",
+     "ui",
+     "json",
+     "documentation"
+    ],
+    "version": "5.0.1",
+    "description": "Swagger UI Express",
+    "date": "2024-05-31T21:16:32.005Z",
+    "links": {
+     "homepage": "https://github.com/scottie1984/swagger-ui-express",
+     "repository": "git+ssh://git@github.com/scottie1984/swagger-ui-express.git",
+     "bugs": "https://github.com/scottie1984/swagger-ui-express/issues",
+     "npm": "https://www.npmjs.com/package/swagger-ui-express"
+    }
+   }
+  }
+ ],
+ "total": 79417
+}

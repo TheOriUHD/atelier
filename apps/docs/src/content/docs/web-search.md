@@ -57,9 +57,11 @@ model can also name the topic itself with the tool's `topic` parameter.
 
 | The query is about | Sources |
 |---|---|
-| Anything general | DuckDuckGo, Brave, DuckDuckGo Lite and Bing, in turn (see below); Wikipedia when all of them refuse. |
-| The news ("Apple event today", "announced", "who won", "this week", "earnings") | Bing News and Google News, as stories with outlet and date. The general engines are asked too when fewer than five stories come back. |
-| Programming (error messages, libraries, tools, code-shaped words such as `useEffect`) | Stack Overflow, Hacker News and GitHub, with the general engines alongside. |
+| Anything general | DuckDuckGo, Brave, DuckDuckGo Lite and Bing, then Startpage, Mojeek, Qwant, Yahoo, Yandex, Dogpile, PrivacyWall, Yep, Mwmbl, Wiby, search.my.site, Naver, Seznam, Baidu, Sogou, 360 Search and Google, in turn (see below); when all of them refuse, Wikipedia with Wikidata, Wiktionary, Wikivoyage, Wikiquote, Wikimedia Commons, OpenStreetMap, Open Library and the Internet Archive. |
+| The news ("Apple event today", "announced", "who won", "this week", "earnings") | Bing News, Google News, DuckDuckGo News, Brave News, Yahoo News, Qwant News, Reuters, Tagesschau and Wikinews, as stories with outlet and date. The general engines are asked too when fewer than five stories come back. |
+| Programming (error messages, libraries, tools, code-shaped words such as `useEffect`) | Stack Overflow, Hacker News, GitHub, GitLab, Codeberg, SourceHut, npm, crates.io, Docker Hub, pkg.go.dev, RubyGems, Packagist, Hex, MetaCPAN, MDN, the Arch and Gentoo wikis, Hugging Face and Python's forum, with the general engines alongside. |
+| Research ("papers", "studies", "meta-analysis", "arXiv") | arXiv, PubMed, Europe PMC, Crossref, OpenAlex, DOAJ and Semantic Scholar, with the general engines alongside. |
+| What people think ("worth it", "vs", "anyone tried", "recommend") | Reddit, Lemmy (posts and comments), Tootfinder (Mastodon posts), YouTube and PeerTube (SepiaSearch), with the general engines alongside; only results about the query are kept. |
 | Everyday lookups ("weather", "recipe", "translate", "stock price") | Always the general engines. |
 | One hint of news ("new iPhone") | The general engines and the news feeds together. |
 
@@ -74,7 +76,10 @@ model can also name the topic itself with the tool's `topic` parameter.
    soft-blocked. Results unrelated to the query count as empty. When no engine answers well but one returned at least
    three real pages that match only loosely (a company's own site for a product name, say), those come back with a note
    telling the model to say so.
-4. If every general engine refuses, Wikipedia's search API answers factual queries, and the model is told so.
+4. The general engines are tried for at most 25 seconds; an engine that refuses (a challenge page, HTTP 403 or 429) is
+   left alone for a while and never worked around. A page of only sites' front pages, or one that leaves out a model
+   name the query asks about ("FX5"), counts as no answer. If every general engine refuses, Wikipedia and the reference
+   sources answer factual queries, and the model is told so.
 5. The results are merged by reciprocal rank, deduplicated by address, limited to three per site and ten in all, and
    cleaned (markup removed, titles cut at 200 characters, snippets at 500).
 6. For the top three readable results, the page is fetched and the one or two paragraphs sharing the most words with the
@@ -110,7 +115,7 @@ The model, not a setting, chooses the filters; you steer them in words ("only fr
   well.
 - `freshness` (`day`, `week`, `month`, `year`) limits results to that window, through the engine's own date filter where
   it has one. Dated news results outside the window are dropped; undated pages stay.
-- `topic` (`news`, `dev`, `general`) picks the sources, as above.
+- `topic` (`news`, `dev`, `science`, `community`, `general`) picks the sources, as above.
 
 ### Pace, health and the cache
 
@@ -126,8 +131,10 @@ Public search engines throttle clients that ask too fast, so Atelier spaces its 
 | Stack Overflow | about 1 s |
 | Hacker News | about 0.8 s |
 | Wikipedia | about 0.5 s |
+| The other general engines | 2 to 4 s each |
+| The other news, developer, research and community sources | 0.3 to 3 s each, following their published limits (arXiv 3 s, OpenStreetMap 1 s) |
 
-A little random jitter (up to 35%) is added, and at most four requests are in flight at once. A queued request leaves
+A little random jitter (up to 35%) is added, and at most eight requests are in flight at once. A queued request leaves
 the queue when you stop the response. One engine attempt gives up after 9 seconds, and one WebSearch call after 45
 seconds, waiting turns included.
 

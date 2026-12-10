@@ -103,7 +103,7 @@ What Atelier knows about Ada from earlier conversations, as background. Use it w
 
 # Notes on the first message: 0
 
-# Tools: 11, 9724 characters of JSON
+# Tools: 11, 9729 characters of JSON
 
 [
   {
@@ -286,7 +286,7 @@ What Atelier knows about Ada from earlier conversations, as background. Use it w
   },
   {
     "name": "WebSearch",
-    "description": "Searches the web and returns up to 10 results with title, URL and snippet.\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
+    "description": "Searches the web; up to 10 results (title, URL, snippet).\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -322,6 +322,8 @@ What Atelier knows about Ada from earlier conversations, as background. Use it w
           "enum": [
             "news",
             "dev",
+            "science",
+            "community",
             "general"
           ]
         }

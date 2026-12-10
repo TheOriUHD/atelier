@@ -206,7 +206,7 @@ describe('SearchService', () => {
       if (!handler) throw Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } });
       return handler(url, init);
     };
-    return { s: new SearchService({ fetch, config: async () => config, secretValues: async () => secrets, clock }), requests, c };
+    return { s: new SearchService({ fetch, config: async () => config, secretValues: async () => secrets, clock, coreOnly: true }), requests, c };
   }
   // The ladder tests are about the general engines; routing by topic has its own tests (routing.test.ts).
   const q = (query: string, extra: object = {}) => ({ query, topic: 'general' as const, ...extra });

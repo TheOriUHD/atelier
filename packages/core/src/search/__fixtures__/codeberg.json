@@ -1,0 +1,44 @@
+{
+ "ok": true,
+ "data": [
+  {
+   "id": 1,
+   "full_name": "forgejo/forgejo",
+   "html_url": "https://codeberg.org/forgejo/forgejo",
+   "description": "Beyond coding. We forge.",
+   "stars_count": 3100,
+   "forks_count": 600,
+   "language": "Go",
+   "updated_at": "2026-12-09T18:00:00+01:00",
+   "archived": false,
+   "fork": false,
+   "mirror": false
+  },
+  {
+   "id": 2,
+   "full_name": "forgejo/runner",
+   "html_url": "https://codeberg.org/forgejo/runner",
+   "description": "A daemon that connects to a Forgejo instance and runs jobs for continuous integration",
+   "stars_count": 420,
+   "forks_count": 90,
+   "language": "Go",
+   "updated_at": "2026-12-01T10:00:00+01:00",
+   "archived": false,
+   "fork": false,
+   "mirror": false
+  },
+  {
+   "id": 3,
+   "full_name": "someone/forgejo-old",
+   "html_url": "https://codeberg.org/someone/forgejo-old",
+   "description": "",
+   "stars_count": 1,
+   "forks_count": 0,
+   "language": "",
+   "updated_at": "2023-01-01T00:00:00+01:00",
+   "archived": true,
+   "fork": false,
+   "mirror": true
+  }
+ ]
+}

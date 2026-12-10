@@ -1,0 +1,176 @@
+{
+ "accounts": [
+  {
+   "id": "113662551565660229",
+   "username": "rust",
+   "acct": "rust@mas.to",
+   "display_name": "Rust tips",
+   "bot": false,
+   "created_at": "2024-12-16T00:00:00.000Z",
+   "note": "<p>How to be productive in <a href=\"https://mas.to/tags/Rustlang\" class=\"mention hashtag\" rel=\"nofollow noopener\" target=\"_blank\">#<span>Rustlang</span></a>. </p><p>Moving from @rust@octodon.social</p><p>Unofficial. By <span class=\"h-card\" translate=\"no\"><a href=\"https://mastodon.social/@kornel\" class=\"u-url mention\" rel=\"nofollow noopener\" target=\"_blank\">@<span>kornel</span></a></span></p><p>Official Rust account is <span class=\"h-card\" translate=\"no\"><a href=\"https://social.rust-lang.org/@rust\" class=\"u-url mention\" rel=\"nofollow noopener\" target=\"_blank\">@<span>rust</span></a></span></p>",
+   "url": "https://mas.to/@rust",
+   "uri": "https://mas.to/users/rust",
+   "followers_count": 3809,
+   "statuses_count": 10,
+   "last_status_at": "2026-08-10"
+  },
+  {
+   "id": "110544160332444312",
+   "username": "rust",
+   "acct": "rust@programming.dev",
+   "display_name": "Rust",
+   "bot": false,
+   "created_at": "2023-06-12T00:00:00.000Z",
+   "note": "<p>Welcome to the Rust community! This is a place to discuss about the <a href=\"https://www.rust-lang.org/\" rel=\"nofollow noopener\" target=\"_blank\">Rust programming language</a>.</p>\n<p><strong>Wormhole</strong></p>\n<p><a href=\"https://programming.dev/c/performance\" rel=\"nofollow noopener\" target=\"_blank\">!performance@programming.dev</a></p>\n<p>:::spoiler Credits</p>\n<ul>\n<li>The icon is a modified version of the official rust logo (changing the colors to a gradient and black background)\n:::</li>\n</ul>\n",
+   "url": "https://programming.dev/c/rust",
+   "uri": "https://programming.dev/c/rust",
+   "followers_count": 8383,
+   "statuses_count": 92,
+   "last_status_at": "2026-12-09"
+  },
+  {
+   "id": "108758249294230954",
+   "username": "rust",
+   "acct": "rust@lemmy.ml",
+   "display_name": "Rust",
+   "bot": false,
+   "created_at": "2020-06-28T00:00:00.000Z",
+   "note": "",
+   "url": "https://lemmy.ml/u/rust",
+   "uri": "https://lemmy.ml/u/rust",
+   "followers_count": 7990,
+   "statuses_count": 0,
+   "last_status_at": "2024-09-27"
+  }
+ ],
+ "statuses": [],
+ "hashtags": [
+  {
+   "id": "7112",
+   "name": "rust",
+   "url": "https://mastodon.social/tags/rust",
+   "history": [
+    {
+     "day": "1796860800",
+     "accounts": "28",
+     "uses": "38"
+    },
+    {
+     "day": "1796774400",
+     "accounts": "46",
+     "uses": "56"
+    },
+    {
+     "day": "1796688000",
+     "accounts": "33",
+     "uses": "65"
+    },
+    {
+     "day": "1796601600",
+     "accounts": "35",
+     "uses": "43"
+    },
+    {
+     "day": "1796515200",
+     "accounts": "31",
+     "uses": "41"
+    },
+    {
+     "day": "1796428800",
+     "accounts": "32",
+     "uses": "42"
+    },
+    {
+     "day": "1796342400",
+     "accounts": "31",
+     "uses": "67"
+    }
+   ]
+  },
+  {
+   "id": "17925",
+   "name": "rustlang",
+   "url": "https://mastodon.social/tags/rustlang",
+   "history": [
+    {
+     "day": "1796860800",
+     "accounts": "21",
+     "uses": "27"
+    },
+    {
+     "day": "1796774400",
+     "accounts": "20",
+     "uses": "26"
+    },
+    {
+     "day": "1796688000",
+     "accounts": "20",
+     "uses": "22"
+    },
+    {
+     "day": "1796601600",
+     "accounts": "9",
+     "uses": "12"
+    },
+    {
+     "day": "1796515200",
+     "accounts": "11",
+     "uses": "14"
+    },
+    {
+     "day": "1796428800",
+     "accounts": "10",
+     "uses": "11"
+    },
+    {
+     "day": "1796342400",
+     "accounts": "14",
+     "uses": "14"
+    }
+   ]
+  },
+  {
+   "id": "36220",
+   "name": "rustung",
+   "url": "https://mastodon.social/tags/rustung",
+   "history": [
+    {
+     "day": "1796860800",
+     "accounts": "1",
+     "uses": "1"
+    },
+    {
+     "day": "1796774400",
+     "accounts": "1",
+     "uses": "1"
+    },
+    {
+     "day": "1796688000",
+     "accounts": "0",
+     "uses": "0"
+    },
+    {
+     "day": "1796601600",
+     "accounts": "5",
+     "uses": "8"
+    },
+    {
+     "day": "1796515200",
+     "accounts": "2",
+     "uses": "2"
+    },
+    {
+     "day": "1796428800",
+     "accounts": "0",
+     "uses": "0"
+    },
+    {
+     "day": "1796342400",
+     "accounts": "1",
+     "uses": "1"
+    }
+   ]
+  }
+ ],
+ "collections": []
+}

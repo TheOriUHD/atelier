@@ -1,0 +1,57 @@
+{
+ "crates": [
+  {
+   "id": "tokio",
+   "name": "tokio",
+   "updated_at": "2026-10-21T21:05:43.950213Z",
+   "created_at": "2016-07-01T20:39:07.497766Z",
+   "downloads": 1325893534,
+   "recent_downloads": 367651224,
+   "max_version": "1.54.1",
+   "newest_version": "1.54.1",
+   "max_stable_version": "1.54.1",
+   "description": "An event-driven, non-blocking I/O platform for writing asynchronous I/O\nbacked applications.\n",
+   "homepage": "https://tokio.rs",
+   "documentation": null,
+   "repository": "https://github.com/tokio-rs/tokio",
+   "yanked": false
+  },
+  {
+   "id": "asupersync",
+   "name": "asupersync",
+   "updated_at": "2026-11-21T14:41:03.091515Z",
+   "created_at": "2026-02-04T22:45:34.632868Z",
+   "downloads": 432465,
+   "recent_downloads": 137427,
+   "max_version": "0.7.0",
+   "newest_version": "0.7.0",
+   "max_stable_version": "0.7.0",
+   "description": "Spec-first, cancel-correct, capability-secure async runtime for Rust.",
+   "homepage": null,
+   "documentation": "https://docs.rs/asupersync",
+   "repository": "https://github.com/Dicklesworthstone/asupersync",
+   "yanked": false
+  },
+  {
+   "id": "dial9",
+   "name": "dial9",
+   "updated_at": "2026-12-08T19:45:48.838233Z",
+   "created_at": "2026-05-08T03:04:25.398120Z",
+   "downloads": 2788270,
+   "recent_downloads": 2783318,
+   "max_version": "0.5.10",
+   "newest_version": "0.5.10",
+   "max_stable_version": "0.5.10",
+   "description": "Low-overhead async runtime telemetry: event recording, Tokio integration, CPU/memory profiling, and a trace viewer CLI",
+   "homepage": null,
+   "documentation": null,
+   "repository": "https://github.com/dial9-rs/dial9",
+   "yanked": false
+  }
+ ],
+ "meta": {
+  "total": 30967,
+  "next_page": "?q=tokio&per_page=3&seek=W2ZhbHNlLDguMCwyNzgzMzE4LDI0MzIzNzNd",
+  "prev_page": null
+ }
+}

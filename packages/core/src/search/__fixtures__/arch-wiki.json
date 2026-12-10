@@ -1,0 +1,35 @@
+{
+ "batchcomplete": "",
+ "continue": {
+  "sroffset": 3,
+  "continue": "-||"
+ },
+ "query": {
+  "searchinfo": {
+   "totalhits": 164
+  },
+  "search": [
+   {
+    "ns": 0,
+    "title": "Systemd",
+    "pageid": 10292,
+    "snippet": "[[de:<span class=\"searchmatch\">Systemd</span>]]\n[[es:<span class=\"searchmatch\">Systemd</span>]]\n",
+    "timestamp": "2026-11-26T22:04:21Z"
+   },
+   {
+    "ns": 0,
+    "title": "Systemd (Italiano)",
+    "pageid": 11429,
+    "snippet": "[[de:<span class=\"searchmatch\">Systemd</span>]]\n[[en:<span class=\"searchmatch\">Systemd</span>]]\n",
+    "timestamp": "2026-09-08T16:57:38Z"
+   },
+   {
+    "ns": 0,
+    "title": "Systemd tmpfile",
+    "pageid": 31417,
+    "snippet": "#redirect [[<span class=\"searchmatch\">systemd</span>#<span class=\"searchmatch\">systemd</span>-tmpfiles - temporary files]]\n",
+    "timestamp": "2020-08-02T03:04:58Z"
+   }
+  ]
+ }
+}

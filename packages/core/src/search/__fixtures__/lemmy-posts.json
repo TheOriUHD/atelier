@@ -1,0 +1,207 @@
+{
+ "type_": "Posts",
+ "comments": [],
+ "posts": [
+  {
+   "post": {
+    "id": 56386388,
+    "name": "Lemmy'nin Enleri",
+    "body": "# Lemmy'nin Enleri\n\n**Rapor tarihi:** 2026-12-10\n\n## 1. En çok gönderi paylaşan ilk 10 kullanıcı\n\n| Sıra | Kullanıcı | Gönderi | Topluluklar |\n| ---: | --- | ---: | --- |\n| 1 | ayapak@lemmy.zip | 8 | !AndroidTurkiye@lemmy.world; !sacmabirsub@lemmy.world; !shitpostTR@lemmy.world; !turkey@lemmy.world |\n| 2 | iso15@lemmy.world | 5 | !turkey@lemmy.world |\n| 3 | selfcaused@lemmy.world | 4 | !shitpostTR@lemmy.world; !turkey@lemmy.world |\n| 4 | astaresiya@lemmy.world | 2 | !bover@lemmy.world |\n| 5 | chomusuke_xd@lemmy.world | 2 | !LinuxTurkey@lemmy.world; !sacmabirsub@lemmy.world |\n| 6 | Aegagrus@sh.",
+    "creator_id": 32947089,
+    "community_id": 93876,
+    "removed": false,
+    "locked": false,
+    "published": "2026-12-10T21:05:59.864263Z",
+    "deleted": false,
+    "nsfw": false,
+    "ap_id": "https://lemmy.zip/post/76575776",
+    "local": false,
+    "language_id": 0,
+    "featured_community": false,
+    "featured_local": false
+   },
+   "creator": {
+    "name": "ayapak"
+   },
+   "community": {
+    "name": "turkey",
+    "title": "Turkey 🇹🇷",
+    "actor_id": "https://lemmy.world/c/turkey"
+   },
+   "counts": {
+    "post_id": 56386388,
+    "comments": 2,
+    "score": 3,
+    "upvotes": 3,
+    "downvotes": 0,
+    "published": "2026-12-10T21:05:59.864263Z",
+    "newest_comment_time": "2026-12-10T21:16:34.830420Z"
+   }
+  },
+  {
+   "post": {
+    "id": 56386611,
+    "name": "A young woman spent the night with a Hopkins student and was later found dead in a trash compactor. New evidence from an Unsolved Mysteries podcast raises fresh questions about how she got there.",
+    "url": "https://therealnews.com/young-woman-found-dead-in-a-trash-compactor-unsolved-mysteries",
+    "body": "Since the release last year of a [scathing audit accusing the Maryland Office of the Chief Medical Examiner (OCME) of serious investigative lapses in deaths involving police restraint](https://therealnews.com/audit-finds-police-custody-deaths-in-maryland-homicides), most of the focus on the agency’s miscues has been on instances of law enforcement abuses.\n\nBut there are other cases worthy of scrutiny.\n\nSuspicious deaths that have as many unexplained evidentiary gaps as the cases of police restraint. Inexplicable, if not incompetent, mishandling of basic investigative processes that raise fresh",
+    "creator_id": 23186707,
+    "community_id": 1367106,
+    "removed": false,
+    "locked": false,
+    "published": "2026-12-10T21:14:50.494158Z",
+    "deleted": false,
+    "nsfw": false,
+    "embed_title": "A young woman spent the night with a Hopkins student and was later found dead in a trash compactor. New evidence from an Unsolved Mysteries podcast raises fresh questions about how she got there.",
+    "embed_description": "Investigators ruled Emily Hauze’s death an accident, but offered no theory of why a young woman would voluntarily climb into a trash chute to tumble to her death.",
+    "thumbnail_url": "https://lemmy.ml/api/v3/image_proxy?url=https%3A%2F%2Ftherealnews.com%2Fwp-content%2Fuploads%2F2026%2F12%2FScreenshot-2026-12-10-at-3.04.34-PM.png",
+    "ap_id": "https://news.abolish.capital/post/98492",
+    "local": false,
+    "language_id": 0,
+    "featured_community": false,
+    "featured_local": false,
+    "url_content_type": "text/html; charset=utf-8"
+   },
+   "creator": {
+    "name": "rss"
+   },
+   "community": {
+    "name": "pravda_news",
+    "title": "Pravda News!",
+    "actor_id": "https://news.abolish.capital/c/pravda_news"
+   },
+   "counts": {
+    "post_id": 56386611,
+    "comments": 0,
+    "score": 2,
+    "upvotes": 2,
+    "downvotes": 0,
+    "published": "2026-12-10T21:14:50.494158Z",
+    "newest_comment_time": "2026-12-10T21:14:50.494158Z"
+   }
+  },
+  {
+   "post": {
+    "id": 56386028,
+    "name": "San Antonio: ICE shoots another victim",
+    "url": "https://workersvoiceus.org/2026/12/09/san-antonio-ice-shoots-another-victim/",
+    "body": "![](https://lemmy.ml/api/v3/image_proxy?url=https%3A%2F%2Fworkersvoiceus.org%2Fwp-content%2Fuploads%2F2026%2F12%2Fjose-marcos-e660e464-1.avif)\n\n**By JOHN LESLIE**\n\nOn Friday, Dec. 4, ICE agents operating in San Antonio, Texas, shot José Marcos Izaguirre Cardoza, a 44-year-old Honduran national who has lived in this country for some 20 years. At the time of the shooting, Izaguirre Cardoza, his brother, and a cousin were on their way to a painting job.\n\nICE initially claimed that Izaguirre Cardoza had engaged in an “altercation” with an agent and that another agent used his firearm in defense of",
+    "creator_id": 23186707,
+    "community_id": 1367106,
+    "removed": false,
+    "locked": false,
+    "published": "2026-12-10T20:57:17.228722Z",
+    "deleted": false,
+    "nsfw": false,
+    "embed_title": "San Antonio: ICE shoots another victim - Workers' Voice/La Voz",
+    "embed_description": "(También en español) On December 4, ICE shot yet another person in broad daylight on the streets of San Antonio. José Marcos Izaguirre Cardoza is in critical condition in the hospital while prison guards stalk the halls.",
+    "thumbnail_url": "https://lemmy.ml/api/v3/image_proxy?url=https%3A%2F%2Fworkersvoiceus.org%2Fwp-content%2Fuploads%2F2026%2F12%2Fjose-marcos-e660e464-1.avif",
+    "ap_id": "https://news.abolish.capital/post/98486",
+    "local": false,
+    "language_id": 0,
+    "featured_community": false,
+    "featured_local": false,
+    "url_content_type": "text/html; charset=utf-8"
+   },
+   "creator": {
+    "name": "rss"
+   },
+   "community": {
+    "name": "pravda_news",
+    "title": "Pravda News!",
+    "actor_id": "https://news.abolish.capital/c/pravda_news"
+   },
+   "counts": {
+    "post_id": 56386028,
+    "comments": 0,
+    "score": 3,
+    "upvotes": 3,
+    "downvotes": 0,
+    "published": "2026-12-10T20:57:17.228722Z",
+    "newest_comment_time": "2026-12-10T20:57:17.228722Z"
+   }
+  },
+  {
+   "post": {
+    "id": 56385388,
+    "name": "People’s Mañanera December 10",
+    "url": "https://mexicosolidarity.com/peoples-mananera-december-10-2026/",
+    "body": "*Every day, President Claudia Sheinbaum gives a morning presidential press conference and Mexico Solidarity Media posts English language summaries, translated by Mexico Solidarity’s Pedro Gellert. Previous press conference summaries are available [here](https://mexicosolidarity.com/mananera/).*\n\n**The President Presents “You Are Not Alone Here,” a National Network of Safe Spaces**Starting in 2027, women experiencing violence in public spaces will be able to seek refuge in designated businesses and government offices. There, they will be assisted in calling 079, option 1, to receive legal and p",
+    "creator_id": 23186707,
+    "community_id": 1366858,
+    "removed": false,
+    "locked": false,
+    "published": "2026-12-10T20:41:50.655066Z",
+    "deleted": false,
+    "nsfw": false,
+    "embed_title": "People's Mañanera December 10",
+    "embed_description": "President Sheinbaum's daily press conference, with comments on women’s safety, public finances, electoral reform, approval ratings, and misinformation.",
+    "thumbnail_url": "https://lemmy.ml/api/v3/image_proxy?url=https%3A%2F%2Fmexicosolidarity.com%2Fwp-content%2Fuploads%2F2026%2F12%2Fpeoples-mananera-december-10-2026-featured.jpg",
+    "ap_id": "https://news.abolish.capital/post/98481",
+    "local": false,
+    "language_id": 0,
+    "featured_community": false,
+    "featured_local": false,
+    "url_content_type": "text/html; charset=utf-8"
+   },
+   "creator": {
+    "name": "rss"
+   },
+   "community": {
+    "name": "latam",
+    "title": "Latin American Publications!",
+    "actor_id": "https://news.abolish.capital/c/latam"
+   },
+   "counts": {
+    "post_id": 56385388,
+    "comments": 0,
+    "score": 2,
+    "upvotes": 2,
+    "downvotes": 0,
+    "published": "2026-12-10T20:41:50.655066Z",
+    "newest_comment_time": "2026-12-10T20:41:50.655066Z"
+   }
+  },
+  {
+   "post": {
+    "id": 56382502,
+    "name": "Judge orders release of Hood River couple allegedly detained by ICE under false pretenses [Their children were held hostage]",
+    "url": "https://www.kgw.com/article/news/politics/immigration-news/ice-couple-hood-river-children-judge-order-release-custody-tacoma-facility/283-7b28ac67-dc40-4078-aa0b-5b239c6491f4",
+    "body": "PORTLAND, Ore. — A federal judge has ordered the release of a Hood River couple arrested in October after they say they were told under false pretenses they could be [reunited with their children](https://www.kgw.com/article/news/politics/immigration-news/ice-dhs-hood-river-parents-children-bait-detention-portland-law/283-da1af44a-7171-461b-a63b-8e0c7d65fb0c), detained elsewhere in the U.S.\n\nUnder the judicial order, the couple — identified in court documents only by their initials — must be released within 24 hours. They're being held separately at the Northwest ICE Processing Center in Tacom",
+    "creator_id": 657579,
+    "community_id": 1494068,
+    "removed": false,
+    "locked": false,
+    "published": "2026-12-10T19:20:54.956834Z",
+    "deleted": false,
+    "nsfw": false,
+    "embed_title": "Access Denied",
+    "ap_id": "https://infosec.pub/post/56020353",
+    "local": false,
+    "language_id": 37,
+    "featured_community": false,
+    "featured_local": false,
+    "url_content_type": "text/html"
+   },
+   "creator": {
+    "name": "CubitOom",
+    "display_name": "CubitOom"
+   },
+   "community": {
+    "name": "crimes_of_ice",
+    "title": "Crimes of ICE",
+    "actor_id": "https://lemmy.4d2.org/c/crimes_of_ice"
+   },
+   "counts": {
+    "post_id": 56382502,
+    "comments": 0,
+    "score": 9,
+    "upvotes": 9,
+    "downvotes": 0,
+    "published": "2026-12-10T19:20:54.956834Z",
+    "newest_comment_time": "2026-12-10T19:20:54.956834Z"
+   }
+  }
+ ],
+ "communities": [],
+ "users": []
+}

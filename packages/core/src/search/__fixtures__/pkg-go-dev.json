@@ -1,0 +1,34 @@
+{
+ "items": [
+  {
+   "packagePath": "gopkg.in/yaml.v2",
+   "modulePath": "gopkg.in/yaml.v2",
+   "version": "v2.4.0",
+   "synopsis": "Package yaml implements YAML support for the Go language.",
+   "importedByCounts": {
+    "packages": 60161,
+    "modules": 43006
+   }
+  },
+  {
+   "packagePath": "gopkg.in/yaml.v3",
+   "modulePath": "gopkg.in/yaml.v3",
+   "version": "v3.0.1",
+   "synopsis": "Package yaml implements YAML support for the Go language.",
+   "importedByCounts": {
+    "packages": 44731,
+    "modules": 42641
+   }
+  },
+  {
+   "packagePath": "sigs.k8s.io/yaml",
+   "modulePath": "sigs.k8s.io/yaml",
+   "version": "v1.6.0",
+   "synopsis": "",
+   "importedByCounts": {
+    "packages": 12078,
+    "modules": 6258
+   }
+  }
+ ]
+}

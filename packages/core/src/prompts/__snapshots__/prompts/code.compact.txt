@@ -82,7 +82,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 16, 11507 characters of JSON
+# Tools: 16, 11512 characters of JSON
 
 [
   {
@@ -523,7 +523,7 @@ Recent commit subjects:
   },
   {
     "name": "WebSearch",
-    "description": "Searches the web and returns up to 10 results with title, URL and snippet.\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
+    "description": "Searches the web; up to 10 results (title, URL, snippet).\n- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -559,6 +559,8 @@ Recent commit subjects:
           "enum": [
             "news",
             "dev",
+            "science",
+            "community",
             "general"
           ]
         }

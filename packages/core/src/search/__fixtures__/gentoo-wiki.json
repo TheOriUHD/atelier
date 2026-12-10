@@ -1,0 +1,35 @@
+{
+ "batchcomplete": "",
+ "continue": {
+  "sroffset": 3,
+  "continue": "-||"
+ },
+ "query": {
+  "searchinfo": {
+   "totalhits": 184
+  },
+  "search": [
+   {
+    "ns": 0,
+    "title": "Portage/Help/Upgrading Portage",
+    "pageid": 294229,
+    "snippet": "<span class=\"searchmatch\">Portage</span> is Gentoo&#039;s main package manager.\nFor many years, <span class=\"searchmatch\">Portage</span> would always recommend updating itself before anything else. This ended up \n",
+    "timestamp": "2025-04-21T02:52:35Z"
+   },
+   {
+    "ns": 0,
+    "title": "/etc/portage/package.mask",
+    "pageid": 463,
+    "snippet": "&#039;&#039;&#039;{{Path|/etc/<span class=\"searchmatch\">portage</span>/package.mask}}&#039;&#039;&#039; is [[Article description::a file, or a directory of files\n{{FileBox|filename=/etc/<span class=\"searchmatch\">portage</span>/package.mask|title=package.mask example|1=\n",
+    "timestamp": "2026-10-22T10:06:31Z"
+   },
+   {
+    "ns": 0,
+    "title": "/etc/portage/package.unmask",
+    "pageid": 118212,
+    "snippet": "....mask|{{Path|package.mask}}]] file and useful for overriding values set in <span class=\"searchmatch\">Portage</span>&#039;s global {{Path|package.mask}} file. \n[[Category:<span class=\"searchmatch\">Portage</span> configuration]]\n",
+    "timestamp": "2022-05-12T12:58:43Z"
+   }
+  ]
+ }
+}
