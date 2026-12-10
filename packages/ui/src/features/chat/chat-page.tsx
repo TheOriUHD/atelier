@@ -52,7 +52,7 @@ export function ChatPage() {
   const { data: models } = useModels();
   const [pickingModel, setPickingModel] = useState(false);
   const attachments = useAttachments(live.session?.temporary ? undefined : draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live);
+  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const session = live.session;
   const connectors = useSessionConnectors(session);
   const research = useSessionResearch(session);

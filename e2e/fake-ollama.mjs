@@ -243,7 +243,9 @@ async function chat(req, res) {
     }
   }
   const long = /\blong\b/i.test(lastUser);
-  const text = /markdown/i.test(lastUser)
+  const text = /\bfastmd\b/i.test(lastUser)
+    ? [CITED, CITED, CITED, CITED].join('\n\n')
+    : /markdown/i.test(lastUser)
     ? MARKDOWN
     : /\bcited\b/i.test(lastUser)
       ? CITED
@@ -254,7 +256,8 @@ async function chat(req, res) {
       : long
         ? 'A long answer, streamed a little at a time. '.repeat(55)
         : `You said: ${lastUser.slice(0, 200)}`;
-  const delay = /slow/i.test(lastUser) ? 200 : long ? 80 : 15;
+  // fastmd: a long reply with tables and lists at a local model's pace (~150 tokens a second).
+  const delay = /slow/i.test(lastUser) ? 200 : long ? 80 : /\bfastmd\b/i.test(lastUser) ? 7 : 15;
   for (const piece of chunks(text, /slow/i.test(lastUser) ? 4 : long ? 24 : 6)) {
     if (res.destroyed) return;
     send({ content: piece });

@@ -32,9 +32,13 @@ describe('ScrollToBottom', () => {
 });
 
 describe('useFollowScroll', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
   it('brings a reader who scrolled up down with a smooth scroll when a message is sent, and keeps following', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
     const { rerender } = render(<Page content={1} />);
     const scroller = screen.getByTestId('scroller');
     const scrollTo = vi.fn();
@@ -52,10 +56,13 @@ describe('useFollowScroll', () => {
     fireEvent.scroll(scroller);
     expect(screen.getByTestId('at-bottom').textContent).toBe('true');
 
-    // New content in the same moment is followed, still smoothly.
+    // New content during the animation doesn't start it again (a fast model sends a hundred pieces a second, and every
+    // restart was a stutter); the end is reached once the animation is over.
     scrollTo.mockClear();
     act(() => rerender(<Page content={2} />));
-    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' });
+    expect(scrollTo).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(800));
+    expect(scroller.scrollTop).toBe(1000);
   });
 
   it('lets go at the first small scroll up while a reply streams, instead of pulling the page back down', () => {

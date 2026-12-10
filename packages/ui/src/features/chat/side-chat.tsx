@@ -145,7 +145,7 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
   const { data: models } = useModels();
   const attachments = useAttachments();
   const composer = useRef<ComposerHandle>(null);
-  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live);
+  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const session = live.session;
   const busy = session?.status === 'running' || session?.status === 'waiting';
   const model = models?.find((m) => m.ref === session?.model);

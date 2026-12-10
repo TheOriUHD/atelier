@@ -61,7 +61,7 @@ export function WorkPage() {
   const { data: models } = useModels();
   const { data: workspaces } = useWorkspaces();
   const attachments = useAttachments(draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live);
+  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const [pickingModel, setPickingModel] = useState(false);
   const [preview, setPreview] = useState<OutputFile | null>(null);
   const session = live.session;

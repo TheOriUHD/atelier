@@ -54,20 +54,65 @@ const NEAR_BOTTOM_PX = 32;
  * moment a message is sent (and the arrow button): it brings the reader down to the new message with a scroll
  * animation instead of leaving them where they were.
  */
-export function useFollowScroll(content: unknown) {
+export function useFollowScroll(content: unknown, streaming = false) {
   const ref = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const following = useRef(true);
+  following.current = atBottom;
   // Until then the page scrolls to the bottom with an animation, and its scroll events aren't the reader's.
   const smoothUntil = useRef(0);
   /** Where the scroll stood at the last scroll event, to tell which way this one went. */
   const lastTop = useRef(0);
+  const live = useRef(streaming);
+  live.current = streaming;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !atBottom) return;
-    if (Date.now() < smoothUntil.current && typeof el.scrollTo === 'function')
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-    else el.scrollTop = el.scrollHeight;
+    // The animation that followSmooth started is under way and aims at the end as it grows: starting it again for
+    // every new word (a fast local model writes a hundred a second) made it stutter. The size watch below snaps at its end.
+    if (Date.now() < smoothUntil.current) return;
+    el.scrollTop = el.scrollHeight;
   }, [content, atBottom]);
+  // Height that changes after React is done (Streamdown draws new blocks a moment later, code is highlighted, pictures
+  // load) is followed too, before the frame is painted, so the page doesn't lag a step behind and catch up with a jump.
+  // While a reply streams the text never gets shorter: a half-written table or list that draws shorter for a moment
+  // would pull the page down and back up, so the height it reached is held until the reply ends.
+  const watched = useRef<{ el: HTMLDivElement; observer: ResizeObserver; tallest: number } | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (watched.current?.el !== el) {
+      watched.current?.observer.disconnect();
+      const state = {
+        el,
+        tallest: 0,
+        observer: new ResizeObserver(() => {
+          const body = el.firstElementChild as HTMLElement | null;
+          if (body) {
+            const height = body.getBoundingClientRect().height;
+            if (live.current && following.current && height < state.tallest - 1) body.style.minHeight = `${state.tallest}px`;
+            else state.tallest = Math.max(height, live.current ? state.tallest : 0);
+          }
+          if (following.current && Date.now() >= smoothUntil.current) el.scrollTop = el.scrollHeight;
+        }),
+      };
+      watched.current = state;
+    }
+    const { observer } = watched.current;
+    observer.disconnect();
+    observer.observe(el);
+    const body = el.firstElementChild;
+    if (body) observer.observe(body);
+  });
+  useEffect(() => {
+    const state = watched.current;
+    if (streaming || !state) return;
+    // The reply ended: its own height again.
+    state.tallest = 0;
+    const body = state.el.firstElementChild as HTMLElement | null;
+    if (body?.style.minHeight) body.style.minHeight = '';
+  }, [streaming]);
+  useEffect(() => () => watched.current?.observer.disconnect(), []);
   // The wheel (and a trackpad's two fingers) say which way the reader wants to go before the page has moved. Waiting for
   // the scroll event is too late while a reply streams: the next line may have pulled the page down in between, and the
   // reader's small step up is lost, again and again.
@@ -88,11 +133,15 @@ export function useFollowScroll(content: unknown) {
     atBottom,
     follow: () => setAtBottom(true),
     followSmooth: () => {
-      smoothUntil.current = Date.now() + SMOOTH_MS;
       setAtBottom(true);
-      // At the bottom already, nothing about the state changes: bring the end into view in case the content grew.
       const el = ref.current;
-      if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      if (!el || typeof el.scrollTo !== 'function') return;
+      smoothUntil.current = Date.now() + SMOOTH_MS;
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      // Whatever arrived during the animation: the end, once it is over.
+      setTimeout(() => {
+        if (following.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+      }, SMOOTH_MS);
     },
     onScroll: (e: UIEvent<HTMLElement>) => {
       const el = e.currentTarget;
