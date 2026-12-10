@@ -24,7 +24,7 @@ export function SourceChip({ href, label }: { href: string; label: string }) {
             <span className="min-w-0 flex-1 truncate">{site}</span>
             <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
           </span>
-          <span className="line-clamp-2 font-medium text-fg">{page?.title ?? label}</span>
+          <span className="line-clamp-2 font-medium text-fg [overflow-wrap:anywhere]">{page?.title ?? (label !== site ? label : href.replace(/^https?:\/\/(www\.)?/, ''))}</span>
           {page?.snippet && <span className="line-clamp-3 text-footnote text-fg-secondary">{page.snippet}</span>}
         </button>
       </PopoverContent>
