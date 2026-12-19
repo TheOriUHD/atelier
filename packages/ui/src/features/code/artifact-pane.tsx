@@ -35,30 +35,49 @@ export function shownArtifact(
   );
 }
 
+/** The artifacts each session's page has taken in, kept while the window lives so a session shown again catches up. */
+const seenArtifacts = new Map<string, Record<string, ArtifactSummary>>();
+
 /**
  * Calls `onShow` with each artifact the session shows from now on (made, changed, or shown again: every `artifact`
- * event replaces its summary), never with the ones it had when it loaded.
+ * event replaces its summary), never with the ones it had the first time it was shown in this window. One shown while
+ * another session was in front comes up when this session is shown again.
  */
 export function useShownArtifacts(
+  sessionId: string,
   artifacts: Record<string, ArtifactSummary>,
   loaded: boolean,
   onShow: (artifact: ArtifactSummary) => void,
 ): void {
-  const seen = useRef<Record<string, ArtifactSummary> | null>(null);
   const callback = useRef(onShow);
+  /** The session this page last took artifacts in for: until then, what it remembers may be copies of the same ones. */
+  const caughtUp = useRef<string | null>(null);
   useEffect(() => {
     callback.current = onShow;
   });
   useEffect(() => {
     if (!loaded) return;
-    const before = seen.current;
-    seen.current = artifacts;
+    const before = seenArtifacts.get(sessionId);
+    seenArtifacts.set(sessionId, artifacts);
+    const returning = caughtUp.current !== sessionId;
+    caughtUp.current = sessionId;
     if (!before) return;
+    // While the page is open each event is a new summary, so "shown again" counts. Coming back, the session may have
+    // been loaded afresh: then only a new version or a new artifact counts.
+    const changed = (a: ArtifactSummary) => {
+      const was = before[a.id];
+      return returning ? !was || was.version !== a.version || was.updatedAt !== a.updatedAt : was !== a;
+    };
     const shown = Object.values(artifacts)
-      .filter((a) => before[a.id] !== a)
+      .filter(changed)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0];
     if (shown) callback.current(shown);
-  }, [artifacts, loaded]);
+  }, [sessionId, artifacts, loaded]);
+}
+
+/** For tests: forget what every session's page has seen. */
+export function forgetShownArtifacts(): void {
+  seenArtifacts.clear();
 }
 
 export function ArtifactPane({

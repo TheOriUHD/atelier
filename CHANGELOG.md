@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **A Code session opens what it showed while you were elsewhere.** A page the assistant opened with Preview, or an artifact it showed, while another session was in front was never opened: the session took it as old when you came back. Each session now remembers what you have seen, so on return its Browser or Artifact pane opens with what arrived meanwhile. Pages and artifacts from before you first opened the session in this window still don't pop up.
 - **A picture the agent looked at shows in its reply.** A reply that names a picture by its file path (`snow-preview.png`, `R:\renders\snow.png`, `file:///…`) shows the picture a tool read from that file. A picture the app can't show is left out, instead of the text "[Image blocked: …]".
 - **No "Failed" artifact cards.** An `artifact` call that failed (in Code, a PNG, which the pane can't show) is a step in the activity line, not a card. Code's `artifact` tool now turns pictures away with how to show them in the reply instead, and its description says it is for pages, documents, diagrams and code the person should look at, not for outputs, logs, data or pictures.
 - **Pages from a folder keep their dashes and accents.** The desktop app served a folder's HTML, CSS, JavaScript and SVG without a character set, so a page without its own `<meta charset>` showed `Snow â€"` for `Snow —`; they are now UTF-8.

@@ -1,7 +1,8 @@
 /**
- * Pages the assistant opened with Preview (packages/core/src/tools/preview.ts): each successful call that arrives while
- * the session is shown opens its page in the Browser pane, or reloads it where a tab already has it. Calls already in the
- * conversation when it is opened don't open anything again.
+ * Pages the assistant opened with Preview (packages/core/src/tools/preview.ts): each successful call opens its page in
+ * the Browser pane, or reloads it where a tab already has it. A call made while another session was in front opens its
+ * page when this session is next shown. Calls already in the conversation the first time it is shown in this window
+ * don't open anything again.
  */
 import { useEffect, useRef } from 'react';
 import { previewTarget, type Message, type PreviewTarget } from '@atelier/protocol';
@@ -23,8 +24,15 @@ export function previewsIn(messages: readonly Message[]): { id: string; target: 
   return out;
 }
 
-export function useShownPages(messages: readonly Message[], loaded: boolean, onOpen: (target: PreviewTarget) => void): void {
-  const seen = useRef<Set<string> | null>(null);
+/** The Preview calls each session's page has taken in, kept while the window lives so a session shown again catches up. */
+const seenPages = new Map<string, Set<string>>();
+
+export function useShownPages(
+  sessionId: string,
+  messages: readonly Message[],
+  loaded: boolean,
+  onOpen: (target: PreviewTarget) => void,
+): void {
   const callback = useRef(onOpen);
   useEffect(() => {
     callback.current = onOpen;
@@ -32,9 +40,14 @@ export function useShownPages(messages: readonly Message[], loaded: boolean, onO
   useEffect(() => {
     if (!loaded) return;
     const all = previewsIn(messages);
-    const before = seen.current;
-    seen.current = new Set(all.map((p) => p.id));
+    const before = seenPages.get(sessionId);
+    seenPages.set(sessionId, new Set(all.map((p) => p.id)));
     if (!before) return;
     for (const p of all) if (!before.has(p.id)) callback.current(p.target);
-  }, [messages, loaded]);
+  }, [sessionId, messages, loaded]);
+}
+
+/** For tests: forget what every session's page has seen. */
+export function forgetShownPages(): void {
+  seenPages.clear();
 }
