@@ -42,6 +42,9 @@ struct TurnView: View {
         } else if turn.notice?["kind"].string == "moved" {
             let to = turn.notice?["to"]["root"].string ?? ""
             Label("Moved to \((to as NSString).lastPathComponent.isEmpty ? to : (to as NSString).lastPathComponent)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
+        } else if turn.notice?["kind"].string == "resumed" {
+            // The app closed while the session worked and carried on by itself when it came back.
+            Label("Atelier reopened and carried on", systemImage: "arrow.counterclockwise").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
         } else if let first = turn.blocks.first, case .notice(_, let notice) = first {
             NoticeLine(notice: notice)
         } else {

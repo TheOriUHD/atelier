@@ -2340,6 +2340,27 @@ describe('background sub-agents', () => {
     expect((await repo.get(s.id))!.status).toBe('idle');
   });
 
+  it('carrying on by itself after a restart is one quiet line, not a message from the person', async () => {
+    const { adapter } = pausingAdapter(['Half of it ']);
+    const before = service(undefined, adapter);
+    const s = await repo.create({ mode: 'chat' });
+    await before.send(s.id, [{ type: 'text', text: 'Write it all.' }]);
+    await until(() => deltas(s.id).length === 1);
+    await before.stopAll();
+    expect((await repo.interruptedSessions()).map((r) => r.id)).toContain(s.id);
+
+    const asked: ChatRequest[] = [];
+    const after = service(undefined, echoAdapter(asked, 'The rest.'));
+    await after.continue(s.id, null, true);
+    await after.settle(s.id);
+    const messages = (await after.snapshot(s.id)).messages;
+    expect(messages[2]!.parts).toEqual([{ type: 'context', text: expect.stringMatching(/^Atelier restarted while you were working/), notice: { kind: 'resumed' } }]);
+    const reply = asked.find((r) => !r.system.some((b) => b.text.includes('short title')))!;
+    expect(JSON.stringify(reply.messages.at(-1))).toContain('cut off your last reply');
+    expect(messages[3]!.parts).toEqual([{ type: 'text', text: 'The rest.' }]);
+    expect((await repo.interruptedSessions()).map((r) => r.id)).not.toContain(s.id);
+  });
+
   it("the person's own Stop leaves the conversation idle, not interrupted", async () => {
     const { adapter } = pausingAdapter(['Half ']);
     const chat = service(undefined, adapter);

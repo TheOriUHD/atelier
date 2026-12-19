@@ -89,6 +89,8 @@ export const Notice = z.discriminatedUnion('kind', [
     /** The sub-agent's own session, for its transcript. */
     sessionId: z.string(),
   }),
+  /** The app came back after it closed while the session was working, and carried on by itself: one quiet line. */
+  z.object({ kind: z.literal('resumed') }),
   /** A command the person ran (`/compact`), shown as what they sent. It tells the model nothing. */
   z.object({ kind: z.literal('command'), command: z.string() }),
   /** The person moved the session to another folder (`sessions.move`): the transcript shows it as a line of its own. */

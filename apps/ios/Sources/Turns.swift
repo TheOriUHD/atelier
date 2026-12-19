@@ -142,13 +142,13 @@ struct Turn: Identifiable {
                         switch part["notice"]["kind"].string {
                         case "quote": quotes.append(part["notice"]["text"].string)
                         case "area": areas.append(part["notice"])
-                        case "loop", "command", "moved": notice = part["notice"]
+                        case "loop", "command", "moved", "resumed": notice = part["notice"]
                         default: muted += (muted.isEmpty ? "" : "\n") + part["text"].string
                         }
                     default: break
                     }
                 }
-                if let notice, notice["kind"].string == "moved" {
+                if let notice, notice["kind"].string == "moved" || notice["kind"].string == "resumed" {
                     turns.append(Turn(id: id, role: .note, blocks: [], source: message, lastMessageID: id, notice: notice, messageIDs: [id]))
                     continue
                 }

@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Sessions carry on by themselves after Atelier closes.** A session that was working when the app crashed, was quit or updated now continues a few seconds after Atelier is back, as if you had pressed Continue. The transcript shows one quiet line, "Atelier reopened and carried on", instead of a message from you. Sessions cut off more than an hour before keep their Continue button, and so does a conversation whose model runs only on a phone.
 - **Paths in replies have a right-click menu.** Copy path (the whole path, also for one written relative to the folder), Copy relative path, Copy file name, Open in Files, and Show in Finder (Explorer on Windows) in the desktop app. In chats without a folder the path gets the same menu.
 - **The Browser pane keeps its pages.** Drawn again (back from another session, or the panes laid out anew), it showed one empty tab and the site was gone though its server still ran. Each session's tabs now come back on the page they were on.
 - **A Code session opens what it showed while you were elsewhere.** A page the assistant opened with Preview, or an artifact it showed, while another session was in front was never opened: the session took it as old when you came back. Each session now remembers what you have seen, so on return its Browser or Artifact pane opens with what arrived meanwhile. Pages and artifacts from before you first opened the session in this window still don't pop up.

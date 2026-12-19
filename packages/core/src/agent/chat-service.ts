@@ -1371,8 +1371,11 @@ export class ChatService {
     for (const id of cut) if (!(await this.deps.repo.getRow(id))?.parentSessionId) await this.setStatus(id, 'interrupted').catch(() => undefined);
   }
 
-  /** Carries on with a reply a restart cut off: "Continue" as the person's message, with a note on what happened. */
-  async continue(sessionId: string, by?: TurnParticipant | null): Promise<void> {
+  /**
+   * Carries on with a reply a restart cut off: "Continue" as the person's message, with a note on what happened. `auto`:
+   * the app did it by itself when it came back, so the transcript shows one quiet line instead of a message from them.
+   */
+  async continue(sessionId: string, by?: TurnParticipant | null, auto = false): Promise<void> {
     await this.start(sessionId, true, {
       before: async () => {
         const session = await this.requireSession(sessionId);
@@ -1381,10 +1384,12 @@ export class ChatService {
           sessionId,
           parentId: session.headMessageId,
           role: 'user',
-          parts: [
-            { type: 'text', text: 'Continue' },
-            { type: 'context', text: renderNote('notes/restart-continue', {}, this.deps.promptOverrides()) },
-          ],
+          parts: auto
+            ? [{ type: 'context', text: renderNote('notes/restart-continue', {}, this.deps.promptOverrides()), notice: { kind: 'resumed' } }]
+            : [
+                { type: 'text', text: 'Continue' },
+                { type: 'context', text: renderNote('notes/restart-continue', {}, this.deps.promptOverrides()) },
+              ],
           model: null,
           usage: null,
           stopReason: null,

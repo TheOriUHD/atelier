@@ -276,6 +276,15 @@ export class SessionRepo {
     return rows.map((r) => r.id);
   }
 
+  /** Top-level sessions a restart left cut off (not temporary chats), with their newest message. */
+  async interruptedSessions(): Promise<{ id: string; headMessageId: string | null; model: string | null }[]> {
+    return this.db
+      .select({ id: sessions.id, headMessageId: sessions.headMessageId, model: sessions.model })
+      .from(sessions)
+      .where(and(eq(sessions.status, 'interrupted'), isNull(sessions.parentSessionId), isNull(sessions.temporary)))
+      .all();
+  }
+
   // ------------------------------------------------------------- messages
 
   async insertMessage(m: Omit<Message, 'createdAt'> & { createdAt?: number }, opts: { setHead?: boolean } = {}): Promise<Message> {
