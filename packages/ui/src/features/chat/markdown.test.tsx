@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { imageId } from '@atelier/protocol';
 import { SessionImagesProvider, imageIndex, type ImageIndex } from '../images/session-images.tsx';
-import { displayMathLines, Markdown, withImageIds } from './markdown.tsx';
+import { displayMathLines, fullPath, Markdown, OpenFilePath, WorkspaceRoot, withImageIds } from './markdown.tsx';
 import { RunInTerminal, isShellLanguage } from './run-in-terminal.ts';
 
 const openExternal = vi.fn();
@@ -10,6 +10,7 @@ const platform = vi.hoisted(() => ({ blobScheme: 'https://app.test/api/blobs/' }
 vi.mock('../../lib/platform.ts', () => ({
   openExternal: (url: string) => openExternal(url),
   blobUrl: (sha: string) => `${platform.blobScheme}${sha}`,
+  desktop: null,
 }));
 
 describe('displayMathLines', () => {
@@ -285,5 +286,42 @@ describe('Markdown images by id', () => {
       `a https://atelier-image.invalid/${id} b  c`,
     );
     expect(withImageIds('no ids here', index)).toBe('no ids here');
+  });
+});
+
+describe('paths in a reply', () => {
+  it('are whole paths on the session computer when copied', () => {
+    expect(fullPath('src/app.ts', '/Users/p/site')).toBe('/Users/p/site/src/app.ts');
+    expect(fullPath('./src/app.ts', '/Users/p/site/')).toBe('/Users/p/site/src/app.ts');
+    expect(fullPath('/Users/p/PosternRework', '/Users/p/site')).toBe('/Users/p/PosternRework');
+    expect(fullPath('src/app.ts', 'C:\\work\\site')).toBe('C:\\work\\site\\src\\app.ts');
+    expect(fullPath('C:\\other\\x.ts', 'C:\\work')).toBe('C:\\other\\x.ts');
+    expect(fullPath('src/app.ts', null)).toBe('src/app.ts');
+  });
+
+  it('have a right-click menu that copies them, with and without a folder to open them in', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
+    const open = vi.fn();
+    const { unmount } = render(
+      <WorkspaceRoot.Provider value="/Users/p/site">
+        <OpenFilePath.Provider value={open}>
+          <Markdown streaming={false} text="See `src/app.ts` here." />
+        </OpenFilePath.Provider>
+      </WorkspaceRoot.Provider>,
+    );
+    fireEvent.contextMenu(await screen.findByRole('button', { name: 'src/app.ts' }), { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
+    expect(writeText).toHaveBeenLastCalledWith('/Users/p/site/src/app.ts');
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'src/app.ts' }), { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in Files' }));
+    expect(open).toHaveBeenCalledWith('src/app.ts');
+    unmount();
+    // In a chat without a folder, the path is plain code with the same menu.
+    render(<Markdown streaming={false} text="Saved to `/Users/p/PosternRework`." />);
+    fireEvent.contextMenu(await screen.findByText('/Users/p/PosternRework'), { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
+    expect(writeText).toHaveBeenLastCalledWith('/Users/p/PosternRework');
+    expect(screen.queryByRole('menuitem', { name: 'Open in Files' })).toBeNull();
   });
 });

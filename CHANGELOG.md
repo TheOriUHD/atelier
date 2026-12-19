@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Paths in replies have a right-click menu.** Copy path (the whole path, also for one written relative to the folder), Copy relative path, Copy file name, Open in Files, and Show in Finder (Explorer on Windows) in the desktop app. In chats without a folder the path gets the same menu.
+- **The Browser pane keeps its pages.** Drawn again (back from another session, or the panes laid out anew), it showed one empty tab and the site was gone though its server still ran. Each session's tabs now come back on the page they were on.
 - **A Code session opens what it showed while you were elsewhere.** A page the assistant opened with Preview, or an artifact it showed, while another session was in front was never opened: the session took it as old when you came back. Each session now remembers what you have seen, so on return its Browser or Artifact pane opens with what arrived meanwhile. Pages and artifacts from before you first opened the session in this window still don't pop up.
 - **A picture the agent looked at shows in its reply.** A reply that names a picture by its file path (`snow-preview.png`, `R:\renders\snow.png`, `file:///…`) shows the picture a tool read from that file. A picture the app can't show is left out, instead of the text "[Image blocked: …]".
 - **No "Failed" artifact cards.** An `artifact` call that failed (in Code, a PNG, which the pane can't show) is a step in the activity line, not a card. Code's `artifact` tool now turns pictures away with how to show them in the reply instead, and its description says it is for pages, documents, diagrams and code the person should look at, not for outputs, logs, data or pictures.

@@ -9,7 +9,7 @@ import { callsTo, resetBackend } from '../settings/test-backend.ts';
 import { ArtifactCard, ArtifactPaneContext } from '../chat/artifact-card.tsx';
 import { Markdown, OpenFilePath, looksLikePath } from '../chat/markdown.tsx';
 import { ArtifactPane, shownArtifact, useShownArtifacts, forgetShownArtifacts } from './artifact-pane.tsx';
-import { BrowserPages, BrowserPane, addressUrl } from './browser-pane.tsx';
+import { BrowserPages, BrowserPane, addressUrl, forgetBrowserTabs } from './browser-pane.tsx';
 import { DiffView, compareOptions } from './diff-review.tsx';
 import { FilesPane, fileIcon, parseFilter, type OpenFiles } from './file-tree.tsx';
 import { PaneButtons } from './pane-buttons.tsx';
@@ -295,6 +295,24 @@ describe('pages opened in the Browser pane from elsewhere', () => {
     act(() => pages.push('atelier-files://grant/site/index.html'));
     expect(screen.getAllByTitle('atelier-files://grant/site/index.html')).toHaveLength(1);
     expect(screen.getAllByTitle('http://localhost:5173/')).toHaveLength(1);
+  });
+
+  it('are still there when the pane is drawn again, for that session only', () => {
+    forgetBrowserTabs();
+    const pages = new BrowserPages();
+    const first = render(wrap(<BrowserPane frame={frame('browser')} pages={pages} sessionId="s1" />));
+    act(() => pages.push('http://localhost:4321/'));
+    act(() => pages.push('http://localhost:5173/'));
+    first.unmount();
+    // The session shown again (or the panes laid out anew): its pages come back, not an empty tab.
+    const again = render(wrap(<BrowserPane frame={frame('browser')} sessionId="s1" />));
+    expect(screen.getAllByTitle('http://localhost:4321/')).toHaveLength(1);
+    expect(screen.getAllByTitle('http://localhost:5173/')).toHaveLength(1);
+    expect(screen.queryByTitle('New tab')).toBeNull();
+    again.unmount();
+    // Another session's pane starts empty.
+    render(wrap(<BrowserPane frame={frame('browser')} sessionId="s2" />));
+    expect(screen.queryByTitle('http://localhost:4321/')).toBeNull();
   });
 });
 

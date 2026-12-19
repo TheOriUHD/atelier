@@ -10,10 +10,13 @@ import {
   Suspense,
   useContext,
   useDeferredValue,
+  useMemo,
   useState,
   type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
 } from 'react';
-import { Code2, Workflow } from 'lucide-react';
+import { Code2, Copy, FileText, FolderSearch, Workflow } from 'lucide-react';
 import remarkMath from 'remark-math';
 import { protectCurrency } from './currency.ts';
 import { unescapeTags } from '@atelier/protocol';
@@ -25,8 +28,8 @@ import {
   type Components,
   type ExtraProps,
 } from 'streamdown';
-import { IconButton } from '../../components/ui/index.ts';
-import { blobUrl, openExternal } from '../../lib/platform.ts';
+import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, toast } from '../../components/ui/index.ts';
+import { blobUrl, desktop, openExternal } from '../../lib/platform.ts';
 import { referencedImages } from '../artifacts/image-refs.ts';
 import { pathKey, useSessionImages, type ImageIndex } from '../images/session-images.tsx';
 import { useResolvedTheme } from '../../lib/theme.ts';
@@ -114,6 +117,74 @@ function Code({ node, className }: ComponentProps<'code'> & ExtraProps) {
  */
 export const OpenFilePath = createContext<((path: string) => void) | null>(null);
 
+/** The session's folder on its computer, when it has one: relative paths in replies are taken from it. */
+export const WorkspaceRoot = createContext<string | null>(null);
+
+/** Finder, Explorer or a file manager: the item is the desktop app's only. */
+const revealLabel = (platform: string) =>
+  platform === 'darwin' ? 'Show in Finder' : platform === 'win32' ? 'Show in Explorer' : 'Show in folder';
+
+/** A path from a reply as a whole path on the session's computer (as written when it already is one). */
+export function fullPath(path: string, root: string | null): string {
+  if (/^(\/|~\/|[a-z]:[\\/]|\\\\)/i.test(path) || !root) return path;
+  const sep = root.includes('\\') ? '\\' : '/';
+  return `${root.replace(/[\\/]+$/, '')}${sep}${path.replace(/^\.[\\/]/, '').replaceAll('/', sep)}`;
+}
+
+/** The right-click menu of a path in a reply: copy it, open it in Files, show it in Finder. */
+function usePathMenu(path: string, openPath: ((path: string) => void) | null) {
+  const root = useContext(WorkspaceRoot);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const anchor = useMemo(
+    () =>
+      pointer
+        ? { getBoundingClientRect: () => DOMRect.fromRect({ x: pointer.x, y: pointer.y, width: 0, height: 0 }) }
+        : undefined,
+    [pointer],
+  );
+  const whole = fullPath(path, root);
+  const name =
+    path
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() ?? path;
+  const copy = (text: string) =>
+    void navigator.clipboard.writeText(text).catch(() => toast.error('Couldn’t copy to the clipboard.'));
+  const reveal = async () => {
+    if (!(await desktop!.files.reveal(whole))) toast.error(`${name} isn’t in a folder you opened on this computer.`);
+  };
+  return {
+    onContextMenu: (e: MouseEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.target as Node)) return;
+      e.preventDefault();
+      const box = e.currentTarget.getBoundingClientRect();
+      setPointer(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: box.left, y: box.bottom });
+    },
+    menu: pointer && (
+      <Menu open onOpenChange={(open) => !open && setPointer(null)}>
+        <MenuContent anchor={anchor} className="w-52">
+          <MenuItem icon={Copy} onClick={() => copy(whole)}>
+            Copy path
+          </MenuItem>
+          {whole !== path && <MenuItem onClick={() => copy(path)}>Copy relative path</MenuItem>}
+          <MenuItem onClick={() => copy(name)}>Copy file name</MenuItem>
+          {(openPath || desktop) && <MenuSeparator />}
+          {openPath && (
+            <MenuItem icon={FileText} onClick={() => openPath(path)}>
+              Open in Files
+            </MenuItem>
+          )}
+          {desktop && (
+            <MenuItem icon={FolderSearch} onClick={() => void reveal()}>
+              {revealLabel(desktop.platform)}
+            </MenuItem>
+          )}
+        </MenuContent>
+      </Menu>
+    ),
+  };
+}
+
 const FILE_EXTENSION =
   /\.(tsx?|jsx?|mjs|cjs|json|jsonc|md|mdx|txt|css|scss|html?|py|go|rs|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|ya?ml|toml|ini|lock|sql|vue|svelte|xml|svg|png|jpe?g|gif|webp|env|gitignore|dockerignore|mod|sum|gradle|tf|proto|graphql|csv)$/i;
 
@@ -125,25 +196,48 @@ export const looksLikePath = (text: string): boolean =>
   !/^\.+$/.test(text) &&
   (/[\w-]\/[\w.@-]/.test(text) || FILE_EXTENSION.test(text));
 
-function InlineCode({ node, className, children }: ComponentProps<'code'> & ExtraProps) {
+function InlineCode(props: ComponentProps<'code'> & ExtraProps) {
+  const text = textOf(props.node);
+  if (languageOf(props.className) === 'math') return <MathTex tex={text} display={false} />;
+  if (looksLikePath(text)) return <InlinePath text={text}>{props.children}</InlinePath>;
+  return <PlainCode>{props.children}</PlainCode>;
+}
+
+function PlainCode({ children, ...rest }: { children?: ReactNode } & ComponentProps<'code'>) {
+  return (
+    <code
+      {...rest}
+      className="rounded-xs bg-code-inline-background px-1 py-px font-mono text-[0.875em] [font-variant-ligatures:none]"
+    >
+      {children}
+    </code>
+  );
+}
+
+/** A path in a reply: opens in Files where the session has a folder, and has a right-click menu everywhere. */
+function InlinePath({ text, children }: { text: string; children?: ReactNode }) {
   const openPath = useContext(OpenFilePath);
-  if (languageOf(className) === 'math') return <MathTex tex={textOf(node)} display={false} />;
-  const text = textOf(node);
-  if (openPath && looksLikePath(text))
+  const { onContextMenu, menu } = usePathMenu(text, openPath);
+  if (!openPath)
     return (
+      <>
+        <PlainCode onContextMenu={onContextMenu}>{children}</PlainCode>
+        {menu}
+      </>
+    );
+  return (
+    <>
       <button
         type="button"
         title="Open in Files"
+        onContextMenu={onContextMenu}
         onClick={() => openPath(text)}
         className="rounded-xs bg-code-inline-background px-1 py-px font-mono text-[0.875em] text-interactive-text outline-none [font-variant-ligatures:none] focus-ring hover:underline"
       >
         {children}
       </button>
-    );
-  return (
-    <code className="rounded-xs bg-code-inline-background px-1 py-px font-mono text-[0.875em] [font-variant-ligatures:none]">
-      {children}
-    </code>
+      {menu}
+    </>
   );
 }
 

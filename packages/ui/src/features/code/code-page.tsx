@@ -399,7 +399,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
           />
         );
       case 'browser':
-        return <BrowserPane frame={frame} pages={browserPages} />;
+        return <BrowserPane frame={frame} pages={browserPages} sessionId={sessionId} />;
       case 'files':
         return (
           <FilesPane
