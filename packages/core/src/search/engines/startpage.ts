@@ -111,6 +111,10 @@ export function startpage(base = 'https://www.startpage.com'): Engine {
         { method: 'POST', headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded', Cookie: `preferences=${PREFERENCES}` }, body: form.toString(), redirect: 'manual' },
         signal,
       );
+      if (!('failed' in got) && got.status >= 300 && got.status < 400) {
+        sc = null;
+        return { outcome: 'blocked', reason: `Startpage redirected the search (HTTP ${got.status})` };
+      }
       const attempt = finish('Startpage', got, parseStartpage);
       // A stale form value earns a challenge too: the next search fetches a fresh one.
       if (attempt.outcome === 'blocked') sc = null;

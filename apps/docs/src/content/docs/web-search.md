@@ -57,7 +57,7 @@ model can also name the topic itself with the tool's `topic` parameter.
 
 | The query is about | Sources |
 |---|---|
-| Anything general | DuckDuckGo, Brave, DuckDuckGo Lite and Bing, then Startpage, Mojeek, Qwant, Yahoo, Yandex, Dogpile, PrivacyWall, Yep, Mwmbl, Wiby, search.my.site, Naver, Seznam, Baidu, Sogou, 360 Search and Google, in turn (see below); when all of them refuse, Wikipedia with Wikidata, Wiktionary, Wikivoyage, Wikiquote, Wikimedia Commons, OpenStreetMap, Open Library and the Internet Archive. |
+| Anything general | DuckDuckGo, Brave, DuckDuckGo Lite and Bing, then Startpage, Mojeek, Qwant, Yahoo, Yandex, Dogpile, PrivacyWall, Yep, Mwmbl, Wiby, search.my.site, Naver, Seznam, Baidu, Sogou, 360 Search, Tiger, Swisscows and Google, in turn (see below); when all of them refuse, Wikipedia with Wikidata, Wiktionary, Wikivoyage, Wikiquote, Wikimedia Commons, OpenStreetMap, Open Library and the Internet Archive. |
 | The news ("Apple event today", "announced", "who won", "this week", "earnings") | Bing News, Google News, DuckDuckGo News, Brave News, Yahoo News, Qwant News, Reuters, Tagesschau and Wikinews, as stories with outlet and date. The general engines are asked too when fewer than five stories come back. |
 | Programming (error messages, libraries, tools, code-shaped words such as `useEffect`) | Stack Overflow, Hacker News, GitHub, GitLab, Codeberg, SourceHut, npm, crates.io, Docker Hub, pkg.go.dev, RubyGems, Packagist, Hex, MetaCPAN, MDN, the Arch and Gentoo wikis, Hugging Face and Python's forum, with the general engines alongside. |
 | Research ("papers", "studies", "meta-analysis", "arXiv") | arXiv, PubMed, Europe PMC, Crossref, OpenAlex, DOAJ and Semantic Scholar, with the general engines alongside. |

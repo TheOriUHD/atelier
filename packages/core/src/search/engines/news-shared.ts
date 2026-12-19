@@ -107,7 +107,7 @@ export interface NewsSpec {
 /** A refusal: the HTTP status says so, or the page is a challenge in place of results. */
 export function refusal(name: string, status: number, body: string): Attempt | null {
   // A keyless endpoint that answers 401 isn't asking for a login: it is a bot wall (Reuters' DataDome does this).
-  if (limited(status) || status === 401) {
+  if (limited(status) || status === 401 || status === 402) {
     const what = challenge(body);
     return { outcome: 'blocked', reason: what ? `${name} answered with ${what} (HTTP ${status})` : `${name} answered HTTP ${status}` };
   }

@@ -7,7 +7,7 @@ import { dogpile, parseDogpile } from './dogpile.ts';
 import { mojeek, parseMojeek } from './mojeek.ts';
 import { mwmbl, parseMwmbl } from './mwmbl.ts';
 import { naver, parseNaver } from './naver.ts';
-import { parsePrivacyWall } from './privacywall.ts';
+import { parsePrivacyWall, privacyWall } from './privacywall.ts';
 import { parseQwant, qwant } from './qwant.ts';
 import { parseSearchMySite, searchMySite } from './searchmysite.ts';
 import { parseSeznam, seznam } from './seznam.ts';
@@ -18,7 +18,9 @@ import { mergeCookies, setCookies } from './web-shared.ts';
 import { parseWiby } from './wiby.ts';
 import { parseYahoo, yahoo, yahooTarget } from './yahoo.ts';
 import { parseYandex, yandex } from './yandex.ts';
-import { parseYep } from './yep.ts';
+import { parseTiger, tiger } from './tiger.ts';
+import { parseSwisscows, swisscows } from './swisscows.ts';
+import { parseYep, yep } from './yep.ts';
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '..', '__fixtures__', name), 'utf8');
 const signal = new AbortController().signal;
@@ -140,7 +142,45 @@ describe('general web engines read their pages (unverified: hand-built, the engi
   });
 });
 
+describe('Swiss web engines (synthetic results)', () => {
+  const result = { title: 'Tokio', url: 'https://tokio.rs/', snippet: 'An async runtime' };
+
+  it('reads Tiger rows and recognises both the redirect and the final check page', async () => {
+    expect(parseTiger(fixture('tiger.html')).results).toEqual([result]);
+    expect(parseTiger('<html><body><input name="txtM"></body></html>').blocked).toBeTruthy();
+    const { fetch, seen } = answers({ status: 302, headers: { location: '/checkCode.aspx' } });
+    expect(await tiger().search(req('rust async'), fetch, signal)).toMatchObject({ outcome: 'blocked' });
+    expect(seen.map((r) => r.url)).toEqual(['https://tiger.ch/Websuche?w=rust+async&page=1']);
+  });
+
+  it('reads plain and wrapped Swisscows results and pauses on payment required', async () => {
+    const body = fixture('swisscows.json');
+    expect(parseSwisscows(body).results).toEqual([result]);
+    expect(parseSwisscows(JSON.stringify({ payload: `a.${Buffer.from(body).toString('base64url')}.b` })).results).toEqual([result]);
+    const { fetch, seen } = answers({ status: 402 });
+    expect(await swisscows().search(req('rust async', { freshness: 'week' }), fetch, signal)).toMatchObject({ outcome: 'blocked' });
+    expect(seen).toHaveLength(1);
+    expect(Object.fromEntries(new URL(seen[0]!.url).searchParams)).toMatchObject({ query: 'rust async', freshness: 'Week' });
+  });
+});
+
 describe('general web engines recognise blocks', () => {
+  it.each([
+    [mojeek(), 'mojeek-captcha.html'],
+    [startpage(), 'startpage-anubis.html'],
+    [yep(), 'yep-cloudflare.html'],
+    [privacyWall(), 'privacywall-check.html'],
+  ] as const)('stops after the first challenge from $0.name', async (engine, file) => {
+    const { fetch, seen } = answers({ body: fixture(file) });
+    expect(await engine.search(req('tokio'), fetch, signal)).toMatchObject({ outcome: 'blocked' });
+    expect(seen).toHaveLength(1);
+  });
+
+  it('pauses Startpage after a search redirect', async () => {
+    const { fetch } = answers({ body: '<form id="search"><input name="sc" value="test"></form>' }, { status: 302 });
+    expect(await startpage().search(req('tokio'), fetch, signal)).toMatchObject({ outcome: 'blocked', reason: expect.stringContaining('302') });
+  });
+
   it('pages captured live: Mojeek proof-of-work, Startpage Anubis, Yep Cloudflare, PrivacyWall check, Qwant refusal', () => {
     expect(parseMojeek(fixture('mojeek-captcha.html'))).toMatchObject({ results: [], blocked: expect.stringContaining('captcha') });
     expect(parseStartpage(fixture('startpage-anubis.html'))).toMatchObject({ results: [], blocked: expect.any(String) });

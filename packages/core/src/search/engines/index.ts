@@ -19,6 +19,8 @@ import { dogpile } from './dogpile.ts';
 import { europePmc } from './europe-pmc.ts';
 import { gentooWiki } from './gentoo-wiki.ts';
 import { gitLab } from './gitlab.ts';
+import { tiger } from './tiger.ts';
+import { swisscows } from './swisscows.ts';
 import { google } from './google.ts';
 import { hex } from './hex.ts';
 import { huggingFace } from './hugging-face.ts';
@@ -87,6 +89,8 @@ export const moreWeb = (): Engine[] => [
   baidu(),
   sogou(),
   so360(),
+  tiger(),
+  swisscows(),
   google(),
 ];
 
