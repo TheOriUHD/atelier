@@ -1197,6 +1197,7 @@ Reads part of one of the person's past conversations: at most 6 messages, each c
 
 ````text wrap
 Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.
+- Only for something made to be looked at: a page, a document, a diagram, or code the person asked to see. Not for outputs, logs, data files, scripts you only ran, or pictures; name those in your reply. A picture you read shows in your reply as `![description](its path)`.
 - `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.
@@ -1241,6 +1242,7 @@ Creates or changes a standalone piece of content (a document, program, web page,
 
 ````text wrap
 Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.
+- Only for something made to be looked at: a page, a document, a diagram, or code the person asked to see. Not for outputs, logs, data files, scripts you only ran, or pictures; name those in your reply. A picture you read shows in your reply as `![description](its path)`.
 - `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.
@@ -1252,6 +1254,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 
 ````text wrap
 Shows a file from the workspace in the Artifact pane beside the conversation, so the person can look at what you made without leaving Atelier.
+- Only for something made to be looked at: a page, a document, a diagram, or code the person asked to see. Not for outputs, logs, data files, scripts you only ran, or pictures; name those in your reply. A picture you read shows in your reply as `![description](its path)`.
 - `file_path` is relative to the workspace root, or absolute. The extension decides how the file is shown: `.html` as a page, `.svg` as an image, `.md` as a document, `.mmd` as a Mermaid diagram, anything else as code.
 - Write the file first. Calling it again for the same path after a change adds a new version; the pane follows the latest.
 - Pages run in a sandbox without network access: no external URLs or CDN scripts, no `localStorage`, `sessionStorage` or IndexedDB, and no form submission. Keep a page you mean to show self-contained.

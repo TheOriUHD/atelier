@@ -31,7 +31,7 @@ prompts or replies.
 | [`chat.full.personality-custom`](/prompts/assembled/chat.full.personality-custom.txt) | Chat with a custom personality and a concise response style. | 38 KB |
 | [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 38 KB |
 | [`chat.max.sandbox`](/prompts/assembled/chat.max.sandbox.txt) | Chat with a conversation sandbox at the Max prompt size: the long form follows each part. | 73 KB |
-| [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 67 KB |
+| [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 68 KB |
 | [`chat.compact`](/prompts/assembled/chat.compact.txt) | Chat, compact tier. | 14 KB |
 | [`chat.compact.prompted`](/prompts/assembled/chat.compact.prompted.txt) | Chat, compact tier, for a model that calls tools through text (prompted tool calls). | 10 KB |
 | [`chat.full.sandbox`](/prompts/assembled/chat.full.sandbox.txt) | Chat with a conversation sandbox, where its file and command tools run until it has a folder. | 56 KB |
@@ -70,7 +70,7 @@ prompts or replies.
 | [`code.compact.budget`](/prompts/assembled/code.compact.budget.txt) | Code, compact tier, over the 16,000 character budget: how the builder trims the skill list, connectors and instruction files. | 21 KB |
 | [`safeguards.chat.full`](/prompts/assembled/safeguards.chat.full.txt) | Chat with the administrator’s optional safeguards on. | 40 KB |
 | [`safeguards.chat.compact`](/prompts/assembled/safeguards.chat.compact.txt) | Chat, compact tier, with safeguards on. | 15 KB |
-| [`safeguards.code.full.all`](/prompts/assembled/safeguards.code.full.all.txt) | Code with every safeguard category on. | 58 KB |
+| [`safeguards.code.full.all`](/prompts/assembled/safeguards.code.full.all.txt) | Code with every safeguard category on. | 59 KB |
 | [`safeguards.code.compact.all`](/prompts/assembled/safeguards.code.compact.all.txt) | Code, compact tier, with every safeguard category on. | 22 KB |
 | [`safeguards.chat.full.person-on`](/prompts/assembled/safeguards.chat.full.person-on.txt) | Chat where the person turned safeguards on for themselves. | 40 KB |
 | [`safeguards.code.full.subagent`](/prompts/assembled/safeguards.code.full.subagent.txt) | A sub-agent inheriting the person’s safeguards (some categories on). | 30 KB |

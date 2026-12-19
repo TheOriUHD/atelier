@@ -34,20 +34,21 @@ export function sameGrant(a: string, b: string): boolean {
  */
 export const PAGE_CSP = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
 
+/** Text is UTF-8 unless a page says otherwise: without it Chromium reads an em dash as "â€\"". */
 const TYPES: Record<string, string> = {
-  html: 'text/html',
-  htm: 'text/html',
+  html: 'text/html; charset=utf-8',
+  htm: 'text/html; charset=utf-8',
   xhtml: 'application/xhtml+xml',
-  css: 'text/css',
-  js: 'text/javascript',
-  mjs: 'text/javascript',
+  css: 'text/css; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  mjs: 'text/javascript; charset=utf-8',
   json: 'application/json',
   map: 'application/json',
   xml: 'application/xml',
   txt: 'text/plain; charset=utf-8',
   md: 'text/plain; charset=utf-8',
   csv: 'text/plain; charset=utf-8',
-  svg: 'image/svg+xml',
+  svg: 'image/svg+xml; charset=utf-8',
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -97,7 +98,8 @@ export function pagePath(pathname: string): string | null {
       .split('/')
       .map((segment) => {
         const part = decodeURIComponent(segment);
-        if (part.includes('/') || part.includes('\\') || part.includes('\0') || part === '..' || part === '.') throw new Error('unsafe segment');
+        if (part.includes('/') || part.includes('\\') || part.includes('\0') || part === '..' || part === '.')
+          throw new Error('unsafe segment');
         return part;
       })
       .join('/');
@@ -129,7 +131,8 @@ export class WorkspacePages {
 
   /** The origin for a workspace's files in a window: the same one each time, so pages keep their URLs. */
   origin(host: number, workspaceId: string): string {
-    for (const [grant, g] of this.grants) if (g.host === host && g.workspaceId === workspaceId) return `${PAGES_SCHEME}://${grant}/`;
+    for (const [grant, g] of this.grants)
+      if (g.host === host && g.workspaceId === workspaceId) return `${PAGES_SCHEME}://${grant}/`;
     const grant = this.newGrant();
     this.grants.set(grant, { host, workspaceId });
     return `${PAGES_SCHEME}://${grant}/`;
@@ -149,7 +152,10 @@ export class WorkspacePages {
     if (!path) return new Response('Bad path', { status: 400 });
     const bytes = await this.read(grant.host, grant.workspaceId, path).catch(() => null);
     if (!bytes) return new Response('Not found', { status: 404, headers: { 'Content-Security-Policy': PAGE_CSP } });
-    return new Response(request.method === 'HEAD' ? null : new Uint8Array(bytes), { status: 200, headers: pageHeaders(path) });
+    return new Response(request.method === 'HEAD' ? null : new Uint8Array(bytes), {
+      status: 200,
+      headers: pageHeaders(path),
+    });
   }
 }
 
@@ -164,7 +170,9 @@ export class FileReads {
   private next = 1;
   private readonly pending = new Map<number, { host: number; settle(bytes: Uint8Array | null): void }>();
 
-  constructor(private readonly send: (host: number, request: { id: number; workspaceId: string; path: string }) => boolean) {}
+  constructor(
+    private readonly send: (host: number, request: { id: number; workspaceId: string; path: string }) => boolean,
+  ) {}
 
   readonly read: ReadFile = (host, workspaceId, path) =>
     new Promise((resolve) => {

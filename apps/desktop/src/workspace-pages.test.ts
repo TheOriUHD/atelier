@@ -1,9 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FileReads, PAGE_CSP, WorkspacePages, isWorkspacePage, pagePath, pageType, sameGrant } from './workspace-pages.ts';
+import {
+  FileReads,
+  PAGE_CSP,
+  WorkspacePages,
+  isWorkspacePage,
+  pagePath,
+  pageType,
+  sameGrant,
+} from './workspace-pages.ts';
 
 const html = new TextEncoder().encode('<!doctype html><link rel="stylesheet" href="style.css"><p>hi');
 
-function pages(files: Record<string, Uint8Array> = { 'site/index.html': html, 'site/style.css': new TextEncoder().encode('p{}') }) {
+function pages(
+  files: Record<string, Uint8Array> = { 'site/index.html': html, 'site/style.css': new TextEncoder().encode('p{}') },
+) {
   const read = vi.fn(async (_host: number, _workspaceId: string, path: string) => files[path] ?? null);
   let n = 0;
   return { pages: new WorkspacePages(read, () => `grant${++n}`), read };
@@ -29,7 +39,8 @@ describe('workspace files in the Browser pane', () => {
     expect(page.status).toBe(200);
     expect(read).toHaveBeenCalledWith(7, 'ws', 'site/index.html');
     expect(new Uint8Array(await page.arrayBuffer())).toEqual(html);
-    expect(page.headers.get('content-type')).toBe('text/html');
+    // UTF-8 unless the page says otherwise, so a dash in its title stays a dash.
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(page.headers.get('content-security-policy')).toBe(PAGE_CSP);
     expect(PAGE_CSP).toMatch(/^sandbox /);
     expect(PAGE_CSP).not.toContain('allow-same-origin');
@@ -39,7 +50,7 @@ describe('workspace files in the Browser pane', () => {
 
     // A relative link resolves next to the page.
     const style = await p.handle(new Request(new URL('style.css', `${origin}site/index.html`)));
-    expect(style.headers.get('content-type')).toBe('text/css');
+    expect(style.headers.get('content-type')).toBe('text/css; charset=utf-8');
     // A folder serves its index.html.
     expect((await p.handle(new Request(`${origin}site/`))).status).toBe(200);
   });
@@ -55,7 +66,8 @@ describe('workspace files in the Browser pane', () => {
       expect(read).toHaveBeenLastCalledWith(1, 'ws', 'etc/passwd');
     }
     // And any that reach the handler unresolved are refused.
-    for (const pathname of ['/../secret', '/site/%2e%2e/%2e%2e/secret', '/./a.html', '/a/%2E%2E/b']) expect(pagePath(pathname), pathname).toBeNull();
+    for (const pathname of ['/../secret', '/site/%2e%2e/%2e%2e/secret', '/./a.html', '/a/%2E%2E/b'])
+      expect(pagePath(pathname), pathname).toBeNull();
     expect((await p.handle(new Request('atelier-files://guessed/site/index.html'))).status).toBe(404);
     expect((await p.handle(new Request(`${origin}nope.html`))).status).toBe(404);
     expect((await p.handle(new Request(`${origin}site/index.html`, { method: 'POST', body: 'x' }))).status).toBe(405);
@@ -67,10 +79,10 @@ describe('workspace files in the Browser pane', () => {
     expect(pagePath('/a//b.png')).toBe('a/b.png');
     expect(pagePath('/%E0%A4%A')).toBeNull();
     for (const [path, type] of [
-      ['a.HTM', 'text/html'],
-      ['logo.svg', 'image/svg+xml'],
+      ['a.HTM', 'text/html; charset=utf-8'],
+      ['logo.svg', 'image/svg+xml; charset=utf-8'],
       ['p.jpeg', 'image/jpeg'],
-      ['app.js', 'text/javascript'],
+      ['app.js', 'text/javascript; charset=utf-8'],
       ['.env', 'application/octet-stream'],
       ['Makefile', 'application/octet-stream'],
     ])
