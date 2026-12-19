@@ -126,6 +126,16 @@ html:root:not([data-focus='tab']) {
  */
 :root {
   --at-window-controls: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+  /* How much shorter that strip is than the page's header (0 where there is no strip). */
+  --at-titlebar-inset: max(0px, calc(var(--at-layout-header-height) - env(titlebar-area-height, var(--at-layout-header-height))));
+}
+
+/*
+ * A header whose controls share the top line with the window buttons: its content is centred on their strip, not on the
+ * taller header, so both sit on one line. Nothing changes on macOS or in a browser.
+ */
+@utility titlebar-aligned {
+  padding-bottom: var(--at-titlebar-inset);
 }
 
 /* Desktop window chrome: the title-bar strip drags the window; controls inside it opt out. */

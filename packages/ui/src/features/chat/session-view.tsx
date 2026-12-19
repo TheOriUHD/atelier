@@ -334,7 +334,7 @@ export function SessionHeader({
   return (
     <header
       className={cn(
-        'app-drag flex h-(--at-layout-header-height) shrink-0 items-center gap-2 pl-4',
+        'app-drag titlebar-aligned flex h-(--at-layout-header-height) shrink-0 items-center gap-2 pl-4',
         !cell || cell.last ? 'pr-[calc(var(--at-window-controls)+1rem)]' : 'pr-4',
         sidebarHidden && (!cell || cell.first) && (trafficLightInset ? 'pl-[112px]' : 'pl-11'),
       )}

@@ -108,7 +108,7 @@ export function Sidebar({ className }: { className?: string }) {
     >
       <div
         className={cn(
-          'app-drag flex h-(--at-layout-header-height) shrink-0 items-center gap-2.5 pr-2',
+          'app-drag titlebar-aligned flex h-(--at-layout-header-height) shrink-0 items-center gap-2.5 pr-2',
           trafficLightInset ? 'pl-[78px]' : 'pl-3',
         )}
       >

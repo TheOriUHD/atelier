@@ -86,7 +86,7 @@ function ProjectHeader({ project }: { project: ProjectDetails | undefined }) {
   const [deleting, setDeleting] = useState(false);
 
   return (
-    <header className={cn('app-drag flex h-(--at-layout-header-height) shrink-0 items-center pl-3 pr-[calc(var(--at-window-controls)+0.75rem)]', sidebarHidden && (trafficLightInset ? 'pl-[112px]' : 'pl-11'))}>
+    <header className={cn('app-drag titlebar-aligned flex h-(--at-layout-header-height) shrink-0 items-center pl-3 pr-[calc(var(--at-window-controls)+0.75rem)]', sidebarHidden && (trafficLightInset ? 'pl-[112px]' : 'pl-11'))}>
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-0.5">
         <Link
           to="/projects"
