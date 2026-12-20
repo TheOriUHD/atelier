@@ -4,7 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
-- **Closer to Claude around the chat.** The new-chat screen shows your three latest artifacts under the message box, with View all. A chat's title menu can add it to a project or take it out, and a chat in a project shows the project before its title. Projects are compact rows, and headings in replies are a step smaller.
+- **Closer to Claude around the chat.** The new-chat screen shows your three latest artifacts under the message box, with View all. Search (⌘K) also finds Code sessions, artifacts and projects. A chat's title menu can add it to a project or take it out, and a chat in a project shows the project before its title. Projects are compact rows, and headings in replies are a step smaller.
 - **A promised visual comes even when the model starts it as text.** A reply that ended on "something like this on your dashboard:" followed by a stray, empty bit of HTML now gets its visual, like any other reply that ends on a lead-in.
 - **Questions get answers, not reports, also after research.** After a few searches or file reads, the agent is reminded, out of view, that a question (is this feasible, how would I, which one) gets the verdict first and the few points that decide it, about 250 words, with the details offered as a project file. A feasibility check in Code had come back as a 2,500-word report with tables and numbered sections.
 - **The Artifacts page shows what each artifact looks like.** Each tile draws its page or picture small, like Claude's library; documents and code show their first lines. Previews load as you scroll to them.

@@ -3,11 +3,14 @@ import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { Bug, Ghost, Lightbulb, Lock, MessageSquare, Plus, Search, Settings as SettingsIcon, Signpost, Users, type LucideIcon } from 'lucide-react';
+import { Bug, Code2, FolderClosed, Ghost, Lightbulb, Lock, MessageSquare, Plus, Search, Settings as SettingsIcon, Shapes, Signpost, Users, type LucideIcon } from 'lucide-react';
 import { Icon, Kbd, cn } from '../components/ui/index.ts';
 import { dialogBackdropClass } from '../components/ui/styles.ts';
 import { relativeTime } from '../lib/dates.ts';
-import { useSessions } from '../lib/queries.ts';
+import { useQuery } from '@tanstack/react-query';
+import { useProjects, useSessions } from '../lib/queries.ts';
+import { rpc } from '../lib/rpc.ts';
+import { artifactRoute } from '../features/artifacts/artifacts-page.tsx';
 import { useUnifiedChat } from '../lib/unified-chat.ts';
 import { useUi } from '../lib/ui-store.ts';
 import { useMode, useNewChat, useNewTemporaryChat, useOpenSettings } from './navigation.ts';
@@ -32,6 +35,20 @@ export function CommandPalette() {
   const unified = useUnifiedChat();
   const { data: sessions } = useSessions({ mode: 'chat', ...(search ? { query: search } : {}) });
   const { data: tasks } = useSessions({ mode: 'work', ...(search ? { query: search } : {}) }, { enabled: unified });
+  // Typing searches everything, as in Claude: Code sessions, projects and artifacts too, each in its own group.
+  const { data: codeSessions } = useSessions({ mode: 'code', query: search }, { enabled: !!search });
+  const { data: projects } = useProjects();
+  const { data: artifactList } = useQuery({
+    queryKey: ['artifacts', 'palette'],
+    queryFn: () => rpc().call('artifacts.listAll', { limit: 200 }),
+    enabled: open && !!search,
+    staleTime: 30_000,
+  });
+  const openArtifact = useUi((s) => s.openArtifact);
+  const needle = search.toLowerCase();
+  const code = search ? (codeSessions ?? []).slice(0, 8) : [];
+  const projectHits = search ? (projects ?? []).filter((p) => p.name.toLowerCase().includes(needle)).slice(0, 5) : [];
+  const artifactHits = search ? (artifactList?.items ?? []).filter((a) => a.title.toLowerCase().includes(needle)).slice(0, 6) : [];
   const navigate = useNavigate();
   const newChat = useNewChat();
   const newTemporaryChat = useNewTemporaryChat();
@@ -81,12 +98,12 @@ export function CommandPalette() {
                 autoFocus
                 value={query}
                 onValueChange={setQuery}
-                placeholder="Search chats and actions"
+                placeholder="Search chats, Code, projects and artifacts"
                 className="h-6 flex-1 bg-transparent text-[16px] leading-6 text-fg outline-none placeholder:text-fg-muted"
               />
             </div>
             <Command.List className="min-h-0 flex-1 overflow-y-auto pr-2.5 pb-2 pl-[11px]">
-              <Command.Empty className="px-3 py-8 text-center text-body text-fg-muted">No chats match “{search}”.</Command.Empty>
+              <Command.Empty className="px-3 py-8 text-center text-body text-fg-muted">Nothing matches “{search}”.</Command.Empty>
               {actions.length > 0 && (
                 <Group heading="Actions">
                   {actions.map((a) => (
@@ -110,6 +127,60 @@ export function CommandPalette() {
                       }}
                     >
                       {sessionTitle(s)}
+                    </Item>
+                  ))}
+                </Group>
+              )}
+              {code.length > 0 && (
+                <Group heading="Code">
+                  {code.map((s) => (
+                    <Item
+                      key={s.id}
+                      value={s.id}
+                      icon={Code2}
+                      hint={relativeTime(s.updatedAt)}
+                      onSelect={() => {
+                        close();
+                        void navigate({ to: '/code/$sessionId', params: { sessionId: s.id } });
+                      }}
+                    >
+                      {sessionTitle(s)}
+                    </Item>
+                  ))}
+                </Group>
+              )}
+              {artifactHits.length > 0 && (
+                <Group heading="Artifacts">
+                  {artifactHits.map((a) => (
+                    <Item
+                      key={a.id}
+                      value={`artifact:${a.id}`}
+                      icon={Shapes}
+                      hint={relativeTime(a.updatedAt)}
+                      onSelect={() => {
+                        close();
+                        openArtifact(a.sessionId, a.id);
+                        void navigate({ to: artifactRoute(a), params: { sessionId: a.sessionId } });
+                      }}
+                    >
+                      {a.title}
+                    </Item>
+                  ))}
+                </Group>
+              )}
+              {projectHits.length > 0 && (
+                <Group heading="Projects">
+                  {projectHits.map((p) => (
+                    <Item
+                      key={p.id}
+                      value={`project:${p.id}`}
+                      icon={FolderClosed}
+                      onSelect={() => {
+                        close();
+                        void navigate({ to: '/projects/$projectId', params: { projectId: p.id } });
+                      }}
+                    >
+                      {p.name}
                     </Item>
                   ))}
                 </Group>
