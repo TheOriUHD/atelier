@@ -22,7 +22,8 @@ export const ArtifactPaneContext = createContext<{ shown: string | null; toggle(
 /**
  * An artifact made while the person watches opens beside the conversation once it is finished; while it is written the
  * card says so, and the half-written source stays out of view. Only for calls seen writing here, not for ones loaded
- * already done; not on narrow screens, where the panel would cover the conversation; and not while another artifact is open.
+ * already done; not on narrow screens, where the panel would cover the conversation; and not while this chat has another
+ * artifact open.
  */
 function useOpenWhenDone({ sessionId, liveKey, status, artifactId }: {
   sessionId: string;
@@ -40,7 +41,8 @@ function useOpenWhenDone({ sessionId, liveKey, status, artifactId }: {
     if (!sawWriting.current || (status === 'done' && !artifactId)) return;
     sawWriting.current = false;
     const ui = useUi.getState();
-    if (status === 'done' && artifactId && !isNarrow() && !ui.artifact) ui.openArtifact(sessionId, artifactId);
+    // Another artifact open in this chat stays; one left open in another chat doesn't count.
+    if (status === 'done' && artifactId && !isNarrow() && ui.artifact?.sessionId !== sessionId) ui.openArtifact(sessionId, artifactId);
   }, [liveKey, status, artifactId, sessionId]);
 }
 
