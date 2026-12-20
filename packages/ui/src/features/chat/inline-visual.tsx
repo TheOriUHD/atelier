@@ -82,6 +82,8 @@ export const InlineVisual = memo(function InlineVisual({ call, result, partialIn
 
   const reload = () => { setError(null); setReady(false); setGeneration((n) => n + 1); };
   const failed = result?.isError || (!running && !result);
+  // Until the first markup arrives the frame is blank: the shimmer stays, and the frame keeps its room.
+  const drawing = !ready || !html.trim();
   return (
     <section ref={container} aria-label={title} className={cn('group/visual relative isolate w-full min-w-0 bg-transparent', expanded && 'flex h-full flex-col bg-bg p-6')}>
       <span className="sr-only">{description}</span>
@@ -93,10 +95,10 @@ export const InlineVisual = memo(function InlineVisual({ call, result, partialIn
           sandbox="allow-scripts"
           src={new URL('../inline-visual.html', artifactRuntimeUrl()).href}
           className={cn('block w-full border-0 bg-transparent', expanded && 'min-h-0 flex-1')}
-          style={expanded ? undefined : { height }}
+          style={expanded ? undefined : { height: drawing ? Math.max(height, 180) : height }}
         />
       )}
-      {!ready && !failed && <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-3 py-4" aria-label="Building interactive visual"><div className="h-3 w-1/3 animate-pulse rounded bg-skeleton motion-reduce:animate-none" /><div className="h-32 animate-pulse rounded-lg bg-skeleton/40 motion-reduce:animate-none" /></div>}
+      {drawing && !failed && <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-3 py-4" aria-label="Building interactive visual"><div className="h-3 w-1/3 animate-pulse rounded bg-skeleton motion-reduce:animate-none" /><div className="h-32 animate-pulse rounded-lg bg-skeleton/40 motion-reduce:animate-none" /></div>}
       {(error || failed) && <div role="alert" className="flex items-center gap-3 py-4 text-body text-fg-secondary"><span>{error ?? 'The visual was not completed.'}</span>{!failed && <Button size="sm" variant="ghost" onClick={reload}>Try again</Button>}</div>}
       {final && <div className="absolute top-1 right-1 z-10 flex gap-1 rounded-lg bg-bg p-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/visual:opacity-100 max-md:opacity-100">
         <IconButton icon={RotateCcw} label="Reset visual" size="xs" onClick={reload} />
