@@ -57,6 +57,7 @@ export function ArtifactCard({
   status,
   partialInput,
   liveKey,
+  version,
 }: {
   sessionId: string;
   call: ToolCallPart;
@@ -66,6 +67,8 @@ export function ArtifactCard({
   partialInput: string | undefined;
   /** The call's key in the live transcript: names it to the panel that shows it while it is written. */
   liveKey?: string;
+  /** The version this call left, from its result: an earlier reply's card keeps its own number after later edits. */
+  version?: number;
 }) {
   const input = (call.input ?? {}) as { identifier?: string; title?: string; type?: ArtifactType; file_path?: string };
   // Code's calls name a file, whose path is the artifact's identifier.
@@ -113,7 +116,7 @@ export function ArtifactCard({
           ) : status === 'failed' ? (
             <span className="text-danger-text">Failed</span>
           ) : (
-            artifact && `${type.label}${artifact.versions > 1 ? ` · v${artifact.version}` : ''}`
+            artifact && `${type.label}${artifact.versions > 1 ? ` · v${version ?? artifact.version}` : ''}`
           )}
         </span>
       </span>
@@ -124,4 +127,11 @@ export function ArtifactCard({
       )}
     </button>
   );
+}
+
+/** The version an `artifact` call's result reports ("… (version 3)."), if it reports one. */
+export function artifactVersionOf(result: { content?: ReadonlyArray<{ type: string; text?: string }> } | undefined): number | undefined {
+  const text = result?.content?.find((c) => c.type === 'text')?.text;
+  const n = text?.match(/\(version (\d+)\)\.?\s*$/)?.[1];
+  return n ? Number(n) : undefined;
 }

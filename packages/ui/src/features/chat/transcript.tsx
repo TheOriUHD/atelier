@@ -15,7 +15,7 @@ import { QuoteBlock } from './quote.tsx';
 import { Markdown } from './markdown.tsx';
 import { MessageError, NoticePhrases, NoticeRows, ProviderStopped, ThinkingBlock, ToolActivity } from './parts.tsx';
 import { PhaseText, usePhaseText } from './run-phase.tsx';
-import { ArtifactCard } from './artifact-card.tsx';
+import { ArtifactCard, artifactVersionOf } from './artifact-card.tsx';
 import { InlineVisual } from './inline-visual.tsx';
 import { GeneratedImages } from './generated-images.tsx';
 import { AreaPreview } from '../images/area-preview.tsx';
@@ -565,6 +565,7 @@ const AssistantTurn = memo(function AssistantTurn({
               status={result?.isError ? 'failed' : running && !result ? 'writing' : 'done'}
               partialInput={toolInputs[item.ref.key]}
               liveKey={item.ref.key}
+              version={artifactVersionOf(result)}
             />
           );
         }
