@@ -1,15 +1,17 @@
 /** Artifacts (Chat sidebar): everything the person's chats built, newest first; a card opens its chat with the panel open. */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Shapes } from 'lucide-react';
 import type { ArtifactListItem, ArtifactType } from '@atelier/protocol';
 import { Button, Icon, Spinner, cn } from '../../components/ui/index.ts';
 import { relativeTime } from '../../lib/dates.ts';
 import { rpc } from '../../lib/rpc.ts';
 import { sessionTitle } from '../../lib/sessions.ts';
+import { useResolvedTheme } from '../../lib/theme.ts';
 import { useUi } from '../../lib/ui-store.ts';
 import { ARTIFACT_TYPES } from '../chat/artifact-card.tsx';
+import { ArtifactFrame } from './artifact-frame.tsx';
 
 const PAGE = 60;
 
@@ -107,20 +109,76 @@ function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
       to={artifact.sessionMode === 'code' ? '/code/$sessionId' : artifact.sessionMode === 'work' ? '/work/$sessionId' : '/chat/$sessionId'}
       params={{ sessionId: artifact.sessionId }}
       onClick={() => openArtifact(artifact.sessionId, artifact.id)}
-      className="flex h-[136px] flex-col rounded-2xl border border-line p-4 outline-none transition-colors duration-(--at-duration-fast) focus-ring hover:bg-fill-ghost-hover"
+      className="group flex flex-col rounded-2xl p-2 outline-none transition-colors duration-(--at-duration-fast) focus-ring hover:bg-fill-ghost-hover"
     >
-      <span className="flex items-center gap-2 text-caption text-fg-muted">
-        <span className="flex size-7 items-center justify-center rounded-lg bg-fill-ghost-hover text-fg-secondary">
-          <Icon icon={type.icon} />
-        </span>
-        {type.label}
+      <Thumbnail artifact={artifact} />
+      <span className="mt-2.5 flex min-w-0 items-center gap-1.5 px-1 text-body-strong text-fg">
+        <Icon icon={type.icon} className="shrink-0 text-fg-muted" aria-label={type.label} />
+        <span className="truncate">{artifact.title}</span>
+      </span>
+      <span className="mt-0.5 truncate px-1 text-caption text-fg-muted">
+        {sessionTitle({ title: artifact.sessionTitle, mode: 'chat' })} · {relativeTime(artifact.updatedAt)}
         {artifact.versions > 1 && ` · ${artifact.versions} versions`}
       </span>
-      <span className="mt-3 line-clamp-2 text-body-strong text-fg">{artifact.title}</span>
-      <span className="mt-auto truncate text-caption text-fg-muted">
-        {sessionTitle({ title: artifact.sessionTitle, mode: 'chat' })} · {relativeTime(artifact.updatedAt)}
-      </span>
     </Link>
+  );
+}
+
+/** Drawn pages shown at a quarter of this width, like a page seen from afar. */
+const THUMB_WIDTH = 1040;
+const THUMB_SCALE = 0.25;
+
+/**
+ * What the artifact looks like: pages and pictures drawn small (inert, so clicks and the keyboard go to the tile), text
+ * as its first lines. Loaded once the tile scrolls into view, so a long list doesn't draw sixty pages at once.
+ */
+function Thumbnail({ artifact }: { artifact: ArtifactListItem }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver === 'undefined') return setSeen(true);
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setSeen(true);
+    }, { rootMargin: '200px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  const theme = useResolvedTheme();
+  const query = useQuery({
+    queryKey: ['artifact', artifact.id, artifact.version],
+    queryFn: () => rpc().call('artifacts.get', { id: artifact.id, version: artifact.version }),
+    enabled: seen,
+    staleTime: Infinity,
+  });
+  const content = query.data?.content.content;
+  const drawn = artifact.type !== 'markdown' && artifact.type !== 'code';
+  return (
+    <div
+      ref={box}
+      aria-hidden
+      inert
+      className="relative h-[150px] overflow-hidden rounded-xl bg-fill-ghost-hover inset-ring inset-ring-line"
+    >
+      {content === undefined ? null : drawn ? (
+        <div
+          className="pointer-events-none absolute top-0 left-1/2 flex h-[600px] origin-top"
+          style={{ width: THUMB_WIDTH, transform: `translateX(-50%) scale(${THUMB_SCALE})` }}
+        >
+          <ArtifactFrame type={artifact.type} content={content} theme={theme} />
+        </div>
+      ) : (
+        <pre
+          className={cn(
+            'm-0 overflow-hidden px-3.5 pt-3 text-[11px] leading-[1.45] whitespace-pre-wrap text-fg-secondary',
+            artifact.type === 'code' ? 'font-mono' : 'font-sans',
+          )}
+        >
+          {content.slice(0, 900)}
+        </pre>
+      )}
+    </div>
   );
 }
 
