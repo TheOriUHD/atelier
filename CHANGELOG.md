@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **A message sent while the agent works goes in after its next step, also with a prompt hook.** With any UserPromptSubmit hook (Claude Code's own hooks in `~/.claude/settings.json` count), waiting messages were held until the whole reply ended, though they said "Waiting for the next step". The hook now runs on each message as it joins, and its context goes with it. A message the hook blocks is left out, and the agent is told why. Slash commands still wait for the reply to end.
 - **Sessions carry on by themselves after Atelier closes.** A session that was working when the app crashed, was quit or updated now continues a few seconds after Atelier is back, as if you had pressed Continue. The transcript shows one quiet line, "Atelier reopened and carried on", instead of a message from you. Sessions cut off more than an hour before keep their Continue button, and so does a conversation whose model runs only on a phone.
 - **Paths in replies have a right-click menu.** Copy path (the whole path, also for one written relative to the folder), Copy relative path, Copy file name, Open in Files, and Show in Finder (Explorer on Windows) in the desktop app. In chats without a folder the path gets the same menu.
 - **The Browser pane keeps its pages.** Drawn again (back from another session, or the panes laid out anew), it showed one empty tab and the site was gone though its server still ran. Each session's tabs now come back on the page they were on.

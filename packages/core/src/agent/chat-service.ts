@@ -1224,15 +1224,16 @@ export class ChatService {
   }
 
   /**
-   * Waiting messages join the conversation at the agent's next step, in order. A hook on prompts, or a slash command,
-   * needs a turn of its own (hooks may block it, commands expand), so those wait for the turn's end.
+   * Waiting messages join the conversation at the agent's next step, in order. UserPromptSubmit hooks run on each as it
+   * joins (their context goes with it; a block leaves it out, with a note). A slash command needs a turn of its own
+   * (commands expand), so it and the messages after it wait for the turn's end.
    */
-  private async takeOutbox(sessionId: string): Promise<void> {
+  private async takeOutbox(sessionId: string, signal?: AbortSignal): Promise<void> {
     const waiting = this.outboxes.get(sessionId);
     if (!waiting?.length) return;
     const session = await this.requireSession(sessionId);
     const hooks = await this.deps.hooks?.(session);
-    if (hooks && hooksFor(hooks.configs, 'UserPromptSubmit').length > 0) return;
+    const promptHooks = hooks && hooksFor(hooks.configs, 'UserPromptSubmit').length > 0 ? hooks : null;
     const text = (m: OutboxMessage) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trimStart();
     const actor = this.actors.get(sessionId);
     // In co-op a turn takes its own author's messages, and those asked to join it; the others wait for turns of their own.
@@ -1252,7 +1253,19 @@ export class ChatService {
       if (take.some((m) => m.author && m.author !== hostId && m.author !== actor.participant?.id)) this.guestJoined.add(sessionId);
     }
     this.setOutbox(sessionId, waiting.filter((m) => !take.includes(m)));
-    for (const item of take) await this.insertWaiting(sessionId, item, 'step');
+    for (const item of take) {
+      if (!promptHooks) {
+        await this.insertWaiting(sessionId, item, 'step');
+        continue;
+      }
+      const prompt = await this.runHooks(session, promptHooks, 'UserPromptSubmit', { prompt: text(item) }, signal ?? new AbortController().signal);
+      const blocked = prompt.block ?? prompt.stop;
+      if (blocked) {
+        await this.addContextMessage(sessionId, `A UserPromptSubmit hook blocked a message the person sent while you were working, so it was left out: ${blocked}`);
+        continue;
+      }
+      await this.insertWaiting(sessionId, prompt.context ? { ...item, parts: [...item.parts, { type: 'context', text: escapeTags(prompt.context) }] } : item, 'step');
+    }
     this.wakes.delete(sessionId);
   }
 
@@ -3526,7 +3539,7 @@ export class ChatService {
    */
   private async prepareRequest(run: RequestContext): Promise<PreparedRequest> {
     await this.deliverNotices(run.sessionId);
-    await this.takeOutbox(run.sessionId);
+    await this.takeOutbox(run.sessionId, run.signal);
     await this.deliverArtifactStates(run);
     if (run.availableTools) {
       run.toolDefs = run.availableTools().map(toolDef);

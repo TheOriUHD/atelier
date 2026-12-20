@@ -1791,6 +1791,28 @@ describe('messages sent while the agent works', () => {
     expect(requests).toHaveLength(2);
   });
 
+  it('joins at the next step also with a prompt hook, which runs on it; a blocked one is left out with a note', async () => {
+    const chat = service(
+      adapter(),
+      [holdTool],
+      hooks({ UserPromptSubmit: { '': 'prompt' } }, { prompt: (input) => (input.prompt?.includes('secret') ? { exitCode: 2, stderr: 'no secrets' } : { stdout: 'Ticket ABC-1' }) }),
+    );
+    const s = await repo.create({ mode: 'code', userId: null, permissionMode: 'auto' });
+    await chat.send(s.id, [{ type: 'text', text: 'read the file' }]);
+    await tool;
+    await chat.queue(s.id, [{ type: 'text', text: 'and mention the tests' }]);
+    await chat.queue(s.id, [{ type: 'text', text: 'my secret' }]);
+    release!();
+    await chat.settle(s.id);
+    // Both were taken at the step, in the same run: no turn of their own.
+    expect(requests).toHaveLength(2);
+    const sent = texts(requests[1]!);
+    expect(sent.find((t) => t.startsWith('user: and mention the tests'))).toContain('Ticket ABC-1');
+    expect(sent.some((t) => t.includes('my secret'))).toBe(false);
+    expect(sent.some((t) => t.includes('A UserPromptSubmit hook blocked a message the person sent while you were working, so it was left out: no secrets'))).toBe(true);
+    expect((await chat.snapshot(s.id)).outbox).toEqual([]);
+  });
+
   it('starts a turn of its own when it arrives after the last step, and holds slash commands for it', async () => {
     let finish!: () => void;
     const hold = new Promise<void>((r) => (finish = r));
