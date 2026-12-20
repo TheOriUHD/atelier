@@ -37,7 +37,8 @@ import type { Reaction } from '../coop/coop-reactions.tsx';
 import { reportError, turnOwner, useCoopView, type CoopView } from '../coop/coop.ts';
 import { SecondOpinion, answerWithName } from '../coop/coop-models.tsx';
 import { ReactButton, ReactionPills } from '../coop/coop-reactions.tsx';
-import { groupTurns, isStreaming, stepView, toolResults, turnItems, type ActivityStepView, type PartRef } from './turns.ts';
+import { groupTurns, isStreaming, stepView, toolResults, turnItems, type ActivityStepView, type PartRef, type TurnItem } from './turns.ts';
+import { partialField } from '../../lib/partial-json.ts';
 
 /** How a run of tool calls (and the thinking between them) is shown: Chat summarizes it, Code shows a card per call. */
 export type ActivityView = ComponentType<{ steps: ActivityStepView[]; live?: boolean; turnSince?: number }>;
@@ -512,7 +513,12 @@ const AssistantTurn = memo(function AssistantTurn({
   // The model reads Atelier's tags in quoted material escaped (docs/PROMPTS.md §1.7); people see and copy the original.
   const text = unescapeTags(messages.map((m) => messageText(m.parts)).filter(Boolean).join('\n\n'));
   const model = models?.find((m) => m.ref === final.model);
-  const items = turnItems(messages);
+  // An artifact the reply wrote and then edited (v1, v2, v3) is one card, where its last edit is: a card shows the
+  // latest version anyway, so the earlier ones only repeated it.
+  const items = turnItems(messages).filter((item, i, all) => {
+    const key = artifactKeyOf(item, toolInputs);
+    return !key || !all.slice(i + 1).some((later) => artifactKeyOf(later, toolInputs) === key);
+  });
   const streaming = (ref: PartRef<unknown>) => isStreaming(ref, streamingMessageId);
   const run = { busy: running, streamingMessageId, toolOutput, toolProgress };
   // A reply that has shown nothing yet, while the status line below speaks for it: no empty row (the column's gap
@@ -720,4 +726,12 @@ function CompactionDivider({ message, noun }: { message: Message; noun: string }
       {open && <Markdown text={messageText(message.parts)} streaming={false} />}
     </div>
   );
+}
+
+/** Which artifact a reply's artifact card is for: its identifier, or the file a Code call names; null for anything else. */
+function artifactKeyOf(item: TurnItem, inputs: Record<string, string | undefined>): string | null {
+  if (item.kind !== 'artifact') return null;
+  const input = (item.ref.part.input ?? {}) as { identifier?: string; file_path?: string };
+  const partial = inputs[item.ref.key];
+  return input.identifier ?? input.file_path ?? partialField(partial, 'identifier') ?? partialField(partial, 'file_path') ?? null;
 }
