@@ -85,8 +85,10 @@ artifacts when you leave it, and they never appear on the Artifacts page.
 
 **Artifacts** in the Chat sidebar lists everything your conversations built, most recently updated first, 60 at a time
 (**Show more** loads the next 60). Chips filter by type: **All**, **HTML**, **React**, **SVG**, **Diagram**,
-**Document** and **Code**. Each tile shows the type, the version count ("· 3 versions") when there is more than one, the title, and
-the conversation it came from with when it changed. Clicking a tile opens that conversation with the artifact open.
+**Document** and **Code**. Each tile shows the artifact drawn small (documents and code show their first lines), its type
+icon and title, and the conversation it came from with when it changed and, when there is more than one, the version
+count ("· 3 versions"). Previews load as you scroll to them. Clicking a tile opens that conversation with the artifact
+open. The new-chat screen also shows your three latest artifacts under the message box, with **View all**.
 
 ## Inline visuals
 

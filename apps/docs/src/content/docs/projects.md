@@ -28,7 +28,7 @@ narrow window):
 - A message box that creates a chat inside the project, with the same **+** menu, model picker, effort control and
   **Research** as the chat home. Files dropped here attach to the *message*; to add a file to the
   project, use the panel on the right.
-- **Chats in this project**, pinned first and then by last activity. Move a chat in from its row's menu with **Add to project ›** (or out with **Remove from project**).
+- **Chats in this project**, pinned first and then by last activity. Move a chat in from its row's menu or its title menu with **Add to project ›** (or out with **Remove from project**). A chat in a project shows the project's name before its title; click it to open the project.
 - **Instructions** with **Add** or **Edit**, up to 100,000 characters. Use them for tone, audience, format and what to keep in
   mind. Every new chat in the project starts with them.
 - **Files** with **Add** (or drop files on the panel). Each row shows its type, size and estimated tokens, and a
