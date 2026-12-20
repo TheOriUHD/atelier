@@ -60,7 +60,7 @@ export function ProjectsPage() {
           ) : shown.length === 0 ? (
             <p className="mt-24 text-center text-body text-fg-muted">No projects match “{query.trim()}”.</p>
           ) : (
-            <ul className="mt-12 grid grid-cols-1 gap-4 @xl:grid-cols-2">
+            <ul className="mt-8 grid grid-cols-1 gap-3 @xl:grid-cols-2">
               {shown.map((p) => (
                 <li key={p.id}>
                   <ProjectCard project={p} />
@@ -75,19 +75,23 @@ export function ProjectsPage() {
   );
 }
 
+/** A compact row like Claude's: an icon, the name and when it last changed; the description shows on hover. */
 function ProjectCard({ project }: { project: Project & { sessionCount: number; fileCount: number } }) {
   return (
     <Link
       to="/projects/$projectId"
       params={{ projectId: project.id }}
-      className="flex h-[142px] flex-col rounded-2xl border border-line p-4 outline-none transition-colors duration-(--at-duration-fast) focus-ring hover:bg-fill-ghost-hover"
+      {...(project.description ? { title: project.description } : {})}
+      className="flex items-center gap-3 rounded-xl bg-fill-ghost-hover px-3 py-2.5 outline-none transition-colors duration-(--at-duration-fast) focus-ring hover:bg-fill-ghost-selected"
     >
-      <span className="flex items-center gap-2">
-        <span className="truncate text-body-strong text-fg">{project.name}</span>
-        {project.pinnedAt && <Icon icon={Pin} label="Pinned" className="size-3.5 text-fg-muted" />}
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-bg text-fg-secondary inset-ring inset-ring-line">
+        <Icon icon={FolderClosed} />
       </span>
-      {project.description && <span className="mt-2 line-clamp-2 text-body text-fg-secondary">{project.description}</span>}
-      <span className="mt-auto truncate text-caption text-fg-muted">{projectMeta(project)}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body-strong text-fg">{project.name}</span>
+        <span className="truncate text-caption text-fg-muted">{projectMeta(project)}</span>
+      </span>
+      {project.pinnedAt && <Icon icon={Pin} label="Pinned" className="size-3.5 shrink-0 text-fg-muted" />}
     </Link>
   );
 }
