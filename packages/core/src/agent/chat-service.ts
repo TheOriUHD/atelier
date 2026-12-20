@@ -1659,6 +1659,8 @@ export class ChatService {
         this.lastBudgets.set(sessionId, budget);
       }
       const offered = new Set(run.tools.map((t) => t.name));
+      // Look-ups this turn, for the reminder of how an answer is shaped (answerShapeNote).
+      const looked = { count: 0, changed: false };
       const turn = () => runTurn({
         sessionId,
         ...(actor.shared && actor.participant ? { author: actor.participant.id } : {}),
@@ -1685,7 +1687,7 @@ export class ChatService {
         authorize: (call, tool, messageId) => this.authorize(session, call, tool, offered, signal, messageId),
         // Before each request, so a long turn (and its sub-agents) stops soon after a limit is reached.
         ...(this.deps.limits ? { admit: () => this.deps.limits!.admit(actor.payer) } : {}),
-        afterTool: (call, output) => this.afterTool(session, hooks ?? null, call, output, signal),
+        afterTool: (call, output) => this.afterTool(session, hooks ?? null, call, output, signal, looked),
         onOutputCut: () => this.addContextMessage(sessionId, renderNote('notes/output-cut', {}, this.deps.promptOverrides(), [...offered])),
         onUsage: (usage) => {
           this.observeUsage(run, usage);
@@ -2395,7 +2397,7 @@ export class ChatService {
   }
 
   /** After each tool call: PostToolUse hook feedback and context, and a nudge when the task list has gone stale. */
-  private async afterTool(session: SessionRow, hooks: SessionHooks | null, call: ToolCallPart, output: ToolOutput, signal: AbortSignal): Promise<ToolOutput> {
+  private async afterTool(session: SessionRow, hooks: SessionHooks | null, call: ToolCallPart, output: ToolOutput, signal: AbortSignal, looked?: LookUps): Promise<ToolOutput> {
     const notes: string[] = [];
     if (hooks) {
       const response = output.content.map((p) => (p.type === 'text' ? p.text : '')).join('\n');
@@ -2404,7 +2406,7 @@ export class ChatService {
     }
     const navigator = output.isError ? null : await this.navigatorNote(session, call, signal).catch(() => null);
     if (navigator) notes.push(navigator);
-    const updates = [output.isError ? null : await this.nestedInstructions(session, call), await this.todoNudge(session, call)].filter((n): n is string => !!n);
+    const updates = [output.isError ? null : await this.nestedInstructions(session, call), await this.todoNudge(session, call), looked && !session.parentSessionId ? answerShapeNote(looked, call.name, this.deps.promptOverrides()) : null].filter((n): n is string => !!n);
     if (updates.length) notes.push(`<context-update>\n${updates.join('\n\n')}\n</context-update>`);
     return notes.length ? { ...output, content: [...output.content, { type: 'text', text: notes.join('\n') }] } : output;
   }
@@ -4346,4 +4348,30 @@ export async function collectText(
     if (ev.type === 'finish' && ev.error) throw new Error(ev.error.message);
   }
   return text;
+}
+
+/** Calls that only look something up; after a few, the answer that follows is easily a report. */
+const LOOK_UPS = new Set(['WebSearch', 'WebFetch', 'Read', 'Grep', 'Glob', 'Bash', 'ChatSearch', 'ChatRead', 'MemorySearch', 'MemoryView', 'ToolSearch']);
+/** Calls that change something: such a turn reports work, and its own rules apply. */
+const CHANGES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'artifact', 'inline_visual', 'GenerateImage', 'GenerateVideo', 'GenerateAudio']);
+/** The reminder first rides on the fourth look-up, then on every tenth after it. */
+const SHAPE_FIRST = 4;
+const SHAPE_EVERY = 10;
+
+export interface LookUps {
+  count: number;
+  changed: boolean;
+}
+
+/**
+ * A reminder, on a look-up's result, of how an answer to a question is shaped (prompts/notes/answer-shape.md): after a
+ * dozen searches a model forgets the length rule from the top of its prompt and writes a report of everything it read.
+ * Not once the turn has changed something.
+ */
+export function answerShapeNote(looked: LookUps, tool: string, overrides: Partial<Record<string, string>>): string | null {
+  if (CHANGES.has(tool)) looked.changed = true;
+  if (looked.changed || !LOOK_UPS.has(tool)) return null;
+  looked.count++;
+  const due = looked.count === SHAPE_FIRST || (looked.count > SHAPE_FIRST && (looked.count - SHAPE_FIRST) % SHAPE_EVERY === 0);
+  return due ? renderNote('notes/answer-shape', {}, overrides) : null;
 }

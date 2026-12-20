@@ -35,6 +35,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - goal-check
 - memory-update
 - notes/after-compaction
+- notes/answer-shape
 - notes/artifact-state
 - notes/audio-models
 - notes/background-agent
@@ -1097,6 +1098,16 @@ Skills that were already loaded, included as reference for continuing the work. 
 
 Files read recently, whose text is no longer in view: {{files}}. The summary keeps what they showed; read one again only for a detail it lacks.
 <!-- endif -->
+````
+
+---
+
+## notes/answer-shape
+
+File: packages/core/prompts/notes/answer-shape.md
+
+````text
+Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, about 250 words in all. No numbered sections, no table of everything you checked; offer the details as a project file in one line instead. Ignore this if they asked for a full write-up or you are changing files.
 ````
 
 ---

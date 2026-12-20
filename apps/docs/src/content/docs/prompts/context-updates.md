@@ -22,6 +22,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | Note | When it is sent |
 |---|---|
 | [`after-compaction`](#after-compaction) | On every compaction summary: the announced state restated, the approved plan, recently loaded skills and the files read most recently. |
+| [`answer-shape`](#answer-shape) | The fourth look-up of a turn (a search, a page, a file read, a command) and every tenth after it, until the turn changes something. Rides on that tool result. |
 | [`artifact-state`](#artifact-state) | An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state. |
 | [`audio-models`](#audio-models) | A session with GenerateAudio: the first turn, and when the sound models it can use, their voices or the person’s choices change. |
 | [`background-agent`](#background-agent) | Code, and a chat working as a task: a sub-agent started with run_in_background ended. Carries its task, how it ended and its result. |
@@ -141,6 +142,119 @@ Source: [`packages/core/prompts/notes/restart-continue.md`](https://github.com/T
 
 ````text wrap
 Atelier restarted while you were working, which cut off your last reply. What you had already done stands, and a step that was in progress did not complete: check where things stand, then carry on with the task from there.
+````
+
+## Tool loops
+
+### `answer-shape`
+
+The fourth look-up of a turn (a search, a page, a file read, a command) and every tenth after it, until the turn changes something. Rides on that tool result.
+
+Source: [`packages/core/prompts/notes/answer-shape.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/answer-shape.md)
+
+````text wrap
+Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, about 250 words in all. No numbered sections, no table of everything you checked; offer the details as a project file in one line instead. Ignore this if they asked for a full write-up or you are changing files.
+````
+
+### `finish-continue`
+
+Code and chats that work in a folder: a turn that used tools ended, and the check of the conversation (the `finish-check` prompt, run on the session’s model) says the request is not finished and the model can go on itself. At most eight times a turn.
+
+Source: [`packages/core/prompts/notes/finish-continue.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/finish-continue.md)
+
+````text wrap
+You ended your turn, but the request is not finished and you can go on yourself. What a check of the conversation found: {{reason}}
+Go on now with the work itself; don't recount the steps you already took. Get what you need with your tools (run it, read the logs, look at the files) instead of asking the person, verify by running or observing the real thing, and when an approach failed, find out why before trying the next one. If your last reply listed requested items as not done or partial, those are the work: do them rather than listing them again. End your turn when it is done and shown to work, or when you need something only the person can do or give: then say exactly what, in one line.
+The reply you ended with has been folded away: the person sees only your last one. Write that one as your report, short unless the person or their instructions ask for detail (the outcome, what changed, anything left for the person), and when the request asked for a result (a table, a list, an answer for each item), give the whole of it there, complete and updated.
+````
+
+### `goal-continue`
+
+A turn ended while a `/goal` is set and the check of the conversation (the `goal-check` prompt, run on the session’s model) says it is not reached: the turn goes on, up to 25 times, and not when two rounds in a row used no tool.
+
+Source: [`packages/core/prompts/notes/goal-continue.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/goal-continue.md)
+
+````text wrap
+You ended your turn, but the goal the person set is not reached yet: {{goal}}
+What the check of the conversation found: {{reason}}
+Go on now. Don't recount steps you already took and don't stop to summarize midway; do the next concrete thing, verify by running or observing it, and change the approach if the same one failed before. Ask with AskUser only for something that only the person can do or give. The reply you ended with has been folded away: the person sees only your last one. When the goal is reached, write that one short unless the person or their instructions ask for detail, and give the complete result the person asked for (the whole table or list, updated), not only the part that changed.
+````
+
+### `goal-set`
+
+The person set a goal with `/goal`.
+
+Source: [`packages/core/prompts/notes/goal-set.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/goal-set.md)
+
+````text wrap
+The person set a goal for this conversation with /goal: {{goal}}
+Work until it is reached. Don't end your turn to report progress, to list what remains, or to ask for something you can find out yourself (read the logs, run the thing, look at the files). Reached means you ran or observed it and it did what the goal says, not that it should work. When an approach fails twice, change the approach instead of repeating it. Only when you need something that only the person can do or give, ask for exactly that with AskUser. After every turn a check reads the conversation and sends you back to work while the goal is not reached.
+````
+
+### `instructions-nested`
+
+Code, and a chat working as a task: the first file tool call in or under a folder that has its own instruction file. Rides on a tool result.
+
+Source: [`packages/core/prompts/notes/instructions-nested.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/instructions-nested.md)
+
+````text wrap
+The repository has an instruction file for files under `{{dir}}`. It applies only there and ranks below the administrator, the person and the project's root instructions.
+<instructions source="{{path}}" kind="nested">
+{{content}}
+</instructions>
+````
+
+### `lead-in`
+
+A reply ended by announcing something that is missing: its last line ends in a colon, or points at something to look at or try "below" or "here" ("Try moving the Sun toward the horizon below.") without the visual. Once a turn, hidden from the transcript, so the reply reads as one.
+
+Source: [`packages/core/prompts/notes/lead-in.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/lead-in.md)
+
+````text wrap
+Your reply ended by announcing something ("here:", "below") that isn't in it. Give what it announced now<!-- if:inline_visual -->, and for a visual call `inline_visual`<!-- endif -->, carrying on where the reply stopped without repeating or mentioning it. If nothing should follow after all, end with one short sentence.
+````
+
+### `message-interrupt`
+
+The person pressed Send now: the message interrupted the work in progress.
+
+Source: [`packages/core/prompts/notes/message-interrupt.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/message-interrupt.md)
+
+````text wrap
+The person interrupted your last step to send this. What you had already done stands, and an unfinished step did not complete: check where things stand, then carry on with the task from there, changing course only where this message says so.
+````
+
+### `message-while-working`
+
+The person sent a message while the model was working; it joins at the next step.
+
+Source: [`packages/core/prompts/notes/message-while-working.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/message-while-working.md)
+
+````text wrap
+The person sent this while you were working. Take it into account now and carry on with the task, changing course only where it says so.
+````
+
+### `todo-nudge`
+
+Code, and a chat working as a task: ten tool calls without a TodoWrite while the task list has unfinished items. Rides on a tool result.
+
+Source: [`packages/core/prompts/notes/todo-nudge.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/todo-nudge.md)
+
+````text wrap
+The task list hasn't changed for a while. If it no longer matches what you are doing, update it; if the work is finished, mark it so. Ignore this if it doesn't apply. Current list:
+{{todos}}
+````
+
+### `todos-open`
+
+Code and chats with a task list: the turn ended while items were still open and nothing was asked of the person, so it goes back to work (a few times at most, while the list keeps moving).
+
+Source: [`packages/core/prompts/notes/todos-open.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/todos-open.md)
+
+````text wrap
+You ended your turn, but your task list still has open items:
+{{todos}}
+The person asked for the whole task, so keep working through them now; don't stop to report progress. If one truly needs the person, ask with AskUser and go on with the rest meanwhile. If one can't be done at all, say why in one line and go on. When everything is done (or only what needs the person is left), finish with your summary.
 ````
 
 ## Capabilities
@@ -480,109 +594,6 @@ Ultracode is still on: investigate and review in parallel with sub-agents, keep 
 <!-- if:!Agent -->
 Ultracode is still on: work in phases, and try to show each result wrong before you report it.
 <!-- endif -->
-````
-
-## Tool loops
-
-### `finish-continue`
-
-Code and chats that work in a folder: a turn that used tools ended, and the check of the conversation (the `finish-check` prompt, run on the session’s model) says the request is not finished and the model can go on itself. At most eight times a turn.
-
-Source: [`packages/core/prompts/notes/finish-continue.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/finish-continue.md)
-
-````text wrap
-You ended your turn, but the request is not finished and you can go on yourself. What a check of the conversation found: {{reason}}
-Go on now with the work itself; don't recount the steps you already took. Get what you need with your tools (run it, read the logs, look at the files) instead of asking the person, verify by running or observing the real thing, and when an approach failed, find out why before trying the next one. If your last reply listed requested items as not done or partial, those are the work: do them rather than listing them again. End your turn when it is done and shown to work, or when you need something only the person can do or give: then say exactly what, in one line.
-The reply you ended with has been folded away: the person sees only your last one. Write that one as your report, short unless the person or their instructions ask for detail (the outcome, what changed, anything left for the person), and when the request asked for a result (a table, a list, an answer for each item), give the whole of it there, complete and updated.
-````
-
-### `goal-continue`
-
-A turn ended while a `/goal` is set and the check of the conversation (the `goal-check` prompt, run on the session’s model) says it is not reached: the turn goes on, up to 25 times, and not when two rounds in a row used no tool.
-
-Source: [`packages/core/prompts/notes/goal-continue.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/goal-continue.md)
-
-````text wrap
-You ended your turn, but the goal the person set is not reached yet: {{goal}}
-What the check of the conversation found: {{reason}}
-Go on now. Don't recount steps you already took and don't stop to summarize midway; do the next concrete thing, verify by running or observing it, and change the approach if the same one failed before. Ask with AskUser only for something that only the person can do or give. The reply you ended with has been folded away: the person sees only your last one. When the goal is reached, write that one short unless the person or their instructions ask for detail, and give the complete result the person asked for (the whole table or list, updated), not only the part that changed.
-````
-
-### `goal-set`
-
-The person set a goal with `/goal`.
-
-Source: [`packages/core/prompts/notes/goal-set.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/goal-set.md)
-
-````text wrap
-The person set a goal for this conversation with /goal: {{goal}}
-Work until it is reached. Don't end your turn to report progress, to list what remains, or to ask for something you can find out yourself (read the logs, run the thing, look at the files). Reached means you ran or observed it and it did what the goal says, not that it should work. When an approach fails twice, change the approach instead of repeating it. Only when you need something that only the person can do or give, ask for exactly that with AskUser. After every turn a check reads the conversation and sends you back to work while the goal is not reached.
-````
-
-### `instructions-nested`
-
-Code, and a chat working as a task: the first file tool call in or under a folder that has its own instruction file. Rides on a tool result.
-
-Source: [`packages/core/prompts/notes/instructions-nested.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/instructions-nested.md)
-
-````text wrap
-The repository has an instruction file for files under `{{dir}}`. It applies only there and ranks below the administrator, the person and the project's root instructions.
-<instructions source="{{path}}" kind="nested">
-{{content}}
-</instructions>
-````
-
-### `lead-in`
-
-A reply ended by announcing something that is missing: its last line ends in a colon, or points at something to look at or try "below" or "here" ("Try moving the Sun toward the horizon below.") without the visual. Once a turn, hidden from the transcript, so the reply reads as one.
-
-Source: [`packages/core/prompts/notes/lead-in.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/lead-in.md)
-
-````text wrap
-Your reply ended by announcing something ("here:", "below") that isn't in it. Give what it announced now<!-- if:inline_visual -->, and for a visual call `inline_visual`<!-- endif -->, carrying on where the reply stopped without repeating or mentioning it. If nothing should follow after all, end with one short sentence.
-````
-
-### `message-interrupt`
-
-The person pressed Send now: the message interrupted the work in progress.
-
-Source: [`packages/core/prompts/notes/message-interrupt.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/message-interrupt.md)
-
-````text wrap
-The person interrupted your last step to send this. What you had already done stands, and an unfinished step did not complete: check where things stand, then carry on with the task from there, changing course only where this message says so.
-````
-
-### `message-while-working`
-
-The person sent a message while the model was working; it joins at the next step.
-
-Source: [`packages/core/prompts/notes/message-while-working.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/message-while-working.md)
-
-````text wrap
-The person sent this while you were working. Take it into account now and carry on with the task, changing course only where it says so.
-````
-
-### `todo-nudge`
-
-Code, and a chat working as a task: ten tool calls without a TodoWrite while the task list has unfinished items. Rides on a tool result.
-
-Source: [`packages/core/prompts/notes/todo-nudge.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/todo-nudge.md)
-
-````text wrap
-The task list hasn't changed for a while. If it no longer matches what you are doing, update it; if the work is finished, mark it so. Ignore this if it doesn't apply. Current list:
-{{todos}}
-````
-
-### `todos-open`
-
-Code and chats with a task list: the turn ended while items were still open and nothing was asked of the person, so it goes back to work (a few times at most, while the list keeps moving).
-
-Source: [`packages/core/prompts/notes/todos-open.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/todos-open.md)
-
-````text wrap
-You ended your turn, but your task list still has open items:
-{{todos}}
-The person asked for the whole task, so keep working through them now; don't stop to report progress. If one truly needs the person, ask with AskUser and go on with the rest meanwhile. If one can't be done at all, say why in one line and go on. When everything is done (or only what needs the person is left), finish with your summary.
 ````
 
 ## Permissions and plan mode
