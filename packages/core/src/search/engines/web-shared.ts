@@ -47,7 +47,7 @@ export function finish(name: string, got: Got, parse: (body: string) => Parsed):
   if (limited(got.status)) return { outcome: 'blocked', reason: `${name} answered HTTP ${got.status}` };
   if (got.status >= 300 && got.status < 400) {
     const to = got.headers.get('location') ?? '';
-    return challengeText(to) || /antispider|verify/i.test(to) ? { outcome: 'blocked', reason: `${name} sent the request to a challenge` } : { outcome: 'error', reason: `${name} answered HTTP ${got.status}` };
+    return challengeText(to) || /antispider|verify|checkCode/i.test(to) ? { outcome: 'blocked', reason: `${name} sent the request to a challenge` } : { outcome: 'error', reason: `${name} answered HTTP ${got.status}` };
   }
   if (got.status >= 400) return { outcome: 'error', reason: `${name} answered HTTP ${got.status}` };
   let parsed: Parsed;

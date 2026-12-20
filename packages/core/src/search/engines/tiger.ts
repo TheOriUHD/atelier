@@ -25,11 +25,8 @@ export function tiger(endpoint = 'https://tiger.ch/Websuche'): Engine {
       const url = new URL(endpoint);
       url.searchParams.set('w', withOperators(req));
       url.searchParams.set('page', '1');
-      const got = await page(fetch, url.href, { headers: BROWSER_HEADERS, redirect: 'manual' }, signal);
-      if (!('failed' in got) && got.status >= 300 && got.status < 400 && /checkCode\.aspx/i.test(got.headers.get('location') ?? '')) {
-        return { outcome: 'blocked', reason: 'Tiger redirected to human verification' };
-      }
-      return finish('Tiger', got, parseTiger);
+      // Its human check comes as a redirect to checkCode.aspx, which `finish` counts as a block.
+      return finish('Tiger', await page(fetch, url.href, { headers: BROWSER_HEADERS, redirect: 'manual' }, signal), parseTiger);
     },
   };
 }
