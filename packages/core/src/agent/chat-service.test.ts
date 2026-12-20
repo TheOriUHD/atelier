@@ -2656,6 +2656,8 @@ describe('a reply that ends on a lead-in', () => {
     expect(endsOnLeadIn('Rayleigh scattering explains it.\n\nTry moving the Sun toward the horizon here:')).toBe(true);
     expect(endsOnLeadIn('**Here is the comparison:**')).toBe(true);
     expect(endsOnLeadIn('It is blue because of scattering.')).toBe(false);
+    expect(endsOnLeadIn("## What we could build\n\nI'd imagine something like this on your dashboard:\n\n<style></style>\n")).toBe(true);
+    expect(endsOnLeadIn('It is blue because of scattering.\n<br>')).toBe(false);
     expect(endsOnLeadIn('Run this:\n\n```sh\nls -la\n```')).toBe(false);
     expect(endsOnLeadIn('```\nkey:')).toBe(false);
     expect(endsOnLeadIn('The meeting starts at 10:')).toBe(false);

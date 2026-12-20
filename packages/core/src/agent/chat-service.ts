@@ -4186,7 +4186,8 @@ const MAX_FINISH_ROUNDS = 8;
  * points at something to look at or try "below" or "here" ("Try moving the Sun toward the horizon below.").
  */
 export function endsOnLeadIn(text: string): boolean {
-  const t = text.trimEnd();
+  // Lines of bare tags at the end (`<style></style>`) are a visual begun as text and dropped; the line before them counts.
+  const t = text.trimEnd().replace(/(?:\n[ \t]*(?:<\/?[a-z][^<>]*>[ \t]*)+)+$/i, '').trimEnd();
   if ((t.match(/^```/gm)?.length ?? 0) % 2 === 1) return false;
   const line = t.slice(t.lastIndexOf('\n') + 1).replace(/[*_]+$/, '');
   if (/^\s*(\||[-*+] |\d+\.)/.test(line)) return false;
