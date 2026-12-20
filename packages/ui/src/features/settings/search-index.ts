@@ -563,7 +563,7 @@ export const SETTINGS_INDEX = [
     page: 'code',
     label: 'Suggested replies',
     description:
-      'After a reply in Code or a chat’s task, a short guess at your next message shows in the message box; Tab puts it in, typing sets it aside. The small model (or the conversation’s) writes it from your recent messages and the reply.',
+      'After a reply in Code, a chat’s task or a chat answer of some length, a short guess at your next message shows in the message box; Tab puts it in, typing sets it aside. The small model (or the conversation’s) writes it from your recent messages and the reply.',
     keywords: ['suggestion', 'autocomplete', 'tab', 'next message', 'prompt suggestion'],
   },
   {

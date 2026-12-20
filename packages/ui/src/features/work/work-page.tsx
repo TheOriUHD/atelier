@@ -294,6 +294,8 @@ export function TaskPanel({
           </ul>
         </section>
       )}
+      {/* A chat shows its files only once there are some: an empty box is clutter beside a conversation. */}
+      {(files.length > 0 || !quietProgress) && (
       <section aria-label="Output files" className="flex flex-col gap-1.5">
         <h2 className="flex h-5 items-center text-footnote text-fg-muted">Output files</h2>
         {files.length > 0 ? (
@@ -306,6 +308,7 @@ export function TaskPanel({
           <p className="text-body text-fg-muted">Files the task creates or changes show here.</p>
         )}
       </section>
+      )}
     </aside>
   );
 }

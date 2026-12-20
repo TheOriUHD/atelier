@@ -34,10 +34,10 @@ prompts or replies.
 | [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 68 KB |
 | [`chat.compact`](/prompts/assembled/chat.compact.txt) | Chat, compact tier. | 14 KB |
 | [`chat.compact.prompted`](/prompts/assembled/chat.compact.prompted.txt) | Chat, compact tier, for a model that calls tools through text (prompted tool calls). | 10 KB |
-| [`chat.full.sandbox`](/prompts/assembled/chat.full.sandbox.txt) | Chat with a conversation sandbox, where its file and command tools run until it has a folder. | 56 KB |
+| [`chat.full.sandbox`](/prompts/assembled/chat.full.sandbox.txt) | Chat with a conversation sandbox, where its file and command tools run until it has a folder. | 57 KB |
 | [`chat.compact.sandbox`](/prompts/assembled/chat.compact.sandbox.txt) | Chat, compact tier, with a conversation sandbox. | 21 KB |
 | [`chat.full.folder`](/prompts/assembled/chat.full.folder.txt) | Chat given one of the person’s folders: the file and command tools work there. | 57 KB |
-| [`chat.full.memory`](/prompts/assembled/chat.full.memory.txt) | Chat for a person with memory, with the memory tools and digest. | 46 KB |
+| [`chat.full.memory`](/prompts/assembled/chat.full.memory.txt) | Chat for a person with memory, with the memory tools and digest. | 47 KB |
 | [`chat.full.memory-explicit`](/prompts/assembled/chat.full.memory-explicit.txt) | Chat with memory where “Generate memory from chats” and chat search are off. | 44 KB |
 | [`chat.compact.memory`](/prompts/assembled/chat.compact.memory.txt) | Chat, compact tier, with memory. | 20 KB |
 | [`chat.full.computer`](/prompts/assembled/chat.full.computer.txt) | Chat in the desktop app with computer use on: the computer use tools. | 66 KB |

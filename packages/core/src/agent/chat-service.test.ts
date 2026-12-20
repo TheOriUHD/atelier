@@ -290,7 +290,7 @@ describe('ChatService', () => {
     expect((await chat.snapshot(s.id)).suggestion).toBeNull();
     await chat.settle(s.id);
 
-    // A chat, and a person who turned them off, get none.
+    // A chat's short reply (a greeting), and a person who turned them off, get none.
     asked.length = 0;
     const off = defaultUserPrefs();
     off.code.suggestions = false;
@@ -303,6 +303,26 @@ describe('ChatService', () => {
     await chat.settle(c.id);
     await new Promise((r) => setTimeout(r, 50));
     expect(asked).toEqual([]);
+  });
+
+  it('guesses a follow-up after a chat answer at length, not after a short one', async () => {
+    const asked: ChatRequest[] = [];
+    const long = echoAdapter(seen, Array.from({ length: 70 }, (_, i) => `word${i}`).join(' '));
+    const adapter: ProviderAdapter = {
+      ...long,
+      async *stream(req) {
+        if (!req.system.some((b) => b.text.includes("Guess the person's next message"))) return yield* long.stream(req);
+        asked.push(req);
+        yield { type: 'text', delta: 'make it vegan' };
+        yield { type: 'finish', reason: 'end' };
+      },
+    };
+    const chat = service(undefined, adapter, { person: async () => ({ prefs: defaultUserPrefs(), name: 'Tester', safeguards: 'inherit' as const }) });
+    const c = await repo.create({ mode: 'chat' });
+    await chat.send(c.id, [{ type: 'text', text: 'a recipe for dinner' }]);
+    await chat.settle(c.id);
+    await until(() => asked.length > 0);
+    expect((await chat.snapshot(c.id)).suggestion).toBe('make it vegan');
   });
 
   it('keeps suggested replies to one plain line', () => {

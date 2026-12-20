@@ -163,5 +163,7 @@ function verb(state: LiveSessionState, turn: Message[]): string {
   // Tool calls with no results yet are running, or their input is still streaming in.
   if (last?.role === 'assistant' && part?.type === 'tool_call') return TOOL_VERBS[part.name] ?? (part.name.startsWith('mcp__') ? 'Using a connector' : 'Working');
   if (last?.id === state.streamingMessageId && part?.type === 'text') return 'Writing';
+  // A finished reply while the run goes on: the end of the turn is being checked (or a hook runs), nothing is thought up.
+  if (last?.role === 'assistant' && last.id !== state.streamingMessageId && part?.type === 'text' && part.text.trim()) return 'Checking';
   return 'Thinking';
 }

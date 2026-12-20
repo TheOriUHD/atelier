@@ -1759,11 +1759,19 @@ export class ChatService {
       }
       // The row as it is now: a title written while this turn ran counts.
       // Titles and memory are the host's: never from a guest's model, never from a shared conversation's contents.
-      if (!actor.shared && !this.titling.has(sessionId) && !(await this.deps.repo.getRow(sessionId))?.title) void this.generateTitle(sessionId, resolved);
+      const titled = await this.deps.repo.getRow(sessionId);
+      if (!actor.shared && !this.titling.has(sessionId) && !titled?.title) void this.generateTitle(sessionId, resolved);
+      // A title made from the first message alone often misses where the conversation went: once, at the third message,
+      // it is made again from the first three, unless the person named the conversation themselves.
+      else if (!actor.shared && !this.titling.has(sessionId) && titled?.title && titled.overrides[AUTO_TITLE_KEY] === titled.title && !session.parentSessionId && !signal.aborted) {
+        const asked = (await this.deps.repo.branch(sessionId)).messages.filter((m) => m.role === 'user' && m.kind === 'normal').length;
+        if (asked === 3) void this.generateTitle(sessionId, resolved, 3);
+      }
       if (!session.parentSessionId && !signal.aborted && !actor.shared) this.deps.memory?.turnEnded(session);
       // A guess at the next message is one person's composer aid: not in co-op.
-      // After Code turns and a chat's task (it has its sandbox or a folder), not after every quick answer: each guess is a request.
-      if (!session.parentSessionId && !signal.aborted && !actor.shared && result.stopReason === 'end' && (session.mode === 'code' || (this.asTask(session) && !!(await this.deps.repo.getRow(sessionId))?.workspaceId)) && !session.temporary) {
+      // After Code turns, a chat's task and, as ChatGPT offers a follow-up, a chat's real answer (not a greeting or a
+      // one-liner: each guess is a request). It shows in the composer; Tab takes it.
+      if (!session.parentSessionId && !signal.aborted && !actor.shared && result.stopReason === 'end' && !session.temporary && (session.mode === 'code' || (await this.answeredAtLength(sessionId)))) {
         void this.suggestReply(sessionId, resolved);
       }
     } catch (error) {
@@ -2679,6 +2687,16 @@ export class ChatService {
    * Whether a turn without a goal is checked when it ends: where the model works with tools for the person (Code, a
    * chat in a folder), outside Plan mode, and only a turn that used a tool (an answer to a question is left alone).
    */
+  /** Whether the turn's last reply is an answer worth a follow-up: some 60 words or more, or work with tools. */
+  private async answeredAtLength(sessionId: string): Promise<boolean> {
+    const history = await this.deps.repo.history(sessionId);
+    const from = history.findLastIndex((m) => m.role === 'user' && m.kind === 'normal');
+    const turn = history.slice(from + 1);
+    if (turn.some((m) => m.parts.some((p) => p.type === 'tool_call'))) return true;
+    const last = turn.findLast((m) => m.role === 'assistant');
+    return !!last && messageText(last.parts).split(/\s+/).filter(Boolean).length >= 60;
+  }
+
   private async finishChecked(session: SessionRow): Promise<boolean> {
     if (!this.deps.finishCheck || session.permissionMode === 'plan') return false;
     if (session.mode === 'chat' && !this.unified(session)) return false;
@@ -3945,13 +3963,16 @@ export class ChatService {
     if (this.suggestions.delete(sessionId)) this.emit(sessionId, { type: 'suggestion', text: null });
   }
 
-  private async generateTitle(sessionId: string, current: ResolvedModel): Promise<void> {
+  /** `from`: how many of the person's first messages it reads (one for the first title, three when it is made again). */
+  private async generateTitle(sessionId: string, current: ResolvedModel, from = 1): Promise<void> {
     this.titling.add(sessionId);
     try {
       const { messages } = await this.deps.repo.branch(sessionId);
-      const firstUser = messages.find((m) => m.role === 'user' && m.kind === 'normal');
+      const asked = messages.filter((m) => m.role === 'user' && m.kind === 'normal').slice(0, from);
+      const firstUser = asked[0];
       if (!firstUser) return;
       const userText = messageText(firstUser.parts) || '(attachment)';
+      const prompt = from === 1 ? `First message:\n${userText.slice(0, 2000)}` : `The person's messages so far:\n\n${asked.map((m) => (messageText(m.parts) || '(attachment)').slice(0, 1200)).join('\n\n---\n\n')}`;
       const small = (await this.smallModel(current.info.ref)) ?? current;
       const row = await this.deps.repo.getRow(sessionId);
       const ask = async (model: ResolvedModel) => {
@@ -3959,7 +3980,7 @@ export class ChatService {
         if (!(await this.backgroundAllowed(row?.userId ?? null))) return '';
         return collectText(model, {
           system: [{ text: template('title', this.deps.promptOverrides()) }],
-          user: `First message:\n${userText.slice(0, 2000)}`,
+          user: prompt,
           maxOutputTokens: 400,
           // A short request that goes ahead of the queue; once it runs, 30 seconds is plenty.
           signal: AbortSignal.timeout(5 * 60_000),
@@ -3969,9 +3990,13 @@ export class ChatService {
       };
       // A failing small model falls back to the chat's model, then to the first words of the message.
       const generated = await ask(small).catch(() => (small === current ? '' : ask(current).catch(() => '')));
-      const title = sanitizeTitle(generated) || sanitizeTitle(userText.split(/\s+/).slice(0, 6).join(' '));
+      const title = sanitizeTitle(generated) || (from === 1 ? sanitizeTitle(userText.split(/\s+/).slice(0, 6).join(' ')) : '');
       if (!title) return;
-      const summary = await this.deps.repo.update(sessionId, { title });
+      // Renamed by the person meanwhile: their name stays.
+      const now = await this.deps.repo.getRow(sessionId);
+      if (!now || (from > 1 && now.title !== now.overrides[AUTO_TITLE_KEY])) return;
+      if (title === now.title) return;
+      const summary = await this.deps.repo.update(sessionId, { title, overrides: { ...now.overrides, [AUTO_TITLE_KEY]: title } });
       this.emit(sessionId, { type: 'title', title });
       void this.browserTool?.renamed(sessionId).catch(() => undefined);
       this.deps.sessionChanged(summary);
@@ -3984,6 +4009,8 @@ export class ChatService {
 }
 
 const CANCELLED = 'Cancelled before the tool ran.';
+/** The title Atelier gave a conversation, kept beside it: while the title is still that one, Atelier may improve it. */
+const AUTO_TITLE_KEY = 'autoTitle';
 
 /**
  * What the model reads when a call is refused. A deny rule is the person's or an administrator's decision, so the

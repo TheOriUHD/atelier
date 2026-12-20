@@ -555,6 +555,7 @@ const AssistantTurn = memo(function AssistantTurn({
               artifacts={artifacts}
               status={result?.isError ? 'failed' : running && !result ? 'writing' : 'done'}
               partialInput={toolInputs[item.ref.key]}
+              liveKey={item.ref.key}
             />
           );
         }
@@ -601,7 +602,7 @@ const AssistantTurn = memo(function AssistantTurn({
       </div>
       {!running && <ReactionPills sessionId={sessionId} messageId={final.id} reactions={reactions} />}
       {showActions && (
-        <Actions align="start">
+        <Actions align="start" shown={last && !running}>
           <CopyButton text={text} />
           <ReactButton sessionId={sessionId} messageId={final.id} reactions={reactions} />
           {secondOpinion && <SecondOpinion sessionId={sessionId} messageId={first.id} />}
@@ -617,13 +618,15 @@ const AssistantTurn = memo(function AssistantTurn({
   );
 }, sameTurn);
 
-function Actions({ children, align = 'end' }: { children: ReactNode; align?: 'start' | 'end' }) {
+/** `shown`: under the latest reply the actions stay in view, as in Claude and ChatGPT; older ones show them on hover. */
+function Actions({ children, align = 'end', shown = false }: { children: ReactNode; align?: 'start' | 'end'; shown?: boolean }) {
   return (
     <div
       className={cn(
         'flex h-6 items-center gap-0.5 text-fg-muted opacity-0 transition-opacity delay-100 duration-(--at-duration-snap) ease-snap group-focus-within/msg:opacity-100 group-hover/msg:opacity-100',
         // Touch screens have no hover: narrow ones always show them.
         'max-md:opacity-100',
+        shown && 'opacity-100',
         align === 'end' ? 'justify-end' : 'justify-start',
       )}
     >

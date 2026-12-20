@@ -18,7 +18,8 @@ import { useModels, useProviderType } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useUi } from '../../lib/ui-store.ts';
 import { inExtension } from '../../panel/link.ts';
-import { ArtifactPanel } from '../artifacts/artifact-panel.tsx';
+import { ArtifactPanel, LiveArtifactPanel } from '../artifacts/artifact-panel.tsx';
+import { partialField } from '../../lib/partial-json.ts';
 import { InteractionCard } from '../code/interaction-card.tsx';
 import { SelectionReply } from './selection-reply.tsx';
 import { LiveStatus } from '../code/live-status.tsx';
@@ -60,6 +61,7 @@ export function ChatPage() {
   // A connector's permission prompt or question keeps the run going.
   const streaming = session?.status === 'running' || session?.status === 'waiting';
   const artifact = useUi((s) => (s.artifact?.sessionId === sessionId ? s.artifact : null));
+  const liveArtifact = useUi((s) => (s.liveArtifact?.sessionId === sessionId ? s.liveArtifact : null));
   const sideChats = useSideChats(sessionId);
   const sidePanel = useSideChatPanel(sessionId);
   const temporary = !!session?.temporary;
@@ -76,7 +78,9 @@ export function ChatPage() {
   const files = useMemo(() => (root ? outputFiles(live.messages, root) : []), [live.messages, root]);
   const latestFiles = useMemo(() => (root && !streaming ? outputFiles(latestRun(live.messages), root) : []), [live.messages, root, streaming]);
   const [preview, setPreview] = useState<OutputFile | null>(null);
-  const working = live.todos.length > 0 || live.tasks.some((t) => t.status === 'running') || files.length > 0;
+  const sidePane = (!!artifact || !!liveArtifact) && !preview;
+  // A finished list of steps is nothing to look at beside a conversation: the panel stays while steps run, or for files.
+  const working = (streaming && live.todos.some((t) => t.status !== 'completed')) || live.tasks.some((t) => t.status === 'running') || files.length > 0;
   // Tools change files: previews and the folder's list follow each round of results.
   const toolRounds = live.messages.filter((m) => m.role === 'tool').length;
   useEffect(() => {
@@ -113,7 +117,7 @@ export function ChatPage() {
     <div className="relative flex min-h-0 flex-1">
       {/* The chat column keeps the space left of the artifact panel, with 8px gaps around the panel. */}
       {/* Narrow screens: the panel covers the column instead. */}
-      <div className={cn('flex min-w-0 flex-1 flex-col', artifact && !preview && 'mr-[calc(62%+16px)] max-md:invisible max-md:mr-0', preview && 'mr-[calc(50%+16px)] max-md:invisible max-md:mr-0')}>
+      <div className={cn('flex min-w-0 flex-1 flex-col', sidePane && 'mr-[calc(62%+16px)] max-md:invisible max-md:mr-0', preview && 'mr-[calc(50%+16px)] max-md:invisible max-md:mr-0')}>
         <FileDropZone onFiles={(files) => void attachments.add(files)}>
           {/* Leaving is all it takes: the page's subscription ends with `sessions.leave`, which deletes it. */}
           {/* The browser's side panel has its own bar (src/panel): its group in the tab strip names the chat. */}
@@ -170,6 +174,7 @@ export function ChatPage() {
             <Composer
               ref={composer}
               variant="reply"
+              suggestion={guest ? null : live.suggestion}
               draftKey={temporary ? undefined : draftKeys.session(sessionId)}
               temporary={temporary}
               connectors={guest ? undefined : connectors}
@@ -227,8 +232,11 @@ export function ChatPage() {
         </FileDropZone>
       </div>
       {artifact && !preview && <ArtifactPanel state={artifact} summary={live.artifacts[artifact.artifactId]} />}
+      {liveArtifact && !artifact && !preview && (
+        <LiveArtifactPanel title={liveArtifact.title} type={liveArtifact.type} content={partialField(live.toolInputs[liveArtifact.key], 'content') ?? ''} />
+      )}
       {preview && workspace && <FilePreview key={preview.path} workspace={workspace} file={preview} onClose={() => setPreview(null)} />}
-      {sidePanel.open && !artifact && !preview && <SideChatPanel chats={sideChats} panel={sidePanel} />}
+      {sidePanel.open && !sidePane && !preview && <SideChatPanel chats={sideChats} panel={sidePanel} />}
     </div>
     </WorkspaceRoot.Provider>
     </CoopContext.Provider>

@@ -301,6 +301,12 @@ if (existsSync(uiDir)) {
   app.get('/inline-visual.html', (c) =>
     c.html(inlinePage, 200, { 'Content-Security-Policy': artifactRuntimeCsp("'self'"), 'X-Content-Type-Options': 'nosniff' }),
   );
+  // Which interface this server serves, by the name of its main script. A page from an older build asks after the
+  // server restarts and offers a reload. Browsers keep more than one saved copy of the page (one for a reload, others
+  // for links and bookmarks), so the reload first has every saved copy of this site dropped.
+  const uiBuild = /assets\/(main-[\w-]+)\.js/.exec(index)?.[1] ?? null;
+  app.get('/api/ui-build', (c) => c.json({ build: uiBuild }, 200, { 'Cache-Control': 'no-store' }));
+  app.post('/api/clear-cache', (c) => c.body(null, 204, { 'Clear-Site-Data': '"cache"', 'Cache-Control': 'no-store' }));
   app.use('/assets/*', async (c, next) => {
     await next();
     c.header('Access-Control-Allow-Origin', '*');

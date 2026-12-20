@@ -164,7 +164,7 @@ function GenericActivity({ steps, turnSince }: { steps: ActivityStepView[]; turn
           ) : (
             <span className="truncate">
               {finished}
-              {failed > 0 && <span className="text-danger-text"> · {failed} failed</span>}
+              {failed > 0 && failed === tools.length && <span className="text-danger-text"> · failed</span>}
             </span>
           )}
         </Summary>

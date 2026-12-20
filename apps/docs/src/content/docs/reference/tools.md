@@ -452,9 +452,22 @@ Keeps the task list for this session, which the person watches while you work.
 ````
 
 <details>
-<summary>The description reads differently in 1 other setup</summary>
+<summary>The description reads differently in 2 other setups</summary>
 
 A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
+
+**Chat, full tier; Chat, max tier**
+
+````text wrap
+Keeps the task list for this session, which the person watches while you work.
+- Use it for work with three or more distinct steps, for several requests in one message, or for a plan that was just approved. Skip it for one small change or a question.
+- Send the whole list every time. Each item has `content` in the imperative ("Run the tests"), `activeForm` in the continuous form shown while it is under way ("Running the tests") and a `status`.
+- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, not in batches.
+- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one that describes the blocker.
+- Add follow-up items you discover, and remove items that are no longer needed.
+- List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.
+- In a conversation, skip it for a single artifact, a plan, an itinerary or any answer you write in one go: those need no list.
+````
 
 **Code, compact tier; Chat, compact tier**
 

@@ -17,6 +17,7 @@ function describe({ tier, mode, has }: DescribeContext): string {
     "- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one that describes the blocker.",
     '- Add follow-up items you discover, and remove items that are no longer needed.',
     '- List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.',
+    ...(mode === 'code' ? [] : ['- In a conversation, skip it for a single artifact, a plan, an itinerary or any answer you write in one go: those need no list.']),
     ...(mode === 'work' ? ['- Make the last item a check of the deliverable.'] : []),
   ].join('\n');
 }

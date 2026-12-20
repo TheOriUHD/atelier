@@ -1,9 +1,10 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { Atom, FileCode2, FileText, Globe, Image, Workflow, type LucideIcon } from 'lucide-react';
 import { artifactIdForPath, type ArtifactSummary, type ArtifactType, type ToolCallPart } from '@atelier/protocol';
 import { Icon, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { useUi } from '../../lib/ui-store.ts';
 import { partialField } from '../../lib/partial-json.ts';
+import { isNarrow } from '../../lib/narrow.ts';
 
 /** Each artifact type's name and glyph (cards here and on the Artifacts page). */
 export const ARTIFACT_TYPES: Record<ArtifactType, { label: string; icon: LucideIcon }> = {
@@ -19,6 +20,36 @@ export const ARTIFACT_TYPES: Record<ArtifactType, { label: string; icon: LucideI
 export const ArtifactPaneContext = createContext<{ shown: string | null; toggle(artifactId: string): void } | null>(null);
 
 /**
+ * Like Claude: an artifact opens beside the conversation as it is written (its source arriving), and the finished one
+ * takes its place. Only for calls seen writing here, not for ones loaded already done; not on narrow screens, where the
+ * panel would cover the conversation; and not again once the person closed it, or while they look at another artifact.
+ */
+function useFollowWriting({ sessionId, liveKey, status, title, type, started, artifactId }: {
+  sessionId: string;
+  liveKey: string | undefined;
+  status: 'writing' | 'done' | 'failed';
+  title: string;
+  type: string | undefined;
+  started: boolean;
+  artifactId: string | undefined;
+}) {
+  const sawWriting = useRef(false);
+  useEffect(() => {
+    if (!liveKey || isNarrow()) return;
+    const ui = useUi.getState();
+    if (status === 'writing') {
+      sawWriting.current = true;
+      if (started && !ui.artifact && ui.dismissedLive !== liveKey && ui.liveArtifact?.key !== liveKey) ui.showLiveArtifact({ sessionId, key: liveKey, title, type });
+      return;
+    }
+    if (!sawWriting.current) return;
+    if (status === 'done' && artifactId && ui.dismissedLive !== liveKey && (ui.liveArtifact?.key === liveKey || !ui.artifact)) ui.openArtifact(sessionId, artifactId);
+    else if (ui.liveArtifact?.key === liveKey) ui.closeArtifact();
+    sawWriting.current = false;
+  }, [liveKey, status, started, artifactId, sessionId, title, type]);
+}
+
+/**
  * Transcript card for an `artifact` tool call (design/components.md › ArtifactCard). The whole card
  * toggles the artifact panel; while the call is still running it shows "Writing…".
  */
@@ -28,6 +59,7 @@ export function ArtifactCard({
   artifacts,
   status,
   partialInput,
+  liveKey,
 }: {
   sessionId: string;
   call: ToolCallPart;
@@ -35,6 +67,8 @@ export function ArtifactCard({
   status: 'writing' | 'done' | 'failed';
   /** Tool-input JSON received so far, while the call streams. */
   partialInput: string | undefined;
+  /** The call's key in the live transcript: names it to the panel that shows it while it is written. */
+  liveKey?: string;
 }) {
   const input = (call.input ?? {}) as { identifier?: string; title?: string; type?: ArtifactType; file_path?: string };
   // Code's calls name a file, whose path is the artifact's identifier.
@@ -49,6 +83,7 @@ export function ArtifactCard({
   const toggle = (id: string) => (pane ? pane.toggle(id) : open ? closeArtifact() : openArtifact(sessionId, id));
   const title = artifact?.title ?? input.title ?? partialField(partialInput, 'title') ?? file?.split('/').at(-1) ?? 'Artifact';
   const type = ARTIFACT_TYPES[artifact?.type ?? input.type ?? 'code'] ?? ARTIFACT_TYPES.code;
+  useFollowWriting({ sessionId, liveKey: pane ? undefined : liveKey, status, title, type: artifact?.type ?? input.type ?? partialField(partialInput, 'type'), started: !!partialField(partialInput, 'content'), artifactId: artifact?.id });
 
   return (
     <button

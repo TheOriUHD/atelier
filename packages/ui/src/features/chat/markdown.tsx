@@ -108,7 +108,23 @@ function Code({ node, className }: ComponentProps<'code'> & ExtraProps) {
   const code = textOf(node).replace(/\n$/, '');
   if (language === 'math') return <MathTex tex={code} display />;
   if (language === 'mermaid') return <MermaidBlock source={code} streaming={streaming} />;
+  if (language === 'draft') return <DraftCard text={code} />;
   return <CodeBlock code={code} language={language} streaming={streaming} />;
+}
+
+/**
+ * Text the person will send or post themselves (a message, an email, a caption), fenced as `draft`: shown as what it is,
+ * a card to copy, not as code.
+ */
+function DraftCard({ text }: { text: string }) {
+  return (
+    <div className="not-prose overflow-hidden rounded-2xl border-[0.5px] border-line bg-fill-control">
+      <p className="whitespace-pre-wrap px-4 pt-3.5 pb-1 font-sans text-body text-fg">{text}</p>
+      <div className="flex items-center justify-end px-2 pb-2">
+        <CopyButton text={text} label="Copy" />
+      </div>
+    </div>
+  );
 }
 
 /**
