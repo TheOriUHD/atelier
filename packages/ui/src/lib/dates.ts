@@ -16,10 +16,12 @@ export function recentGroup(timestamp: number, now = Date.now()): string {
   return 'Older';
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const relativeLong = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const relativeNarrow = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
 
-/** "just now", "5 minutes ago", "yesterday", "3 weeks ago". */
-export function relativeTime(timestamp: number, now = Date.now()): string {
+/** "just now", "5 minutes ago", "yesterday", "3 weeks ago"; `narrow`: "5m ago" where the language has a short form. */
+export function relativeTime(timestamp: number, now = Date.now(), { narrow = false } = {}): string {
+  const relative = narrow ? relativeNarrow : relativeLong;
   const seconds = Math.round((timestamp - now) / 1000);
   const abs = Math.abs(seconds);
   if (abs < 45) return 'just now';

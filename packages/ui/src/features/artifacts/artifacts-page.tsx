@@ -100,18 +100,22 @@ function Chip({ pressed, onClick, children }: { pressed: boolean; onClick(): voi
   );
 }
 
+/** Where an artifact's conversation lives: a Code session's artifact opens in Code, not in the Chat layout. */
+export function artifactRoute(artifact: ArtifactListItem) {
+  return artifact.sessionMode === 'code' ? '/code/$sessionId' : artifact.sessionMode === 'work' ? '/work/$sessionId' : '/chat/$sessionId';
+}
+
 function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
   const openArtifact = useUi((s) => s.openArtifact);
   const type = ARTIFACT_TYPES[artifact.type];
   return (
     <Link
-      // Where its conversation lives: a Code session's artifact opens in Code, not in the Chat layout.
-      to={artifact.sessionMode === 'code' ? '/code/$sessionId' : artifact.sessionMode === 'work' ? '/work/$sessionId' : '/chat/$sessionId'}
+      to={artifactRoute(artifact)}
       params={{ sessionId: artifact.sessionId }}
       onClick={() => openArtifact(artifact.sessionId, artifact.id)}
       className="group flex flex-col rounded-2xl p-2 outline-none transition-colors duration-(--at-duration-fast) focus-ring hover:bg-fill-ghost-hover"
     >
-      <Thumbnail artifact={artifact} />
+      <ArtifactThumbnail artifact={artifact} />
       <span className="mt-2.5 flex min-w-0 items-center gap-1.5 px-1 text-body-strong text-fg">
         <Icon icon={type.icon} className="shrink-0 text-fg-muted" aria-label={type.label} />
         <span className="truncate">{artifact.title}</span>
@@ -128,7 +132,7 @@ function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
  * What the artifact looks like: pages and pictures drawn small (inert, so clicks and the keyboard go to the tile), text
  * as its first lines. Loaded once the tile scrolls into view, so a long list doesn't draw sixty pages at once.
  */
-function Thumbnail({ artifact }: { artifact: ArtifactListItem }) {
+export function ArtifactThumbnail({ artifact, className }: { artifact: ArtifactListItem; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -155,7 +159,7 @@ function Thumbnail({ artifact }: { artifact: ArtifactListItem }) {
       ref={box}
       aria-hidden
       inert
-      className="relative h-[150px] overflow-hidden rounded-xl bg-fill-ghost-hover inset-ring inset-ring-line"
+      className={cn('relative h-[150px] overflow-hidden rounded-xl bg-fill-ghost-hover inset-ring inset-ring-line', className)}
     >
       {content === undefined ? null : drawn ? (
         // Four times the tile's size, shrunk to a quarter: the page lays out as on a wide screen and fills the tile.

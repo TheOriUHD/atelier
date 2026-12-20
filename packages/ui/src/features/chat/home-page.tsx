@@ -1,6 +1,7 @@
 import { useUnifiedChat } from '../../lib/unified-chat.ts';
 import { useRef, useState } from 'react';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
 import { BriefcaseBusiness, ChevronDown, FolderClosed, Plus, X } from 'lucide-react';
 import type { Effort, WorkspaceSummary } from '@atelier/protocol';
 import {
@@ -15,7 +16,10 @@ import {
   MenuTrigger,
 } from '../../components/ui/index.ts';
 import { BrandMark } from '../../components/brand-mark.tsx';
-import { greeting } from '../../lib/dates.ts';
+import { greeting, relativeTime } from '../../lib/dates.ts';
+import { rpc } from '../../lib/rpc.ts';
+import { useUi } from '../../lib/ui-store.ts';
+import { ArtifactThumbnail, artifactRoute } from '../artifacts/artifacts-page.tsx';
 import { draftKeys } from '../../lib/drafts.ts';
 import {
   useAccount,
@@ -171,6 +175,9 @@ export function HomePage() {
               onPick={(prompt) => composer.current?.setText(prompt)}
             />
           )}
+          {!temporary && !folder && chats && chats.length >= STARTER_CHATS && (
+            <RecentArtifacts className="absolute inset-x-0 top-full mt-10 max-md:hidden" />
+          )}
         </div>
       </div>
     </FileDropZone>
@@ -219,5 +226,45 @@ function ProjectSelect({ value, onChange }: { value: string | null; onChange(id:
       </Menu>
       <ProjectDetailsDialog open={creating} onOpenChange={setCreating} />
     </>
+  );
+}
+
+/** Under the composer, as in Claude: the last three artifacts, drawn small, and a link to all of them. Nothing until there is one. */
+function RecentArtifacts({ className }: { className?: string }) {
+  const openArtifact = useUi((s) => s.openArtifact);
+  const { data } = useQuery({
+    queryKey: ['artifacts', 'recent'],
+    queryFn: () => rpc().call('artifacts.listAll', { limit: 3 }),
+    staleTime: 30_000,
+  });
+  const items = data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <section aria-label="Recent artifacts" className={className}>
+      <div className="mb-2 flex items-center justify-between px-1 text-caption text-fg-muted">
+        <span>Recent artifacts</span>
+        <Link to="/artifacts" className="rounded-sm outline-none focus-ring hover:text-fg">
+          View all
+        </Link>
+      </div>
+      <ul className="grid grid-cols-3 gap-3">
+        {items.map((a) => (
+          <li key={a.id}>
+            <Link
+              to={artifactRoute(a)}
+              params={{ sessionId: a.sessionId }}
+              onClick={() => openArtifact(a.sessionId, a.id)}
+              className="block rounded-xl outline-none focus-ring"
+            >
+              <ArtifactThumbnail artifact={a} className="h-[84px] transition-opacity duration-(--at-duration-fast) hover:opacity-80" />
+              <span className="mt-1.5 flex items-baseline gap-2 px-1 text-caption">
+                <span className="min-w-0 flex-1 truncate text-fg-secondary">{a.title}</span>
+                <span className="shrink-0 text-fg-muted">{relativeTime(a.updatedAt, Date.now(), { narrow: true })}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
