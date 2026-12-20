@@ -6,7 +6,7 @@ import { ArtifactRepo } from '../artifacts/artifact-repo.ts';
 import { createArtifactTool } from '../tools/artifact.ts';
 import { describeTool } from '../tools/types.ts';
 import type { ChatRequest, ProviderAdapter, StreamEvent } from '../providers/types.ts';
-import { BUSY_RETRY_DELAYS_MS, callWrittenAsText, EMPTY_REPLY_MESSAGE, NETWORK_RETRY_DELAYS_MS, retryWaitMs, runTurn } from './loop.ts';
+import { BUSY_RETRY_DELAYS_MS, callInsideText, callWrittenAsText, EMPTY_REPLY_MESSAGE, NETWORK_RETRY_DELAYS_MS, retryWaitMs, runTurn } from './loop.ts';
 
 const model: ModelInfo = {
   ref: 'fake/m',
@@ -486,5 +486,28 @@ describe('a call written out as the reply', () => {
       expect(seen).toHaveLength(2);
       expect(onOutputCut).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('a call written out inside a reply', () => {
+  const tools = [
+    { name: 'inline_visual', inputSchema: { type: 'object', properties: { title: { type: 'string' }, html: { type: 'string' }, description: { type: 'string' } }, required: ['title', 'html', 'description'] } },
+  ];
+  const visual = '{"title":"Sun angle","html":"<div style=\\"color:red\\">{curly} \\"quoted\\"</div>","description":"Drag the sun."}';
+
+  it('is made, with the prose before and after it kept around the call', () => {
+    const found = callInsideText([{ type: 'text', text: `Rayleigh scattering.\n\nTry moving the Sun toward the horizon below.\n\n functions.inline_visual ${visual}\n\nViolet is absorbed too.` }], tools);
+    expect(found?.parts.map((p) => p.type)).toEqual(['text', 'tool_call', 'text']);
+    expect(found?.parts[0]).toMatchObject({ text: 'Rayleigh scattering.\n\nTry moving the Sun toward the horizon below.' });
+    expect(found?.parts[1]).toMatchObject({ name: 'inline_visual', input: { title: 'Sun angle', html: '<div style="color:red">{curly} "quoted"</div>' } });
+    expect(found?.parts[2]).toMatchObject({ text: 'Violet is absorbed too.' });
+    expect(callInsideText([{ type: 'text', text: `Here it is:\nto=functions.inline_visual\n${visual}` }], tools)?.parts.map((p) => p.type)).toEqual(['text', 'tool_call']);
+  });
+
+  it('is left as text without the functions. form, for an unknown tool, or with input that does not fit', () => {
+    expect(callInsideText([{ type: 'text', text: `Call it like this: inline_visual ${visual}` }], tools)).toBeNull();
+    expect(callInsideText([{ type: 'text', text: `functions.delete_all ${visual}` }], tools)).toBeNull();
+    expect(callInsideText([{ type: 'text', text: 'functions.inline_visual {"title":"x"}' }], tools)).toBeNull();
+    expect(callInsideText([{ type: 'text', text: 'functions.inline_visual {"title":"x", "html": "<b>' }], tools)).toBeNull();
   });
 });

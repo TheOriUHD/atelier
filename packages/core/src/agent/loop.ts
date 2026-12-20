@@ -466,6 +466,16 @@ async function streamAssistantMessage(
       opts.emit({ type: 'part', messageId: message.id, index: recovered.index, part: structuredClone(recovered.call) });
     }
   }
+  // A call written out inside the reply (`functions.inline_visual {…}` between two paragraphs), as GPT models on the
+  // ChatGPT backend sometimes do: the person saw raw code instead of the visual. The prose stays, the call is made.
+  if (stopReason === 'end' && !error && !parts.some((p) => p.type === 'tool_call')) {
+    const inside = callInsideText(parts, availableTools);
+    if (inside) {
+      parts.splice(inside.index, 1, ...inside.parts);
+      stopReason = 'tool_use';
+      opts.emit({ type: 'message', message: { ...message, parts: structuredClone(parts) } });
+    }
+  }
 
   if (detachOnOverflow && error?.code === 'context_overflow' && parts.length === 0) {
     opts.live?.(message.id, null);
@@ -505,6 +515,65 @@ export function callWrittenAsText(
   const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema });
   if (validate && !validate(input)) return null;
   return { index, call: { type: 'tool_call', id: `call_${newId()}`, name: tool.name, input } };
+}
+
+/**
+ * A call written out inside a reply's text as `functions.Name {json}` on a line of its own, with prose around it. Only
+ * that explicit form counts, for a tool the session has and an input that passes its schema; the text before and after
+ * stays text, around the call.
+ */
+export function callInsideText(
+  parts: readonly Part[],
+  tools: readonly { name: string; description?: string; inputSchema: JsonSchema }[],
+): { index: number; parts: Part[] } | null {
+  for (let index = parts.length - 1; index >= 0; index--) {
+    const part = parts[index]!;
+    if (part.type !== 'text') continue;
+    const found = /(?:^|\n)[ \t]*(?:to=)?functions\.([A-Za-z_][\w.-]*)[ \t]*(?:<\|[^\n]*?\|>[ \t]*)*\n?[ \t]*(?=\{)/.exec(part.text);
+    if (!found) continue;
+    const tool = tools.find((t) => t.name === found[1]);
+    const start = found.index + found[0].length;
+    const end = jsonObjectEnd(part.text, start);
+    if (!tool || end < 0) return null;
+    let input: unknown;
+    try {
+      input = JSON.parse(part.text.slice(start, end));
+    } catch {
+      return null;
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema });
+    if (validate && !validate(input)) return null;
+    const before = part.text.slice(0, found.index).trimEnd();
+    const after = part.text.slice(end).trim();
+    return {
+      index,
+      parts: [
+        ...(before ? [{ ...part, text: before }] : []),
+        { type: 'tool_call', id: `call_${newId()}`, name: tool.name, input },
+        ...(after ? [{ ...part, text: after }] : []),
+      ],
+    };
+  }
+  return null;
+}
+
+/** Where the JSON object starting at `from` ends (just after its closing brace), or -1 when it doesn't. */
+function jsonObjectEnd(text: string, from: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return i + 1;
+  }
+  return -1;
 }
 
 async function executeToolCalls(
