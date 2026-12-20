@@ -1,11 +1,13 @@
 /** Pieces the Chat and Code session pages share: the header, following the stream, the context meter and the built-in commands. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import {
   ArrowDown,
   Box,
   ChevronDown,
   FoldVertical,
+  FolderMinus,
+  FolderPlus,
   Goal,
   Pencil,
   Pin,
@@ -24,6 +26,7 @@ import {
   MenuContent,
   MenuItem,
   MenuSeparator,
+  MenuSubmenu,
   MenuTrigger,
   ThinkingDots,
   cn,
@@ -35,7 +38,7 @@ import { RenameDialog } from '../../app/session-rows.tsx';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useSplitCell } from '../../lib/split-cell.tsx';
 import { isLocal } from '../auth/screen-lock.ts';
-import { usePrefs } from '../../lib/queries.ts';
+import { usePrefs, useProjects } from '../../lib/queries.ts';
 import { sessionNoun, sessionTitle } from '../../lib/sessions.ts';
 import { CoopButton } from '../coop/coop-button.tsx';
 import { useCoopView } from '../coop/coop.ts';
@@ -325,6 +328,13 @@ export function SessionHeader({
   const guest = coop.shared && !coop.isHost;
   const sidebarHidden = useSidebarHidden();
   const { prefs } = usePrefs();
+  const { data: projects } = useProjects();
+  const project = session?.projectId ? projects?.find((p) => p.id === session.projectId) : undefined;
+  const setProject = (projectId: string | null) =>
+    session &&
+    void rpc()
+      .call('sessions.update', { id: session.id, projectId })
+      .catch((error: unknown) => toast.error(describeError(error).message));
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -345,6 +355,18 @@ export function SessionHeader({
           <span className="shrink-0 text-footnote text-fg-muted">· {coop.hostName}</span>
         </span>
       )}
+      {session && !guest && session.mode === 'chat' && project && (
+        <>
+          <Link
+            to="/projects/$projectId"
+            params={{ projectId: project.id }}
+            className="app-no-drag flex h-7 max-w-48 min-w-0 items-center rounded-md px-2 text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover hover:text-fg"
+          >
+            <span className="truncate">{project.name}</span>
+          </Link>
+          <span aria-hidden className="-mx-1 text-body text-fg-muted">/</span>
+        </>
+      )}
       {session && !guest && (
         <Menu>
           <MenuTrigger className="app-no-drag flex h-7 max-w-[min(480px,60%)] min-w-0 items-center gap-1 rounded-md px-2 text-body text-fg outline-none focus-ring hover:bg-fill-ghost-hover data-popup-open:bg-fill-ghost-hover">
@@ -361,6 +383,20 @@ export function SessionHeader({
             <MenuItem icon={Pencil} onClick={() => setRenaming(true)}>
               Rename
             </MenuItem>
+            {session.mode === 'chat' && !!projects?.length && (
+              <MenuSubmenu label="Add to project" icon={FolderPlus}>
+                {projects.map((p) => (
+                  <MenuItem key={p.id} disabled={p.id === session.projectId} onClick={() => setProject(p.id)}>
+                    {p.name}
+                  </MenuItem>
+                ))}
+              </MenuSubmenu>
+            )}
+            {session.mode === 'chat' && session.projectId && (
+              <MenuItem icon={FolderMinus} onClick={() => setProject(null)}>
+                Remove from project
+              </MenuItem>
+            )}
             {!isLocal() && (
               <MenuItem
                 disabled={prefs?.remoteControl === false}
