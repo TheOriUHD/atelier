@@ -7,11 +7,12 @@ const run = (tools: string[]) => {
 };
 
 describe('answerShapeNote', () => {
-  it('rides on the fourth look-up, then every tenth', () => {
-    const notes = run(Array.from({ length: 24 }, () => 'WebSearch'));
+  it('rides on every look-up from the third on, so it is next to the answer', () => {
+    const notes = run(Array.from({ length: 6 }, () => 'WebSearch'));
     const at = notes.flatMap((n, i) => (n ? [i + 1] : []));
-    expect(at).toEqual([4, 14, 24]);
-    expect(notes[3]).toMatch(/verdict/);
+    expect(at).toEqual([3, 4, 5, 6]);
+    expect(notes[2]).toMatch(/verdict/);
+    expect(notes[2]).toMatch(/no headings/i);
   });
   it('stops once the turn changes something', () => {
     expect(run(['Read', 'Edit', 'Read', 'Read', 'Read', 'Read']).every((n) => n === null)).toBe(true);

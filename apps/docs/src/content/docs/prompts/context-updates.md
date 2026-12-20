@@ -153,7 +153,7 @@ The fourth look-up of a turn (a search, a page, a file read, a command) and ever
 Source: [`packages/core/prompts/notes/answer-shape.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/answer-shape.md)
 
 ````text wrap
-Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, about 250 words in all. No numbered sections, no table of everything you checked; offer the details as a project file in one line instead. Ignore this if they asked for a full write-up or you are changing files.
+Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, under 300 words in all. No headings, no tables and no estimates nobody asked for; offer the details in one line instead. Ignore this if they asked for a full write-up or you are changing files.
 ````
 
 ### `finish-continue`
