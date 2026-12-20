@@ -144,7 +144,7 @@ Video models you can use with GenerateVideo, the person's choice first:
 - fal/kling/v4/text-to-video (Kling 4.0): 3 to 30 seconds, usually 5; 720p/1080p; 16:9 or 9:16 or 1:1; silent; can start from an image; prompt in plain sentences
 </context-update>
 
-# Tools: 15, 21161 characters of JSON
+# Tools: 15, 21197 characters of JSON
 
 [
   {
@@ -538,7 +538,7 @@ Video models you can use with GenerateVideo, the person's choice first:
   },
   {
     "name": "ArtifactState",
-    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.",
     "inputSchema": {
       "type": "object",
       "properties": {

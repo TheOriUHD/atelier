@@ -1324,7 +1324,7 @@ Shows a file you wrote (page, SVG, Markdown, Mermaid, code) in a pane beside the
 ### Description
 
 ````text wrap
-Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.
+Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.
 ````
 
 <details>
@@ -1335,7 +1335,7 @@ A description depends on the prompt tier, the mode and which other tools the ses
 **Chat, full tier; Chat, max tier**
 
 ````text wrap
-Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.
+Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.
 ````
 
 </details>

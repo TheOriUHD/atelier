@@ -51,7 +51,7 @@ prompts or replies.
 | [`chat.full.audio`](/prompts/assembled/chat.full.audio.txt) | Chat with a sound model: GenerateAudio for speech, music and sound effects, and how to use it. | 44 KB |
 | [`code.full.audio`](/prompts/assembled/code.full.audio.txt) | Code with a sound model: GenerateAudio and SaveAudio. | 62 KB |
 | [`code.compact.audio`](/prompts/assembled/code.compact.audio.txt) | Code, compact tier, with a sound model: the shorter GenerateAudio schema. | 24 KB |
-| [`chat.full.decide`](/prompts/assembled/chat.full.decide.txt) | Chat with a decision model: the Decide tool, for sorting many texts at once. | 40 KB |
+| [`chat.full.decide`](/prompts/assembled/chat.full.decide.txt) | Chat with a decision model: the Decide tool, for sorting many texts at once. | 41 KB |
 | [`code.full.decide`](/prompts/assembled/code.full.decide.txt) | Code with a decision model: the Decide tool. | 58 KB |
 | [`code.compact.computer`](/prompts/assembled/code.compact.computer.txt) | Code, compact tier, with computer use on. | 26 KB |
 | [`code.compact.browser`](/prompts/assembled/code.compact.browser.txt) | Code, compact tier, with computer use on and Atelier for Chrome connected. | 31 KB |

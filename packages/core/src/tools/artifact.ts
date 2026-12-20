@@ -319,7 +319,7 @@ export function createArtifactStateTool(
     description: ({ tier }) =>
       tier === 'compact'
         ? `Returns what the person picked or entered in an artifact's page. \`artifact\` is ${what}.`
-        : `Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). \`artifact\` is ${what}. Use it when you need the selection before the person's next message; with their next message you are told it anyway.`,
+        : `Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). \`artifact\` is ${what}. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.`,
     compactExample: { artifact: opts.files ? '<path>' : '<identifier>' },
     inputSchema: {
       type: 'object',
@@ -336,7 +336,7 @@ export function createArtifactStateTool(
       const entry = repo.state(row.id);
       if (!entry)
         return textOutput(
-          `"${row.title}" hasn't reported any state. Either its page doesn't report (add \`window.parent.postMessage({ type: 'atelier-state', state: … }, '*')\` on every change, and once at the start), or the person hasn't opened it since Atelier started.`,
+          `"${row.title}" hasn't reported any state: its page doesn't report what the person sets, or they haven't opened it since Atelier started. This tool only returns what a page reports; it can't show how a page looks, so asking again won't tell you more. If the page should remember choices, have it call \`window.parent.postMessage({ type: 'atelier-state', state: … }, '*')\` on every change and once at the start.`,
         );
       repo.markStateSeen(row.id);
       return textOutput(

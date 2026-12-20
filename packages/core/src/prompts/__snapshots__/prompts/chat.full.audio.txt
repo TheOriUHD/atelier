@@ -150,7 +150,7 @@ Sound models you can use with GenerateAudio, and what each makes:
 - eleven/music_v2_5 (Eleven Music): music; 3 to 600 seconds, usually 30; sings lyrics, or instrumental
 </context-update>
 
-# Tools: 15, 22116 characters of JSON
+# Tools: 15, 22152 characters of JSON
 
 [
   {
@@ -544,7 +544,7 @@ Sound models you can use with GenerateAudio, and what each makes:
   },
   {
     "name": "ArtifactState",
-    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.",
     "inputSchema": {
       "type": "object",
       "properties": {

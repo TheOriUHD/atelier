@@ -157,7 +157,7 @@ Recent commit subjects:
 Plan mode is on. Until the person approves a plan, only investigate: reading and searching work, and so do sub-agents, while edits and shell commands are blocked. When you understand the task, present the plan with ExitPlanMode, and don't ask whether the plan is fine. Settle open questions with AskUser first.
 </context-update>
 
-# Tools: 22, 28638 characters of JSON
+# Tools: 22, 28674 characters of JSON
 
 [
   {
@@ -766,7 +766,7 @@ Plan mode is on. Until the person approves a plan, only investigate: reading and
   },
   {
     "name": "ArtifactState",
-    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.",
     "inputSchema": {
       "type": "object",
       "properties": {

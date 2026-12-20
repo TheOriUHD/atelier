@@ -144,7 +144,7 @@ Image models you can use with GenerateImage, the person's choice first:
 - comfy/sdxl (SDXL): prompt in comma-separated tags, takes a negative prompt, can change images
 </context-update>
 
-# Tools: 15, 22414 characters of JSON
+# Tools: 15, 22450 characters of JSON
 
 [
   {
@@ -538,7 +538,7 @@ Image models you can use with GenerateImage, the person's choice first:
   },
   {
     "name": "ArtifactState",
-    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.",
     "inputSchema": {
       "type": "object",
       "properties": {

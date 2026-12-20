@@ -3302,7 +3302,7 @@ Shows a file from the workspace in the Artifact pane beside the conversation, so
 ### ArtifactState
 
 ````text
-Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway.
+Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is the `file_path` it was shown with. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.
 ````
 
 ````json

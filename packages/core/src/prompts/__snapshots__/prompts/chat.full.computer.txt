@@ -183,7 +183,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 28, 35667 characters of JSON
+# Tools: 28, 35703 characters of JSON
 
 [
   {
@@ -1024,7 +1024,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
   },
   {
     "name": "ArtifactState",
-    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway.",
+    "description": "Returns what the person has picked or entered in an artifact's page, as the page last reported it (see the artifact tool for how a page reports). `artifact` is its `identifier`. Use it when you need the selection before the person's next message; with their next message you are told it anyway. It doesn't show how the page looks.",
     "inputSchema": {
       "type": "object",
       "properties": {
