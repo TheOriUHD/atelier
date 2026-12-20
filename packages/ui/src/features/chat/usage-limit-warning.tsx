@@ -15,7 +15,7 @@ export function UsageLimitWarning({ warning, className }: { warning: LimitWarnin
   return (
     <div
       role="status"
-      className={cn('mx-auto mb-2 flex w-full items-center gap-2 rounded-lg bg-warning-subtle py-1 pr-1 pl-2.5 text-footnote text-warning-text', className ?? 'max-w-(--at-layout-composer-width-chat)')}
+      className={cn('mx-auto mb-2 flex w-full items-center gap-2 rounded-lg bg-warning-subtle py-1 pr-1 pl-2.5 text-footnote text-warning-text', className ?? 'max-w-(--at-transcript-max)')}
     >
       <Icon icon={TriangleAlert} className="shrink-0" />
       <span className="min-w-0 flex-1">{warning.message}</span>

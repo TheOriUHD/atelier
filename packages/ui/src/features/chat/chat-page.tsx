@@ -163,7 +163,7 @@ export function ChatPage() {
                 composer.current?.focus();
               }} />
           </div>
-          <div className="pr-6 pb-2 pl-8 max-md:px-4">
+          <div className="composer-dock pr-6 pb-2 pl-8 max-md:px-4">
             <PlanLimitWarning provider={providerType} providerId={model?.providerId} busy={streaming} />
             <UsageLimitWarning warning={live.limitWarning} />
             <CoopBanner coop={coop} live={live} />

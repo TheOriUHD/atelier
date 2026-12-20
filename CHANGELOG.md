@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **A wider message box, and the conversation goes behind it.** In chats and the Code view the message box is now as wide as the conversation (your transcript width setting). The conversation scrolls behind it and is cut off cleanly, with no fade, where the box's top corners stop curving.
 - **Replies no longer wait 10 seconds for a connector that is down.** Each reply waited up to 10 seconds for connectors still connecting, and a connector that had failed was tried again at every reply, so one that hung cost 10 seconds every time. Only a connector's first connection is waited for now; one that failed is tried again in the background.
 - **Auto mode runs connector tools that only read.** A connector call its server marks read-only (GitHub's file and repository lookups, for example) no longer asks in Auto mode; the others go to Auto's reviewer instead of to you. Your own ask and deny rules still come first, and a co-op guest's calls still go to the host.
 - **Chats always work in Auto mode.** Chats have no mode picker any more; only the Code view has modes.
