@@ -181,8 +181,10 @@
   animation: none;
 }
 
-/* A display formula wider than the column scrolls inside itself, never the whole page. */
+/* A display formula wider than the column scrolls inside itself, never the whole page. Its wrapper gives it room for
+   limits and fractions and the column's gap spaces it from the text, so KaTeX's own 1em margins would only add a hole. */
 .atelier-prose .katex-display {
+  margin: 0;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;

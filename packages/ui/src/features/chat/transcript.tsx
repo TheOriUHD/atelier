@@ -1,4 +1,4 @@
-import { memo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, memo, useContext, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, FileText, History, Pencil, Repeat, RotateCcw } from 'lucide-react';
 import { messageText, unescapeTags, type ArtifactSummary, type ImageProgress, type Message, type ModelInfo, type Notice, type Part, type RunPhase, type SessionStatus } from '@atelier/protocol';
 import { Badge, Button, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ThinkingDots, cn, toast } from '../../components/ui/index.ts';
@@ -42,6 +42,9 @@ import { partialField } from '../../lib/partial-json.ts';
 
 /** How a run of tool calls (and the thinking between them) is shown: Chat summarizes it, Code shows a card per call. */
 export type ActivityView = ComponentType<{ steps: ActivityStepView[]; live?: boolean; turnSince?: number }>;
+
+/** What goes under a finished reply after its own parts: the files it made, in a chat that has a folder (Claude's file cards). */
+export const ReplyFiles = createContext<((messages: readonly Message[]) => ReactNode) | null>(null);
 
 /**
  * The conversation column. Layout per design/components.md › Transcript. `footer` ends the column (Code puts the
@@ -510,6 +513,7 @@ const AssistantTurn = memo(function AssistantTurn({
   // Waiting for the person (a permission prompt) is still part of the run, which is always the last turn.
   const sessionRunning = status === 'running' || status === 'waiting';
   const running = sessionRunning && last;
+  const replyFiles = useContext(ReplyFiles);
   // The model reads Atelier's tags in quoted material escaped (docs/PROMPTS.md §1.7); people see and copy the original.
   const text = unescapeTags(messages.map((m) => messageText(m.parts)).filter(Boolean).join('\n\n'));
   const model = models?.find((m) => m.ref === final.model);
@@ -604,6 +608,7 @@ const AssistantTurn = memo(function AssistantTurn({
         ))}
         </StreamingInputs.Provider>
         {placeholder && running && items.length === 0 && <Waiting label="Thinking" phase={phase} />}
+        {!running && replyFiles?.(messages)}
       </div>
       {!running && <ReactionPills sessionId={sessionId} messageId={final.id} reactions={reactions} />}
       {showActions && (

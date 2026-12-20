@@ -6,7 +6,7 @@ import { FolderBadge } from '../code/workspace-picker.tsx';
 import { WorkspaceRoot } from '../code/tool-cards.tsx';
 import { OutputFiles } from '../work/file-cards.tsx';
 import { FilePreview } from '../work/file-preview.tsx';
-import { latestRun, openAction, outputFiles, saveFile, type OutputFile } from '../work/output-files.ts';
+import { openAction, outputFiles, saveFile, type OutputFile } from '../work/output-files.ts';
 import { TaskPanel } from '../work/work-page.tsx';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { isCoopMirror } from '@atelier/protocol';
@@ -31,7 +31,8 @@ import { ModelPicker } from './model-picker.tsx';
 import { PlanLimitWarning } from './plan-usage.tsx';
 import { ContextButton } from '../code/context-popover.tsx';
 import { GoalBar, ScrollToBottom, SessionHeader, clearCommand, goalCommand, loopCommand, modelCommand, useFollowScroll } from './session-view.tsx';
-import { Transcript } from './transcript.tsx';
+import { ReplyFiles, Transcript } from './transcript.tsx';
+import type { Message } from '@atelier/protocol';
 import { useSessionConnectors } from './connector-switches.ts';
 import { useSessionImageModel } from './image-model.ts';
 import { useSessionResearch } from './research.ts';
@@ -74,11 +75,11 @@ export function ChatPage() {
   const workspace = unified ? workspaces?.find((w) => w.id === session?.workspaceId) : undefined;
   const root = workspace?.root ?? null;
   const files = useMemo(() => (root ? outputFiles(live.messages, root) : []), [live.messages, root]);
-  const latestFiles = useMemo(() => (root && !streaming ? outputFiles(latestRun(live.messages), root) : []), [live.messages, root, streaming]);
   const [preview, setPreview] = useState<OutputFile | null>(null);
   const sidePane = !!artifact && !preview;
-  // A finished list of steps is nothing to look at beside a conversation: the panel stays while steps run, or for files.
-  const working = (streaming && live.todos.some((t) => t.status !== 'completed')) || live.tasks.some((t) => t.status === 'running') || files.length > 0;
+  // A finished list of steps is nothing to look at beside a conversation: the panel shows while steps or background
+  // tasks run. Files show as cards under the reply that made them.
+  const working = (streaming && live.todos.some((t) => t.status !== 'completed')) || live.tasks.some((t) => t.status === 'running');
   // Tools change files: previews and the folder's list follow each round of results.
   const toolRounds = live.messages.filter((m) => m.role === 'tool').length;
   useEffect(() => {
@@ -91,6 +92,15 @@ export function ChatPage() {
       setPreview(file);
     } else void saveFile(workspace, file);
   };
+  const opener = useRef(openFile);
+  opener.current = openFile;
+  const replyFiles = useMemo(() => {
+    if (!workspace || !root) return null;
+    return (messages: readonly Message[]) => {
+      const made = outputFiles(messages, root);
+      return made.length ? <OutputFiles files={made} workspace={workspace} onOpen={(file) => opener.current(file)} /> : null;
+    };
+  }, [workspace, root]);
   const panel = (className: string) =>
     unified && workspace && working && <TaskPanel className={className} sessionId={sessionId} messages={live.messages} todos={live.todos} tasks={live.tasks} running={streaming} files={files} workspace={workspace} onOpen={openFile} quietProgress />;
 
@@ -141,19 +151,21 @@ export function ChatPage() {
                 </div>
               ) : (
                 <ComposerImages.Provider value={imageReference}>
-                  <Transcript
-                    sessionId={sessionId}
-                    live={live}
-                    status={<LiveStatus sessionId={sessionId} withActivity plain />}
-                    outbox={sending.actions}
-                    footer={
-                      unified
-                        ? !live.pending && workspace && latestFiles.length > 0 && <OutputFiles files={latestFiles} workspace={workspace} onOpen={openFile} />
-                        : temporary || guest
+                  <ReplyFiles.Provider value={replyFiles}>
+                    <Transcript
+                      sessionId={sessionId}
+                      live={live}
+                      status={<LiveStatus sessionId={sessionId} withActivity plain />}
+                      outbox={sending.actions}
+                      footer={
+                        unified
                           ? undefined
-                          : <CoworkOffer sessionId={sessionId} messages={live.messages} running={streaming || live.outbox.length > 0} />
-                    }
-                  />
+                          : temporary || guest
+                            ? undefined
+                            : <CoworkOffer sessionId={sessionId} messages={live.messages} running={streaming || live.outbox.length > 0} />
+                      }
+                    />
+                  </ReplyFiles.Provider>
                 </ComposerImages.Provider>
               )}
               {/* Narrow windows: the progress goes under the conversation instead of beside it. */}
