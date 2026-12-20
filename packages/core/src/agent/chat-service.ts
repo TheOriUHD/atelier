@@ -3644,7 +3644,8 @@ export class ChatService {
       this.deps.artifacts.markStateSeen(entry.artifactId);
       if (!found) continue;
       const report = renderArtifactState(found.summary.title, entry, found.summary.version, (this.deps.now?.() ?? new Date()).getTime());
-      await this.addContextMessage(run.sessionId, renderNote('notes/artifact-state', { report }, this.deps.promptOverrides(), run.tools.map((t) => t.name)));
+      // Hidden like the lead-in note: it is for the model, and the transcript showed it as a muted line in the middle of a reply.
+      await this.addContextMessage(run.sessionId, { type: 'context', text: renderNote('notes/artifact-state', { report }, this.deps.promptOverrides(), run.tools.map((t) => t.name)), notice: { kind: 'nudge' } });
     }
   }
 
