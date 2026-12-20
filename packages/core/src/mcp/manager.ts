@@ -99,6 +99,8 @@ interface Server {
   retry?: NodeJS.Timeout;
   failures: number;
   /** When the last connect started (ms), so asking again doesn't hammer a server that is down. */
+  /** Whether a connection attempt has finished, either way: after that a run no longer waits for this server. */
+  settled?: boolean;
   attemptedAt?: number;
   /** Resolved credentials, masked wherever the server's output, errors or logs go. */
   secrets: string[];
@@ -244,13 +246,23 @@ export class McpManager extends EventEmitter<{ changed: [McpServerStatus[]] }> {
     return this.statusOf(server);
   }
 
-  /** The tools of every ready server (except those switched `off` for the session), after waiting a little for servers still connecting. */
+  /**
+   * The tools of every ready server (except those switched `off` for the session). A run waits a little only for
+   * servers connecting for the first time; one that failed before is tried again in the background, so a connector
+   * that is down doesn't hold up every reply.
+   */
   async tools(off: readonly string[] = []): Promise<Tool[]> {
     const servers = [...this.servers.values()].filter((s) => !off.includes(s.name));
-    let timer: NodeJS.Timeout | undefined;
-    const waited = new Promise((resolve) => (timer = setTimeout(resolve, FIRST_USE_WAIT_MS)));
-    await Promise.race([Promise.all(servers.map((s) => this.ensure(s))), waited]);
-    clearTimeout(timer);
+    const first = servers.flatMap((s) => {
+      const attempt = this.ensure(s);
+      return s.settled ? [] : [attempt];
+    });
+    if (first.length) {
+      let timer: NodeJS.Timeout | undefined;
+      const waited = new Promise((resolve) => (timer = setTimeout(resolve, FIRST_USE_WAIT_MS)));
+      await Promise.race([Promise.all(first), waited]);
+      clearTimeout(timer);
+    }
     const seen = new Set<string>();
     return servers.flatMap((server) => (server.state === 'ready' ? this.toolsOf(server, seen) : []));
   }
@@ -416,7 +428,10 @@ export class McpManager extends EventEmitter<{ changed: [McpServerStatus[]] }> {
       },
       (error: unknown) => this.failed(server, this.connectFailure(server, error), error instanceof SignInNeeded || !!server.auth?.signedOut),
     );
-    server.connecting = run.finally(() => (server.connecting = null));
+    server.connecting = run.finally(() => {
+      server.connecting = null;
+      server.settled = true;
+    });
     return server.connecting;
   }
 

@@ -170,11 +170,13 @@ export function decide(call: ToolCall, ctx: PermissionContext): Decision {
   // instructions have the agent ask about first (AskUser); a rule above still decides when someone wants it asked about.
   if (call.name === 'Browser') return { behavior: 'allow', reason: ['read', 'find', 'screenshot', 'tabs'].includes(String(call.input.action)) ? 'It only reads the page.' : 'It works in a tab of Atelier’s own.' };
 
-  // A connector describes its own tools: a read-only hint lets a call into plan mode but never skips the prompt,
-  // and its paths are the server's, not the workspace's.
+  // A connector describes its own tools, and its paths are the server's, not the workspace's. Outside Auto a read-only
+  // hint lets a call into plan mode but never skips the prompt; in Auto a call the connector says only reads just runs,
+  // and the rest go to the reviewer, as other tools do.
   const connector = call.name.startsWith('mcp__');
   // The host's connectors reach the host's own accounts: in a guest's turn the host approves each call, Auto or not.
   if (connector && ctx.guest) return { behavior: 'ask', reason: `${call.name} uses one of the host’s connectors in a guest’s turn: the host approves that.` };
+  if (connector && auto && ctx.isReadOnly(call.name)) return { behavior: 'allow', reason: 'Auto mode: the connector says this only reads.' };
   const outside = connector ? null : outsideRoots(call, ctx);
   if (outside) {
     // A guest's turn stays in the session's folder: anything elsewhere on the host's computer is the host's to allow.
@@ -253,12 +255,13 @@ function planRefusal(offers: (tool: string) => boolean): string {
 
 /**
  * For sessions without a workspace (Chat): their own tools only touch the app's data or read the web, so only
- * connector (`mcp__…`) tools are gated, by the `mcp__` rules among `rules`.
+ * connector (`mcp__…`) tools are gated, by the `mcp__` rules among `rules`. Chats work in Auto mode: a connector call
+ * that only reads runs, the reviewer looks at the rest, and the person's rules still decide first.
  */
 export function connectorContext(rules: RuleSet, home: string): PermissionContext {
   const connector = (list: string[]) => list.filter((r) => r.startsWith('mcp__'));
   return {
-    mode: 'default',
+    mode: 'auto',
     rules: { allow: connector(rules.allow), ask: connector(rules.ask), deny: connector(rules.deny) },
     cwd: home,
     home,

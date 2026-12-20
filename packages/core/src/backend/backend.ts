@@ -355,8 +355,8 @@ const COMPUTER_CALL_MS = 5 * 60_000;
 /** One Atelier for Chrome call there: a page that loads slowly, or a screenshot of a big one. */
 const BROWSER_CALL_MS = 2 * 60_000;
 
-/** A merged chat has no plan to approve (ExitPlanMode is Code's): Plan, an admin's default made for Code, asks instead. */
-export const workingMode = (mode: PermissionMode, mergedChat: boolean): PermissionMode => (!mergedChat ? mode : mode === 'plan' ? 'default' : mode === 'planAuto' ? 'auto' : mode);
+/** A chat always works in Auto mode: there is no mode to pick there (Code has them), whatever the session or the admin's default says. */
+export const workingMode = (mode: PermissionMode, mergedChat: boolean): PermissionMode => (mergedChat ? 'auto' : mode);
 
 export async function createBackend(platform: Platform): Promise<Backend> {
   const db = openDatabase(join(platform.dataDir, 'atelier.db'));

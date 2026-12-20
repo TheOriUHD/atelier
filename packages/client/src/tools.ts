@@ -66,6 +66,17 @@ export function backgroundSummary(completed: number, running: number): string {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
 
+/** Names connectors are known by, where capitalizing the first letter isn't how they are written. */
+const CONNECTOR_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', notion: 'Notion', linear: 'Linear', gmail: 'Gmail', google_drive: 'Google Drive', slack: 'Slack', figma: 'Figma', youtube: 'YouTube', openai: 'OpenAI', hubspot: 'HubSpot' };
+
+/** A connector (MCP server) as a sentence names it: `github` → GitHub, `my_docs` → My docs. */
+export function connectorName(server: string): string {
+  const known = CONNECTOR_NAMES[server.toLowerCase()];
+  if (known) return known;
+  const words = server.replace(/[_-]+/g, ' ').trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : server;
+}
+
 /**
  * What a run of tool calls did, in a line: "Ran 34 commands, read app.ts", "Created 2 files, ran 5 commands". Phrases
  * come in the order their tools were first used.
@@ -79,8 +90,20 @@ export function activitySummary(calls: readonly Pick<ToolCallPart, 'name' | 'inp
 export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'input'>[], root: string | null): string[] {
   const groups = new Map<string, Pick<ToolCallPart, 'name' | 'input'>[]>();
   for (const call of calls) {
-    const group =
-      call.name === 'Glob' ? 'Grep' : call.name === 'MemoryView' ? 'MemorySearch' : call.name === 'MemoryUpdate' ? `MemoryUpdate:${str(asRecord(call.input).op)}` : call.name;
+    const connector = call.name.startsWith('mcp__') ? call.name.split('__')[1] : undefined;
+    // The browser only looking at a page reads it, as WebFetch does: one count for both.
+    const reading = call.name === 'Browser' && ['read', 'find', 'screenshot', 'tabs'].includes(str(asRecord(call.input).action));
+    const group = connector
+      ? `mcp:${connector}`
+      : reading
+        ? 'WebFetch'
+        : call.name === 'Glob'
+        ? 'Grep'
+        : call.name === 'MemoryView'
+          ? 'MemorySearch'
+          : call.name === 'MemoryUpdate'
+            ? `MemoryUpdate:${str(asRecord(call.input).op)}`
+            : call.name;
     groups.set(group, [...(groups.get(group) ?? []), call]);
   }
   const file = (call: Pick<ToolCallPart, 'input'>) => {
@@ -177,7 +200,21 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return plural(n, 'made an artifact', 'made # artifacts');
       case 'Preview':
         return plural(n, 'opened a page', 'opened # pages');
+      case 'ToolSearch':
+        return 'looked up tools';
+      case 'Skill':
+        return n === 1 && str(asRecord(list[0]!.input).skill) ? `used the ${str(asRecord(list[0]!.input).skill)} skill` : plural(n, 'used a skill', 'used # skills');
+      case 'GenerateVideo':
+        return plural(n, 'made a video', 'made # videos');
+      case 'GenerateAudio':
+        return plural(n, 'made a sound', 'made # sounds');
+      case 'Decide':
+        return plural(n, 'made a decision', 'made # decisions');
+      case 'ExitPlanMode':
+        return 'presented a plan';
       default:
+        // A connector's tools, by the connector: "used GitHub 3 times".
+        if (name.startsWith('mcp:')) return plural(n, `used ${connectorName(name.slice(4))}`, `used ${connectorName(name.slice(4))} # times`);
         return `used ${name}`;
     }
   });

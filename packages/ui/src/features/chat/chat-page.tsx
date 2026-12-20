@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { PermissionMode } from '@atelier/protocol';
 import { useUnifiedChat } from '../../lib/unified-chat.ts';
 import { keys, useWorkspaces } from '../../lib/queries.ts';
 import { FolderBadge } from '../code/workspace-picker.tsx';
 import { WorkspaceRoot } from '../code/tool-cards.tsx';
-import { CHAT_MODES, chatMode, PermissionModePicker, useEffectiveMode } from '../code/permission-mode.tsx';
 import { OutputFiles } from '../work/file-cards.tsx';
 import { FilePreview } from '../work/file-preview.tsx';
 import { latestRun, openAction, outputFiles, saveFile, type OutputFile } from '../work/output-files.ts';
@@ -78,8 +76,6 @@ export function ChatPage() {
   const files = useMemo(() => (root ? outputFiles(live.messages, root) : []), [live.messages, root]);
   const latestFiles = useMemo(() => (root && !streaming ? outputFiles(latestRun(live.messages), root) : []), [live.messages, root, streaming]);
   const [preview, setPreview] = useState<OutputFile | null>(null);
-  const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
-  const mode = useEffectiveMode(pickedMode ?? session?.permissionMode ?? null);
   const working = live.todos.length > 0 || live.tasks.some((t) => t.status === 'running') || files.length > 0;
   // Tools change files: previews and the folder's list follow each round of results.
   const toolRounds = live.messages.filter((m) => m.role === 'tool').length;
@@ -92,13 +88,6 @@ export function ChatPage() {
       useUi.getState().closeArtifact();
       setPreview(file);
     } else void saveFile(workspace, file);
-  };
-  const setMode = (next: PermissionMode) => {
-    setPickedMode(next);
-    void rpc()
-      .call('sessions.update', { id: sessionId, permissionMode: next })
-      .catch((e: unknown) => toast.error(describeError(e).message))
-      .finally(() => setPickedMode((m) => (m === next ? null : m)));
   };
   const panel = (className: string) =>
     unified && workspace && working && <TaskPanel className={className} sessionId={sessionId} messages={live.messages} todos={live.todos} tasks={live.tasks} running={streaming} files={files} workspace={workspace} onOpen={openFile} quietProgress />;
@@ -213,7 +202,6 @@ export function ChatPage() {
               onSubmit={sending.send}
               onStop={sending.stop}
               footerCenter={temporary ? 'Deleted when you leave · AI can make mistakes.' : 'AI can make mistakes.'}
-              footerStart={unified && !guest ? <PermissionModePicker value={chatMode(mode)} onChange={setMode} modes={CHAT_MODES} hint={false} /> : undefined}
               footerEnd={
                 <>
                   <ContextButton sessionId={sessionId} busy={streaming} provider={providerType} providerId={model?.providerId} simple note={coopContextNote(coop, guestModel, live.context?.used)} />

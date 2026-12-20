@@ -1,6 +1,6 @@
 /**
  * Atelier in the browser's side panel (Atelier for Chrome, Atelier for Firefox): the app's own chat (ChatPage, its
- * composer with + , the permission mode, model and effort, dictation) next to the page, about the tab in front.
+ * composer with + , model and effort, dictation) next to the page, about the tab in front.
  *
  * Each tab keeps its own chat: the extension's worker remembers which (`panelChats` in its session storage) and shares
  * that tab with the chat, so the Browser tool reads and acts in it. The first message in a tab starts its chat; Recent
@@ -20,7 +20,7 @@ import {
   useRouterState,
 } from '@tanstack/react-router';
 import { Check, Ellipsis, ExternalLink, History, LogIn, MessageSquarePlus, Settings, X } from 'lucide-react';
-import { panelNote, type Effort, type PermissionMode } from '@atelier/protocol';
+import { panelNote, type Effort } from '@atelier/protocol';
 import { Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner, cn } from '../components/ui/index.ts';
 import { BrandMark } from '../components/brand-mark.tsx';
 import { useAppearance } from '../lib/appearance.ts';
@@ -40,7 +40,6 @@ import { useNewResearch } from '../features/chat/research.ts';
 import { useStartSession } from '../features/chat/start-session.ts';
 import { useAttachments } from '../features/chat/use-attachments.ts';
 import { NewSessionContextButton } from '../features/code/context-popover.tsx';
-import { CHAT_MODES, chatMode, PermissionModePicker, useEffectiveMode } from '../features/code/permission-mode.tsx';
 import { extensionApi, panelLink, type ExtensionTab, type LinkState } from './link.ts';
 
 // ---------------------------------------------------------------- the tab and its chat
@@ -280,14 +279,12 @@ function RecentSessions({ current, onPick, onClose }: { current: string | null; 
   );
 }
 
-/** A new chat for the tab: the composer at the bottom, with the permission mode, the model and its effort. */
+/** A new chat for the tab: the composer at the bottom, with the model and its effort. */
 function PanelHome() {
   const { data: models } = useModels();
   const defaultModel = useDefaultModel('chat');
   const [modelRef, setModelRef] = useState<string | null>(null);
   const [effort, setEffort] = useState<Effort | null>(null);
-  const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
-  const mode = useEffectiveMode(pickedMode);
   const [pickingModel, setPickingModel] = useState(false);
   const attachments = useAttachments(draftKeys.newChat);
   const { sending, start } = useStartSession(attachments);
@@ -305,7 +302,8 @@ function PanelHome() {
         mode: 'chat',
         model: model.ref,
         effort,
-        permissionMode: chatMode(mode),
+        // Chats always work in Auto mode.
+        permissionMode: 'auto',
         ...(connectors.off.length ? { connectorsOff: [...connectors.off] } : {}),
         ...(research?.on ? { research: true } : {}),
         ...(imageModel?.ref ? { imageModel: imageModel.ref } : {}),
@@ -332,7 +330,6 @@ function PanelHome() {
           streaming={sending}
           commands={[modelCommand(() => setPickingModel(true))]}
           onSubmit={send}
-          footerStart={<PermissionModePicker value={chatMode(mode)} onChange={setPickedMode} modes={CHAT_MODES} hint={false} />}
           footerEnd={
             <>
               {model && <NewSessionContextButton limit={model.contextLength} provider={providerType} providerId={model.providerId} />}

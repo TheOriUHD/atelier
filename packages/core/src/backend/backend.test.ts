@@ -2215,10 +2215,11 @@ describe('who reads a blob', () => {
 });
 
 describe('a merged chat’s permission mode', () => {
-  it('asks where Plan would leave it unable to change anything, and keeps every other mode', () => {
-    expect(workingMode('plan', true)).toBe('default');
-    expect(workingMode('plan', false)).toBe('plan');
-    for (const mode of ['auto', 'default', 'acceptEdits', 'bypassPermissions'] as const) expect(workingMode(mode, true)).toBe(mode);
+  it('is always Auto, whatever was picked; Code keeps its mode', () => {
+    for (const mode of ['plan', 'planAuto', 'auto', 'default', 'acceptEdits', 'bypassPermissions'] as const) {
+      expect(workingMode(mode, true)).toBe('auto');
+      expect(workingMode(mode, false)).toBe(mode);
+    }
   });
 });
 
