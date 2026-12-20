@@ -8,7 +8,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Link2, MoreHorizontal, UserPlus, Users } from 'lucide-react';
-import { participantUserId, type CoopSettings, type CoopState, type ModelsChoice, type Participant, type SessionSummary } from '@atelier/protocol';
+import {
+  participantUserId,
+  type CoopSettings,
+  type CoopState,
+  type ModelsChoice,
+  type Participant,
+  type SessionSummary,
+} from '@atelier/protocol';
 import {
   Button,
   Checkbox,
@@ -30,13 +37,24 @@ import {
   toast,
 } from '../../components/ui/index.ts';
 import { popupScrollClass } from '../../components/ui/styles.ts';
+import type { IconSize } from '../../components/ui/icon.tsx';
 import { MODE_HOME } from '../../app/navigation.ts';
 import { useAppInfo, useModels } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { ModelMenu } from '../chat/model-picker.tsx';
 import { Avatar, AvatarStack } from './avatar.tsx';
 import { Tracks } from './coop-tracks.tsx';
-import { expiresIn, possessive, reportError, sharedUseLine, useCoopActions, useCoopPanelRequest, useCoopView, useNow, type CoopView } from './coop.ts';
+import {
+  expiresIn,
+  possessive,
+  reportError,
+  sharedUseLine,
+  useCoopActions,
+  useCoopPanelRequest,
+  useCoopView,
+  useNow,
+  type CoopView,
+} from './coop.ts';
 
 const fail = (e: unknown): void => void toast.error(describeError(e).message);
 
@@ -50,7 +68,15 @@ const ROLE_OPTIONS = [
 const MAX_OTHERS = 3;
 
 /** The header's Co-op button: two people while it's off, the people's avatars with their online dots while it's on. */
-export function CoopButton({ session, className }: { session: SessionSummary; className?: string }) {
+export function CoopButton({
+  session,
+  className,
+  iconSize = 'sm',
+}: {
+  session: SessionSummary;
+  className?: string;
+  iconSize?: IconSize;
+}) {
   const coop = useCoopView();
   const [open, setOpen] = useState(false);
   const knocking = coop.isHost ? (coop.state?.knocking ?? []) : [];
@@ -80,13 +106,35 @@ export function CoopButton({ session, className }: { session: SessionSummary; cl
           }
         >
           <AvatarStack people={coop.people} />
-          {knocking.length > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-warning ring-2 ring-bg" />}
+          {knocking.length > 0 && (
+            <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-warning ring-2 ring-bg" />
+          )}
         </PopoverTrigger>
       ) : (
-        <PopoverTrigger render={<IconButton icon={Users} label={label} size="sm" className={cn('app-no-drag text-fg-secondary', className)} />} />
+        <PopoverTrigger
+          render={
+            <IconButton
+              icon={Users}
+              label={label}
+              size="sm"
+              iconSize={iconSize}
+              className={cn('app-no-drag text-fg-secondary', className)}
+            />
+          }
+        />
       )}
-      <PopoverContent align="end" aria-label="Co-op" className={cn('flex w-[min(344px,calc(100vw-32px))] flex-col gap-4 p-3.5', popupScrollClass)}>
-        {!coop.shared ? <StartPanel session={session} /> : coop.isHost ? <HostPanel session={session} coop={coop} /> : <GuestPanel session={session} coop={coop} />}
+      <PopoverContent
+        align="end"
+        aria-label="Co-op"
+        className={cn('flex w-[min(344px,calc(100vw-32px))] flex-col gap-4 p-3.5', popupScrollClass)}
+      >
+        {!coop.shared ? (
+          <StartPanel session={session} />
+        ) : coop.isHost ? (
+          <HostPanel session={session} coop={coop} />
+        ) : (
+          <GuestPanel session={session} coop={coop} />
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -140,7 +188,9 @@ function StartPanel({ session }: { session: SessionSummary }) {
       await actions.start();
       const { url } = await actions.invite();
       await navigator.clipboard.writeText(url);
-      toast.success('Invite link copied', { description: 'Anyone with it can ask to join for 24 hours. You let each one in.' });
+      toast.success('Invite link copied', {
+        description: 'Anyone with it can ask to join for 24 hours. You let each one in.',
+      });
     } catch (e) {
       fail(e);
     } finally {
@@ -192,7 +242,17 @@ function StartPanel({ session }: { session: SessionSummary }) {
 }
 
 /** Teammates on this server, to add with one part for all of them. */
-function TeammatePicker({ sessionId, taken, room, onDone }: { sessionId: string; taken: readonly string[]; room: number; onDone(): void }) {
+function TeammatePicker({
+  sessionId,
+  taken,
+  room,
+  onDone,
+}: {
+  sessionId: string;
+  taken: readonly string[];
+  room: number;
+  onDone(): void;
+}) {
   const actions = useCoopActions(sessionId);
   const directory = useQuery({ queryKey: ['coop', 'directory'], queryFn: () => rpc().call('coop.directory', {}) });
   const [picked, setPicked] = useState<string[]>([]);
@@ -211,11 +271,16 @@ function TeammatePicker({ sessionId, taken, room, onDone }: { sessionId: string;
           {people.map((p) => {
             const checked = picked.includes(p.userId);
             return (
-              <li key={p.userId} className={cn('flex h-9 items-center gap-2.5 rounded-lg px-1.5', !checked && full && 'opacity-40')}>
+              <li
+                key={p.userId}
+                className={cn('flex h-9 items-center gap-2.5 rounded-lg px-1.5', !checked && full && 'opacity-40')}
+              >
                 <Checkbox
                   checked={checked}
                   disabled={!checked && full}
-                  onCheckedChange={(on) => setPicked((list) => (on ? [...list, p.userId] : list.filter((id) => id !== p.userId)))}
+                  onCheckedChange={(on) =>
+                    setPicked((list) => (on ? [...list, p.userId] : list.filter((id) => id !== p.userId)))
+                  }
                   aria-label={p.name}
                 />
                 <Avatar name={p.name} avatar={p.avatar} />
@@ -261,7 +326,9 @@ function whereItRuns(coop: CoopView): string {
   const viaServer = coop.state?.via === 'server';
   if (coop.isHost) return viaServer || coop.state?.hostedOn === 'server' ? 'On this server' : 'Runs on this computer';
   if (viaServer) return `Hosted by ${coop.hostName}`;
-  return coop.state?.hostedOn === 'server' ? `Runs on ${possessive(coop.hostName)} server` : `Runs on ${possessive(coop.hostName)} computer`;
+  return coop.state?.hostedOn === 'server'
+    ? `Runs on ${possessive(coop.hostName)} server`
+    : `Runs on ${possessive(coop.hostName)} computer`;
 }
 
 function HostPanel({ session, coop }: { session: SessionSummary; coop: CoopView }) {
@@ -277,11 +344,18 @@ function HostPanel({ session, coop }: { session: SessionSummary; coop: CoopView 
   return (
     <>
       <Heading meta={whereItRuns(coop)}>Co-op</Heading>
-      {state?.knocking.map((knock) => <Knock key={knock.id} knock={knock} onAnswer={(allow) => actions.admit(knock.id, allow).catch(fail)} />)}
+      {state?.knocking.map((knock) => (
+        <Knock key={knock.id} knock={knock} onAnswer={(allow) => actions.admit(knock.id, allow).catch(fail)} />
+      ))}
       {links && <Invite sessionId={session.id} invite={state?.invite ?? null} full={room <= 0} />}
       {!relay &&
         (picking ? (
-          <TeammatePicker sessionId={session.id} taken={others.flatMap((p) => participantUserId(p.id) ?? [])} room={room} onDone={() => setPicking(false)} />
+          <TeammatePicker
+            sessionId={session.id}
+            taken={others.flatMap((p) => participantUserId(p.id) ?? [])}
+            room={room}
+            onDone={() => setPicking(false)}
+          />
         ) : (
           <Button leadingIcon={UserPlus} className="self-start" disabled={room <= 0} onClick={() => setPicking(true)}>
             Invite a teammate
@@ -291,12 +365,21 @@ function HostPanel({ session, coop }: { session: SessionSummary; coop: CoopView 
         <SectionLabel>People</SectionLabel>
         <ul className="flex flex-col">
           {coop.people.map((p) => (
-            <PersonRow key={p.id} person={p} me={p.id === coop.me} hostControls={p.role !== 'host' ? { sessionId: session.id } : undefined} />
+            <PersonRow
+              key={p.id}
+              person={p}
+              me={p.id === coop.me}
+              hostControls={p.role !== 'host' ? { sessionId: session.id } : undefined}
+            />
           ))}
         </ul>
         {others.length === 0 && (
           <p className="text-footnote text-fg-muted">
-            {relay ? 'Nobody has joined yet. Send the link to whoever you want to work with.' : links ? 'Nobody else is here yet. Add a teammate, or send the link to someone elsewhere.' : 'Nobody else is here yet.'}
+            {relay
+              ? 'Nobody has joined yet. Send the link to whoever you want to work with.'
+              : links
+                ? 'Nobody else is here yet. Add a teammate, or send the link to someone elsewhere.'
+                : 'Nobody else is here yet.'}
           </p>
         )}
       </section>
@@ -328,7 +411,15 @@ function HostPanel({ session, coop }: { session: SessionSummary; coop: CoopView 
  * The invite link: anyone who has it can ask to join for 24 hours, and the host lets each one in. Copying makes one when
  * none is open; a new one replaces it (the old one stops working).
  */
-function Invite({ sessionId, invite, full }: { sessionId: string; invite: { url: string; expiresAt: number } | null; full: boolean }) {
+function Invite({
+  sessionId,
+  invite,
+  full,
+}: {
+  sessionId: string;
+  invite: { url: string; expiresAt: number } | null;
+  full: boolean;
+}) {
   const actions = useCoopActions(sessionId);
   const [made, setMade] = useState<{ url: string; expiresAt: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -357,15 +448,31 @@ function Invite({ sessionId, invite, full }: { sessionId: string; invite: { url:
   if (full) return <p className="text-footnote text-fg-muted">The session is full: four people at most.</p>;
   return (
     <div className="flex flex-col gap-1.5">
-      <Button variant="primary" leadingIcon={copied ? Check : Link2} loading={busy} className="self-start" onClick={() => void copy(false)}>
+      <Button
+        variant="primary"
+        leadingIcon={copied ? Check : Link2}
+        loading={busy}
+        className="self-start"
+        onClick={() => void copy(false)}
+      >
         {copied ? 'Copied' : 'Copy invite link'}
       </Button>
       <p className="flex flex-wrap items-center gap-x-1.5 text-footnote text-fg-muted">
-        <span>{link ? expiresIn(link.expiresAt, now) : 'Anyone with the link can ask to join for 24 h. You let each one in.'}</span>
+        <span>
+          {link
+            ? expiresIn(link.expiresAt, now)
+            : 'Anyone with the link can ask to join for 24 h. You let each one in.'}
+        </span>
         {link && (
           <>
             <span aria-hidden>·</span>
-            <button type="button" disabled={busy} title="The old link stops working" onClick={() => void copy(true)} className="rounded-xs text-interactive-text outline-none focus-ring hover:underline disabled:opacity-40">
+            <button
+              type="button"
+              disabled={busy}
+              title="The old link stops working"
+              onClick={() => void copy(true)}
+              className="rounded-xs text-interactive-text outline-none focus-ring hover:underline disabled:opacity-40"
+            >
               Make a new link
             </button>
           </>
@@ -376,26 +483,50 @@ function Invite({ sessionId, invite, full }: { sessionId: string; invite: { url:
 }
 
 /** "Ben wants to join" with the fingerprint both sides see, and Let in / Decline. */
-function Knock({ knock, onAnswer }: { knock: CoopState['knocking'][number]; onAnswer(allow: boolean): Promise<unknown> }) {
+function Knock({
+  knock,
+  onAnswer,
+}: {
+  knock: CoopState['knocking'][number];
+  onAnswer(allow: boolean): Promise<unknown>;
+}) {
   const [busy, setBusy] = useState<boolean | null>(null);
   const answer = (allow: boolean) => {
     setBusy(allow);
     void onAnswer(allow).finally(() => setBusy(null));
   };
   return (
-    <section aria-label={`${knock.name} wants to join`} className="flex flex-col gap-2 rounded-xl bg-fill-ghost-hover p-3">
+    <section
+      aria-label={`${knock.name} wants to join`}
+      className="flex flex-col gap-2 rounded-xl bg-fill-ghost-hover p-3"
+    >
       <p className="text-body text-fg">
         <span className="font-medium">{knock.name}</span> wants to join
       </p>
       <p aria-label={`Fingerprint: ${knock.fingerprint.join(' ')}`} className="text-[24px]/[32px] tracking-[0.2em]">
         {knock.fingerprint.join(' ')}
       </p>
-      <p className="text-footnote text-fg-muted">The same four emoji show on {possessive(knock.name)} screen. Compare them, over a call or a chat, before you let them in.</p>
+      <p className="text-footnote text-fg-muted">
+        The same four emoji show on {possessive(knock.name)} screen. Compare them, over a call or a chat, before you let
+        them in.
+      </p>
       <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" loading={busy === false} disabled={busy !== null} onClick={() => answer(false)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={busy === false}
+          disabled={busy !== null}
+          onClick={() => answer(false)}
+        >
           Decline
         </Button>
-        <Button size="sm" variant="primary" loading={busy === true} disabled={busy !== null} onClick={() => answer(true)}>
+        <Button
+          size="sm"
+          variant="primary"
+          loading={busy === true}
+          disabled={busy !== null}
+          onClick={() => answer(true)}
+        >
           Let in
         </Button>
       </div>
@@ -404,9 +535,23 @@ function Knock({ knock, onAnswer }: { knock: CoopState['knocking'][number]; onAn
 }
 
 /** One person: avatar with online dot, name, their part. The host can change a guest's part, trust or remove them. */
-function PersonRow({ person, me, hostControls }: { person: Participant; me: boolean; hostControls?: { sessionId: string } }) {
+function PersonRow({
+  person,
+  me,
+  hostControls,
+}: {
+  person: Participant;
+  me: boolean;
+  hostControls?: { sessionId: string };
+}) {
   const guest = person.role !== 'host';
-  const note = !person.online ? 'Away' : guest && person.trusted ? 'Trusted with approvals' : guest && person.models === 'own' ? 'Answers with their own models' : null;
+  const note = !person.online
+    ? 'Away'
+    : guest && person.trusted
+      ? 'Trusted with approvals'
+      : guest && person.models === 'own'
+        ? 'Answers with their own models'
+        : null;
   return (
     <li className="flex min-h-9 items-center gap-2.5 py-1">
       <Avatar name={person.name} avatar={person.avatar} online={person.online} />
@@ -417,7 +562,11 @@ function PersonRow({ person, me, hostControls }: { person: Participant; me: bool
         </span>
         {note && <span className="truncate text-footnote text-fg-muted">{note}</span>}
       </span>
-      {hostControls ? <GuestControls sessionId={hostControls.sessionId} person={person} /> : <span className="shrink-0 text-footnote text-fg-muted">{ROLE_LABEL[person.role]}</span>}
+      {hostControls ? (
+        <GuestControls sessionId={hostControls.sessionId} person={person} />
+      ) : (
+        <span className="shrink-0 text-footnote text-fg-muted">{ROLE_LABEL[person.role]}</span>
+      )}
     </li>
   );
 }
@@ -429,9 +578,23 @@ function GuestControls({ sessionId, person }: { sessionId: string; person: Parti
   const role = person.role === 'viewer' ? 'viewer' : 'editor';
   return (
     <span className="flex shrink-0 items-center gap-0.5">
-      <Select aria-label={`What ${person.name} can do`} options={ROLE_OPTIONS} value={role} onValueChange={(next) => void actions.participant(person.id, { role: next }).catch(fail)} />
+      <Select
+        aria-label={`What ${person.name} can do`}
+        options={ROLE_OPTIONS}
+        value={role}
+        onValueChange={(next) => void actions.participant(person.id, { role: next }).catch(fail)}
+      />
       <Menu>
-        <MenuTrigger render={<IconButton icon={MoreHorizontal} label={`More for ${person.name}`} size="sm" className="text-fg-secondary" />} />
+        <MenuTrigger
+          render={
+            <IconButton
+              icon={MoreHorizontal}
+              label={`More for ${person.name}`}
+              size="sm"
+              className="text-fg-secondary"
+            />
+          }
+        />
         <MenuContent align="end" className="w-72">
           <MenuCheckboxItem
             checked={person.trusted}
@@ -460,10 +623,20 @@ function GuestControls({ sessionId, person }: { sessionId: string; person: Parti
 }
 
 /** The host's settings for the session: sharing their models (with caps), copies, and guests' own models. */
-function HostSettings({ settings, onChange }: { settings: CoopSettings; onChange(patch: Partial<CoopSettings>): void }) {
+function HostSettings({
+  settings,
+  onChange,
+}: {
+  settings: CoopSettings;
+  onChange(patch: Partial<CoopSettings>): void;
+}) {
   return (
     <section aria-label="Settings" className="flex flex-col gap-3 border-t border-line pt-3">
-      <SettingSwitch label="Guests can use my models" checked={settings.shareModels} onChange={(shareModels) => onChange({ shareModels })}>
+      <SettingSwitch
+        label="Guests can use my models"
+        checked={settings.shareModels}
+        onChange={(shareModels) => onChange({ shareModels })}
+      >
         {settings.shareModels && (
           <div className="flex flex-col gap-1.5 pt-1">
             <CapField
@@ -474,7 +647,13 @@ function HostSettings({ settings, onChange }: { settings: CoopSettings; onChange
               integer
               onChange={(sharedRequestsPerDay) => onChange({ sharedRequestsPerDay })}
             />
-            <CapField label="Dollars a day per guest" before="Up to $" after="a day each" value={settings.sharedSpendPerDayUsd} onChange={(sharedSpendPerDayUsd) => onChange({ sharedSpendPerDayUsd })} />
+            <CapField
+              label="Dollars a day per guest"
+              before="Up to $"
+              after="a day each"
+              value={settings.sharedSpendPerDayUsd}
+              onChange={(sharedSpendPerDayUsd) => onChange({ sharedSpendPerDayUsd })}
+            />
             <p className="text-footnote text-fg-muted">Leave a field empty for no cap.</p>
           </div>
         )}
@@ -492,7 +671,11 @@ function HostSettings({ settings, onChange }: { settings: CoopSettings; onChange
           onChange={(on) => onChange({ guestActions: on ? 'auto' : 'ask' })}
         />
       )}
-      <SettingSwitch label="Guests keep a copy when co-op ends" checked={settings.guestsKeepCopy} onChange={(guestsKeepCopy) => onChange({ guestsKeepCopy })} />
+      <SettingSwitch
+        label="Guests keep a copy when co-op ends"
+        checked={settings.guestsKeepCopy}
+        onChange={(guestsKeepCopy) => onChange({ guestsKeepCopy })}
+      />
       <SettingSwitch
         label="Guests’ own models read what the session reads"
         description="A guest who answers with their own model sends it the conversation and the files Atelier reads here."
@@ -503,7 +686,21 @@ function HostSettings({ settings, onChange }: { settings: CoopSettings; onChange
   );
 }
 
-function SettingSwitch({ label, description, checked, disabled, onChange, children }: { label: string; description?: string; checked: boolean; disabled?: boolean; onChange(checked: boolean): void; children?: ReactNode }) {
+function SettingSwitch({
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+  children,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange(checked: boolean): void;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex flex-col">
       <div className="flex items-start justify-between gap-3">
@@ -519,7 +716,21 @@ function SettingSwitch({ label, description, checked, disabled, onChange, childr
 }
 
 /** "Up to [50] requests a day each": empty is no cap. Saved when it loses focus or on Enter. */
-function CapField({ label, before, after, value, integer = false, onChange }: { label: string; before: string; after: string; value: number | null; integer?: boolean; onChange(value: number | null): void }) {
+function CapField({
+  label,
+  before,
+  after,
+  value,
+  integer = false,
+  onChange,
+}: {
+  label: string;
+  before: string;
+  after: string;
+  value: number | null;
+  integer?: boolean;
+  onChange(value: number | null): void;
+}) {
   const shown = value === null ? '' : integer ? String(value) : value.toFixed(2).replace(/\.00$/, '');
   const [text, setText] = useState(shown);
   const [editing, setEditing] = useState(false);
@@ -531,7 +742,11 @@ function CapField({ label, before, after, value, integer = false, onChange }: { 
     if (trimmed === '') return onChange(null);
     const n = Number(trimmed);
     if (!Number.isFinite(n) || n <= 0 || (integer && !Number.isInteger(n))) {
-      toast.error(integer ? 'Enter a whole number of requests, or leave it empty.' : 'Enter an amount in dollars, or leave it empty.');
+      toast.error(
+        integer
+          ? 'Enter a whole number of requests, or leave it empty.'
+          : 'Enter an amount in dollars, or leave it empty.',
+      );
       return;
     }
     onChange(integer ? n : Math.round(n * 100) / 100);
@@ -573,12 +788,17 @@ function GuestPanel({ session, coop }: { session: SessionSummary; coop: CoopView
     <>
       <Heading meta={coop.ended ? undefined : whereItRuns(coop)}>Co-op</Heading>
       {coop.ended ? (
-        <p className="text-body text-fg-secondary">Co-op ended. {state?.settings.guestsKeepCopy ? 'Your copy of the conversation is in your sidebar.' : ''}</p>
+        <p className="text-body text-fg-secondary">
+          Co-op ended. {state?.settings.guestsKeepCopy ? 'Your copy of the conversation is in your sidebar.' : ''}
+        </p>
       ) : (
         <>
           {coop.hostAway && (
             <p className="text-body text-fg-secondary">
-              {state?.hostedOn === 'server' ? `${possessive(coop.hostName)} server can’t be reached right now.` : `${possessive(coop.hostName)} computer is asleep or offline.`} The session continues when it’s back.
+              {state?.hostedOn === 'server'
+                ? `${possessive(coop.hostName)} server can’t be reached right now.`
+                : `${possessive(coop.hostName)} computer is asleep or offline.`}{' '}
+              The session continues when it’s back.
             </p>
           )}
           <section aria-label="People" className="flex flex-col gap-1.5">
@@ -594,7 +814,12 @@ function GuestPanel({ session, coop }: { session: SessionSummary; coop: CoopView
           ) : (
             state && (
               <>
-                <GuestModels sessionId={session.id} state={state} hostName={coop.hostName} me={coop.people.find((p) => p.id === coop.me)} />
+                <GuestModels
+                  sessionId={session.id}
+                  state={state}
+                  hostName={coop.hostName}
+                  me={coop.people.find((p) => p.id === coop.me)}
+                />
                 <Navigator sessionId={session.id} coop={coop} />
                 {session.mode === 'code' && <Tracks sessionId={session.id} coop={coop} />}
                 {/* On a server a guest's own connectors come with their account; across computers they lend them. */}
@@ -613,7 +838,11 @@ function GuestPanel({ session, coop }: { session: SessionSummary; coop: CoopView
         open={leaving}
         onOpenChange={setLeaving}
         title={`Leave ${possessive(coop.hostName)} session?`}
-        description={state?.settings.guestsKeepCopy ? 'You keep a copy of the conversation in your sidebar.' : 'The session goes from your sidebar. You need a new invite to come back.'}
+        description={
+          state?.settings.guestsKeepCopy
+            ? 'You keep a copy of the conversation in your sidebar.'
+            : 'The session goes from your sidebar. You need a new invite to come back.'
+        }
         confirmLabel="Leave"
         onConfirm={() => actions.leave().then(() => void navigate({ to: MODE_HOME[session.mode] }), fail)}
       />
@@ -634,13 +863,21 @@ function Navigator({ sessionId, coop }: { sessionId: string; coop: CoopView }) {
     <div className="flex flex-col gap-1.5">
       <SettingSwitch
         label="Review edits with my model (navigator)"
-        description={other ? `${other} reviews the edits now.` : 'Your model looks over each edit in the others’ turns and notes what seems off. It counts as your use.'}
+        description={
+          other
+            ? `${other} reviews the edits now.`
+            : 'Your model looks over each edit in the others’ turns and notes what seems off. It counts as your use.'
+        }
         checked={mine}
         disabled={!!other}
         onChange={(on) => void actions.navigate(on).catch((e: unknown) => reportError(sessionId, e))}
       />
       {other && coop.isHost && (
-        <button type="button" onClick={() => void actions.settings({ navigator: null }).catch(fail)} className="self-start rounded-xs text-footnote text-interactive-text outline-none focus-ring hover:underline">
+        <button
+          type="button"
+          onClick={() => void actions.settings({ navigator: null }).catch(fail)}
+          className="self-start rounded-xs text-footnote text-interactive-text outline-none focus-ring hover:underline"
+        >
           Turn off {possessive(other)} reviews
         </button>
       )}
@@ -660,7 +897,11 @@ function LendConnectors({ sessionId, lending }: { sessionId: string; lending: bo
   return (
     <SettingSwitch
       label="Use my connectors in my turns"
-      description={info?.surface === 'web' ? 'Your own connectors on your server. Each call asks you first.' : 'Each call asks you first. They run on this computer.'}
+      description={
+        info?.surface === 'web'
+          ? 'Your own connectors on your server. Each call asks you first.'
+          : 'Each call asks you first. They run on this computer.'
+      }
       checked={on}
       onChange={(next) => {
         setPending(next);
@@ -678,13 +919,24 @@ function LendConnectors({ sessionId, lending }: { sessionId: string; lending: bo
  * "Answer my messages with": the host's models (while the host shares them; the turn uses the session's model) or the
  * guest's own, with the model from their own list.
  */
-function GuestModels({ sessionId, state, hostName, me }: { sessionId: string; state: CoopState; hostName: string; me: Participant | undefined }) {
+function GuestModels({
+  sessionId,
+  state,
+  hostName,
+  me,
+}: {
+  sessionId: string;
+  state: CoopState;
+  hostName: string;
+  me: Participant | undefined;
+}) {
   const actions = useCoopActions(sessionId);
   const { data: models } = useModels();
   const shared = state.settings.shareModels;
   const choice: ModelsChoice = me?.models === 'host' && shared ? 'host' : 'own';
   const own = choice === 'own' ? models?.find((m) => m.ref === me?.model) : undefined;
-  const choose = (models: ModelsChoice, model: string | null) => void actions.models(models, model).catch((e: unknown) => reportError(sessionId, e));
+  const choose = (models: ModelsChoice, model: string | null) =>
+    void actions.models(models, model).catch((e: unknown) => reportError(sessionId, e));
   const items = [
     ...(shared ? [{ value: 'host' as const, label: `${possessive(hostName)} models` }] : []),
     { value: 'own' as const, label: 'My models' },
@@ -694,20 +946,38 @@ function GuestModels({ sessionId, state, hostName, me }: { sessionId: string; st
     <section aria-label="Answer my messages with" className="flex flex-col gap-2 border-t border-line pt-3">
       <SectionLabel>Answer my messages with</SectionLabel>
       {items.length > 1 ? (
-        <SegmentedControl aria-label="Answer my messages with" size="sm" items={items} value={choice} onValueChange={(next) => choose(next, next === 'own' ? (me?.model ?? null) : null)} className="self-start" />
+        <SegmentedControl
+          aria-label="Answer my messages with"
+          size="sm"
+          items={items}
+          value={choice}
+          onValueChange={(next) => choose(next, next === 'own' ? (me?.model ?? null) : null)}
+          className="self-start"
+        />
       ) : (
         <p className="text-footnote text-fg-muted">{hostName} doesn’t share their models in this session.</p>
       )}
       {choice === 'host' ? (
-        <p className="text-footnote text-fg-muted">{use ? `${hostName} pays for these: ${use}.` : `The session’s model answers. ${hostName} pays for it.`}</p>
+        <p className="text-footnote text-fg-muted">
+          {use ? `${hostName} pays for these: ${use}.` : `The session’s model answers. ${hostName} pays for it.`}
+        </p>
       ) : (
         <div className="flex flex-col gap-1">
           {/* Greyed out while the host hasn't agreed: such a turn would end in an error. */}
-          <ModelMenu value={own?.ref ?? null} label={own?.displayName ?? 'Choose a model'} aria-label="My model" align="start" disabled={!state.settings.allowGuestModels} onChange={(ref) => ref && choose('own', ref)} />
+          <ModelMenu
+            value={own?.ref ?? null}
+            label={own?.displayName ?? 'Choose a model'}
+            aria-label="My model"
+            align="start"
+            disabled={!state.settings.allowGuestModels}
+            onChange={(ref) => ref && choose('own', ref)}
+          />
           {state.settings.allowGuestModels ? (
             !own && <p className="text-footnote text-warning-text">Choose a model to answer your messages.</p>
           ) : (
-            <p className="text-footnote text-fg-muted">{hostName} hasn’t agreed to send this session to guests’ own models.</p>
+            <p className="text-footnote text-fg-muted">
+              {hostName} hasn’t agreed to send this session to guests’ own models.
+            </p>
           )}
         </div>
       )}
