@@ -4140,12 +4140,18 @@ export const MAX_GOAL_ROUNDS = 25;
  */
 const MAX_FINISH_ROUNDS = 8;
 
-/** A reply whose last line announces something that should follow: "…here:", outside a code block. */
+/**
+ * A reply whose last line announces something that should follow, outside a code block: "…here:", or a sentence that
+ * points at something to look at or try "below" or "here" ("Try moving the Sun toward the horizon below.").
+ */
 export function endsOnLeadIn(text: string): boolean {
   const t = text.trimEnd();
   if ((t.match(/^```/gm)?.length ?? 0) % 2 === 1) return false;
   const line = t.slice(t.lastIndexOf('\n') + 1).replace(/[*_]+$/, '');
-  return /:$/.test(line) && !/^\s*(\||[-*+] |\d+\.)/.test(line) && !/\b\d{1,2}:$/.test(line);
+  if (/^\s*(\||[-*+] |\d+\.)/.test(line)) return false;
+  if (/:$/.test(line)) return !/\b\d{1,2}:$/.test(line);
+  const sentence = line.split(/(?<=[.!?])\s+/).at(-1) ?? '';
+  return /\b(below|here)[.!]$/i.test(sentence) && /\b(try|drag|move|slide|play|explore|see|watch|look|shows?|visual|diagram|slider|animation|interactive)\b/i.test(sentence);
 }
 
 /** How much of the conversation's end the goal check reads. */

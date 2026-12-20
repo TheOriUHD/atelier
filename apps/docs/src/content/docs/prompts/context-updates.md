@@ -41,7 +41,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`goal-set`](#goal-set) | The person set a goal with `/goal`. |
 | [`image-models`](#image-models) | A session with GenerateImage: the first turn, and when the image models it can use, or their order, change. |
 | [`instructions-nested`](#instructions-nested) | Code, and a chat working as a task: the first file tool call in or under a folder that has its own instruction file. Rides on a tool result. |
-| [`lead-in`](#lead-in) | A reply ended on a lead-in (its last line ends in a colon, outside a code block) with nothing after it, such as "Try moving the Sun here:" without the visual. Once a turn, hidden from the transcript, so the reply reads as one. |
+| [`lead-in`](#lead-in) | A reply ended by announcing something that is missing: its last line ends in a colon, or points at something to look at or try "below" or "here" ("Try moving the Sun toward the horizon below.") without the visual. Once a turn, hidden from the transcript, so the reply reads as one. |
 | [`loop-tick`](#loop-tick) | Code, and a chat working as a task: a /loop sends its prompt again. |
 | [`many-compactions`](#many-compactions) | Sessions with Write: after the third compaction summary of a session and every fifth after that; suggests keeping notes in a Markdown file. |
 | [`message-interrupt`](#message-interrupt) | The person pressed Send now: the message interrupted the work in progress. |
@@ -534,12 +534,12 @@ The repository has an instruction file for files under `{{dir}}`. It applies onl
 
 ### `lead-in`
 
-A reply ended on a lead-in (its last line ends in a colon, outside a code block) with nothing after it, such as "Try moving the Sun here:" without the visual. Once a turn, hidden from the transcript, so the reply reads as one.
+A reply ended by announcing something that is missing: its last line ends in a colon, or points at something to look at or try "below" or "here" ("Try moving the Sun toward the horizon below.") without the visual. Once a turn, hidden from the transcript, so the reply reads as one.
 
 Source: [`packages/core/prompts/notes/lead-in.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/lead-in.md)
 
 ````text wrap
-Your reply ended on a lead-in (a line ending in a colon) with nothing after it. Give what it announced now<!-- if:inline_visual -->, and for a visual call `inline_visual`<!-- endif -->, carrying on where the reply stopped without repeating or mentioning it. If nothing should follow after all, end with one short sentence.
+Your reply ended by announcing something ("here:", "below") that isn't in it. Give what it announced now<!-- if:inline_visual -->, and for a visual call `inline_visual`<!-- endif -->, carrying on where the reply stopped without repeating or mentioning it. If nothing should follow after all, end with one short sentence.
 ````
 
 ### `message-interrupt`

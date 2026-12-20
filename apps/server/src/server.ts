@@ -304,6 +304,14 @@ if (existsSync(uiDir)) {
   app.use('/assets/*', async (c, next) => {
     await next();
     c.header('Access-Control-Allow-Origin', '*');
+    // Named by their content's hash: a new build has new names, so they never need checking again.
+    if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  });
+  // The page names the current build's scripts. Without a header browsers reuse it as they like, so after an update
+  // people kept the old interface until a hard reload; no-cache has them ask the server first (a cheap 304 when unchanged).
+  app.use('*', async (c, next) => {
+    await next();
+    if (c.res.headers.get('content-type')?.startsWith('text/html') && !c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-cache');
   });
   app.use('/assets/*', serveStatic({ root: uiDir }));
   app.use('/*', serveStatic({ root: uiDir }));

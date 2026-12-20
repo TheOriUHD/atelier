@@ -2629,6 +2629,10 @@ describe('a reply that ends on a lead-in', () => {
     expect(endsOnLeadIn('```\nkey:')).toBe(false);
     expect(endsOnLeadIn('The meeting starts at 10:')).toBe(false);
     expect(endsOnLeadIn('- Step one:')).toBe(false);
+    expect(endsOnLeadIn('It scatters more air.\n\nTry moving the Sun toward the horizon below.')).toBe(true);
+    expect(endsOnLeadIn('The diagram below shows the light path. Drag the slider here!')).toBe(true);
+    expect(endsOnLeadIn('I am glad to help here.')).toBe(false);
+    expect(endsOnLeadIn('Temperatures stay below.')).toBe(false);
   });
 
 });
