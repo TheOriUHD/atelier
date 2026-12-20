@@ -28,11 +28,6 @@ interface UiState {
   /** "Join a co-op session…" from the desktop app's File menu: the paste-a-link dialog. */
   joinCoopOpen: boolean;
   artifact: ArtifactPanelState | null;
-  /** An artifact still being written, shown in the panel as it arrives: its call's key in the live transcript. */
-  liveArtifact: { sessionId: string; key: string; title: string; type: string | undefined } | null;
-  /** The call whose live panel the person closed: it doesn't open again for that call. */
-  dismissedLive: string | null;
-  showLiveArtifact(live: { sessionId: string; key: string; title: string; type: string | undefined }): void;
   /** The split view cell the person works in (a session id, or the new session's place); the first when not shown. */
   activeCell: string | null;
   /** Collapses or expands the sidebar; on narrow screens, opens or closes the drawer instead. */
@@ -52,8 +47,6 @@ export const useUi = create<UiState>((set) => ({
   paletteOpen: false,
   joinCoopOpen: false,
   artifact: null,
-  liveArtifact: null,
-  dismissedLive: null,
   activeCell: null,
   setActiveCell: (activeCell) => set({ activeCell }),
   toggleSidebar: () =>
@@ -70,8 +63,7 @@ export const useUi = create<UiState>((set) => ({
   // The palette replaces the drawer it may have been opened from.
   setPaletteOpen: (paletteOpen) => set(paletteOpen ? { paletteOpen, drawerOpen: false } : { paletteOpen }),
   setJoinCoopOpen: (joinCoopOpen) => set(joinCoopOpen ? { joinCoopOpen, drawerOpen: false, paletteOpen: false } : { joinCoopOpen }),
-  openArtifact: (sessionId, artifactId) => set({ artifact: { sessionId, artifactId, version: null, view: 'preview', expanded: false }, liveArtifact: null }),
-  showLiveArtifact: (liveArtifact) => set({ liveArtifact, artifact: null }),
+  openArtifact: (sessionId, artifactId) => set({ artifact: { sessionId, artifactId, version: null, view: 'preview', expanded: false } }),
   updateArtifact: (patch) => set((s) => (s.artifact ? { artifact: { ...s.artifact, ...patch } } : {})),
-  closeArtifact: () => set((s) => ({ artifact: null, liveArtifact: null, dismissedLive: s.liveArtifact?.key ?? s.dismissedLive })),
+  closeArtifact: () => set({ artifact: null }),
 }));

@@ -18,8 +18,7 @@ import { useModels, useProviderType } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useUi } from '../../lib/ui-store.ts';
 import { inExtension } from '../../panel/link.ts';
-import { ArtifactPanel, LiveArtifactPanel } from '../artifacts/artifact-panel.tsx';
-import { partialField } from '../../lib/partial-json.ts';
+import { ArtifactPanel } from '../artifacts/artifact-panel.tsx';
 import { InteractionCard } from '../code/interaction-card.tsx';
 import { SelectionReply } from './selection-reply.tsx';
 import { LiveStatus } from '../code/live-status.tsx';
@@ -61,7 +60,6 @@ export function ChatPage() {
   // A connector's permission prompt or question keeps the run going.
   const streaming = session?.status === 'running' || session?.status === 'waiting';
   const artifact = useUi((s) => (s.artifact?.sessionId === sessionId ? s.artifact : null));
-  const liveArtifact = useUi((s) => (s.liveArtifact?.sessionId === sessionId ? s.liveArtifact : null));
   const sideChats = useSideChats(sessionId);
   const sidePanel = useSideChatPanel(sessionId);
   const temporary = !!session?.temporary;
@@ -78,7 +76,7 @@ export function ChatPage() {
   const files = useMemo(() => (root ? outputFiles(live.messages, root) : []), [live.messages, root]);
   const latestFiles = useMemo(() => (root && !streaming ? outputFiles(latestRun(live.messages), root) : []), [live.messages, root, streaming]);
   const [preview, setPreview] = useState<OutputFile | null>(null);
-  const sidePane = (!!artifact || !!liveArtifact) && !preview;
+  const sidePane = !!artifact && !preview;
   // A finished list of steps is nothing to look at beside a conversation: the panel stays while steps run, or for files.
   const working = (streaming && live.todos.some((t) => t.status !== 'completed')) || live.tasks.some((t) => t.status === 'running') || files.length > 0;
   // Tools change files: previews and the folder's list follow each round of results.
@@ -232,9 +230,6 @@ export function ChatPage() {
         </FileDropZone>
       </div>
       {artifact && !preview && <ArtifactPanel state={artifact} summary={live.artifacts[artifact.artifactId]} />}
-      {liveArtifact && !artifact && !preview && (
-        <LiveArtifactPanel title={liveArtifact.title} type={liveArtifact.type} content={partialField(live.toolInputs[liveArtifact.key], 'content') ?? ''} />
-      )}
       {preview && workspace && <FilePreview key={preview.path} workspace={workspace} file={preview} onClose={() => setPreview(null)} />}
       {sidePanel.open && !sidePane && !preview && <SideChatPanel chats={sideChats} panel={sidePanel} />}
     </div>

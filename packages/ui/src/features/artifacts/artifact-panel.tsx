@@ -3,11 +3,11 @@
  * area wide (all of it when expanded). Its pieces (loading a version, the version switcher, the preview or source)
  * also make Code's Artifact pane.
  */
-import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, CircleAlert, Download, Maximize2, Minimize2, X } from 'lucide-react';
 import type { ArtifactSummary, ArtifactVersion } from '@atelier/protocol';
-import { Icon, IconButton, SegmentedControl, ThinkingDots, cn } from '../../components/ui/index.ts';
+import { Icon, IconButton, SegmentedControl, cn } from '../../components/ui/index.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useResolvedTheme } from '../../lib/theme.ts';
 import { useUi, type ArtifactPanelState } from '../../lib/ui-store.ts';
@@ -156,35 +156,6 @@ export const ArtifactPanel = memo(function ArtifactPanel({
     </SidePanel>
   );
 });
-
-/**
- * An artifact while it is being written: the panel opens as soon as its content starts to arrive and shows the source
- * as it comes, following the end; the finished artifact replaces it (ArtifactCard opens it).
- */
-export function LiveArtifactPanel({ title, type, content }: { title: string; type: string | undefined; content: string }) {
-  const closeArtifact = useUi((s) => s.closeArtifact);
-  const end = useRef<HTMLDivElement>(null);
-  // A block body: browsers now return a promise from scrollIntoView, and an effect must return nothing or its clean-up.
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [content]);
-  return (
-    <SidePanel label="Artifact" className="w-[62%]">
-      <header className="flex h-[41px] shrink-0 items-center gap-1 border-b border-line pr-[calc(var(--at-window-controls)+0.5rem)] pl-3">
-        <h2 className="min-w-0 flex-1 truncate px-1.5 text-control-sm text-fg">{title}</h2>
-        <span className="flex items-center gap-1.5 px-1.5 text-caption text-fg-muted">
-          <ThinkingDots />
-          Writing…
-        </span>
-        <IconButton icon={X} label="Close" size="xs" onClick={closeArtifact} />
-      </header>
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-auto">
-        <SourceView code={content} language={sourceLanguage((type ?? 'html') as ArtifactSummary['type'], null)} />
-        <div ref={end} />
-      </div>
-    </SidePanel>
-  );
-}
 
 function SourceView({ code, language }: { code: string; language: string }) {
   const lines = useHighlightedLines(code, language, true);

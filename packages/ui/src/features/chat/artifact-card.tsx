@@ -20,33 +20,28 @@ export const ARTIFACT_TYPES: Record<ArtifactType, { label: string; icon: LucideI
 export const ArtifactPaneContext = createContext<{ shown: string | null; toggle(artifactId: string): void } | null>(null);
 
 /**
- * Like Claude: an artifact opens beside the conversation as it is written (its source arriving), and the finished one
- * takes its place. Only for calls seen writing here, not for ones loaded already done; not on narrow screens, where the
- * panel would cover the conversation; and not again once the person closed it, or while they look at another artifact.
+ * An artifact made while the person watches opens beside the conversation once it is finished; while it is written the
+ * card says so, and the half-written source stays out of view. Only for calls seen writing here, not for ones loaded
+ * already done; not on narrow screens, where the panel would cover the conversation; and not while another artifact is open.
  */
-function useFollowWriting({ sessionId, liveKey, status, title, type, started, artifactId }: {
+function useOpenWhenDone({ sessionId, liveKey, status, artifactId }: {
   sessionId: string;
   liveKey: string | undefined;
   status: 'writing' | 'done' | 'failed';
-  title: string;
-  type: string | undefined;
-  started: boolean;
   artifactId: string | undefined;
 }) {
   const sawWriting = useRef(false);
   useEffect(() => {
-    if (!liveKey || isNarrow()) return;
-    const ui = useUi.getState();
+    if (!liveKey) return;
     if (status === 'writing') {
       sawWriting.current = true;
-      if (started && !ui.artifact && ui.dismissedLive !== liveKey && ui.liveArtifact?.key !== liveKey) ui.showLiveArtifact({ sessionId, key: liveKey, title, type });
       return;
     }
-    if (!sawWriting.current) return;
-    if (status === 'done' && artifactId && ui.dismissedLive !== liveKey && (ui.liveArtifact?.key === liveKey || !ui.artifact)) ui.openArtifact(sessionId, artifactId);
-    else if (ui.liveArtifact?.key === liveKey) ui.closeArtifact();
+    if (!sawWriting.current || (status === 'done' && !artifactId)) return;
     sawWriting.current = false;
-  }, [liveKey, status, started, artifactId, sessionId, title, type]);
+    const ui = useUi.getState();
+    if (status === 'done' && artifactId && !isNarrow() && !ui.artifact) ui.openArtifact(sessionId, artifactId);
+  }, [liveKey, status, artifactId, sessionId]);
 }
 
 /**
@@ -83,7 +78,9 @@ export function ArtifactCard({
   const toggle = (id: string) => (pane ? pane.toggle(id) : open ? closeArtifact() : openArtifact(sessionId, id));
   const title = artifact?.title ?? input.title ?? partialField(partialInput, 'title') ?? file?.split('/').at(-1) ?? 'Artifact';
   const type = ARTIFACT_TYPES[artifact?.type ?? input.type ?? 'code'] ?? ARTIFACT_TYPES.code;
-  useFollowWriting({ sessionId, liveKey: pane ? undefined : liveKey, status, title, type: artifact?.type ?? input.type ?? partialField(partialInput, 'type'), started: !!partialField(partialInput, 'content'), artifactId: artifact?.id });
+  useOpenWhenDone({ sessionId, liveKey: pane ? undefined : liveKey, status, artifactId: artifact?.id });
+  // While it is written: how far it got, so the card shows the work moving without the raw source.
+  const lines = status === 'writing' ? (partialField(partialInput, 'content')?.split('\n').length ?? 0) : 0;
 
   return (
     <button
@@ -106,7 +103,7 @@ export function ArtifactCard({
           {status === 'writing' ? (
             <>
               <ThinkingDots />
-              Writing…
+              {lines > 1 ? `Writing · ${lines} lines` : 'Writing…'}
             </>
           ) : status === 'failed' ? (
             <span className="text-danger-text">Failed</span>

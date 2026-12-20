@@ -307,8 +307,7 @@ const UserMessage = memo(function UserMessage({
   // An image they brushed over, to have the marked part changed.
   const areas = message.parts.flatMap((p) => (p.type === 'context' && p.notice?.kind === 'area' ? [p] : []));
 
-  // Only hidden context: a background sub-agent's end as one row, or a muted note, e.g. a Stop hook's feedback that
-  // kept the run going, instead of a bubble.
+  // Only hidden context: a background sub-agent's end as one row, a few quiet lines of Atelier's own, otherwise nothing.
   if (message.parts.every((p) => p.type === 'context')) {
     if (notice?.kind === 'agent') return <AgentNotice notice={notice} />;
     if (notice?.kind === 'message') return <MessageNotice notice={notice} />;
@@ -331,9 +330,9 @@ const UserMessage = memo(function UserMessage({
           </div>
         </div>
       );
-    const said = message.parts.map((p) => (p.type === 'context' ? p.text : '')).join('\n');
-    if (!said.trim()) return null;
-    return <p {...LINE} className="text-footnote whitespace-pre-wrap text-fg-muted">{said}</p>;
+    // Any other note is for the model (a hook's feedback, a reminder, what an artifact's page reported): the person
+    // doesn't see its wording, which read as stray grey system text in the middle of a reply.
+    return null;
   }
 
   return (
