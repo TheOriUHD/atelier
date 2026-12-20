@@ -1049,16 +1049,19 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const checkpointStore = new Checkpoints({ db, blobs, repo: sessions });
   /** Stops and deletes conversations, and tells the owner's windows. */
   const removeConversations = async (userId: string, ids: string[]) => {
-    const folders = await Promise.all(ids.map((id) => sessions.getRow(id).then((row) => row?.workspaceId ?? null)));
+    const rows = await Promise.all(ids.map((id) => sessions.getRow(id)));
+    const folders = rows.map((row) => row?.workspaceId ?? null);
+    // A Code session's own scratch folder is deleted with it.
+    const codeFolders = new Set(rows.flatMap((row) => (row?.mode === 'code' && row.workspaceId ? [row.workspaceId] : [])));
     for (const id of ids) await chat.discard(id);
     await deleteConversations(db, ids);
     for (const id of ids) emitToUser(userId, 'sessions.removed', { id });
     if (ids.length) emitToUser(userId, 'projects.changed', {});
-    await forgetScratchFolders(userId, folders);
+    await forgetScratchFolders(userId, folders, codeFolders);
   };
-  /** A scratch folder leaves the person's folders with the last session that used it; it stays on disk. */
-  const forgetScratchFolders = async (userId: string, workspaceIds: (string | null)[]) => {
-    if (await workspaceManager.forgetScratch(userId, workspaceIds)) emitToUser(userId, 'workspaces.changed', await workspaceManager.list(userId));
+  /** A scratch folder goes with the last session that used it: from the folders, and from disk (a chat sandbox stays). */
+  const forgetScratchFolders = async (userId: string, workspaceIds: (string | null)[], deleteFiles?: ReadonlySet<string>) => {
+    if (await workspaceManager.forgetScratch(userId, workspaceIds, deleteFiles)) emitToUser(userId, 'workspaces.changed', await workspaceManager.list(userId));
   };
   /** Daily: old checkpoints, conversations past each person's retention period, then blobs nothing uses. */
   const dailyCleanup = async () => {
@@ -1078,13 +1081,13 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   /** Whether any window has the session open (subscribed to it). */
   const openAnywhere = (id: string, except?: Connection) => [...connections].some((c) => c !== except && c.subscriptions.has(id));
   /** Deletes a temporary chat with everything it made, as `sessions.delete` would. */
-  const removeTemporary = async (row: { id: string; userId: string | null; projectId: string | null; workspaceId: string | null }) => {
+  const removeTemporary = async (row: { id: string; userId: string | null; projectId: string | null; workspaceId: string | null; mode?: string }) => {
     await chat.discard(row.id);
     await sessions.delete(row.id);
     if (row.userId) {
       emitToUser(row.userId, 'sessions.removed', { id: row.id });
       if (row.projectId) emitToUser(row.userId, 'projects.changed', {});
-      await forgetScratchFolders(row.userId, [row.workspaceId]);
+      await forgetScratchFolders(row.userId, [row.workspaceId], new Set(row.mode === 'code' && row.workspaceId ? [row.workspaceId] : []));
     }
   };
   /** Temporary chats nobody has open and idle since `before` (all closed ones when the backend just started). */
@@ -3317,7 +3320,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await sessions.delete(id);
       emitToUser(me(ctx).id, 'sessions.removed', { id });
       if (session.projectId) emitToUser(me(ctx).id, 'projects.changed', {});
-      await forgetScratchFolders(me(ctx).id, [session.workspaceId]);
+      // A Code session's own scratch folder goes with it.
+      await forgetScratchFolders(me(ctx).id, [session.workspaceId], new Set(session.mode === 'code' && session.workspaceId ? [session.workspaceId] : []));
       return { ok: true as const };
     },
     'sessions.subscribe': async ({ id }, ctx) => {

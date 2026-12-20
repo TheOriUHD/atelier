@@ -60,7 +60,7 @@ On the desktop, Atelier also reads and writes folders it shares with other agent
 | `blobs/` | Attachments, images, generated files and other large content, each stored once under its SHA-256 name (`blobs/ab/cd/abcd…`). The database says what refers to what. |
 | `secret.key` | Server only: the 32-byte key that encrypts stored secrets, base64, mode 0600. Absent when `ATELIER_SECRET_KEY` is set. |
 | `screen-lock.json` | Desktop, **Run on this computer** only: the optional screen lock (a scrypt hash, auto-lock minutes, failed-attempt count). Deleting it removes the lock. See [Security](/security/#screen-lock-on-this-computer). |
-| `scratch-workspaces/<account id>/scratch-<date>-<hex>/` | The empty folders (`<account id>` is an internal id, not a username) Code sessions get when you choose **No folder**, and the ones former Cowork tasks were given. They stay on disk when the session is deleted. |
+| `scratch-workspaces/<account id>/scratch-<date>-<hex>/` | The empty folders (`<account id>` is an internal id, not a username) Code sessions get when you choose **No folder**, and the ones former Cowork tasks were given. A Code session's is deleted with the session; a former Cowork task's stays. |
 | `chat-sandboxes/<account id>/chat-<date>-<hex>/` | Desktop only: the folder of a chat's sandbox, where a chat without a folder runs its file and command tools. On a server the sandbox is in its own container instead. |
 | `ssh/` | Desktop only: a small askpass helper Atelier writes to answer `ssh` prompts for saved connections, and short-lived `askpass-*.log` files that record the questions `ssh` asked (never your answers). |
 | `sandbox/id_ed25519` | Server only: the key the server uses to log in to the sandbox container. Its public half is published to the `sandbox-keys` volume. |
@@ -314,8 +314,9 @@ To restore, create an empty volume, unpack the archive into it, and start the se
 | Everything on a computer | Quit Atelier and delete `~/.atelier` (the terminal app's `~/.atelier/cli` is inside it), the profile folder, the log folder on macOS (`~/Library/Logs/Atelier`), and any scratch folders you made. Also delete the macOS Keychain item or equivalent if you want the encryption key gone. |
 | Everything on a server | `docker compose down -v` removes the containers and **all** volumes, including the data. There is no undo. |
 
-Scratch and sandbox folders are never deleted when their session is, because they may hold work you want; delete them by
-hand if you do not.
+A Code session's scratch folder is deleted with the session: move the session into a folder of yours to keep its files.
+Chat sandboxes and the folders former Cowork tasks were given stay when their session is deleted; delete them by hand if
+you do not want them.
 
 ## What the runner leaves behind
 

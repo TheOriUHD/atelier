@@ -5,7 +5,7 @@
  * person's own connectors that run a program here, and their config in its home folder. Each
  * needs the person's say-so on this computer (`lending.json`), so a server can't make it do more than they allowed here.
  */
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdir, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
@@ -294,6 +294,12 @@ export function deviceServices(o: DeviceServicesOptions) {
           const dir = join(parent, request.name);
           await mkdir(dir, { mode: 0o700 });
           return { root: await realpath(dir) };
+        }
+        case 'scratch.remove': {
+          // The protocol allows only a `scratch-<date>-<hex>` name: one folder directly in this account's scratch folder.
+          const parent = await realpath(join(o.scratchDir, request.user)).catch(() => null);
+          if (parent) await rm(join(parent, request.name), { recursive: true, force: true });
+          return null;
         }
         case 'ssh.hosts':
           return sshConfigHosts();

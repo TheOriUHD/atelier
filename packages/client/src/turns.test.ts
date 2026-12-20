@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@atelier/protocol';
-import { groupTurns, turnItems } from './turns.ts';
+import { groupTurns, offersKeepingFiles, turnItems } from './turns.ts';
 
 const message = (id: string, role: Message['role'], parts: Message['parts']): Message => ({
   id,
@@ -120,5 +120,19 @@ describe('a note that sent the model on within the same reply', () => {
     expect(turns.map((t) => t.kind)).toEqual(['user', 'assistant']);
     const items = turnItems((turns[1] as Extract<(typeof turns)[number], { kind: 'assistant' }>).messages);
     expect(items.map((i) => (i.kind === 'text' ? i.ref.part.text : i.kind))).toEqual(['Try moving the Sun here:', 'Here it is.']);
+  });
+});
+
+describe('offering to keep a scratch session’s files', () => {
+  const user = (id: string): Message => ({ id, sessionId: 's', parentId: null, role: 'user', parts: [{ type: 'text', text: 'go' }], model: null, usage: null, stopReason: null, error: null, kind: 'normal', createdAt: 0 } as unknown as Message);
+  const reply = (id: string, files: string[]): Message =>
+    ({ id, sessionId: 's', parentId: null, role: 'assistant', parts: [{ type: 'text', text: 'ok' }, ...files.map((f, i) => ({ type: 'tool_call', id: `${id}-${i}`, name: 'Write', input: { file_path: f } }))], model: null, usage: null, stopReason: 'end', error: null, kind: 'normal', createdAt: 0 }) as unknown as Message;
+
+  it('offers after the first reply that made files and after a big piece of work, not after every reply', () => {
+    expect(offersKeepingFiles([user('1'), reply('2', [])])).toBe(false);
+    expect(offersKeepingFiles([user('1'), reply('2', ['a.ts'])])).toBe(true);
+    expect(offersKeepingFiles([user('1'), reply('2', ['a.ts']), user('3'), reply('4', ['a.ts', 'b.ts'])])).toBe(false);
+    expect(offersKeepingFiles([user('1'), reply('2', ['a.ts']), user('3'), reply('4', ['1', '2', '3', '4', '5'])])).toBe(true);
+    expect(offersKeepingFiles([user('1'), reply('2', ['a.ts']), user('3'), reply('4', [])])).toBe(false);
   });
 });

@@ -188,6 +188,8 @@ export type DeviceSocketSend = z.infer<typeof DeviceSocketSend>;
 export const DeviceRequest = z.discriminatedUnion('op', [
   /** Make `<scratch folder>/<user>/<name>` and say where it is. */
   z.object({ op: z.literal('scratch.create'), user: z.string().regex(/^[\w-]{1,64}$/), name: z.string().regex(/^scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/) }),
+  /** Deletes a scratch folder `scratch.create` made, with its session. An older desktop refuses it: the folder stays. */
+  z.object({ op: z.literal('scratch.remove'), user: z.string().regex(/^[\w-]{1,64}$/), name: z.string().regex(/^scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/) }),
   /** The Host entries of the device's ~/.ssh/config (names only). */
   z.object({ op: z.literal('ssh.hosts') }),
   /** `ssh … true` with these answers: what ssh asked and how it ended. */
@@ -217,6 +219,7 @@ export type DeviceRequest = z.infer<typeof DeviceRequest>;
 /** The service a request needs the device to lend. */
 export const REQUEST_SERVICE: Record<DeviceRequest['op'], DeviceService> = {
   'scratch.create': 'scratch',
+  'scratch.remove': 'scratch',
   'ssh.hosts': 'ssh',
   'ssh.probe': 'ssh',
   'ssh.test': 'ssh',

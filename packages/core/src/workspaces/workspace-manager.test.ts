@@ -12,7 +12,7 @@ import { repositorySnapshot } from './git.ts';
 import { gitDiff, gitStatus } from './workspace-view.ts';
 import { projectRules, rememberProjectRule } from './project-rules.ts';
 import { hostRunnerBinary, type RunnerClient } from './runner-client.ts';
-import { WorkspaceError, WorkspaceManager, scratchName } from './workspace-manager.ts';
+import { WorkspaceError, WorkspaceManager, ownScratchName, scratchName } from './workspace-manager.ts';
 
 /** Git Bash writes `C:\\Users/me/x` for what the runner calls `C:\\Users\\me\\x`. */
 const slash = (path: string) => path.replaceAll('\\', '/');
@@ -278,6 +278,28 @@ describe.skipIf(!built)('scratch folders', () => {
     await expect(live.runner.call('fs.read', { path: join(dir, 'secret.txt') })).rejects.toThrow(/outside the workspace/);
     await m.remove('ada', ws.id);
     expect(readFileSync(join(ws.root, 'notes.md'), 'utf8')).toBe('# Notes\n');
+  });
+
+  it('go from disk with the last Code session that used them, and only then', async () => {
+    const m = new WorkspaceManager({ db, runnerBinary: binary, scratchDir: join(dir, 'scratch-workspaces'), logger: { info: () => {}, error: () => {} } });
+    const code = await m.addScratch('ada');
+    const cowork = await m.addScratch('ada');
+    writeFileSync(join(code.root, 'game.js'), 'x');
+    writeFileSync(join(cowork.root, 'report.md'), 'x');
+    // A former Cowork task's folder is forgotten, not deleted.
+    expect(await m.forgetScratch('ada', [code.id, cowork.id], new Set([code.id]))).toBe(true);
+    expect(existsSync(code.root)).toBe(false);
+    expect(existsSync(join(cowork.root, 'report.md'))).toBe(true);
+    expect(existsSync(join(dir, 'scratch-workspaces', 'ada'))).toBe(true);
+  });
+
+  it('are only ever Atelier’s own scratch folders when deleted', () => {
+    expect(ownScratchName('/data/scratch-workspaces/ada/scratch-2026-12-20-abcdef', 'ada')).toBe('scratch-2026-12-20-abcdef');
+    expect(ownScratchName('C:\\Users\\x\\.atelier\\scratch-workspaces\\ada\\scratch-2026-12-20-abcdef', 'ada')).toBe('scratch-2026-12-20-abcdef');
+    expect(ownScratchName('/data/scratch-workspaces/bob/scratch-2026-12-20-abcdef', 'ada')).toBeNull();
+    expect(ownScratchName('/home/ada/projects/game', 'ada')).toBeNull();
+    expect(ownScratchName('/data/scratch-workspaces/ada', 'ada')).toBeNull();
+    expect(ownScratchName('/data/chat-sandboxes/ada/chat-2026-12-20-abcdef', 'ada')).toBeNull();
   });
 
   it('never take a repository around them for theirs, until the session makes one inside', async () => {

@@ -28,6 +28,9 @@ interface UiState {
   /** "Join a co-op session…" from the desktop app's File menu: the paste-a-link dialog. */
   joinCoopOpen: boolean;
   artifact: ArtifactPanelState | null;
+  /** The session whose folder menu ("Move this session to") is open, from somewhere other than its chip. */
+  folderMenuFor: string | null;
+  setFolderMenuFor(sessionId: string | null): void;
   /** The split view cell the person works in (a session id, or the new session's place); the first when not shown. */
   activeCell: string | null;
   /** Collapses or expands the sidebar; on narrow screens, opens or closes the drawer instead. */
@@ -66,4 +69,6 @@ export const useUi = create<UiState>((set) => ({
   openArtifact: (sessionId, artifactId) => set({ artifact: { sessionId, artifactId, version: null, view: 'preview', expanded: false } }),
   updateArtifact: (patch) => set((s) => (s.artifact ? { artifact: { ...s.artifact, ...patch } } : {})),
   closeArtifact: () => set({ artifact: null }),
+  folderMenuFor: null,
+  setFolderMenuFor: (folderMenuFor) => set({ folderMenuFor }),
 }));

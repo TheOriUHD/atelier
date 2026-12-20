@@ -7,7 +7,7 @@ import { Toaster, TooltipProvider } from '../../components/ui/index.ts';
 import { callsTo, resetBackend } from '../settings/test-backend.ts';
 import { TrustWorkspaceHost } from '../workspaces/trust.tsx';
 import { SessionTasks } from './tool-cards.tsx';
-import { FolderBadge, WorkspaceChips, useEnvironment } from './workspace-picker.tsx';
+import { FolderBadge, KeepFilesOffer, WorkspaceChips, useEnvironment } from './workspace-picker.tsx';
 
 const openSettings = vi.fn();
 vi.mock('../../app/navigation.ts', () => ({ useOpenSettings: () => openSettings }));
@@ -526,6 +526,29 @@ describe('the folder badge of a session', () => {
     expect(await screen.findByText('Moved to api')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(callsTo('sessions.move').at(-1)).toEqual({ id: 's1', workspaceId: 'app', files: true }));
+  });
+
+  it('opens the folder menu from the note that offers to keep a no-folder session’s files, which stays closed once closed', async () => {
+    resetBackend({ 'workspaces.list': () => folders, 'sessions.move': () => ({ pending: false }) });
+    localStorage.clear();
+    const s = session({ workspaceId: 'scratch-1' });
+    const view = () => (
+      <>
+        {header(s)}
+        <KeepFilesOffer sessionId={s.id} />
+      </>
+    );
+    const { unmount } = render(view());
+    fireEvent.click(await screen.findByRole('button', { name: 'Move to a folder…' }));
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(await within(menu).findByRole('menuitem', { name: 'app' }));
+    // A folder Atelier made gives its files to the new one: nothing to ask.
+    await waitFor(() => expect(callsTo('sessions.move')).toEqual([{ id: 's1', workspaceId: 'app' }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('button', { name: 'Move to a folder…' })).toBeNull();
+    unmount();
+    render(view());
+    expect(screen.queryByRole('button', { name: 'Move to a folder…' })).toBeNull();
   });
 
   it('while a reply runs, says the move waits for it and offers to stay', async () => {

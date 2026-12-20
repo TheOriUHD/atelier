@@ -5,7 +5,7 @@
  */
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Cloud, FolderClosed, FolderDot, FolderPlus, Laptop, Monitor, Plug, Plus, Server, Undo2, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Cloud, FolderClosed, FolderDot, FolderPlus, Laptop, Monitor, Plug, Plus, Server, Undo2, X, type LucideIcon } from 'lucide-react';
 import type { CodespaceSummary, SessionSummary, SshConnectionView, WorkspaceSummary } from '@atelier/protocol';
 import {
   Badge,
@@ -28,6 +28,7 @@ import {
   toast,
 } from '../../components/ui/index.ts';
 import { lendSsh, useLending } from '../../lib/lending.ts';
+import { useUi } from '../../lib/ui-store.ts';
 import { desktop } from '../../lib/platform.ts';
 import { keys, useWorkspaces } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
@@ -446,6 +447,36 @@ export function FolderBadge({ workspace, session }: { workspace: WorkspaceSummar
   );
 }
 
+/**
+ * Under a reply of a session with no folder (a scratch folder Atelier made, deleted with the session): after its first
+ * files and after a big piece of work, an offer to move them to a folder of the person's, which opens the folder chip's
+ * menu. Closed, it stays closed for this session.
+ */
+export function KeepFilesOffer({ sessionId }: { sessionId: string }) {
+  const key = `atelier-keep-files-dismissed:${sessionId}`;
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(key) === '1');
+  const setFolderMenuFor = useUi((s) => s.setFolderMenuFor);
+  if (dismissed) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-xl border-[0.5px] border-line px-3.5 py-2.5 text-footnote text-fg-muted">
+      <Icon icon={FolderDot} className="size-4 shrink-0" />
+      <p className="min-w-0 flex-1">This session has no folder. Its files are deleted with it, unless you move them to a folder.</p>
+      <Button size="sm" variant="secondary" onClick={() => setFolderMenuFor(sessionId)}>
+        Move to a folder…
+      </Button>
+      <IconButton
+        icon={X}
+        size="sm"
+        label="Not now"
+        onClick={() => {
+          localStorage.setItem(key, '1');
+          setDismissed(true);
+        }}
+      />
+    </div>
+  );
+}
+
 /** Whether a session can move between two folders: the same kind, on the same computer or SSH host, reached the same way. */
 export const sameMachine = (a: WorkspaceSummary, b: WorkspaceSummary) => a.kind === b.kind && a.host === b.host && a.deviceId === b.deviceId;
 
@@ -472,6 +503,8 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
   const asked = useRef<string | null>(null);
   const previous = useRef(session.workspaceId);
   const busy = session.status === 'running' || session.status === 'waiting';
+  const menuOpen = useUi((s) => s.folderMenuFor === session.id);
+  const setFolderMenuFor = useUi((s) => s.setFolderMenuFor);
   const targets = recentWorkspaces(workspaces.filter((w) => w.id !== workspace.id && !w.scratch && sameMachine(w, workspace)));
   // Adding a folder works where the composer's folder chip adds one: on this computer, or the SSH host from here.
   const here = desktop ? envOf(workspace) : null;
@@ -554,7 +587,7 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
 
   return (
     <>
-      <Menu>
+      <Menu open={menuOpen || undefined} onOpenChange={(open) => !open && menuOpen && setFolderMenuFor(null)}>
         <MenuTrigger
           render={
             <button

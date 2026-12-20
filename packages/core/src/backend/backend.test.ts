@@ -842,7 +842,7 @@ describe('sessions without a folder', () => {
     expect(await client.call('workspaces.list', {})).toEqual([]);
   });
 
-  it.skipIf(!existsSync(hostRunnerBinary(runnerDir)))('each get a scratch folder of their own on the desktop, kept when the session goes', async () => {
+  it.skipIf(!existsSync(hostRunnerBinary(runnerDir)))('each get a scratch folder of their own on the desktop, deleted with a Code session’s last session', async () => {
     const home = await mkdtemp(join(tmpdir(), 'atelier-desktop-'));
     const desktop = await createBackend({
       surface: 'desktop',
@@ -872,16 +872,19 @@ describe('sessions without a folder', () => {
       expect(scratch.root).toBe(join(await realpath(join(home, 'data')), 'scratch-workspaces', me.id, scratch.name));
       expect(await code(c.call('sessions.create', { mode: 'code', scratch: {}, workspaceId: scratch.id }))).toBe('unsupported');
 
-      // A scratch folder leaves the list with the last session that used it (/clear continues in it), never the disk.
+      // A scratch folder leaves the list with the last session that used it (/clear continues in it). A Code session's
+      // goes from disk too; a former Cowork task's stays.
       const cleared = await c.call('sessions.create', { mode: 'code', workspaceId: scratch.id });
       await c.call('sessions.delete', { id: first.id });
       expect((await c.call('workspaces.list', {})).map((w) => w.id).sort()).toEqual([first.workspaceId, second.workspaceId].sort());
       await c.call('sessions.delete', { id: cleared.id });
       expect((await c.call('workspaces.list', {})).map((w) => w.id)).toEqual([second.workspaceId]);
       expect(announced.at(-1)).toBe(1);
-      expect(existsSync(scratch.root)).toBe(true);
+      expect(existsSync(scratch.root)).toBe(false);
+      const work = folders.find((w) => w.id === second.workspaceId)!;
       await c.call('privacy.deleteConversations', {});
       expect(await c.call('workspaces.list', {})).toEqual([]);
+      expect(existsSync(work.root)).toBe(true);
     } finally {
       await desktop.dispose();
       await rm(home, { recursive: true, force: true });

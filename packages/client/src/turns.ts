@@ -235,3 +235,27 @@ export function turnItems(messages: readonly Message[]): TurnItem[] {
   flush();
   return items;
 }
+
+/** The tools that leave a file in the session's folder. */
+const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'SaveImage', 'SaveVideo', 'SaveAudio']);
+/** Files one reply must change to count as a big piece of work. */
+const BIG_CHANGE_FILES = 5;
+
+/**
+ * Whether the latest reply of a session in a scratch folder (no folder) should offer to move its files somewhere they
+ * stay: after the first reply that made files, and after a big piece of work later on, not after every reply.
+ */
+export function offersKeepingFiles(messages: readonly Message[]): boolean {
+  const replies = groupTurns(messages).filter((t): t is Extract<Turn, { kind: 'assistant' }> => t.kind === 'assistant');
+  const changed = (turn: Extract<Turn, { kind: 'assistant' }>) =>
+    new Set(
+      turn.messages.flatMap((m) =>
+        m.parts.flatMap((p) => (p.type === 'tool_call' && FILE_TOOLS.has(p.name) ? [String((p.input as { file_path?: unknown } | null)?.file_path ?? p.id)] : [])),
+      ),
+    ).size;
+  const last = replies.at(-1);
+  if (!last) return false;
+  const now = changed(last);
+  if (!now) return false;
+  return now >= BIG_CHANGE_FILES || replies.slice(0, -1).every((r) => changed(r) === 0);
+}

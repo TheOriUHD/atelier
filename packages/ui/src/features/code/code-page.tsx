@@ -102,7 +102,8 @@ import { RunningTasksChip, TasksPane, runningTasks } from './tasks-pane.tsx';
 import { TerminalCommands, TerminalFolders, TerminalPane } from './terminal-pane.tsx';
 import { RunInTerminal } from '../chat/run-in-terminal.ts';
 import { TodoWidget } from './todo-widget.tsx';
-import { FolderBadge } from './workspace-picker.tsx';
+import { FolderBadge, KeepFilesOffer } from './workspace-picker.tsx';
+import { offersKeepingFiles } from '../chat/turns.ts';
 import {
   AskingCall,
   askingCall,
@@ -208,6 +209,8 @@ function CodeSession({ sessionId }: { sessionId: string }) {
   const model = models?.find((m) => m.ref === session?.model);
   const providerType = useProviderType(model?.providerId);
   const busy = session?.status === 'running' || session?.status === 'waiting';
+  // No folder: after its first files and big pieces of work, an offer to keep them (they go with the session).
+  const keepFiles = !!workspace?.scratch && !busy && !session?.temporary && offersKeepingFiles(live.messages);
   // The mode just picked, until the backend confirms it (so quick Shift+Tabs keep cycling).
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   const mode = useEffectiveMode(pickedMode ?? session?.permissionMode ?? null);
@@ -548,8 +551,9 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                         status={<LiveStatus sessionId={sessionId} />}
                                         outbox={sending.actions}
                                         footer={
-                                          (live.pending || (running > 0 && panes.includes('tasks'))) && (
+                                          (live.pending || (running > 0 && panes.includes('tasks')) || keepFiles) && (
                                             <>
+                                              {keepFiles && <KeepFilesOffer sessionId={sessionId} />}
                                               {/* Someone else's ask (co-op) is theirs: the docked card says whose. */}
                                               {live.pending && mayAnswer(live.pending, coop) && <NeedsInput />}
                                               {running > 0 && panes.includes('tasks') && (

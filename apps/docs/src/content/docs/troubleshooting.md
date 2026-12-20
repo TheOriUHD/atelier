@@ -342,7 +342,8 @@ in the folder with `compose.yaml`, and it updates itself again.
 
 - **The disk is full.** The data folder grows with conversations, attachments and file versions for Rewind. **Settings ›
   Privacy › Keep conversations** deletes old ones (every 24 hours while Atelier runs); **Settings › Admin › Code › Keep checkpoints for** shortens Rewind history.
-  Scratch folders, chat sandboxes and clones in the sandbox volume are never deleted automatically.
+  A Code session's scratch folder goes with the session; chat sandboxes and clones in the sandbox volume are never deleted
+  automatically.
 - **Slow or "database is locked".** Two Atelier processes on one data folder wait on each other's lock for five seconds,
   then fail. Run one. SQLite does not work reliably over network file systems.
 - **Provider keys are gone after restoring a backup on another computer.** Keys are encrypted with a key that belongs to the

@@ -63,6 +63,17 @@ describe('scratch folders lent to a server', () => {
     if (process.platform !== 'win32') expect(statSync(made.root).mode & 0o777).toBe(0o700);
   });
 
+  it('deletes one with its session, and nothing beside it', async () => {
+    lending = { ...NO_LENDING, scratch: true, ssh: [] };
+    const lent = services();
+    const { root } = (await lent.request({ op: 'scratch.create', user: 'ada', name: 'scratch-2026-10-25-abcdef' })) as { root: string };
+    const other = (await lent.request({ op: 'scratch.create', user: 'ada', name: 'scratch-2026-10-25-123456' })) as { root: string };
+    writeFileSync(join(root, 'game.js'), 'x');
+    await lent.request({ op: 'scratch.remove', user: 'ada', name: 'scratch-2026-10-25-abcdef' });
+    expect(existsSync(root)).toBe(false);
+    expect(existsSync(other.root)).toBe(true);
+  });
+
   it('lends a runner only at exactly a scratch folder, keeping git inside it', async () => {
     lending = { ...NO_LENDING, scratch: true, ssh: [] };
     const lent = services();

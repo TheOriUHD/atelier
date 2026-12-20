@@ -6,7 +6,7 @@
  */
 import { nativePath } from '../paths.ts';
 import { randomBytes } from 'node:crypto';
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdir, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix } from 'node:path';
 import { and, desc, eq, inArray, isNull, notExists } from 'drizzle-orm';
@@ -33,6 +33,16 @@ const remoteKey = (target: { kind: string; host: string | null; userId: string }
 
 type WorkspaceRow = typeof workspaces.$inferSelect;
 type Target = Pick<WorkspaceRow, 'userId' | 'kind' | 'root' | 'deviceId' | 'host'>;
+
+/**
+ * The folder's name when `root` is one of this person's scratch folders as Atelier makes them
+ * (`…/scratch-workspaces/<user>/scratch-<date>-<hex>`), else null: only those are ever deleted.
+ */
+export function ownScratchName(root: string, userId: string): string | null {
+  const parts = root.split(/[\\/]+/).filter(Boolean);
+  const [name, user, dir] = [parts.at(-1), parts.at(-2), parts.at(-3)];
+  return dir === 'scratch-workspaces' && user === userId && name && /^scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/.test(name) ? name : null;
+}
 
 /** `scratch-<YYYY-MM-DD>-<6 hex>`, dated in this machine's time zone. */
 export function scratchName(now: Date, suffix = randomBytes(3).toString('hex')): string {
@@ -304,7 +314,7 @@ export class WorkspaceManager {
    * A new, empty folder for one session started with no folder: `scratch-workspaces/<user>/scratch-<date>-<hex>` in
    * this machine's data folder or, with `sshHost`, in the host's `~/.atelier`. On a server, `deviceId` is the person's
    * desktop: the folder is made in its data folder, or the SSH host is reached from it. Its runner is rooted at exactly
-   * that folder (never at a repository around it). Deleting the session leaves it on disk.
+   * that folder (never at a repository around it). Deleting its last session deletes it (`forgetScratch`).
    */
   async addScratch(userId: string, sshHost?: string, deviceId: string | null = null): Promise<WorkspaceSummary> {
     const name = scratchName(new Date());
@@ -451,20 +461,41 @@ export class WorkspaceManager {
   }
 
   /**
-   * Forgets those of these scratch folders that no session uses any more (their last session was deleted). The
-   * folders stay on disk. Returns whether any went.
+   * Forgets those of these scratch folders that no session uses any more (their last session was deleted), and deletes
+   * those in `deleteFiles` (a Code session's) from disk: on this machine, the desktop that lent it, or the SSH host. A
+   * chat's sandbox and a former Cowork task's folder stay. A folder that can't be reached now stays where it is. Returns whether any went.
    */
-  async forgetScratch(userId: string, ids: readonly (string | null)[]): Promise<boolean> {
+  async forgetScratch(userId: string, ids: readonly (string | null)[], deleteFiles: ReadonlySet<string> = new Set()): Promise<boolean> {
     const wanted = [...new Set(ids.filter((id) => id !== null))];
     if (!wanted.length) return false;
     const { db } = this.deps;
     const unused = await db
-      .select({ id: workspaces.id })
+      .select()
       .from(workspaces)
       .where(and(eq(workspaces.userId, userId), eq(workspaces.scratch, true), inArray(workspaces.id, wanted), notExists(db.select({ id: sessions.id }).from(sessions).where(eq(sessions.workspaceId, workspaces.id)))))
       .all();
-    for (const { id } of unused) await this.remove(userId, id);
+    for (const row of unused) {
+      await this.remove(userId, row.id);
+      if (!row.sandbox && deleteFiles.has(row.id)) await this.deleteScratchFiles(row).catch((e: unknown) => this.deps.logger.error(`deleting the scratch folder ${row.root} failed`, e));
+    }
     return unused.length > 0;
+  }
+
+  /** Deletes a scratch folder Atelier made (`scratch-workspaces/<user>/scratch-<date>-<hex>`) where it lives; nothing else. */
+  private async deleteScratchFiles(row: typeof workspaces.$inferSelect): Promise<void> {
+    const name = ownScratchName(row.root, row.userId);
+    if (!name) return;
+    if (row.host) {
+      const client = await this.browser(row.userId, row.host, row.deviceId);
+      await client.call('fs.remove', { path: row.root, recursive: true });
+    } else if (row.deviceId) {
+      if (!this.deps.links) return;
+      await this.deps.links.request(row.userId, row.deviceId, { op: 'scratch.remove', user: row.userId, name });
+    } else {
+      if (!this.deps.scratchDir) return;
+      const base = await realpath(join(this.deps.scratchDir, row.userId)).catch(() => null);
+      if (base && dirname(row.root) === base) await rm(row.root, { recursive: true, force: true });
+    }
   }
 
   /** The running workspace for a session's tools. Throws when it isn't the user's or can't be reached. */
