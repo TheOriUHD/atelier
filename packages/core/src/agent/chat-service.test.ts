@@ -14,7 +14,7 @@ import type { ChatRequest, ProviderAdapter, StreamEvent } from '../providers/typ
 import type { Tool } from '../tools/types.ts';
 import { requestChars, requestSize } from './context.ts';
 import { REPEAT_NUDGE, REPEAT_STOP } from './loop.ts';
-import { answerDanglingToolCalls, ChatService, collectText, sanitizeSuggestion, MAX_BACKGROUND_AGENTS, MAX_WAKES, ModelUnavailableError, sanitizeTitle, stepCap, withAreas, withQuotes, type ChatServiceDeps, type ExtensionCatalog, type ModelResolver } from './chat-service.ts';
+import { answerDanglingToolCalls, ChatService, collectText, endsOnLeadIn, sanitizeSuggestion, MAX_BACKGROUND_AGENTS, MAX_WAKES, ModelUnavailableError, sanitizeTitle, stepCap, withAreas, withQuotes, type ChatServiceDeps, type ExtensionCatalog, type ModelResolver } from './chat-service.ts';
 import { HANDOFF_HEADING } from './compaction.ts';
 
 const quietPrefs = () => { const prefs = defaultUserPrefs(); return { ...prefs, code: { ...prefs.code, suggestions: false } }; };
@@ -1119,6 +1119,18 @@ describe('a goal (/goal)', () => {
     await chat.send(s.id, [{ type: 'text', text: 'again' }]);
     await chat.settle(s.id);
     expect(seen.filter(isCheck).length).toBe(before);
+  });
+
+  it('asks the model once, in a note the person does not see, for what it announced', async () => {
+    // A third reply would end on a lead-in too: the note comes once.
+    const adapter = scripted(['Try moving the Sun toward the horizon here:', 'Here it is, with a slider.', 'Try this one too:'], []);
+    const chat = service({ resolve: async () => ({ adapter, info }) });
+    const s = await repo.create({ mode: 'chat' });
+    await chat.send(s.id, [{ type: 'text', text: 'Why is the sky blue?' }]);
+    await chat.settle(s.id);
+    expect(await texts(s.id)).toEqual(['Try moving the Sun toward the horizon here:', 'Here it is, with a slider.']);
+    const nudges = (await repo.history(s.id)).flatMap((m) => m.parts).filter((p) => p.type === 'context' && p.notice?.kind === 'nudge');
+    expect(nudges).toHaveLength(1);
   });
 });
 
@@ -2606,4 +2618,17 @@ describe('images in a request', () => {
   it('keeps ids out of a request with no image tools, so nothing changes for anyone else', async () => {
     expect(JSON.stringify(await requestAfterToolImage(seeing))).not.toContain(ID);
   });
+});
+
+describe('a reply that ends on a lead-in', () => {
+  it('tells a lead-in from a reply that is done', () => {
+    expect(endsOnLeadIn('Rayleigh scattering explains it.\n\nTry moving the Sun toward the horizon here:')).toBe(true);
+    expect(endsOnLeadIn('**Here is the comparison:**')).toBe(true);
+    expect(endsOnLeadIn('It is blue because of scattering.')).toBe(false);
+    expect(endsOnLeadIn('Run this:\n\n```sh\nls -la\n```')).toBe(false);
+    expect(endsOnLeadIn('```\nkey:')).toBe(false);
+    expect(endsOnLeadIn('The meeting starts at 10:')).toBe(false);
+    expect(endsOnLeadIn('- Step one:')).toBe(false);
+  });
+
 });

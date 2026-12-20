@@ -95,6 +95,8 @@ export const Notice = z.discriminatedUnion('kind', [
    * stays in view. `reason`: what the check found.
    */
   z.object({ kind: z.literal('continued'), reason: z.string(), goal: z.boolean().optional() }),
+  // A hidden note that sent the model on within the same reply (it ended on a lead-in with nothing after it).
+  z.object({ kind: z.literal('nudge') }),
   /** The app came back after it closed while the session was working, and carried on by itself: one quiet line. */
   z.object({ kind: z.literal('resumed') }),
   /** A command the person ran (`/compact`), shown as what they sent. It tells the model nothing. */

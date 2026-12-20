@@ -313,6 +313,7 @@ const UserMessage = memo(function UserMessage({
     if (notice?.kind === 'agent') return <AgentNotice notice={notice} />;
     if (notice?.kind === 'message') return <MessageNotice notice={notice} />;
     if (notice?.kind === 'moved') return <MovedNotice notice={notice} />;
+    if (notice?.kind === 'nudge') return null;
     // The app closed while the session worked and carried on by itself when it came back.
     if (notice?.kind === 'resumed')
       return (

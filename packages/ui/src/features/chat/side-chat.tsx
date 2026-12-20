@@ -172,7 +172,7 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
           ) : live.messages.length === 0 ? (
             <p className="px-6 pt-9 text-center text-body text-fg-muted">Ask anything about this session. It reads, and changes nothing.</p>
           ) : (
-            <Transcript sessionId={chatId} live={live} {...(activity ? { activity } : {})} status={<LiveStatus sessionId={chatId} />} outbox={sending.actions} />
+            <Transcript sessionId={chatId} live={live} {...(activity ? { activity } : {})} status={<LiveStatus sessionId={chatId} plain />} outbox={sending.actions} />
           )}
         </div>
         {!atBottom && <ScrollToBottom onClick={followSmooth} working={session?.status === 'running'} />}

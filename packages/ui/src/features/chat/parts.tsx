@@ -1,6 +1,6 @@
 import { createContext, Fragment, memo, useContext, useEffect, useState, type ReactNode } from 'react';
 import { inExtension } from '../../panel/link.ts';
-import { hasThought } from '@atelier/client';
+import { hasThought, resultText, summarize } from '@atelier/client';
 import { ChevronRight, CircleAlert, OctagonX, Pencil, RotateCcw } from 'lucide-react';
 import type { MessageError as MessageErrorData, ToolCallPart, ToolResultPart, TranscriptView } from '@atelier/protocol';
 import { Button, Icon, ThinkingDots, cn } from '../../components/ui/index.ts';
@@ -112,7 +112,6 @@ export const elapsed = (now: number, since: number) => formatElapsed(now - since
 
 /** First string argument of a call, e.g. the path or query, shown after the tool name. */
 export { inputPreview } from '@atelier/client/phase.ts';
-import { inputPreview } from '@atelier/client/phase.ts';
 
 const isActive = (step: ActivityStepView) => (step.kind === 'tool' ? step.running : step.kind === 'thinking' && step.active);
 
@@ -187,7 +186,8 @@ function StepRow({ step, now }: { step: ActivityStepView; now: number }) {
   const [open, setOpen] = useState(useContext(TranscriptDetail) === 'verbose');
   const notice = useContext(NoticeRows);
   if (step.kind === 'notice') return <li className="border-t border-line px-3 py-1.5 first:border-t-0">{notice(step)}</li>;
-  const preview = step.kind === 'tool' ? inputPreview(step.call.input) : '';
+  // A sentence, as everywhere else: "Searched the web for Sony FX5", "Opened sony.de", not the tool's name and its input.
+  const said = step.kind === 'tool' ? summarize(step.call, step.result ? resultText(step.result) : null, null) : null;
   return (
     <li className="border-t border-line first:border-t-0">
       <button
@@ -201,8 +201,9 @@ function StepRow({ step, now }: { step: ActivityStepView; now: number }) {
             lastLine(step.text) || 'Thought process'
           ) : (
             <>
-              <span className="text-fg">{step.call.name}</span>
-              {preview && ` ${preview}`}
+              <span className="text-fg">{said!.verb}</span>
+              {said!.target && ` ${said!.target}`}
+              {said!.meta && <span className="text-fg-muted"> · {said!.meta}</span>}
             </>
           )}
         </span>

@@ -14,9 +14,10 @@ const QUIET_MS = 1500;
 /**
  * The running line at the end of a Code transcript: what the run is doing, for how long, and
  * the output tokens so far, ticking up while the reply streams, and how full the context window is (what auto-compaction
- * goes by, unlike the output). Not announced as it changes (it would never stop).
+ * goes by, unlike the output). Not announced as it changes (it would never stop). In a chat (`plain`) it says what the
+ * model is doing and for how long, without tokens or context: those are for Code.
  */
-export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = false }: { sessionId: string; withActivity?: boolean }) {
+export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = false, plain = false }: { sessionId: string; withActivity?: boolean; plain?: boolean }) {
   const status = useThrottledLive(sessionId, liveStatus, SAMPLE_MS);
   const compact = useContext(TranscriptDetail) !== 'verbose';
   const now = useNow(status !== null);
@@ -41,14 +42,14 @@ export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = f
       {!inExtension && (
       <span className="text-fg-muted tabular-nums">
         {formatElapsed(now - status.since)}
-        {!retrying && status.counts && (
+        {!retrying && !plain && status.counts && (
           <>
             {' · '}
             <span aria-hidden="true">↓</span> {estimated ? '≈ ' : ''}
             {formatTokenCount(status.tokens + estimated)} tokens
           </>
         )}
-        {!retrying && status.contextUsed !== null && !!status.contextLimit && (
+        {!retrying && !plain && status.contextUsed !== null && !!status.contextLimit && (
           <>
             {' · '}
             <span className={cn(tone === 'warning' && 'text-warning', tone === 'danger' && 'text-danger')}>

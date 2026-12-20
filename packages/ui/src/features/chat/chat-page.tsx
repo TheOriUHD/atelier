@@ -142,7 +142,7 @@ export function ChatPage() {
                   <Transcript
                     sessionId={sessionId}
                     live={live}
-                    status={<LiveStatus sessionId={sessionId} withActivity />}
+                    status={<LiveStatus sessionId={sessionId} withActivity plain />}
                     outbox={sending.actions}
                     footer={
                       unified

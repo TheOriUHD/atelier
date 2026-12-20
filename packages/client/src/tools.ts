@@ -382,8 +382,16 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
     }
     case 'Browser':
       return browserStep(input);
-    case 'WebFetch':
-      return { verb: 'Fetched', target: str(input.url) };
+    case 'WebFetch': {
+      // The site, as a person names a page they read: "Read en.wikipedia.org".
+      let host = str(input.url);
+      try {
+        host = new URL(host).host.replace(/^www\./, '');
+      } catch {
+        // Not a URL: shown as given.
+      }
+      return { verb: 'Read', target: host };
+    }
     case 'WebSearch': {
       const view = result != null ? parseSearchResult(result) : null;
       const meta = view?.via ? `${count(view.rows.length, 'result')} · ${view.via}` : view && view.rows.length === 0 && result?.startsWith('No results') ? 'no results' : undefined;

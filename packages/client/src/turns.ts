@@ -29,6 +29,11 @@ export function agentNote(
   return (part as (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | undefined) ?? null;
 }
 
+/** A note the person doesn't see that sent the model on within the same reply (`nudge`): the reply reads as one. */
+export function nudgeNote(m: Message): boolean {
+  return m.role === 'user' && m.parts.length > 0 && m.parts.every((p) => p.type === 'context' && p.notice?.kind === 'nudge');
+}
+
 /** The note that sent the model back to work after a check found its turn short (`continued`): its context part. */
 export function continuedNote(m: Message): (ContextPart & { notice: Extract<Notice, { kind: 'continued' }> }) | null {
   if (m.role !== 'user' || !m.parts.length || !m.parts.every((p) => p.type === 'context')) return null;
@@ -42,7 +47,7 @@ export function groupTurns(messages: readonly Message[]): Turn[] {
     const last = turns.at(-1);
     if (m.kind === 'compaction_summary') turns.push({ kind: 'compaction', message: m });
     // Messages between agents carry on the assistant's turn, as steps of its work, instead of splitting it.
-    else if (last?.kind === 'assistant' && (agentNote(m) || continuedNote(m))) last.messages.push(m);
+    else if (last?.kind === 'assistant' && (agentNote(m) || continuedNote(m) || nudgeNote(m))) last.messages.push(m);
     else if (m.role === 'user') turns.push({ kind: 'user', message: m });
     else if (last?.kind === 'assistant') last.messages.push(m);
     else turns.push({ kind: 'assistant', messages: [m] });

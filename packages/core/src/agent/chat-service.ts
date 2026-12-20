@@ -1701,6 +1701,12 @@ export class ChatService {
         await this.addContextMessage(sessionId, `Stop hook feedback: ${escapeTags(feedback)}`);
         result = await turn();
       }
+      // Some models announce something ("Try moving the Sun toward the horizon here:") and end the reply without it. Once, in
+      // a note the transcript doesn't show, the model is asked to give it, so the reply reads as one.
+      if (result.stopReason === 'end' && !signal.aborted && !session.parentSessionId && (await this.endsOnLeadIn(sessionId))) {
+        await this.addContextMessage(sessionId, { type: 'context', text: renderNote('notes/lead-in', {}, this.deps.promptOverrides(), [...offered]), notice: { kind: 'nudge' } });
+        result = await turn();
+      }
       // The turn ended with open items on the task list and nothing asked of the person: it goes back to work. A model
       // that stops to report progress mid-task (some do, whatever the prompt says) carries on; only while the list keeps
       // moving, and a few times at most, so one that is truly stuck ends.
@@ -2354,6 +2360,14 @@ export class ChatService {
   }
 
   /** Whether the turn's last reply ends by asking the person something: then the turn waits for them. */
+  /** Whether the last reply ends on a lead-in, a line ending in a colon, with nothing after it (no call, no block). */
+  private async endsOnLeadIn(sessionId: string): Promise<boolean> {
+    const { messages } = await this.deps.repo.branch(sessionId);
+    const last = messages.at(-1);
+    const part = last?.role === 'assistant' ? last.parts.findLast((p) => p.type === 'text' || p.type === 'tool_call') : undefined;
+    return part?.type === 'text' && endsOnLeadIn(part.text);
+  }
+
   private async endsAsking(sessionId: string): Promise<boolean> {
     const { messages } = await this.deps.repo.branch(sessionId);
     const last = messages.findLast((m) => m.role === 'assistant');
@@ -4125,6 +4139,15 @@ export const MAX_GOAL_ROUNDS = 25;
  * few; a round that uses no tool ends it sooner (two in a row), and so does a check that finds only the person can go on.
  */
 const MAX_FINISH_ROUNDS = 8;
+
+/** A reply whose last line announces something that should follow: "…here:", outside a code block. */
+export function endsOnLeadIn(text: string): boolean {
+  const t = text.trimEnd();
+  if ((t.match(/^```/gm)?.length ?? 0) % 2 === 1) return false;
+  const line = t.slice(t.lastIndexOf('\n') + 1).replace(/[*_]+$/, '');
+  return /:$/.test(line) && !/^\s*(\||[-*+] |\d+\.)/.test(line) && !/\b\d{1,2}:$/.test(line);
+}
+
 /** How much of the conversation's end the goal check reads. */
 const GOAL_CHECK_CHARS = 16_000;
 /** Auto mode's quick check, when it may approve: a loaded decision model answers in a fraction of this. */

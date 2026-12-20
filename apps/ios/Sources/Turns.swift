@@ -143,6 +143,8 @@ struct Turn: Identifiable {
                         case "quote": quotes.append(part["notice"]["text"].string)
                         case "area": areas.append(part["notice"])
                         case "loop", "command", "moved", "resumed", "continued": notice = part["notice"]
+                        // A note that sent the model on within the same reply: nothing to show, the reply reads as one.
+                        case "nudge": break
                         default: muted += (muted.isEmpty ? "" : "\n") + part["text"].string
                         }
                     default: break

@@ -108,3 +108,17 @@ describe('a turn a check sent back to work', () => {
     expect('report' in note && note.report).toBe('Long report one');
   });
 });
+
+describe('a note that sent the model on within the same reply', () => {
+  it('keeps the reply as one turn and shows nothing for the note', () => {
+    const turns = groupTurns([
+      message('u', 'user', [{ type: 'text', text: 'Why is the sky blue?' }]),
+      message('a1', 'assistant', [{ type: 'text', text: 'Try moving the Sun here:' }]),
+      message('n', 'user', [{ type: 'context', text: 'Give what you announced.', notice: { kind: 'nudge' } }]),
+      message('a2', 'assistant', [{ type: 'text', text: 'Here it is.' }]),
+    ]);
+    expect(turns.map((t) => t.kind)).toEqual(['user', 'assistant']);
+    const items = turnItems((turns[1] as Extract<(typeof turns)[number], { kind: 'assistant' }>).messages);
+    expect(items.map((i) => (i.kind === 'text' ? i.ref.part.text : i.kind))).toEqual(['Try moving the Sun here:', 'Here it is.']);
+  });
+});
