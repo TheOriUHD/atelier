@@ -79,8 +79,11 @@ export function ArtifactCard({
   const title = artifact?.title ?? input.title ?? partialField(partialInput, 'title') ?? file?.split('/').at(-1) ?? 'Artifact';
   const type = ARTIFACT_TYPES[artifact?.type ?? input.type ?? 'code'] ?? ARTIFACT_TYPES.code;
   useOpenWhenDone({ sessionId, liveKey: pane ? undefined : liveKey, status, artifactId: artifact?.id });
-  // While it is written: how far it got, so the card shows the work moving without the raw source.
-  const lines = status === 'writing' ? (partialField(partialInput, 'content')?.split('\n').length ?? 0) : 0;
+  // While it is written: how far it got, so the card shows the work moving without the raw source. Lines, or the size
+  // for a page some models write as one long line.
+  const written = status === 'writing' ? (partialField(partialInput, 'content') ?? '') : '';
+  const lineCount = written.split('\n').length;
+  const progress = !written ? null : lineCount > 5 ? `${lineCount} lines` : `${Math.max(1, Math.round(written.length / 1000))} KB`;
 
   return (
     <button
@@ -103,7 +106,7 @@ export function ArtifactCard({
           {status === 'writing' ? (
             <>
               <ThinkingDots />
-              {lines > 1 ? `Writing · ${lines} lines` : 'Writing…'}
+              {progress ? `Writing · ${progress}` : 'Writing…'}
             </>
           ) : status === 'failed' ? (
             <span className="text-danger-text">Failed</span>
