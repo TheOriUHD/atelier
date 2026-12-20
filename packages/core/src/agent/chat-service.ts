@@ -2705,7 +2705,10 @@ export class ChatService {
     if (session.mode === 'chat' && !this.unified(session)) return false;
     const history = await this.deps.repo.history(session.id);
     const from = history.findLastIndex((m) => m.role === 'user' && m.kind === 'normal' && m.parts.some((p) => p.type === 'text'));
-    return history.slice(from + 1).some((m) => m.parts.some((p) => p.type === 'tool_call'));
+    // Only a turn that acted (ran something, changed files, used a browser or the computer, started agents) can stop
+    // short of its work. One that looked things up or made something to look at (an artifact, a visual, an image) is
+    // done when it says so: checking it sent the model back to test a page by rewriting it, or to rewrite an answer at length.
+    return history.slice(from + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && !LOOKS_AND_SHOWS.has(p.name)));
   }
 
   /**
@@ -4160,6 +4163,11 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
     clearTimeout(timer);
   }
 }
+/** Tools that only look things up or make something for the person to look at: a turn of these alone isn't checked. */
+const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
+  'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
+  'artifact', 'ArtifactState', 'inline_visual', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
+]);
 /** Times a turn that ended with open items on its task list goes back to work. */
 const MAX_CONTINUE_ROUNDS = 4;
 /** Times a turn goes back to work for a goal (`/goal`) before it waits for the person. */

@@ -1015,7 +1015,7 @@ describe('a goal (/goal)', () => {
   const isCheck = (req: ChatRequest) => req.system.some((b) => b.text.includes('You check whether a goal has been reached'));
   const isTitle = (req: ChatRequest) => req.system.some((b) => b.text.includes('short title'));
   /** The model's turns in order (text, or a tool call first), and the check's verdicts in order. */
-  function scripted(turns: (string | 'call')[], verdicts: string[], seen: ChatRequest[] = []): ProviderAdapter {
+  function scripted(turns: (string | 'call')[], verdicts: string[], seen: ChatRequest[] = [], tool = 'mcp__lab__probe'): ProviderAdapter {
     let turn = 0;
     let verdict = 0;
     return {
@@ -1034,7 +1034,7 @@ describe('a goal (/goal)', () => {
         }
         const next = turns[Math.min(turn++, turns.length - 1)]!;
         if (next === 'call') {
-          yield { type: 'tool_call_start', id: `c${turn}`, name: 'mcp__lab__probe' };
+          yield { type: 'tool_call_start', id: `c${turn}`, name: tool };
           yield { type: 'tool_call_end', id: `c${turn}`, input: {} };
           yield { type: 'finish', reason: 'tool_use' };
           return;
@@ -1110,6 +1110,17 @@ describe('a goal (/goal)', () => {
     await chat2.send(q.id, [{ type: 'text', text: 'Capital of France?' }]);
     await chat2.settle(q.id);
     expect(asked.filter(isFinish)).toHaveLength(0);
+
+    // Nor one that only looked something up or made something to look at: it is done when it says so.
+    const search: Tool = { ...probe, name: 'WebSearch' };
+    const looked = scripted(['call', 'It opened in 1913.'], [], [], 'WebSearch');
+    const asked3: ChatRequest[] = [];
+    const chat3 = service({ resolve: async () => ({ adapter: { ...looked, stream: (req) => (asked3.push(req), looked.stream(req)) }, info }) }, undefined, { mcpTools: async () => [search], finishCheck: true });
+    const r = await repo.create({ mode: 'work' });
+    await chat3.send(r.id, [{ type: 'text', text: 'When did Grand Central open?' }]);
+    await chat3.settle(r.id);
+    expect(await texts(r.id)).toEqual(['It opened in 1913.']);
+    expect(asked3.filter(isFinish)).toHaveLength(0);
   });
 
   it('waits for the person when only they can go on, and keeps the goal', async () => {

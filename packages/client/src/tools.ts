@@ -189,7 +189,7 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
       case 'ListSessions':
         return 'looked up sessions';
       case 'ArtifactState':
-        return 'read what you picked in an artifact';
+        return 'checked the artifact';
       case 'Time':
         return 'checked the time';
       case 'Usage':
@@ -412,7 +412,7 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
     case 'ListSessions':
       return { verb: 'Looked up sessions', target: str(input.query) };
     case 'ArtifactState':
-      return { verb: 'Read', target: 'what you picked in the artifact' };
+      return { verb: 'Checked', target: 'the artifact' };
     case 'Time':
       return { verb: 'Checked', target: 'the time' };
     case 'Usage':

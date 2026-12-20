@@ -130,7 +130,9 @@ export const NoticePhrases = createContext<(steps: readonly ActivityStepView[]) 
  * Memory and past-chat steps are rows of their own that open to the memories or chats they touched.
  */
 export function ToolActivity({ steps, turnSince }: { steps: ActivityStepView[]; turnSince?: number }) {
-  return <GenericActivity steps={steps} turnSince={turnSince} />;
+  // A chat doesn't show the end-of-turn check that sent the model on (Code does): the reply reads as one.
+  const shown = steps.filter((s) => !(s.kind === 'notice' && s.notice.kind === 'continued'));
+  return shown.length ? <GenericActivity steps={shown} turnSince={turnSince} /> : null;
 }
 
 /** What a running step says: "Searching the web", "Looking at memories", or the thinking's last line. */
