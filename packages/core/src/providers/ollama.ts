@@ -224,6 +224,8 @@ function usageFrom(chunk: Record<string, unknown>): Usage {
   if (total !== undefined) usage.durationMs = total / 1e6;
   const evalNs = num(chunk.eval_duration);
   if (evalNs) usage.tokensPerSecond = (output / evalNs) * 1e9;
+  const promptNs = num(chunk.prompt_eval_duration);
+  if (promptNs && prompt - cached > 0) usage.promptPerSecond = ((prompt - cached) / promptNs) * 1e9;
   return usage;
 }
 

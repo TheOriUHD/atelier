@@ -169,7 +169,12 @@ export const Usage = z.object({
   cacheWrite: z.number().int().nonnegative().optional(),
   reasoning: z.number().int().nonnegative().optional(),
   durationMs: z.number().nonnegative().optional(),
+  /** Output tokens a second while the reply was being written (the provider's own figure when it gives one). */
   tokensPerSecond: z.number().nonnegative().optional(),
+  /** Prompt tokens read a second, only where the model server measures it (Ollama, llama.cpp). */
+  promptPerSecond: z.number().nonnegative().optional(),
+  /** From sending the request (after any queue) to the first output: thinking, text or a call. */
+  firstTokenMs: z.number().nonnegative().optional(),
 });
 export type Usage = z.infer<typeof Usage>;
 

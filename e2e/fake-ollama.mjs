@@ -139,7 +139,7 @@ async function chat(req, res) {
   const promptTokens = Math.ceil(JSON.stringify([messages.map(({ images: _images, ...text }) => text), body.tools ?? []]).length / 4);
   const done = (evalCount) =>
     res.end(
-      JSON.stringify({ model: body.model, message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: promptTokens, eval_count: evalCount, eval_duration: evalCount * 25e6, total_duration: evalCount * 30e6 }) + '\n',
+      JSON.stringify({ model: body.model, message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: promptTokens, eval_count: evalCount, eval_duration: evalCount * 25e6, prompt_eval_duration: promptTokens * 0.4e6, total_duration: evalCount * 30e6 }) + '\n',
     );
 
   // What an artifact's page reported the person set in it. The note follows the person's message as one of its own.

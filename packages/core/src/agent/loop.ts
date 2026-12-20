@@ -261,6 +261,8 @@ async function streamAssistantMessage(
   let lastPersist = Date.now();
   // Reset when the request leaves the server's queue: speed counts from there.
   let started = Date.now();
+  // The first output of any kind (thinking, text, a call): what the person waits for, and where writing starts.
+  let firstAt: number | null = null;
   // The server's phase before the first output (loading the model, reading the prompt), shown until output arrives.
   let phaseShown = false;
   const clearPhase = () => {
@@ -324,6 +326,7 @@ async function streamAssistantMessage(
     try {
       for await (const ev of opts.adapter.stream(request)) {
         lastEventAt = Date.now();
+        if (firstAt === null && (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'text_snapshot' || ev.type === 'tool_call_start')) firstAt = lastEventAt;
         if (ev.type !== 'phase' && ev.type !== 'usage' && ev.type !== 'finish') clearPhase();
         switch (ev.type) {
           case 'phase':
@@ -446,6 +449,7 @@ async function streamAssistantMessage(
       error = null;
       stopReason = 'end';
       started = Date.now();
+      firstAt = null;
       continue;
     }
     // The server couldn't parse what the model generated (a malformed tool call or channel header): a sampling
@@ -456,6 +460,7 @@ async function streamAssistantMessage(
     usage = null;
   }
   if (opts.signal.aborted && stopReason !== 'error') stopReason = 'aborted';
+  if (usage) usage = timedUsage(usage, { started, firstAt, endedAt: Date.now(), sawThinking: parts.some((p) => p.type === 'thinking' && p.text.trim() !== '') });
 
   // A model with native tools that wrote its one call as text (`artifact {…}`, `Read[CALL_ID]{…}`) instead of making it.
   if (stopReason === 'end' && !error && !parts.some((p) => p.type === 'tool_call')) {
@@ -515,6 +520,23 @@ export function callWrittenAsText(
   const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema });
   if (validate && !validate(input)) return null;
   return { index, call: { type: 'tool_call', id: `call_${newId()}`, name: tool.name, input } };
+}
+
+/**
+ * Times a reply's usage: how long it took, when its first output came, and how fast it was written when the provider
+ * gave no speed of its own. Reasoning the provider kept hidden was produced before the first output, so it isn't counted
+ * in the writing; a reply that arrived in one piece (under a quarter second of writing) gets no speed at all.
+ */
+export function timedUsage(usage: Usage, t: { started: number; firstAt: number | null; endedAt: number; sawThinking: boolean }): Usage {
+  const out: Usage = { ...usage, durationMs: Math.max(t.endedAt - t.started, 0) };
+  if (t.firstAt === null) return out;
+  out.firstTokenMs = Math.max(t.firstAt - t.started, 0);
+  if (out.tokensPerSecond === undefined) {
+    const written = t.sawThinking ? usage.output : usage.output - (usage.reasoning ?? 0);
+    const span = t.endedAt - t.firstAt;
+    if (written > 0 && span >= 250) out.tokensPerSecond = written / (span / 1000);
+  }
+  return out;
 }
 
 /**

@@ -13,7 +13,6 @@ import { formatTokenCount } from '../code/live-context.ts';
 import { CommandText } from './command-text.tsx';
 import { QuoteBlock } from './quote.tsx';
 import { Markdown } from './markdown.tsx';
-import { inExtension } from '../../panel/link.ts';
 import { MessageError, NoticePhrases, NoticeRows, ProviderStopped, ThinkingBlock, ToolActivity } from './parts.tsx';
 import { PhaseText, usePhaseText } from './run-phase.tsx';
 import { ArtifactCard } from './artifact-card.tsx';
@@ -30,6 +29,7 @@ import { CopyButton } from './copy-button.tsx';
 import { ReadAloudButton } from './read-aloud.tsx';
 import { modelSubtitle, useModelGroups } from './models.ts';
 import { MessageTime } from './message-time.tsx';
+import { ReplyStatsButton } from './reply-stats.tsx';
 import { AgentNotice, MessageNotice, MovedNotice, StreamingInputs, noticeRow } from '../code/tool-cards.tsx';
 import { noticePhrases } from '../code/activity-summary.ts';
 import { AuthorLabel, Outbox, type OutboxActions } from './outbox.tsx';
@@ -608,9 +608,9 @@ const AssistantTurn = memo(function AssistantTurn({
           <ReadAloudButton id={final.id} text={text} />
           {retryable && <IconButton icon={RotateCcw} label="Retry" size="xs" onClick={() => void retry(sessionId, first.id)} />}
           <BranchSwitcher sessionId={sessionId} messageId={first.id} siblings={siblings} disabled={false} />
+          <ReplyStatsButton messages={messages} />
           <MessageTime at={final.createdAt} className="ml-1" />
           {retryWith ? <RetryWith sessionId={sessionId} messageId={first.id} model={model} /> : model && <span className="ml-1 text-caption text-fg-muted">{model.displayName}</span>}
-          {model && final.usage?.tokensPerSecond && !inExtension ? <span className="text-caption text-fg-muted">· {final.usage.tokensPerSecond.toFixed(1)} tok/s</span> : null}
         </Actions>
       )}
     </div>

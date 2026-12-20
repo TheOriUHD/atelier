@@ -6,7 +6,7 @@ import { ArtifactRepo } from '../artifacts/artifact-repo.ts';
 import { createArtifactTool } from '../tools/artifact.ts';
 import { describeTool } from '../tools/types.ts';
 import type { ChatRequest, ProviderAdapter, StreamEvent } from '../providers/types.ts';
-import { BUSY_RETRY_DELAYS_MS, callInsideText, callWrittenAsText, EMPTY_REPLY_MESSAGE, NETWORK_RETRY_DELAYS_MS, retryWaitMs, runTurn } from './loop.ts';
+import { BUSY_RETRY_DELAYS_MS, callInsideText, timedUsage, callWrittenAsText, EMPTY_REPLY_MESSAGE, NETWORK_RETRY_DELAYS_MS, retryWaitMs, runTurn } from './loop.ts';
 
 const model: ModelInfo = {
   ref: 'fake/m',
@@ -509,5 +509,21 @@ describe('a call written out inside a reply', () => {
     expect(callInsideText([{ type: 'text', text: `functions.delete_all ${visual}` }], tools)).toBeNull();
     expect(callInsideText([{ type: 'text', text: 'functions.inline_visual {"title":"x"}' }], tools)).toBeNull();
     expect(callInsideText([{ type: 'text', text: 'functions.inline_visual {"title":"x", "html": "<b>' }], tools)).toBeNull();
+  });
+});
+
+describe('a reply\'s timing', () => {
+  it('counts the first output and the writing speed from there', () => {
+    const u = timedUsage({ input: 1000, output: 200 }, { started: 0, firstAt: 2000, endedAt: 6000, sawThinking: false });
+    expect(u).toMatchObject({ durationMs: 6000, firstTokenMs: 2000, tokensPerSecond: 50 });
+  });
+  it('leaves out reasoning the provider kept hidden, and keeps a speed the provider gave', () => {
+    expect(timedUsage({ input: 1, output: 300, reasoning: 100 }, { started: 0, firstAt: 1000, endedAt: 5000, sawThinking: false }).tokensPerSecond).toBe(50);
+    expect(timedUsage({ input: 1, output: 300, reasoning: 100 }, { started: 0, firstAt: 1000, endedAt: 4000, sawThinking: true }).tokensPerSecond).toBe(100);
+    expect(timedUsage({ input: 1, output: 300, tokensPerSecond: 42 }, { started: 0, firstAt: 1000, endedAt: 4000, sawThinking: false }).tokensPerSecond).toBe(42);
+  });
+  it('gives no speed to a reply that came in one piece or had no output', () => {
+    expect(timedUsage({ input: 1, output: 300 }, { started: 0, firstAt: 1000, endedAt: 1100, sawThinking: false }).tokensPerSecond).toBeUndefined();
+    expect(timedUsage({ input: 1, output: 0 }, { started: 0, firstAt: null, endedAt: 900, sawThinking: false })).toEqual({ input: 1, output: 0, durationMs: 900 });
   });
 });

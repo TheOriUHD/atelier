@@ -143,6 +143,8 @@ function applyTimings(usage: Usage | undefined, timings: Record<string, unknown>
     : { input: num(timings.prompt_n) ?? 0, output: num(timings.predicted_n) ?? 0 };
   const tps = num(timings.predicted_per_second);
   if (tps !== undefined) out.tokensPerSecond = tps;
+  const pps = num(timings.prompt_per_second);
+  if (pps !== undefined && (num(timings.prompt_n) ?? 0) > 0) out.promptPerSecond = pps;
   const ms = (num(timings.prompt_ms) ?? 0) + (num(timings.predicted_ms) ?? 0);
   if (ms > 0) out.durationMs = ms;
   return out;
