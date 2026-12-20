@@ -164,7 +164,10 @@ export const ArtifactPanel = memo(function ArtifactPanel({
 export function LiveArtifactPanel({ title, type, content }: { title: string; type: string | undefined; content: string }) {
   const closeArtifact = useUi((s) => s.closeArtifact);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [content]);
+  // A block body: browsers now return a promise from scrollIntoView, and an effect must return nothing or its clean-up.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [content]);
   return (
     <SidePanel label="Artifact" className="w-[62%]">
       <header className="flex h-[41px] shrink-0 items-center gap-1 border-b border-line pr-[calc(var(--at-window-controls)+0.5rem)] pl-3">
