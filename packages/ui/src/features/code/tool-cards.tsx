@@ -1040,6 +1040,7 @@ export function MovedNotice({ notice }: { notice: Extract<Notice, { kind: 'moved
       <Icon icon={FolderInput} className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
         Moved from {name(notice.from)} to <span className="text-fg-secondary">{name(notice.to)}</span>
+        {notice.files ? ', with its files' : ''}
       </span>
     </div>
   );

@@ -41,7 +41,8 @@ struct TurnView: View {
             Text(line).font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
         } else if turn.notice?["kind"].string == "moved" {
             let to = turn.notice?["to"]["root"].string ?? ""
-            Label("Moved to \((to as NSString).lastPathComponent.isEmpty ? to : (to as NSString).lastPathComponent)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
+            let withFiles = (turn.notice?["files"].int ?? 0) > 0 ? ", with its files" : ""
+            Label("Moved to \((to as NSString).lastPathComponent.isEmpty ? to : (to as NSString).lastPathComponent)\(withFiles)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
         } else if turn.notice?["kind"].string == "resumed" {
             // The app closed while the session worked and carried on by itself when it came back.
             Label("Atelier reopened and carried on", systemImage: "arrow.counterclockwise").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)

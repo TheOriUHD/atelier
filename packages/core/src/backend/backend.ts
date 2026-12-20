@@ -1594,6 +1594,10 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (!session.workspaceId || !session.userId) throw new WorkspaceError('This session has no folder to move from.');
       return workspaceManager.moveTarget(session.userId, session.workspaceId, workspaceId);
     },
+    moveFiles: async (session, workspaceId, only) => {
+      if (!session.workspaceId || !session.userId) throw new WorkspaceError('This session has no folder to move from.');
+      return workspaceManager.moveFiles(session.userId, session.workspaceId, workspaceId, only);
+    },
     moveWorkspace: async (session, path) => {
       if (!session.workspaceId || !session.userId) throw new WorkspaceError('This session has no folder to move from.');
       const target = await workspaceManager.openFrom(session.userId, session.workspaceId, path);
@@ -3217,12 +3221,12 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (projectId) emitToUser(userId, 'projects.changed', {});
       return created;
     },
-    'sessions.move': async ({ id, workspaceId }, ctx) => {
+    'sessions.move': async ({ id, workspaceId, files }, ctx) => {
       const session = await sessionOrThrow(id, ctx);
       // A sub-agent works in its parent's folder.
       if (!session.workspaceId || (await sessions.getRow(id))?.parentSessionId) throw appError('invalid_request', 'This session can’t change folder.');
       try {
-        return await chat.moveTo(id, workspaceId);
+        return await chat.moveTo(id, workspaceId, files ?? false);
       } catch (e) {
         throw e instanceof WorkspaceError ? appError('workspace_unavailable', e.message) : e;
       }

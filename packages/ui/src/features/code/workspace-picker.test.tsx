@@ -508,20 +508,24 @@ describe('the folder badge of a session', () => {
     return screen.findByRole('menu');
   };
 
-  it('moves the session to another of the person’s folders on the same computer, and says so with Undo', async () => {
+  it('moves the session to another of the person’s folders on the same computer, its files too if asked, and says so with Undo', async () => {
     resetBackend({ 'workspaces.list': () => folders, 'sessions.move': () => ({ pending: false }) });
     const { rerender } = render(header(session()));
     const menu = await open();
     await waitFor(() => expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['api', 'docsIts computer is offline']));
     expect(within(menu).getByRole('menuitem', { name: /docs/ }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'api' }));
-    await waitFor(() => expect(callsTo('sessions.move')).toEqual([{ id: 's1', workspaceId: 'api' }]));
+    // Whether the files come along is the person's call.
+    const dialog = await screen.findByRole('alertdialog', { name: 'Move the files to api too?' });
+    expect(callsTo('sessions.move')).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move files too' }));
+    await waitFor(() => expect(callsTo('sessions.move')).toEqual([{ id: 's1', workspaceId: 'api', files: true }]));
 
-    // The session moved (its summary says so): the window that asked shows it, with Undo moving it back.
+    // The session moved (its summary says so): the window that asked shows it, with Undo moving it and its files back.
     rerender(header(session({ workspaceId: 'api' })));
     expect(await screen.findByText('Moved to api')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(callsTo('sessions.move').at(-1)).toEqual({ id: 's1', workspaceId: 'app' }));
+    await waitFor(() => expect(callsTo('sessions.move').at(-1)).toEqual({ id: 's1', workspaceId: 'app', files: true }));
   });
 
   it('while a reply runs, says the move waits for it and offers to stay', async () => {
@@ -530,21 +534,23 @@ describe('the folder badge of a session', () => {
     const menu = await open();
     expect(within(menu).getByText('It moves when this reply ends.')).toBeTruthy();
     fireEvent.click(await within(menu).findByRole('menuitem', { name: 'api' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Only the session' }));
+    await waitFor(() => expect(callsTo('sessions.move')).toEqual([{ id: 's1', workspaceId: 'api' }]));
     expect(await screen.findByText('Moving to api')).toBeTruthy();
     fireEvent.click(within(await open()).getByRole('menuitem', { name: 'Stay in app' }));
     await waitFor(() => expect(callsTo('sessions.move').at(-1)).toEqual({ id: 's1', workspaceId: 'app' }));
     expect(screen.queryByText('Moving to api')).toBeNull();
   });
 
-  it('asks first while background tasks run in the folder it leaves', async () => {
+  it('says background tasks stay in the folder it leaves', async () => {
     resetBackend({ 'workspaces.list': () => folders, 'sessions.move': () => ({ pending: false }) });
     const task = { id: 't1', kind: 'command', status: 'running' } as BackgroundTask;
     render(header(session(), [task]));
     fireEvent.click(await within(await open()).findByRole('menuitem', { name: 'api' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Move while a background task runs?' });
-    expect(dialog.textContent).toContain('Commands keep running in app');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Move the files to api too?' });
+    expect(dialog.textContent).toContain('Background tasks still running stay in app');
     expect(callsTo('sessions.move')).toEqual([]);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Only the session' }));
     await waitFor(() => expect(callsTo('sessions.move')).toEqual([{ id: 's1', workspaceId: 'api' }]));
   });
 

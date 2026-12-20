@@ -1587,6 +1587,44 @@ describe('a session the person moves to another folder', () => {
     expect((await repo.history(s.id)).filter((m) => m.kind === 'context')).toHaveLength(1);
   });
 
+  it('brings the files along when asked, always out of a folder Atelier made, and an Undo takes back only those', async () => {
+    const calls: { from: string; to: string; only?: readonly string[] }[] = [];
+    const scratch = new Set(['w0']);
+    folders.w0 = '/data/scratch-1';
+    const chat = service(
+      replier,
+      null,
+      undefined,
+      {},
+      deps({
+        moveTarget: async (session, id) => ({ from: { id: session.workspaceId!, root: folders[session.workspaceId!]!, scratch: scratch.has(session.workspaceId!) }, to: { id, root: folders[id]! } }),
+        moveFiles: async (session, to, only) => {
+          calls.push({ from: session.workspaceId!, to, ...(only ? { only } : {}) });
+          return only ? [...only] : ['index.html', 'site'];
+        },
+      }),
+    );
+    const s = await repo.create({ mode: 'code', userId: null, workspaceId: 'w0' });
+
+    // Out of the session's own folder: the files come, unasked, and the model and the transcript are told.
+    await chat.moveTo(s.id, 'w1');
+    expect(calls).toEqual([{ from: 'w0', to: 'w1' }]);
+    const note = await lastNote(s.id);
+    expect(note.parts[0]).toMatchObject({ notice: { kind: 'moved', files: 2 } });
+    expect((note.parts[0] as { text: string }).text).toContain('The files moved with it: what was in the old folder is now in the new one, under the same names (index.html, site)');
+    // Undo with files: only what came.
+    await chat.moveTo(s.id, 'w0', true);
+    expect(calls[1]).toEqual({ from: 'w1', to: 'w0', only: ['index.html', 'site'] });
+    // Between two of the person's folders: only when asked.
+    await repo.update(s.id, { workspaceId: 'w1' });
+    await chat.moveTo(s.id, 'w2');
+    expect(calls).toHaveLength(2);
+    expect(((await lastNote(s.id)).parts[0] as { text: string }).text).toContain('Nothing was copied');
+    await chat.moveTo(s.id, 'w1', true);
+    expect(calls[2]).toEqual({ from: 'w2', to: 'w1' });
+    delete folders.w0;
+  });
+
   it('says why when it can’t move, and stays', async () => {
     const chat = service(replier, null, undefined, {}, deps());
     const s = await repo.create({ mode: 'code', userId: null, workspaceId: 'w1' });
