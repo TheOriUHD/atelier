@@ -518,6 +518,15 @@ describe('decide', () => {
     expect(decide(search, ctx({ allow: ['mcp__docs'] })).behavior).toBe('allow');
     expect(decide({ name: 'mcp__docs__write', input: {} }, ctx({}, 'plan')).behavior).toBe('deny');
   });
+
+  it('in Auto, runs a connector call that only reads and sends the rest to the reviewer; rules still come first', () => {
+    const search = { name: 'mcp__docs__search', input: { query: 'install' } };
+    expect(decide(search, ctx({}, 'auto'))).toMatchObject({ behavior: 'allow', reason: 'Auto mode: the connector says this only reads.' });
+    expect(decide({ name: 'mcp__docs__write', input: {} }, ctx({}, 'auto')).behavior).toBe('review');
+    expect(decide(search, ctx({ ask: ['mcp__docs__search'] }, 'auto')).behavior).toBe('ask');
+    expect(decide(search, ctx({ deny: ['mcp__docs'] }, 'auto')).behavior).toBe('deny');
+    expect(decide(search, { ...ctx({}, 'auto'), guest: true }).behavior).toBe('ask');
+  });
 });
 
 describe('image tools', () => {

@@ -313,6 +313,14 @@ const UserMessage = memo(function UserMessage({
     if (notice?.kind === 'agent') return <AgentNotice notice={notice} />;
     if (notice?.kind === 'message') return <MessageNotice notice={notice} />;
     if (notice?.kind === 'moved') return <MovedNotice notice={notice} />;
+    // The app closed while the session worked and carried on by itself when it came back.
+    if (notice?.kind === 'resumed')
+      return (
+        <div {...LINE} title="The conversation was cut off when Atelier closed. When it opened again, it carried on by itself." className="flex min-h-6 items-center gap-1.5 text-footnote text-fg-muted">
+          <Icon icon={RotateCcw} className="size-3.5 shrink-0" />
+          Atelier reopened and carried on
+        </div>
+      );
     // A command the person ran (`/compact`): what they sent, as their own message.
     if (notice?.kind === 'command')
       return (

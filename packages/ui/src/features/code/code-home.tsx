@@ -85,7 +85,7 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
       {!cell && <div className="app-drag h-(--at-layout-header-height) shrink-0" />}
       {/* Chips, box and footer sit 8px apart, with 20px to the window's edge. */}
       <div className="flex min-h-0 flex-1 flex-col px-6 pb-5 max-md:px-4">
-        <div className="mx-auto flex min-h-0 w-full max-w-(--at-layout-composer-width-chat) flex-1 flex-col overflow-y-auto">
+        <div className="mx-auto flex min-h-0 w-full max-w-(--at-transcript-max) flex-1 flex-col overflow-y-auto">
           <h1 className="mt-1.5 flex items-center gap-2 text-[18px] leading-6 text-fg">
             <BrandMark className="size-5" />
             {name ? `${COPY[sessionMode].greeting}, ${name}?` : `${COPY[sessionMode].greeting}?`}
@@ -93,7 +93,7 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
           {cell ? <div className="mt-8" /> : <StatsCard mode={sessionMode} className="mt-14 mb-6" />}
           {children}
         </div>
-        <div className="mx-auto flex w-full max-w-(--at-layout-composer-width-chat) flex-col gap-2">
+        <div className="mx-auto flex w-full max-w-(--at-transcript-max) flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <WorkspaceChips
               environment={environment}

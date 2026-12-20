@@ -355,8 +355,8 @@ const COMPUTER_CALL_MS = 5 * 60_000;
 /** One Atelier for Chrome call there: a page that loads slowly, or a screenshot of a big one. */
 const BROWSER_CALL_MS = 2 * 60_000;
 
-/** A merged chat has no plan to approve (ExitPlanMode is Code's): Plan, an admin's default made for Code, asks instead. */
-export const workingMode = (mode: PermissionMode, mergedChat: boolean): PermissionMode => (!mergedChat ? mode : mode === 'plan' ? 'default' : mode === 'planAuto' ? 'auto' : mode);
+/** A chat always works in Auto mode: there is no mode to pick there (Code has them), whatever the session or the admin's default says. */
+export const workingMode = (mode: PermissionMode, mergedChat: boolean): PermissionMode => (mergedChat ? 'auto' : mode);
 
 export async function createBackend(platform: Platform): Promise<Backend> {
   const db = openDatabase(join(platform.dataDir, 'atelier.db'));
@@ -1104,6 +1104,22 @@ export async function createBackend(platform: Platform): Promise<Backend> {
    */
   const phoneHeld = new Map<string, { launch: string; ids: Set<string> }>();
   const graceTimers = new Set<ReturnType<typeof setTimeout>>();
+  /** How soon after the start cut-off sessions carry on, and how recent their last message must be. */
+  const RESUME_DELAY_MS = 5_000;
+  const RESUME_WITHIN_MS = 60 * 60_000;
+  const resumeInterrupted = async () => {
+    for (const s of await sessions.interruptedSessions()) {
+      const head = s.headMessageId ? await sessions.getMessage(s.headMessageId) : undefined;
+      if (!head || Date.now() - head.createdAt > RESUME_WITHIN_MS) continue;
+      // A model on one phone runs only there: that session waits for the person.
+      const providerId = s.model ? parseModelRef(s.model)?.providerId : undefined;
+      if (providerId && isPersonalProviderId(providerId)) {
+        const row = await personalRepo.get(providerId);
+        if (row && isDeviceOnlyPlatform(row.devicePlatform)) continue;
+      }
+      await chat.continue(s.id, null, true).catch((e: unknown) => platform.logger.info('a session could not carry on after the restart', { sessionId: s.id, error: e instanceof Error ? e.message : String(e) }));
+    }
+  };
   const afterGrace = (run: () => Promise<void>) => {
     const timer = setTimeout(() => {
       graceTimers.delete(timer);
@@ -1578,6 +1594,10 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (!session.workspaceId || !session.userId) throw new WorkspaceError('This session has no folder to move from.');
       return workspaceManager.moveTarget(session.userId, session.workspaceId, workspaceId);
     },
+    moveFiles: async (session, workspaceId, only) => {
+      if (!session.workspaceId || !session.userId) throw new WorkspaceError('This session has no folder to move from.');
+      return workspaceManager.moveFiles(session.userId, session.workspaceId, workspaceId, only);
+    },
     moveWorkspace: async (session, path) => {
       if (!session.workspaceId || !session.userId) throw new WorkspaceError('This session has no folder to move from.');
       const target = await workspaceManager.openFrom(session.userId, session.workspaceId, path);
@@ -1785,6 +1805,12 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   });
 
   await sessions.markRunningAsInterrupted();
+  // Sessions the app closing cut off (a crash, a quit or an update) carry on by themselves once it is back, as if the
+  // person had pressed Continue; older ones keep their Continue button. Shortly after the start, so providers are
+  // loaded and the desktop that lends a session its folder has had time to reconnect.
+  const resume = setTimeout(() => void resumeInterrupted().catch((e: unknown) => platform.logger.error('resuming sessions failed', e)), RESUME_DELAY_MS);
+  resume.unref();
+  graceTimers.add(resume);
   // Long-idle temporary chats go now; the rest of those left from before go if no window reopens them shortly.
   await sweepTemporary(Date.now() - TEMPORARY_MAX_IDLE_MS);
   const startedAt = Date.now();
@@ -3195,12 +3221,12 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (projectId) emitToUser(userId, 'projects.changed', {});
       return created;
     },
-    'sessions.move': async ({ id, workspaceId }, ctx) => {
+    'sessions.move': async ({ id, workspaceId, files }, ctx) => {
       const session = await sessionOrThrow(id, ctx);
       // A sub-agent works in its parent's folder.
       if (!session.workspaceId || (await sessions.getRow(id))?.parentSessionId) throw appError('invalid_request', 'This session can’t change folder.');
       try {
-        return await chat.moveTo(id, workspaceId);
+        return await chat.moveTo(id, workspaceId, files ?? false);
       } catch (e) {
         throw e instanceof WorkspaceError ? appError('workspace_unavailable', e.message) : e;
       }

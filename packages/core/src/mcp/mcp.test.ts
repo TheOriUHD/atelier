@@ -400,6 +400,29 @@ describe('MCP connections', () => {
     expect(Date.now() - failedAt).toBeLessThan(8_000);
   }, 30_000);
 
+  it('waits for a connector only the first time: one that hangs or fails doesn’t hold up every reply', async () => {
+    // A server that takes the connection and never answers, as one that is down behind a proxy can.
+    const silent = createServer(() => {});
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(silent.address() as AddressInfo).port}/mcp`;
+    try {
+      const m = manager({ mock: { type: 'http', url } });
+      let started = Date.now();
+      expect(await m.tools()).toEqual([]);
+      // First use: the run waited for it a while.
+      expect(Date.now() - started).toBeGreaterThanOrEqual(9_000);
+      await until(() => m.current()[0]!.state === 'error', 40_000);
+      // Later runs, when it is tried again, don't wait for it.
+      await new Promise((resolve) => setTimeout(resolve, 5_100));
+      started = Date.now();
+      expect(await m.tools()).toEqual([]);
+      expect(Date.now() - started).toBeLessThan(1_000);
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
+  }, 90_000);
+
   it('reconnects after an HTTP server restarts and keeps following its tool changes', async () => {
     const first = await httpMock();
     const m = manager({ mock: { type: 'http', url: first.url, headers: { Authorization: 'Bearer ${secret:mock-token}' } } });
@@ -685,23 +708,23 @@ describe('MCP tools in a run', () => {
     expect(await reply(chat, session.id)).toEqual([{ type: 'text', text: 'Hello Ada' }]);
   });
 
-  it('asks before a connector tool runs in a chat, read-only hint or not, unless a rule allows it', async () => {
-    const gate = (allow: string[]) => async () => connectorContext({ allow, ask: [], deny: [] }, '/home/me');
+  it('runs a connector tool that only reads in a chat (Auto), and asks where a rule says so', async () => {
+    const gate = (ask: string[]) => async () => connectorContext({ allow: [], ask, deny: [] }, '/home/me');
     const chat = await service(caller('mcp__mock__echo', { text: 'hi' }), { permissionContext: gate([]) });
     const session = await repo.create({ mode: 'chat', userId: null });
     await chat.send(session.id, [{ type: 'text', text: 'echo' }]);
-    const pending = await pendingOf(chat, session.id, 'permission');
-    expect(pending.payload).toMatchObject({ toolName: 'mcp__mock__echo', suggestedRule: 'mcp__mock__echo' });
-    chat.respond(session.id, pending.id, { behavior: 'allow' });
     await chat.settle(session.id);
+    expect(events.filter((e) => e.type === 'pending' && e.pending)).toHaveLength(0);
     expect(await reply(chat, session.id)).toEqual([{ type: 'text', text: 'hi' }]);
 
-    const allowed = await service(caller('mcp__mock__echo', { text: 'again' }), { permissionContext: gate(['mcp__mock']) });
+    const asking = await service(caller('mcp__mock__echo', { text: 'again' }), { permissionContext: gate(['mcp__mock__echo']) });
     const other = await repo.create({ mode: 'chat', userId: null });
-    await allowed.send(other.id, [{ type: 'text', text: 'echo' }]);
-    await allowed.settle(other.id);
-    expect(events.filter((e) => e.type === 'pending' && e.pending)).toHaveLength(1);
-    expect(await reply(allowed, other.id)).toEqual([{ type: 'text', text: 'again' }]);
+    await asking.send(other.id, [{ type: 'text', text: 'echo' }]);
+    const pending = await pendingOf(asking, other.id, 'permission');
+    expect(pending.payload).toMatchObject({ toolName: 'mcp__mock__echo' });
+    asking.respond(other.id, pending.id, { behavior: 'allow' });
+    await asking.settle(other.id);
+    expect(await reply(asking, other.id)).toEqual([{ type: 'text', text: 'again' }]);
   });
 
   it('asks a sub-agent’s questions in its parent session', async () => {

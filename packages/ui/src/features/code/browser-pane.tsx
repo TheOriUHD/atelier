@@ -74,10 +74,13 @@ export class BrowserPages {
 export function addressUrl(typed: string): string | null {
   const text = typed.trim();
   if (!text || /\s/.test(text)) return null;
-  if (text.startsWith(PAGES_PREFIX)) return /^atelier-files:\/\/[\w-]+\//.test(text) && URL.canParse(text) ? text : null;
+  if (text.startsWith(PAGES_PREFIX))
+    return /^atelier-files:\/\/[\w-]+\//.test(text) && URL.canParse(text) ? text : null;
   if (/^https?:\/\//i.test(text)) return URL.canParse(text) ? new URL(text).toString() : null;
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(text)) return null;
-  const local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|[\w-]+(\.[\w-]+)*\.(localhost|test))(:\d+)?(\/|$)/i.test(text) || /^:\d+/.test(text);
+  const local =
+    /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|[\w-]+(\.[\w-]+)*\.(localhost|test))(:\d+)?(\/|$)/i.test(text) ||
+    /^:\d+/.test(text);
   if (!local && !/^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(text)) return null;
   const url = `${local ? 'http' : 'https'}://${text.startsWith(':') ? `localhost${text}` : text}`;
   return URL.canParse(url) ? new URL(url).toString() : null;
@@ -86,23 +89,70 @@ export function addressUrl(typed: string): string | null {
 /** Tabs the pane holds; more are refused with a notice (pages can open them in a loop). */
 const MAX_TABS = 20;
 
-const blank = (id: number, url = ''): Tab => ({ id, url, page: url || null, title: url || 'New tab', favicon: null, loading: !!url, canGoBack: false, error: null });
+const blank = (id: number, url = ''): Tab => ({
+  id,
+  url,
+  page: url || null,
+  title: url || 'New tab',
+  favicon: null,
+  loading: !!url,
+  canGoBack: false,
+  error: null,
+});
 
-export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: BrowserPages }) {
-  const [tabs, setTabs] = useState<Tab[]>(() => [blank(1)]);
-  const [active, setActive] = useState(1);
+/**
+ * Each session's tabs, kept while the window lives: the pane is drawn afresh when the session is shown again or the
+ * panes are laid out anew, and it comes back with the same pages (each where it was) instead of an empty tab.
+ */
+const savedTabs = new Map<string, { tabs: Tab[]; active: number }>();
+
+/** The tabs a session's pane had, each loading the page it was on. */
+function restored(sessionId: string | undefined): { tabs: Tab[]; active: number } | null {
+  const saved = sessionId ? savedTabs.get(sessionId) : undefined;
+  if (!saved?.tabs.length) return null;
+  const tabs = saved.tabs.map((t) => {
+    const at = t.page ? (addressUrl(t.url) ?? t.page) : null;
+    return { ...blank(t.id, at ?? ''), url: at ?? t.url, title: t.title, favicon: t.favicon };
+  });
+  return { tabs, active: tabs.some((t) => t.id === saved.active) ? saved.active : tabs[0]!.id };
+}
+
+/** For tests: forget every session's tabs. */
+export function forgetBrowserTabs(): void {
+  savedTabs.clear();
+}
+
+export function BrowserPane({
+  frame,
+  pages,
+  sessionId,
+}: {
+  frame: PaneFrameState;
+  pages?: BrowserPages;
+  sessionId?: string;
+}) {
+  const [initial] = useState(() => restored(sessionId));
+  const [tabs, setTabs] = useState<Tab[]>(() => initial?.tabs ?? [blank(1)]);
+  const [active, setActive] = useState(initial?.active ?? 1);
+  useEffect(() => {
+    if (sessionId) savedTabs.set(sessionId, { tabs, active });
+  }, [sessionId, tabs, active]);
   const views = useRef(new Map<number, WebviewElement>());
   const address = useRef<HTMLInputElement>(null);
-  const nextId = useRef(2);
+  const nextId = useRef(Math.max(1, ...tabs.map((t) => t.id)) + 1);
   const current = tabs.find((t) => t.id === active) ?? tabs[0]!;
-  const update = (id: number, patch: Partial<Tab>) => setTabs((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  const update = (id: number, patch: Partial<Tab>) =>
+    setTabs((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   // Tabs as of the last render, plus those opened since (pages can ask for several at once).
   const count = useRef(tabs.length);
   useLayoutEffect(() => {
     count.current = tabs.length;
   }, [tabs.length]);
   const openTab = (url = '') => {
-    if (count.current >= MAX_TABS) return void toast(`The Browser pane holds up to ${MAX_TABS} tabs; close one to open another.`, { id: 'browser-tabs' });
+    if (count.current >= MAX_TABS)
+      return void toast(`The Browser pane holds up to ${MAX_TABS} tabs; close one to open another.`, {
+        id: 'browser-tabs',
+      });
     count.current++;
     const id = nextId.current++;
     setTabs((list) => [...list, blank(id, url)]);
@@ -126,11 +176,15 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
         setActive(open.id);
         update(open.id, { url, error: null, loading: true });
         try {
-          void views.current.get(open.id)?.loadURL(url).catch(() => {});
+          void views.current
+            .get(open.id)
+            ?.loadURL(url)
+            .catch(() => {});
         } catch {
           // Not attached yet: it is loading that page anyway.
         }
-      } else if (i === 0 && !current.page) update(current.id, { url, page: url, title: url, error: null, loading: true });
+      } else if (i === 0 && !current.page)
+        update(current.id, { url, page: url, title: url, error: null, loading: true });
       else openTab(url);
     }
   };
@@ -155,7 +209,10 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
     };
     const mine = (webContentsId: number) => [...views.current.values()].some((v) => idOf(v) === webContentsId);
     const offOpen = desktop.browser.onOpen(({ webContentsId, url }) => mine(webContentsId) && opener.current(url));
-    const offDownload = desktop.browser.onDownloadBlocked(({ webContentsId, filename }) => mine(webContentsId) && toast.error(`Downloads are off in the Browser pane (${filename}).`));
+    const offDownload = desktop.browser.onDownloadBlocked(
+      ({ webContentsId, filename }) =>
+        mine(webContentsId) && toast.error(`Downloads are off in the Browser pane (${filename}).`),
+    );
     return () => {
       offOpen();
       offDownload();
@@ -168,7 +225,10 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
     if (!url) return update(current.id, { error: 'Enter a web address, such as localhost:3000.' });
     if (!current.page) return update(current.id, { url, page: url, title: url, error: null, loading: true });
     update(current.id, { url, error: null, loading: true });
-    void views.current.get(current.id)?.loadURL(url).catch(() => {});
+    void views.current
+      .get(current.id)
+      ?.loadURL(url)
+      .catch(() => {});
   };
 
   return (
@@ -176,7 +236,11 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
       frame={frame}
       title="Browser"
       start={
-        <div role="group" aria-label="Browser tabs" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Browser tabs"
+          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+        >
           {tabs.map((tab) => (
             <div
               key={tab.id}
@@ -192,13 +256,31 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
                 onClick={() => setActive(tab.id)}
                 className="flex h-full min-w-0 items-center gap-1.5 rounded-md px-2 outline-none focus-ring"
               >
-                {tab.favicon ? <img src={tab.favicon} alt="" className="size-4 shrink-0 rounded-xs" /> : <Icon icon={Globe} className="text-fg-muted" />}
+                {tab.favicon ? (
+                  <img src={tab.favicon} alt="" className="size-4 shrink-0 rounded-xs" />
+                ) : (
+                  <Icon icon={Globe} className="text-fg-muted" />
+                )}
                 <span className="truncate">{tab.title}</span>
               </button>
-              {active === tab.id && <IconButton icon={X} label={`Close ${tab.title}`} size="xs" className="size-5 text-fg-muted" onClick={() => closeTab(tab.id)} />}
+              {active === tab.id && (
+                <IconButton
+                  icon={X}
+                  label={`Close ${tab.title}`}
+                  size="xs"
+                  className="size-5 text-fg-muted"
+                  onClick={() => closeTab(tab.id)}
+                />
+              )}
             </div>
           ))}
-          <IconButton icon={Plus} label="New tab" size="xs" className="shrink-0 text-fg-secondary" onClick={() => openTab()} />
+          <IconButton
+            icon={Plus}
+            label="New tab"
+            size="xs"
+            className="shrink-0 text-fg-secondary"
+            onClick={() => openTab()}
+          />
         </div>
       }
       menu={
@@ -206,15 +288,33 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
           <MenuItem icon={Plus} onClick={() => openTab()}>
             New tab
           </MenuItem>
-          <MenuItem icon={ExternalLink} disabled={!current.page || current.url.startsWith(PAGES_PREFIX)} onClick={() => desktop?.openExternal(views.current.get(current.id)?.getURL() ?? current.page!)}>
+          <MenuItem
+            icon={ExternalLink}
+            disabled={!current.page || current.url.startsWith(PAGES_PREFIX)}
+            onClick={() => desktop?.openExternal(views.current.get(current.id)?.getURL() ?? current.page!)}
+          >
             Open in your browser
           </MenuItem>
         </>
       }
     >
       <form onSubmit={go} className="flex h-10 shrink-0 items-center gap-1 border-b border-line-subtle px-1.5">
-        <IconButton icon={ArrowLeft} label="Back" size="xs" disabled={!current.canGoBack} className="text-fg-secondary" onClick={() => views.current.get(current.id)?.goBack()} />
-        <IconButton icon={RotateCw} label="Reload" size="xs" disabled={!current.page} className="text-fg-secondary" onClick={() => views.current.get(current.id)?.reload()} />
+        <IconButton
+          icon={ArrowLeft}
+          label="Back"
+          size="xs"
+          disabled={!current.canGoBack}
+          className="text-fg-secondary"
+          onClick={() => views.current.get(current.id)?.goBack()}
+        />
+        <IconButton
+          icon={RotateCw}
+          label="Reload"
+          size="xs"
+          disabled={!current.page}
+          className="text-fg-secondary"
+          onClick={() => views.current.get(current.id)?.reload()}
+        />
         <TextField
           ref={address}
           aria-label="Address"
@@ -251,7 +351,9 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
               <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
                 <Icon icon={Globe} size="lg" className="text-fg-muted" />
                 <p className="text-body text-fg">Open a page beside the conversation</p>
-                <p className="max-w-64 text-footnote text-fg-muted">Type an address above: a local dev server such as localhost:3000, or documentation.</p>
+                <p className="max-w-64 text-footnote text-fg-muted">
+                  Type an address above: a local dev server such as localhost:3000, or documentation.
+                </p>
               </div>
             )}
           </div>
@@ -265,7 +367,15 @@ export function BrowserPane({ frame, pages }: { frame: PaneFrameState; pages?: B
  * One page. The element is made here rather than by React, so its attributes are in place before it attaches and
  * React never moves or recreates it (either would reload the page).
  */
-function Webview({ start, register, onChange }: { start: string; register(view: WebviewElement | null): void; onChange(patch: Partial<Tab>): void }) {
+function Webview({
+  start,
+  register,
+  onChange,
+}: {
+  start: string;
+  register(view: WebviewElement | null): void;
+  onChange(patch: Partial<Tab>): void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const changed = useRef(onChange);
   useLayoutEffect(() => {
@@ -279,7 +389,8 @@ function Webview({ start, register, onChange }: { start: string; register(view: 
     view.setAttribute('allowpopups', '');
     view.setAttribute('src', start);
     view.className = 'size-full';
-    const on = (event: string, fn: (e: Event & Record<string, unknown>) => void) => view.addEventListener(event, fn as EventListener);
+    const on = (event: string, fn: (e: Event & Record<string, unknown>) => void) =>
+      view.addEventListener(event, fn as EventListener);
     const sync = () => changed.current({ url: view.getURL(), canGoBack: view.canGoBack() });
     on('did-start-loading', () => changed.current({ loading: true, error: null }));
     on('did-stop-loading', () => changed.current({ loading: false, title: view.getTitle() || view.getURL() }));
@@ -288,11 +399,16 @@ function Webview({ start, register, onChange }: { start: string; register(view: 
     on('page-title-updated', (e) => changed.current({ title: String(e.title) }));
     on('page-favicon-updated', (e) => {
       const url = (e.favicons as string[] | undefined)?.[0];
-      if (url && desktop?.browser) void desktop.browser.favicon(url).then((favicon) => favicon && changed.current({ favicon }));
+      if (url && desktop?.browser)
+        void desktop.browser.favicon(url).then((favicon) => favicon && changed.current({ favicon }));
     });
     on('did-fail-load', (e) => {
       // -3: a navigation that was replaced by another; not a failure.
-      if (e.errorCode !== -3 && e.isMainFrame) changed.current({ loading: false, error: `This page didn’t load (${String(e.errorDescription) || e.errorCode}).` });
+      if (e.errorCode !== -3 && e.isMainFrame)
+        changed.current({
+          loading: false,
+          error: `This page didn’t load (${String(e.errorDescription) || e.errorCode}).`,
+        });
     });
     host.current!.append(view);
     register(view);

@@ -13,9 +13,15 @@ export interface SessionImage {
   mime: string;
 }
 
-export type ImageIndex = ReadonlyMap<string, SessionImage>;
+export type ImageIndex = ReadonlyMap<string, SessionImage> & {
+  /** The image a tool read from a file, by that file's path (forward slashes, lower case) and by its name alone. */
+  readonly byPath?: ReadonlyMap<string, string>;
+};
 
 const NONE: ImageIndex = new Map();
+
+/** A file path as the index keys it: forward slashes, lower case, no `./`. */
+export const pathKey = (path: string): string => path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
 
 /**
  * Every image a conversation shows: attached, read by a tool, made, or a page's picture WebFetch kept. The mask of a marked area is no picture to show,
@@ -23,21 +29,39 @@ const NONE: ImageIndex = new Map();
  */
 export function imageIndex(messages: readonly Message[]): ImageIndex {
   const found = new Map<string, SessionImage>();
+  const byPath = new Map<string, string>();
   const add = (blob: string, mime: string) => {
     const id = imageId(blob);
     if (!found.has(id)) found.set(id, { id, blob, mime });
+    return id;
   };
+  // A reply often names a picture a tool read ("looked at snow-preview.png") by its path: the call says which file.
+  const files = new Map<string, string>();
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type === 'image') add(part.blob, part.mime);
-      else if (part.type === 'tool_result') {
-        for (const content of part.content) if (content.type === 'image') add(content.blob, content.mime);
+      else if (part.type === 'tool_call') {
+        const input = part.input as { file_path?: unknown; path?: unknown } | null;
+        const file =
+          typeof input?.file_path === 'string' ? input.file_path : typeof input?.path === 'string' ? input.path : null;
+        if (file) files.set(part.id, file);
+      } else if (part.type === 'tool_result') {
+        const file = files.get(part.callId);
+        for (const content of part.content)
+          if (content.type === 'image') {
+            const id = add(content.blob, content.mime);
+            if (file) {
+              const key = pathKey(file);
+              byPath.set(key, id);
+              byPath.set(key.slice(key.lastIndexOf('/') + 1), id);
+            }
+          }
         for (const made of part.generated ?? []) add(made.blob, made.mime);
         for (const picture of part.pictures ?? []) add(picture.blob, picture.mime);
       }
     }
   }
-  return found;
+  return Object.assign(found, { byPath });
 }
 
 const SessionImagesContext = createContext<ImageIndex>(NONE);

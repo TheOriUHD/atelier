@@ -67,7 +67,7 @@ function NearLimit({ provider, providerId, busy, className }: { provider: Provid
       className={cn(
         'mx-auto mb-2 flex w-full items-center gap-2 rounded-lg py-1 pr-1 pl-2.5 text-footnote',
         pct >= 100 ? 'bg-danger-subtle text-danger-text' : 'bg-warning-subtle text-warning-text',
-        className ?? 'max-w-(--at-layout-composer-width-chat)',
+        className ?? 'max-w-(--at-transcript-max)',
       )}
     >
       <Icon icon={TriangleAlert} className="shrink-0" />

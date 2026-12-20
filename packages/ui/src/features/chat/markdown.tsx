@@ -2,8 +2,21 @@
  * Assistant prose on Streamdown. Streamdown's own renderers are styled for shadcn variables we do not
  * have, so every visible element is ours: typography in markdown.css, blocks as components here.
  */
-import { createContext, createElement, lazy, memo, Suspense, useContext, useDeferredValue, useState, type ComponentProps } from 'react';
-import { Code2, Workflow } from 'lucide-react';
+import {
+  createContext,
+  createElement,
+  lazy,
+  memo,
+  Suspense,
+  useContext,
+  useDeferredValue,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { Code2, Copy, FileText, FolderSearch, Workflow } from 'lucide-react';
 import remarkMath from 'remark-math';
 import { protectCurrency } from './currency.ts';
 import { unescapeTags } from '@atelier/protocol';
@@ -15,10 +28,10 @@ import {
   type Components,
   type ExtraProps,
 } from 'streamdown';
-import { IconButton } from '../../components/ui/index.ts';
-import { blobUrl, openExternal } from '../../lib/platform.ts';
+import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, toast } from '../../components/ui/index.ts';
+import { blobUrl, desktop, openExternal } from '../../lib/platform.ts';
 import { referencedImages } from '../artifacts/image-refs.ts';
-import { useSessionImages, type ImageIndex } from '../images/session-images.tsx';
+import { pathKey, useSessionImages, type ImageIndex } from '../images/session-images.tsx';
 import { useResolvedTheme } from '../../lib/theme.ts';
 import { CodeBlock, CodeFrame, CodePre, useHighlightedLines } from './code-block.tsx';
 import { CopyButton } from './copy-button.tsx';
@@ -104,32 +117,127 @@ function Code({ node, className }: ComponentProps<'code'> & ExtraProps) {
  */
 export const OpenFilePath = createContext<((path: string) => void) | null>(null);
 
+/** The session's folder on its computer, when it has one: relative paths in replies are taken from it. */
+export const WorkspaceRoot = createContext<string | null>(null);
+
+/** Finder, Explorer or a file manager: the item is the desktop app's only. */
+const revealLabel = (platform: string) =>
+  platform === 'darwin' ? 'Show in Finder' : platform === 'win32' ? 'Show in Explorer' : 'Show in folder';
+
+/** A path from a reply as a whole path on the session's computer (as written when it already is one). */
+export function fullPath(path: string, root: string | null): string {
+  if (/^(\/|~\/|[a-z]:[\\/]|\\\\)/i.test(path) || !root) return path;
+  const sep = root.includes('\\') ? '\\' : '/';
+  return `${root.replace(/[\\/]+$/, '')}${sep}${path.replace(/^\.[\\/]/, '').replaceAll('/', sep)}`;
+}
+
+/** The right-click menu of a path in a reply: copy it, open it in Files, show it in Finder. */
+function usePathMenu(path: string, openPath: ((path: string) => void) | null) {
+  const root = useContext(WorkspaceRoot);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const anchor = useMemo(
+    () =>
+      pointer
+        ? { getBoundingClientRect: () => DOMRect.fromRect({ x: pointer.x, y: pointer.y, width: 0, height: 0 }) }
+        : undefined,
+    [pointer],
+  );
+  const whole = fullPath(path, root);
+  const name =
+    path
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() ?? path;
+  const copy = (text: string) =>
+    void navigator.clipboard.writeText(text).catch(() => toast.error('Couldn’t copy to the clipboard.'));
+  const reveal = async () => {
+    if (!(await desktop!.files.reveal(whole))) toast.error(`${name} isn’t in a folder you opened on this computer.`);
+  };
+  return {
+    onContextMenu: (e: MouseEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.target as Node)) return;
+      e.preventDefault();
+      const box = e.currentTarget.getBoundingClientRect();
+      setPointer(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: box.left, y: box.bottom });
+    },
+    menu: pointer && (
+      <Menu open onOpenChange={(open) => !open && setPointer(null)}>
+        <MenuContent anchor={anchor} className="w-52">
+          <MenuItem icon={Copy} onClick={() => copy(whole)}>
+            Copy path
+          </MenuItem>
+          {whole !== path && <MenuItem onClick={() => copy(path)}>Copy relative path</MenuItem>}
+          <MenuItem onClick={() => copy(name)}>Copy file name</MenuItem>
+          {(openPath || desktop) && <MenuSeparator />}
+          {openPath && (
+            <MenuItem icon={FileText} onClick={() => openPath(path)}>
+              Open in Files
+            </MenuItem>
+          )}
+          {desktop && (
+            <MenuItem icon={FolderSearch} onClick={() => void reveal()}>
+              {revealLabel(desktop.platform)}
+            </MenuItem>
+          )}
+        </MenuContent>
+      </Menu>
+    ),
+  };
+}
+
 const FILE_EXTENSION =
   /\.(tsx?|jsx?|mjs|cjs|json|jsonc|md|mdx|txt|css|scss|html?|py|go|rs|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|ya?ml|toml|ini|lock|sql|vue|svelte|xml|svg|png|jpe?g|gif|webp|env|gitignore|dockerignore|mod|sum|gradle|tf|proto|graphql|csv)$/i;
 
 /** Inline code that names a file: only path characters, and a folder in it or a file extension it ends with. */
 export const looksLikePath = (text: string): boolean =>
-  text.length <= 300 && /^[\w@~./-]+$/.test(text) && !text.includes('//') && !/^\.+$/.test(text) && (/[\w-]\/[\w.@-]/.test(text) || FILE_EXTENSION.test(text));
+  text.length <= 300 &&
+  /^[\w@~./-]+$/.test(text) &&
+  !text.includes('//') &&
+  !/^\.+$/.test(text) &&
+  (/[\w-]\/[\w.@-]/.test(text) || FILE_EXTENSION.test(text));
 
-function InlineCode({ node, className, children }: ComponentProps<'code'> & ExtraProps) {
+function InlineCode(props: ComponentProps<'code'> & ExtraProps) {
+  const text = textOf(props.node);
+  if (languageOf(props.className) === 'math') return <MathTex tex={text} display={false} />;
+  if (looksLikePath(text)) return <InlinePath text={text}>{props.children}</InlinePath>;
+  return <PlainCode>{props.children}</PlainCode>;
+}
+
+function PlainCode({ children, ...rest }: { children?: ReactNode } & ComponentProps<'code'>) {
+  return (
+    <code
+      {...rest}
+      className="rounded-xs bg-code-inline-background px-1 py-px font-mono text-[0.875em] [font-variant-ligatures:none]"
+    >
+      {children}
+    </code>
+  );
+}
+
+/** A path in a reply: opens in Files where the session has a folder, and has a right-click menu everywhere. */
+function InlinePath({ text, children }: { text: string; children?: ReactNode }) {
   const openPath = useContext(OpenFilePath);
-  if (languageOf(className) === 'math') return <MathTex tex={textOf(node)} display={false} />;
-  const text = textOf(node);
-  if (openPath && looksLikePath(text))
+  const { onContextMenu, menu } = usePathMenu(text, openPath);
+  if (!openPath)
     return (
+      <>
+        <PlainCode onContextMenu={onContextMenu}>{children}</PlainCode>
+        {menu}
+      </>
+    );
+  return (
+    <>
       <button
         type="button"
         title="Open in Files"
+        onContextMenu={onContextMenu}
         onClick={() => openPath(text)}
         className="rounded-xs bg-code-inline-background px-1 py-px font-mono text-[0.875em] text-interactive-text outline-none [font-variant-ligatures:none] focus-ring hover:underline"
       >
         {children}
       </button>
-    );
-  return (
-    <code className="rounded-xs bg-code-inline-background px-1 py-px font-mono text-[0.875em] [font-variant-ligatures:none]">
-      {children}
-    </code>
+      {menu}
+    </>
   );
 }
 
@@ -174,14 +282,18 @@ function MarkdownImage({ node: _node, alt, src }: ComponentProps<'img'> & ExtraP
   if (typeof src !== 'string' || !src) return null;
   const own = src.startsWith(IMAGE_HOST) ? images.get(src.slice(IMAGE_HOST.length)) : undefined;
   if (src.startsWith(IMAGE_HOST) && !own) return null;
-  return <ZoomableImage group={[{ src: own ? blobUrl(own.blob) : src, alt: alt ?? '' }]} className="max-w-full rounded-lg" />;
+  return (
+    <ZoomableImage group={[{ src: own ? blobUrl(own.blob) : src, alt: alt ?? '' }]} className="max-w-full rounded-lg" />
+  );
 }
 
 /** A paragraph of nothing but pictures (a reply's lead pictures, one line of `![…](…)`) is a row of them. */
 function Paragraph({ node, children, ...props }: ComponentProps<'p'> & ExtraProps) {
   const kids = (node as HastNode | undefined)?.children ?? [];
   const pictures = kids.filter((k) => k.type === 'element' && k.tagName === 'img').length;
-  const onlyPictures = pictures > 0 && kids.every((k) => (k.type === 'element' && k.tagName === 'img') || (k.type === 'text' && !k.value?.trim()));
+  const onlyPictures =
+    pictures > 0 &&
+    kids.every((k) => (k.type === 'element' && k.tagName === 'img') || (k.type === 'text' && !k.value?.trim()));
   if (!onlyPictures) return <p {...props}>{children}</p>;
   return (
     <div data-prose-block data-pictures={Math.min(pictures, 3)} className="atelier-pictures">
@@ -261,16 +373,60 @@ export function displayMathLines(text: string): string {
     .join('\n');
 }
 
+/** `![alt](source)` or `![alt](<source>)`, with an optional title. */
+const MARKDOWN_IMAGE = /!\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^)\s]*))(?:\s+"[^"\n]*")?\s*\)/g;
+
+/** The conversation's image a file path names: by the whole path, by its end, or by the file's name. */
+function imageForPath(source: string, images: ImageIndex): string | undefined {
+  const byPath = images.byPath;
+  if (!byPath?.size) return undefined;
+  let path = source.replace(/^file:\/\/\/?/i, '');
+  try {
+    path = decodeURI(path);
+  } catch {
+    // Not percent-encoded after all.
+  }
+  const key = pathKey(path);
+  const exact = byPath.get(key);
+  if (exact) return exact;
+  for (const [known, id] of byPath)
+    if (known.includes('/') && (known.endsWith(`/${key}`) || key.endsWith(`/${known}`))) return id;
+  return byPath.get(key.slice(key.lastIndexOf('/') + 1));
+}
+
 /**
  * `![alt](atelier-image:img_ab12cd34)` shows the conversation's image with that id, as it does in an artifact. Here the
- * page can load the file itself, so no data URL is needed (`MarkdownImage` puts in its address); an id from outside the
- * conversation shows nothing.
+ * page can load the file itself, so no data URL is needed (`MarkdownImage` puts in its address). A file path (`snow.png`,
+ * `R:\renders\snow.png`, `file:///…`) shows the picture a tool read from that file. A picture the page can't show (an id
+ * from outside the conversation, a file nothing read) is left out, not shown as "[Image blocked]".
  */
 export function withImageIds(text: string, images: ImageIndex): string {
-  if (!text.includes('atelier-image:')) return text;
-  let out = text;
-  for (const id of referencedImages(text)) out = out.replaceAll(`atelier-image:${id}`, images.has(id) ? `${IMAGE_HOST}${id}` : '');
-  return out;
+  if (!text.includes('![') && !text.includes('atelier-image:')) return text;
+  // Code shows its text as written: only prose outside fences is rewritten.
+  return text
+    .split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}(?:```|~~~)[ \t]*$|(?![\s\S])))/m)
+    .map((chunk, i) => (i % 2 ? chunk : imagesIn(chunk, images)))
+    .join('');
+}
+
+function imagesIn(text: string, images: ImageIndex): string {
+  const out = text.replace(
+    MARKDOWN_IMAGE,
+    (whole, alt: string, bracketed: string | undefined, bare: string | undefined) => {
+      const source = (bracketed ?? bare ?? '').trim();
+      if (/^(https?:|data:image\/)/i.test(source)) return whole;
+      const id = source.startsWith('atelier-image:')
+        ? source.slice('atelier-image:'.length)
+        : imageForPath(source, images);
+      return id && images.has(id) ? `![${alt}](${IMAGE_HOST}${id})` : '';
+    },
+  );
+  // An id written some other way (an `<img src>`, a bare reference) is swapped where it stands, or emptied.
+  if (!out.includes('atelier-image:')) return out;
+  let rest = out;
+  for (const id of referencedImages(out))
+    rest = rest.replaceAll(`atelier-image:${id}`, images.has(id) ? `${IMAGE_HOST}${id}` : '');
+  return rest;
 }
 
 /** More text than a reply has in its first moments: a reply this long when it mounts was already under way. */
@@ -284,7 +440,15 @@ const linkSafety = { enabled: false };
  * Assistant prose. Blocks are memoized by Streamdown, so streaming only re-renders the last block. `verbatim` shows a
  * file as it is, without turning escaped tags back.
  */
-export const Markdown = memo(function Markdown({ text, streaming, verbatim = false }: { text: string; streaming: boolean; verbatim?: boolean }) {
+export const Markdown = memo(function Markdown({
+  text,
+  streaming,
+  verbatim = false,
+}: {
+  text: string;
+  streaming: boolean;
+  verbatim?: boolean;
+}) {
   const images = useSessionImages();
   // Coming back to a chat while a reply streams mounts all of its text at once: faded in word by word, the page would
   // sit empty and then type the reply out again. Such a reply shows at once and stays without the fade.

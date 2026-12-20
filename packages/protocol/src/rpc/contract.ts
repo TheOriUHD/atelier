@@ -480,7 +480,7 @@ export const contract = {
      * there. While a reply runs it moves when the reply ends (`pending`); its own folder calls a waiting move off.
      * `workspace_unavailable` with the reason when it can't move there.
      */
-    'sessions.move': { input: z.object({ id: z.string(), workspaceId: z.string() }), output: z.object({ pending: z.boolean() }) },
+    'sessions.move': { input: z.object({ id: z.string(), workspaceId: z.string(), files: z.boolean().optional() }), output: z.object({ pending: z.boolean() }) },
     /** A copy of a session's conversation (the branch it is on) as a new session in the same folder. */
     'sessions.fork': { input: Id, output: SessionSummary },
     /** A chat continued as a Cowork task: the same conversation, in the chat's sandbox folder when it has one. */

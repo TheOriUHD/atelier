@@ -464,6 +464,10 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
   const [adding, setAdding] = useState(false);
   const [waiting, setWaiting] = useState<WorkspaceSummary | null>(null);
   const [confirming, setConfirming] = useState<WorkspaceSummary | null>(null);
+  /** A folder picked for a session in one of the person's folders: whether its files come along is asked first. */
+  const [choosing, setChoosing] = useState<WorkspaceSummary | null>(null);
+  /** Whether the move this window asked for took the files along: its Undo takes them back. */
+  const askedFiles = useRef(false);
   /** The folder this window asked for: its arrival is announced here, with Undo. */
   const asked = useRef<string | null>(null);
   const previous = useRef(session.workspaceId);
@@ -473,17 +477,19 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
   const here = desktop ? envOf(workspace) : null;
   const add = here === 'local' && workspace.kind === 'local' ? 'Open folder…' : here === 'ssh' ? 'Browse remote folder…' : null;
 
-  const move = async (to: WorkspaceSummary) => {
+  const move = async (to: WorkspaceSummary, files = false) => {
     asked.current = to.id;
+    // A folder Atelier made for this session always gives its files to the new one.
+    askedFiles.current = files || !!workspace.scratch;
     try {
-      const { pending } = await rpc().call('sessions.move', { id: session.id, workspaceId: to.id });
+      const { pending } = await rpc().call('sessions.move', { id: session.id, workspaceId: to.id, ...(files ? { files } : {}) });
       setWaiting(pending ? to : null);
     } catch (e) {
       asked.current = null;
       toast.error(describeError(e).message);
     }
   };
-  const pick = (to: WorkspaceSummary) => (running ? setConfirming(to) : void move(to));
+  const pick = (to: WorkspaceSummary) => (workspace.scratch ? (running ? setConfirming(to) : void move(to)) : setChoosing(to));
   const stay = () => {
     asked.current = null;
     setWaiting(null);
@@ -529,7 +535,12 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
         label: 'Undo',
         onClick: () => {
           asked.current = from;
-          void rpc().call('sessions.move', { id: session.id, workspaceId: from }).catch((e: unknown) => toast.error(describeError(e).message));
+          // The files that came along go back with it (only those: the backend remembers which).
+          const files = askedFiles.current;
+          askedFiles.current = false;
+          void rpc()
+            .call('sessions.move', { id: session.id, workspaceId: from, ...(files ? { files } : {}) })
+            .catch((e: unknown) => toast.error(describeError(e).message));
         },
       },
     });
@@ -612,6 +623,16 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
         confirmLabel="Move"
         tone="primary"
         onConfirm={() => move(confirming!)}
+      />
+      <ConfirmDialog
+        open={!!choosing}
+        onOpenChange={(open) => !open && setChoosing(null)}
+        title={`Move the files to ${choosing ? workspaceLabel(choosing) : 'the new folder'} too?`}
+        description={`Everything in ${workspaceLabel(workspace)} moves into ${choosing ? workspaceLabel(choosing) : 'the new folder'}, so the conversation goes on with its files. Only the session leaves them where they are.${running ? ` Background tasks still running stay in ${workspaceLabel(workspace)}.` : ''}`}
+        confirmLabel="Move files too"
+        tone="primary"
+        alternative={{ label: 'Only the session', onClick: () => move(choosing!) }}
+        onConfirm={() => move(choosing!, true)}
       />
       {desktop && workspace.kind === 'ssh' && workspace.host && (
         <RemoteFolderDialog

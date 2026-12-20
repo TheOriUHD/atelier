@@ -1,4 +1,13 @@
-import type { ContextPart, ImageProgress, Message, Notice, TextPart, ThinkingPart, ToolCallPart, ToolResultPart } from '@atelier/protocol';
+import type {
+  ContextPart,
+  ImageProgress,
+  Message,
+  Notice,
+  TextPart,
+  ThinkingPart,
+  ToolCallPart,
+  ToolResultPart,
+} from '@atelier/protocol';
 
 /** How the transcript is laid out: each user message, then everything the assistant did until the next one. */
 export type Turn =
@@ -10,9 +19,13 @@ export type Turn =
  * A note that another agent's word reached the model (a message from a sub-agent, the parent or another session; a
  * background sub-agent that ended): part of the assistant's work, not something the person said. Its context part.
  */
-export function agentNote(m: Message): (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | null {
+export function agentNote(
+  m: Message,
+): (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | null {
   if (m.role !== 'user' || !m.parts.length || !m.parts.every((p) => p.type === 'context')) return null;
-  const part = m.parts.find((p): p is ContextPart => p.type === 'context' && (p.notice?.kind === 'message' || p.notice?.kind === 'agent'));
+  const part = m.parts.find(
+    (p): p is ContextPart => p.type === 'context' && (p.notice?.kind === 'message' || p.notice?.kind === 'agent'),
+  );
   return (part as (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | undefined) ?? null;
 }
 
@@ -79,8 +92,10 @@ export const isStreaming = (ref: PartRef<unknown>, streamingMessageId: string | 
   ref.message.id === streamingMessageId && ref.index === ref.message.parts.length - 1;
 
 export function stepView(ref: ActivityStep, results: Map<string, ToolResultPart>, run: RunState): ActivityStepView {
-  if (ref.part.type === 'thinking') return { kind: 'thinking', key: ref.key, text: ref.part.text, active: isStreaming(ref, run.streamingMessageId) };
-  if (ref.part.type === 'context') return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' }> };
+  if (ref.part.type === 'thinking')
+    return { kind: 'thinking', key: ref.key, text: ref.part.text, active: isStreaming(ref, run.streamingMessageId) };
+  if (ref.part.type === 'context')
+    return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' }> };
   const result = results.get(ref.part.id);
   return {
     kind: 'tool',
@@ -110,7 +125,13 @@ export type TurnItem =
   | { kind: 'refusal'; message: Message };
 
 /** Tool calls the transcript shows as items of their own, not as steps of an activity run. */
-const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'image' | 'video' | 'audio'> = { artifact: 'artifact', inline_visual: 'visual', GenerateImage: 'image', GenerateVideo: 'video', GenerateAudio: 'audio' };
+const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'image' | 'video' | 'audio'> = {
+  artifact: 'artifact',
+  inline_visual: 'visual',
+  GenerateImage: 'image',
+  GenerateVideo: 'video',
+  GenerateAudio: 'audio',
+};
 
 /**
  * Whether a thought says anything: not empty (an encrypted one has no text), and more than a lone heading such as
@@ -127,9 +148,13 @@ export function hasThought(text: string): boolean {
 /** What an assistant turn renders, in order. Thinking only joins an activity run when the run has a tool call. */
 export function turnItems(messages: readonly Message[]): TurnItem[] {
   const items: TurnItem[] = [];
+  // An artifact call that failed made nothing to show: it is a step like any other, not a card that says "Failed".
+  const failed = new Set<string>();
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.isError) failed.add(p.callId);
   let run: ActivityStep[] = [];
   const flush = () => {
-    if (run.some((s) => s.part.type === 'tool_call' || s.part.type === 'context')) items.push({ kind: 'activity', key: run[0]!.key, steps: run });
+    if (run.some((s) => s.part.type === 'tool_call' || s.part.type === 'context'))
+      items.push({ kind: 'activity', key: run[0]!.key, steps: run });
     else for (const ref of run) items.push({ kind: 'thinking', ref: ref as PartRef<ThinkingPart> });
     run = [];
   };
@@ -137,16 +162,32 @@ export function turnItems(messages: readonly Message[]): TurnItem[] {
   for (const message of messages) {
     const note = agentNote(message);
     if (note) {
-      run.push({ key: `${message.id}:${message.parts.indexOf(note)}`, message, index: message.parts.indexOf(note), part: note });
+      run.push({
+        key: `${message.id}:${message.parts.indexOf(note)}`,
+        message,
+        index: message.parts.indexOf(note),
+        part: note,
+      });
       continue;
     }
     if (message.role !== 'assistant') continue;
     message.parts.forEach((part, index) => {
       const key = `${message.id}:${index}`;
       // A thought that says nothing is left out, unless it is the newest part (it may still be coming in).
-      if (part.type === 'thinking' && !hasThought(part.text) && !(message === last && index === message.parts.length - 1)) return;
-      const own = part.type === 'tool_call' && Object.hasOwn(OWN_ITEM, part.name) ? OWN_ITEM[part.name] : undefined;
-      if (part.type === 'thinking' || (part.type === 'tool_call' && !own)) run.push({ key, message, index, part } as ActivityStep);
+      if (
+        part.type === 'thinking' &&
+        !hasThought(part.text) &&
+        !(message === last && index === message.parts.length - 1)
+      )
+        return;
+      const own =
+        part.type === 'tool_call' &&
+        Object.hasOwn(OWN_ITEM, part.name) &&
+        !(part.name === 'artifact' && failed.has(part.id))
+          ? OWN_ITEM[part.name]
+          : undefined;
+      if (part.type === 'thinking' || (part.type === 'tool_call' && !own))
+        run.push({ key, message, index, part } as ActivityStep);
       else if (part.type === 'tool_call') {
         flush();
         items.push({ kind: own!, ref: { key, message, index, part } });

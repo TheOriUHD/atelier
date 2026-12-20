@@ -1,13 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { imageId } from '@atelier/protocol';
-import { SessionImagesProvider, type ImageIndex } from '../images/session-images.tsx';
-import { displayMathLines, Markdown, withImageIds } from './markdown.tsx';
+import { SessionImagesProvider, imageIndex, type ImageIndex } from '../images/session-images.tsx';
+import { displayMathLines, fullPath, Markdown, OpenFilePath, WorkspaceRoot, withImageIds } from './markdown.tsx';
 import { RunInTerminal, isShellLanguage } from './run-in-terminal.ts';
 
 const openExternal = vi.fn();
 const platform = vi.hoisted(() => ({ blobScheme: 'https://app.test/api/blobs/' }));
-vi.mock('../../lib/platform.ts', () => ({ openExternal: (url: string) => openExternal(url), blobUrl: (sha: string) => `${platform.blobScheme}${sha}` }));
+vi.mock('../../lib/platform.ts', () => ({
+  openExternal: (url: string) => openExternal(url),
+  blobUrl: (sha: string) => `${platform.blobScheme}${sha}`,
+  desktop: null,
+}));
 
 describe('displayMathLines', () => {
   it('turns a one-line $$…$$ into display math, but not inside code fences', () => {
@@ -19,7 +23,8 @@ describe('displayMathLines', () => {
 
 describe('Markdown', () => {
   it('shows a source named after its site as a chip, also while the reply streams', () => {
-    const text = 'Ships in November. [PetaPixel: shipping](https://petapixel.com/2026/11/16/x/) and [a long story](https://petapixel.com/y/).';
+    const text =
+      'Ships in November. [PetaPixel: shipping](https://petapixel.com/2026/11/16/x/) and [a long story](https://petapixel.com/y/).';
     for (const streaming of [false, true]) {
       const { container, unmount } = render(<Markdown streaming={streaming} text={text} />);
       const chip = container.querySelector('[data-source]')!;
@@ -32,7 +37,12 @@ describe('Markdown', () => {
   });
 
   it('puts a line of nothing but pictures in a row, and leaves a picture inside text where it is', () => {
-    const { container } = render(<Markdown streaming={false} text={'![a](https://x.test/a.jpg) ![b](https://x.test/b.jpg)\n\nText with ![c](https://x.test/c.jpg) inside.'} />);
+    const { container } = render(
+      <Markdown
+        streaming={false}
+        text={'![a](https://x.test/a.jpg) ![b](https://x.test/b.jpg)\n\nText with ![c](https://x.test/c.jpg) inside.'}
+      />,
+    );
     const row = container.querySelector('.atelier-pictures')!;
     expect(row.getAttribute('data-pictures')).toBe('2');
     expect(row.querySelectorAll('img')).toHaveLength(2);
@@ -76,20 +86,26 @@ describe('Markdown', () => {
   });
 
   it('keeps dollar amounts as text, so the bold around them still renders, and still typesets real math', async () => {
-    const text = '**Apple HomeView ($299)** is a new hub; **HomePod mini 2 ($149)** and Apple TV 4K ($299, also $59.95) follow. Inline $x^2$ is math.';
+    const text =
+      '**Apple HomeView ($299)** is a new hub; **HomePod mini 2 ($149)** and Apple TV 4K ($299, also $59.95) follow. Inline $x^2$ is math.';
     const { container } = render(<Markdown streaming={false} text={text} />);
     // The amounts stay text; only the real formula is typeset (KaTeX renders one `.katex` element per formula, a moment later).
     await waitFor(() => expect(container.querySelectorAll('.katex')).toHaveLength(1));
     expect(container.textContent).toContain('Apple HomeView ($299)');
     expect(container.textContent).toContain('($149)');
     expect(container.textContent).not.toContain('**');
-    expect([...container.querySelectorAll('strong')].map((e) => e.textContent)).toEqual(['Apple HomeView ($299)', 'HomePod mini 2 ($149)']);
+    expect([...container.querySelectorAll('strong')].map((e) => e.textContent)).toEqual([
+      'Apple HomeView ($299)',
+      'HomePod mini 2 ($149)',
+    ]);
   });
 
   it("shows Atelier's tags the model quoted escaped as they were, as text, and a file as it is", () => {
     const text = 'The page says ‹project name="x"> and ‹/context-update>, see `‹env>`.\n\n```\n‹/document>\n```';
     const { container, unmount } = render(<Markdown streaming={false} text={text} />);
-    expect(container.querySelector('p')!.textContent).toBe('The page says <project name="x"> and </context-update>, see <env>.');
+    expect(container.querySelector('p')!.textContent).toBe(
+      'The page says <project name="x"> and </context-update>, see <env>.',
+    );
     expect(container.querySelector('pre')!.textContent).toBe('</document>');
     expect(container.querySelector('project')).toBeNull();
     unmount();
@@ -132,7 +148,8 @@ describe('Run in terminal', () => {
   });
 
   it('knows the shell languages', () => {
-    for (const l of ['bash', 'sh', 'zsh', 'shell', 'Bash', 'powershell', 'pwsh', 'ps1']) expect(isShellLanguage(l), l).toBe(true);
+    for (const l of ['bash', 'sh', 'zsh', 'shell', 'Bash', 'powershell', 'pwsh', 'ps1'])
+      expect(isShellLanguage(l), l).toBe(true);
     for (const l of ['python', 'ts', 'json', '']) expect(isShellLanguage(l), l).toBe(false);
   });
 });
@@ -152,7 +169,26 @@ describe('Markdown images by id', () => {
   const sha = 'abcd1234'.padEnd(64, '0');
   const id = imageId(sha);
   const index: ImageIndex = new Map([[id, { id, blob: sha, mime: 'image/png' }]]);
-  const toolImage = { id: 'm', sessionId: 's', parentId: null, role: 'tool' as const, parts: [{ type: 'tool_result' as const, callId: 'c', content: [{ type: 'image' as const, mime: 'image/png', blob: sha }] }], model: null, usage: null, stopReason: null, error: null, kind: 'normal' as const, summarizesThroughId: null, createdAt: 0 };
+  const toolImage = {
+    id: 'm',
+    sessionId: 's',
+    parentId: null,
+    role: 'tool' as const,
+    parts: [
+      {
+        type: 'tool_result' as const,
+        callId: 'c',
+        content: [{ type: 'image' as const, mime: 'image/png', blob: sha }],
+      },
+    ],
+    model: null,
+    usage: null,
+    stopReason: null,
+    error: null,
+    kind: 'normal' as const,
+    summarizesThroughId: null,
+    createdAt: 0,
+  };
   const shown = (text: string) =>
     render(
       <SessionImagesProvider messages={[toolImage]}>
@@ -161,12 +197,15 @@ describe('Markdown images by id', () => {
     );
 
   // Both ways the app addresses a blob: a path in the browser, a custom scheme in the desktop app.
-  it.each(['https://app.test/api/blobs/', 'atelier-blob://'])("shows the conversation's image with that id (%s)", async (scheme) => {
-    platform.blobScheme = scheme;
-    shown(`Here you go: ![A kite](atelier-image:${id})`);
-    const picture = await screen.findByRole('button', { name: 'A kite' });
-    expect(picture.querySelector('img')!.getAttribute('src')).toBe(`${scheme}${sha}`);
-  });
+  it.each(['https://app.test/api/blobs/', 'atelier-blob://'])(
+    "shows the conversation's image with that id (%s)",
+    async (scheme) => {
+      platform.blobScheme = scheme;
+      shown(`Here you go: ![A kite](atelier-image:${id})`);
+      const picture = await screen.findByRole('button', { name: 'A kite' });
+      expect(picture.querySelector('img')!.getAttribute('src')).toBe(`${scheme}${sha}`);
+    },
+  );
 
   it('shows nothing for an id from outside the conversation', () => {
     platform.blobScheme = 'https://app.test/api/blobs/';
@@ -179,8 +218,110 @@ describe('Markdown images by id', () => {
     expect(view.container.querySelector('img')).toBeNull();
   });
 
+  describe('by the file a tool read', () => {
+    const call = {
+      ...toolImage,
+      id: 'a',
+      role: 'assistant' as const,
+      parts: [
+        {
+          type: 'tool_call' as const,
+          id: 'c',
+          name: 'Read',
+          input: { file_path: 'R:\\renders\\Snow-85\\snow-preview.png' },
+        },
+      ],
+    };
+    const read = imageIndex([call, toolImage]);
+    it.each([
+      ['the whole path', 'R:\\renders\\Snow-85\\snow-preview.png'],
+      ['forward slashes', 'R:/renders/Snow-85/snow-preview.png'],
+      ['a file URL', 'file:///R:/renders/Snow-85/snow-preview.png'],
+      ['its end', 'Snow-85/snow-preview.png'],
+      ['its name', 'snow-preview.png'],
+      ['in angle brackets', '<snow-preview.png>'],
+    ])('finds it by %s', (_, source) => {
+      expect(withImageIds(`Done: ![The render](${source})`, read)).toBe(
+        `Done: ![The render](https://atelier-image.invalid/${id})`,
+      );
+    });
+
+    it('shows that picture in the reply', async () => {
+      platform.blobScheme = 'https://app.test/api/blobs/';
+      render(
+        <SessionImagesProvider messages={[call, toolImage]}>
+          <Markdown streaming={false} text={'Done: ![The render](snow-preview.png)'} />
+        </SessionImagesProvider>,
+      );
+      expect(
+        (await screen.findByRole('button', { name: 'The render' })).querySelector('img')!.getAttribute('src'),
+      ).toBe(`https://app.test/api/blobs/${sha}`);
+    });
+  });
+
+  it('leaves out a picture it cannot show instead of saying it was blocked', () => {
+    for (const source of [
+      '',
+      'medea_0085.png',
+      'R:\\flamenco\\out.png',
+      'file:///tmp/x.png',
+      '/tmp/x.png',
+      'atelier-image:img_00000000',
+    ]) {
+      expect(withImageIds(`Before ![Finished render](${source}) after`, index)).toBe('Before  after');
+      const view = shown(`Before ![Finished render](${source}) after`);
+      expect(view.container.textContent).not.toContain('blocked');
+      expect(view.container.querySelector('img')).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('keeps web pictures and code as they are', () => {
+    expect(withImageIds('![a](https://x.test/a.png)', index)).toBe('![a](https://x.test/a.png)');
+    expect(withImageIds('```md\n![a](snow.png)\n```', index)).toBe('```md\n![a](snow.png)\n```');
+  });
+
   it('only rewrites ids it knows', () => {
-    expect(withImageIds(`a atelier-image:${id} b atelier-image:img_00000000 c`, index)).toBe(`a https://atelier-image.invalid/${id} b  c`);
+    expect(withImageIds(`a atelier-image:${id} b atelier-image:img_00000000 c`, index)).toBe(
+      `a https://atelier-image.invalid/${id} b  c`,
+    );
     expect(withImageIds('no ids here', index)).toBe('no ids here');
+  });
+});
+
+describe('paths in a reply', () => {
+  it('are whole paths on the session computer when copied', () => {
+    expect(fullPath('src/app.ts', '/Users/p/site')).toBe('/Users/p/site/src/app.ts');
+    expect(fullPath('./src/app.ts', '/Users/p/site/')).toBe('/Users/p/site/src/app.ts');
+    expect(fullPath('/Users/p/PosternRework', '/Users/p/site')).toBe('/Users/p/PosternRework');
+    expect(fullPath('src/app.ts', 'C:\\work\\site')).toBe('C:\\work\\site\\src\\app.ts');
+    expect(fullPath('C:\\other\\x.ts', 'C:\\work')).toBe('C:\\other\\x.ts');
+    expect(fullPath('src/app.ts', null)).toBe('src/app.ts');
+  });
+
+  it('have a right-click menu that copies them, with and without a folder to open them in', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
+    const open = vi.fn();
+    const { unmount } = render(
+      <WorkspaceRoot.Provider value="/Users/p/site">
+        <OpenFilePath.Provider value={open}>
+          <Markdown streaming={false} text="See `src/app.ts` here." />
+        </OpenFilePath.Provider>
+      </WorkspaceRoot.Provider>,
+    );
+    fireEvent.contextMenu(await screen.findByRole('button', { name: 'src/app.ts' }), { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
+    expect(writeText).toHaveBeenLastCalledWith('/Users/p/site/src/app.ts');
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'src/app.ts' }), { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in Files' }));
+    expect(open).toHaveBeenCalledWith('src/app.ts');
+    unmount();
+    // In a chat without a folder, the path is plain code with the same menu.
+    render(<Markdown streaming={false} text="Saved to `/Users/p/PosternRework`." />);
+    fireEvent.contextMenu(await screen.findByText('/Users/p/PosternRework'), { clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
+    expect(writeText).toHaveBeenLastCalledWith('/Users/p/PosternRework');
+    expect(screen.queryByRole('menuitem', { name: 'Open in Files' })).toBeNull();
   });
 });

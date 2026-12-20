@@ -229,12 +229,65 @@ export class WorkspaceManager {
     if (!from) throw new WorkspaceError('This session has no folder to move from.');
     if (!to) throw new WorkspaceError('That folder is no longer in your list.');
     if (from.kind === 'codespace' || to.kind === 'codespace') throw new WorkspaceError('A codespace is one repository. Start a new session for another one.');
-    if (to.scratch) throw new WorkspaceError('That folder belongs to another session.');
+    // A folder Atelier made for a session is that session's; one no session uses any more is where an Undo goes back to.
+    if (to.scratch && (await this.deps.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.workspaceId, to.id)).limit(1).all()).length) {
+      throw new WorkspaceError('That folder belongs to another session.');
+    }
     if (from.kind !== to.kind || from.host !== to.host || from.deviceId !== to.deviceId) {
       throw new WorkspaceError('That folder is on another computer. A session moves between folders on the same computer.');
     }
     if (!this.reachable(to)) throw new WorkspaceError(`${to.name} is on a device that isn't connected.`);
     return { from: this.summary(from), to: this.summary(to) };
+  }
+
+  /**
+   * Moves what is in folder `fromId` into folder `toId` (a session moved with its files), both on one machine: a runner
+   * of its own that can reach both renames each top-level entry, `.git` included. `only` limits it to those names (an
+   * Undo takes back what the move brought). Nothing moves when a name is taken in the new folder or the new folder is
+   * inside the old one; when a rename fails midway, what had moved goes back. Returns the names moved.
+   */
+  async moveFiles(userId: string, fromId: string, toId: string, only?: readonly string[]): Promise<string[]> {
+    const { from, to } = await this.moveTarget(userId, fromId, toId);
+    const row = await this.deps.db.select().from(workspaces).where(and(eq(workspaces.userId, userId), eq(workspaces.id, toId))).get();
+    if (!row) throw new WorkspaceError('That folder is no longer in your list.');
+    const sep = from.root.includes('\\') && !from.root.includes('/') ? '\\' : '/';
+    const inside = (child: string, parent: string) => child.toLowerCase().startsWith(parent.replace(/[\\/]+$/, '').toLowerCase() + sep);
+    if (inside(to.root, from.root)) throw new WorkspaceError(`${to.name} is inside ${from.name}, so its files can't move there. Move only the session, or pick a folder outside it.`);
+    const probe = await this.connect(row).catch((e: unknown) => {
+      throw new WorkspaceError(`Can't open ${to.root}: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    try {
+      await probe.call('sys.addRoot', { path: from.root });
+      const listed = await probe.call('fs.list', { path: from.root, depth: 1, respectGitignore: false });
+      const names = new Set(listed.entries.map((e) => e.name));
+      // The listing leaves out version-control folders; a repository's history moves with its files.
+      for (const vcs of ['.git', '.hg', '.svn', '.jj']) {
+        if (await probe.call('fs.stat', { path: `${from.root}${sep}${vcs}` }).then(() => true, () => false)) names.add(vcs);
+      }
+      const moving = [...names].filter((n) => !only || only.includes(n)).sort();
+      const taken: string[] = [];
+      for (const name of moving) {
+        if (await probe.call('fs.stat', { path: `${to.root}${sep}${name}` }).then(() => true, () => false)) taken.push(name);
+      }
+      if (taken.length) {
+        const list = taken.length > 3 ? `${taken.slice(0, 3).join(', ')} and ${taken.length - 3} more` : taken.join(', ');
+        throw new WorkspaceError(`${to.name} already has ${list}. Nothing was moved: rename ${taken.length === 1 ? 'it' : 'them'} first, or move only the session.`);
+      }
+      const moved: string[] = [];
+      try {
+        for (const name of moving) {
+          await probe.call('fs.rename', { from: `${from.root}${sep}${name}`, to: `${to.root}${sep}${name}` });
+          moved.push(name);
+        }
+      } catch (e) {
+        for (const name of moved.reverse()) await probe.call('fs.rename', { from: `${to.root}${sep}${name}`, to: `${from.root}${sep}${name}` }).catch(() => undefined);
+        const said = e instanceof Error ? e.message : String(e);
+        throw new WorkspaceError(`The files couldn't move to ${to.name}, so they stayed in ${from.name}: ${said}`);
+      }
+      return moving;
+    } finally {
+      await probe.shutdown();
+    }
   }
 
   /**

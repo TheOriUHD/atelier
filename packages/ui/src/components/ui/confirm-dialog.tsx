@@ -14,6 +14,8 @@ export interface ConfirmDialogProps {
   /** `primary` for an action that destroys nothing, asked about because something else is going on. */
   tone?: 'danger' | 'primary';
   cancelLabel?: string;
+  /** A second way to go on, beside the main one (a secondary button before it); the dialog closes when it is done. */
+  alternative?: { label: string; onClick: () => void | Promise<void> };
   /**
    * Runs the action. A returned promise keeps the dialog open with a spinner on the
    * confirm button; the dialog closes when it resolves and stays open if it rejects.
@@ -31,16 +33,17 @@ export function ConfirmDialog({
   confirmLabel = 'Delete',
   cancelLabel = 'Cancel',
   tone = 'danger',
+  alternative,
   onConfirm,
   className,
 }: ConfirmDialogProps) {
   const [pending, setPending] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
-  const confirm = async () => {
+  const confirm = async (run: () => void | Promise<void> = onConfirm) => {
     setPending(true);
     try {
-      await onConfirm();
+      await run();
       onOpenChange(false);
     } finally {
       setPending(false);
@@ -71,6 +74,11 @@ export function ConfirmDialog({
             <AlertDialog.Close disabled={pending} render={<Button variant="secondary" />}>
               {cancelLabel}
             </AlertDialog.Close>
+            {alternative && (
+              <Button variant="secondary" disabled={pending} onClick={() => void confirm(alternative.onClick)}>
+                {alternative.label}
+              </Button>
+            )}
             <Button ref={confirmRef} variant={tone} loading={pending} onClick={() => void confirm()}>
               {confirmLabel}
             </Button>

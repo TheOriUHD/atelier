@@ -131,6 +131,7 @@ import { describeTool, orderTools, textOutput, type DescribedTool, type Tool, ty
 import { newId } from '../util/ids.ts';
 import type { CodeContext } from '../workspaces/code-context.ts';
 import { isTrusted, type Workspace } from '../workspaces/workspace.ts';
+import { WorkspaceError } from '../workspaces/workspace-manager.ts';
 import { runTurn, type PreparedRequest } from './loop.ts';
 import { actorFor, answerWithProblem, COOP_QUESTION_TIMEOUT_MS, guestMode, guestParts, keptOnStop, mayHandle, nextTurn, senderTag, soloActor, takenByTurn, type TurnActor, type TurnParticipant } from './coop-turns.ts';
 import { handoffForSummarizer, handoffOf, renderForSummary, renderHandoff, renderState, splitHandoff, summarize, type CarriedState } from './compaction.ts';
@@ -346,7 +347,9 @@ export interface ChatServiceDeps {
   /** The workspace for a folder on the session's own computer or SSH host (trusting it); throws with a message for the person. */
   moveWorkspace?(session: SessionRow, path: string): Promise<{ id: string; root: string }>;
   /** The folder the person moves a session to, and the one it leaves, checked (`WorkspaceManager.moveTarget`); throws with a message for the person. */
-  moveTarget?(session: SessionRow, workspaceId: string): Promise<{ from: { id: string; root: string }; to: { id: string; root: string } }>;
+  moveTarget?(session: SessionRow, workspaceId: string): Promise<{ from: { id: string; root: string; scratch?: boolean }; to: { id: string; root: string } }>;
+  /** Moves what is in the session's folder into `workspaceId`'s, or only the names in `only` (`WorkspaceManager.moveFiles`); the names moved. */
+  moveFiles?(session: SessionRow, workspaceId: string, only?: readonly string[]): Promise<string[]>;
   /**
    * Lets the workspace's runner reach a path outside its folder, after the person (or Auto mode, or a rule) allowed the
    * call that works on it. The runner refuses every path outside its roots, whatever was approved.
@@ -621,7 +624,9 @@ export class ChatService {
   /** A waiting message sent "now": the run it interrupted hands it the next turn when it has ended. */
   private interrupting = new Map<string, OutboxMessage>();
   /** A folder the person moved a session to while a reply ran, by session: it moves when the run ends. */
-  private pendingMoves = new Map<string, string>();
+  private pendingMoves = new Map<string, { workspaceId: string; files: boolean }>();
+  /** What the last move with files brought where, per session: moving back with files takes back only those. */
+  private movedFiles = new Map<string, { from: string; to: string; names: string[] }>();
   /** Auto mode's blocks per top-level session: in a row and in all (permissions/auto-mode.ts). */
   private autoBlocks = new Map<string, { row: number; total: number }>();
   /**
@@ -1100,7 +1105,7 @@ export class ChatService {
    * next turn. While a reply runs, the move waits for it to end (`pending`); asking for the folder it is in calls a
    * waiting move off.
    */
-  async moveTo(sessionId: string, workspaceId: string): Promise<{ pending: boolean }> {
+  async moveTo(sessionId: string, workspaceId: string, files = false): Promise<{ pending: boolean }> {
     const session = await this.requireSession(sessionId);
     if (session.parentSessionId || !session.workspaceId || !this.deps.moveTarget) throw new Error('This session can’t change folder.');
     if (workspaceId === session.workspaceId) {
@@ -1109,10 +1114,10 @@ export class ChatService {
     }
     await this.deps.moveTarget(session, workspaceId);
     if (this.runs.has(sessionId)) {
-      this.pendingMoves.set(sessionId, workspaceId);
+      this.pendingMoves.set(sessionId, { workspaceId, files });
       return { pending: true };
     }
-    await this.applyMove(sessionId, workspaceId);
+    await this.applyMove(sessionId, workspaceId, files);
     return { pending: false };
   }
 
@@ -1120,19 +1125,36 @@ export class ChatService {
    * Moves the session and tells the model in a note the transcript shows as a line of its own. The frozen system prompt
    * is rebuilt for the next turn, with the new folder and its instruction files.
    */
-  private async applyMove(sessionId: string, workspaceId: string): Promise<void> {
+  private async applyMove(sessionId: string, workspaceId: string, files = false): Promise<void> {
     const session = await this.requireSession(sessionId);
     if (workspaceId === session.workspaceId) return;
     const { from, to } = await this.deps.moveTarget!(session, workspaceId);
+    // A folder Atelier made for this session is its own: its files always come along.
+    let moved: string[] = [];
+    if ((files || from.scratch) && this.deps.moveFiles) {
+      for (const other of this.runs.keys()) {
+        if (other !== sessionId && (await this.deps.repo.getRow(other))?.workspaceId === from.id) throw new WorkspaceError('Another session is working in this folder right now, so its files can’t move. Move only the session, or wait until it ends.');
+      }
+      const back = this.movedFiles.get(sessionId);
+      moved = await this.deps.moveFiles(session, workspaceId, back && back.from === to.id && back.to === from.id ? back.names : undefined);
+      if (moved.length) this.movedFiles.set(sessionId, { from: from.id, to: to.id, names: moved });
+      else this.movedFiles.delete(sessionId);
+    } else this.movedFiles.delete(sessionId);
     await this.deps.repo.clearLanes(sessionId);
     this.deps.sessionChanged(await this.deps.repo.update(sessionId, { workspaceId: to.id, systemSnapshot: null }));
     const git = await this.deps.gitSnapshot?.(await this.requireSession(sessionId)).catch(() => null);
     const text = renderNote(
       'notes/folder-moved',
-      { to: escapeTags(to.root), from: escapeTags(from.root), branch: git ? escapeTags(git.branch) : '', changed: String(git?.changed ?? 0) },
+      {
+        to: escapeTags(to.root),
+        from: escapeTags(from.root),
+        files: moved.length ? escapeTags(moved.length > 12 ? `${moved.slice(0, 12).join(', ')} and ${moved.length - 12} more` : moved.join(', ')) : '',
+        branch: git ? escapeTags(git.branch) : '',
+        changed: String(git?.changed ?? 0),
+      },
       this.deps.promptOverrides(),
     );
-    await this.addContextMessage(sessionId, { type: 'context', text, notice: { kind: 'moved', from: { workspaceId: from.id, root: from.root }, to: { workspaceId: to.id, root: to.root } } });
+    await this.addContextMessage(sessionId, { type: 'context', text, notice: { kind: 'moved', from: { workspaceId: from.id, root: from.root }, to: { workspaceId: to.id, root: to.root }, ...(moved.length ? { files: moved.length } : {}) } });
   }
 
   /** A codespace is being woken: the running sessions in its folder show it until it is up (or it failed to start). */
@@ -1224,15 +1246,16 @@ export class ChatService {
   }
 
   /**
-   * Waiting messages join the conversation at the agent's next step, in order. A hook on prompts, or a slash command,
-   * needs a turn of its own (hooks may block it, commands expand), so those wait for the turn's end.
+   * Waiting messages join the conversation at the agent's next step, in order. UserPromptSubmit hooks run on each as it
+   * joins (their context goes with it; a block leaves it out, with a note). A slash command needs a turn of its own
+   * (commands expand), so it and the messages after it wait for the turn's end.
    */
-  private async takeOutbox(sessionId: string): Promise<void> {
+  private async takeOutbox(sessionId: string, signal?: AbortSignal): Promise<void> {
     const waiting = this.outboxes.get(sessionId);
     if (!waiting?.length) return;
     const session = await this.requireSession(sessionId);
     const hooks = await this.deps.hooks?.(session);
-    if (hooks && hooksFor(hooks.configs, 'UserPromptSubmit').length > 0) return;
+    const promptHooks = hooks && hooksFor(hooks.configs, 'UserPromptSubmit').length > 0 ? hooks : null;
     const text = (m: OutboxMessage) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trimStart();
     const actor = this.actors.get(sessionId);
     // In co-op a turn takes its own author's messages, and those asked to join it; the others wait for turns of their own.
@@ -1252,7 +1275,19 @@ export class ChatService {
       if (take.some((m) => m.author && m.author !== hostId && m.author !== actor.participant?.id)) this.guestJoined.add(sessionId);
     }
     this.setOutbox(sessionId, waiting.filter((m) => !take.includes(m)));
-    for (const item of take) await this.insertWaiting(sessionId, item, 'step');
+    for (const item of take) {
+      if (!promptHooks) {
+        await this.insertWaiting(sessionId, item, 'step');
+        continue;
+      }
+      const prompt = await this.runHooks(session, promptHooks, 'UserPromptSubmit', { prompt: text(item) }, signal ?? new AbortController().signal);
+      const blocked = prompt.block ?? prompt.stop;
+      if (blocked) {
+        await this.addContextMessage(sessionId, `A UserPromptSubmit hook blocked a message the person sent while you were working, so it was left out: ${blocked}`);
+        continue;
+      }
+      await this.insertWaiting(sessionId, prompt.context ? { ...item, parts: [...item.parts, { type: 'context', text: escapeTags(prompt.context) }] } : item, 'step');
+    }
     this.wakes.delete(sessionId);
   }
 
@@ -1371,8 +1406,11 @@ export class ChatService {
     for (const id of cut) if (!(await this.deps.repo.getRow(id))?.parentSessionId) await this.setStatus(id, 'interrupted').catch(() => undefined);
   }
 
-  /** Carries on with a reply a restart cut off: "Continue" as the person's message, with a note on what happened. */
-  async continue(sessionId: string, by?: TurnParticipant | null): Promise<void> {
+  /**
+   * Carries on with a reply a restart cut off: "Continue" as the person's message, with a note on what happened. `auto`:
+   * the app did it by itself when it came back, so the transcript shows one quiet line instead of a message from them.
+   */
+  async continue(sessionId: string, by?: TurnParticipant | null, auto = false): Promise<void> {
     await this.start(sessionId, true, {
       before: async () => {
         const session = await this.requireSession(sessionId);
@@ -1381,10 +1419,12 @@ export class ChatService {
           sessionId,
           parentId: session.headMessageId,
           role: 'user',
-          parts: [
-            { type: 'text', text: 'Continue' },
-            { type: 'context', text: renderNote('notes/restart-continue', {}, this.deps.promptOverrides()) },
-          ],
+          parts: auto
+            ? [{ type: 'context', text: renderNote('notes/restart-continue', {}, this.deps.promptOverrides()), notice: { kind: 'resumed' } }]
+            : [
+                { type: 'text', text: 'Continue' },
+                { type: 'context', text: renderNote('notes/restart-continue', {}, this.deps.promptOverrides()) },
+              ],
           model: null,
           usage: null,
           stopReason: null,
@@ -1457,7 +1497,7 @@ export class ChatService {
     const move = this.pendingMoves.get(sessionId);
     if (move) {
       this.pendingMoves.delete(sessionId);
-      void this.applyMove(sessionId, move)
+      void this.applyMove(sessionId, move.workspaceId, move.files)
         .catch((e: unknown) => this.addContextMessage(sessionId, `The person asked to move this session to another folder, but it couldn’t be done: ${escapeTags(e instanceof Error ? e.message : String(e))} It stays where it was.`))
         .catch(() => undefined)
         .finally(() => this.afterRun(sessionId, stopped));
@@ -3521,7 +3561,7 @@ export class ChatService {
    */
   private async prepareRequest(run: RequestContext): Promise<PreparedRequest> {
     await this.deliverNotices(run.sessionId);
-    await this.takeOutbox(run.sessionId);
+    await this.takeOutbox(run.sessionId, run.signal);
     await this.deliverArtifactStates(run);
     if (run.availableTools) {
       run.toolDefs = run.availableTools().map(toolDef);

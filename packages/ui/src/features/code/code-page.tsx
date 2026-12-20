@@ -309,7 +309,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
     },
     [openPane],
   );
-  useShownArtifacts(live.artifacts, live.status === 'ready', (artifact) => showArtifact(artifact.id));
+  useShownArtifacts(sessionId, live.artifacts, live.status === 'ready', (artifact) => showArtifact(artifact.id));
   const artifactVisible =
     isOpen(stored, 'artifact') &&
     (sheet ? layout.active === 'artifact' : !layout.maximized || layout.maximized === 'artifact');
@@ -331,7 +331,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
             .catch((e: unknown) => toast.error(describeError(e).message))
       : undefined;
   // Pages the assistant opened with Preview: in the Browser pane, where they reload if a tab already has them.
-  useShownPages(live.messages, live.status === 'ready', (target) => {
+  useShownPages(sessionId, live.messages, live.status === 'ready', (target) => {
     if (!AVAILABLE.includes('browser')) return;
     if (target.kind === 'url') {
       browserPages.push(target.url);
@@ -399,7 +399,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
           />
         );
       case 'browser':
-        return <BrowserPane frame={frame} pages={browserPages} />;
+        return <BrowserPane frame={frame} pages={browserPages} sessionId={sessionId} />;
       case 'files':
         return (
           <FilesPane
@@ -574,7 +574,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                 }}
                               />
                             </div>
-                            <div className="pr-6 pb-5 pl-8 max-md:px-4">
+                            <div className="composer-dock pr-6 pb-5 pl-8 max-md:px-4">
                               <TodoWidget todos={live.todos} running={busy} />
                               <PlanLimitWarning provider={providerType} providerId={model?.providerId} busy={busy} />
                               <UsageLimitWarning warning={live.limitWarning} />

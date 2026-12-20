@@ -157,3 +157,15 @@ html:root:not([data-focus='tab']) {
     opacity: 1;
   }
 }
+
+/*
+ * The message box's area under a conversation: it reaches up over the conversation by the box's corner radius and is
+ * see-through there, then the page's own background. The conversation goes behind the box and is cut off cleanly, with
+ * no fade, where the box's top corners stop curving.
+ */
+@utility composer-dock {
+  position: relative;
+  z-index: 1;
+  margin-top: calc(-1 * var(--at-radius-composer));
+  background: linear-gradient(to bottom, transparent var(--at-radius-composer), var(--color-bg) var(--at-radius-composer));
+}

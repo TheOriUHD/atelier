@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Db } from '../store/db.ts';
-import { users, workspaces } from '../store/schema.ts';
+import { sessions, users, workspaces } from '../store/schema.ts';
 import { hostReader, renderInstructions } from '../instructions/instructions.ts';
 import { NodeWorkspaceFs } from '../fs/workspace-fs.ts';
 import { codeContext } from './code-context.ts';
@@ -73,15 +73,61 @@ describe.skipIf(!built)('WorkspaceManager', () => {
     await row('on-a-host', { kind: 'ssh', host: 'build-box' });
     await row('a-codespace', { kind: 'codespace', host: 'cs-1' });
     await row('a-scratch', { scratch: true });
+    await db.insert(sessions).values({ id: 'its-session', userId: 'ada', mode: 'code', workspaceId: 'a-scratch', createdAt: 0, updatedAt: 0 });
+    await row('left-scratch', { scratch: true });
 
     expect(await manager.moveTarget('ada', app.id, api.id)).toEqual({ from: app, to: api });
     await expect(manager.moveTarget('ada', app.id, 'on-a-host')).rejects.toThrow('on another computer');
     await expect(manager.moveTarget('ada', app.id, 'a-codespace')).rejects.toThrow('A codespace is one repository');
     await expect(manager.moveTarget('ada', 'a-codespace', app.id)).rejects.toThrow('A codespace is one repository');
     await expect(manager.moveTarget('ada', app.id, 'a-scratch')).rejects.toThrow('belongs to another session');
+    // One no session uses any more is where an Undo goes back to.
+    expect((await manager.moveTarget('ada', app.id, 'left-scratch')).to.id).toBe('left-scratch');
     // Out of a folder Atelier made for this session, into one of the person's: that is what moving is for.
     expect((await manager.moveTarget('ada', 'a-scratch', api.id)).to).toEqual(api);
     await expect(manager.moveTarget('bob', app.id, api.id)).rejects.toThrow('no folder to move from');
+  });
+
+  it('moves the files with the session, .git included, and takes back only what it brought', async () => {
+    const from = join(dir, 'scratch');
+    mkdirSync(join(from, 'site', 'img'), { recursive: true });
+    writeFileSync(join(from, 'index.html'), '<h1>hi</h1>');
+    writeFileSync(join(from, '.env.example'), 'A=1');
+    writeFileSync(join(from, 'site', 'img', 'a.png'), 'png');
+    execFileSync('git', ['init', '-q', from]);
+    const to = join(dir, 'project');
+    mkdirSync(to);
+    writeFileSync(join(to, 'notes.md'), 'mine');
+    await db.insert(workspaces).values({ id: 'scr', userId: 'ada', kind: 'local', name: 'scr', root: from, scratch: true, createdAt: 0, lastUsedAt: 0 });
+    const project = await manager.addLocal('ada', to);
+
+    expect(await manager.moveFiles('ada', 'scr', project.id)).toEqual(['.env.example', '.git', 'index.html', 'site']);
+    expect(readdirSync(from)).toEqual([]);
+    expect(readdirSync(to).sort()).toEqual(['.env.example', '.git', 'index.html', 'notes.md', 'site']);
+    expect(readFileSync(join(to, 'site', 'img', 'a.png'), 'utf8')).toBe('png');
+
+    // Undo: only what came along goes back; the person's own file stays.
+    expect(await manager.moveFiles('ada', project.id, 'scr', ['.env.example', '.git', 'index.html', 'site'])).toHaveLength(4);
+    expect(readdirSync(to)).toEqual(['notes.md']);
+    expect(readdirSync(from).sort()).toEqual(['.env.example', '.git', 'index.html', 'site']);
+  });
+
+  it('moves no file at all when a name is taken in the new folder, or the new folder is inside the old one', async () => {
+    const from = join(dir, 'app');
+    mkdirSync(join(from, 'inner'), { recursive: true });
+    writeFileSync(join(from, 'a.txt'), 'a');
+    writeFileSync(join(from, 'README.md'), 'old');
+    const to = join(dir, 'other');
+    mkdirSync(to);
+    writeFileSync(join(to, 'README.md'), 'new');
+    const app = await manager.addLocal('ada', from);
+    const other = await manager.addLocal('ada', to);
+    const inner = await manager.addLocal('ada', join(from, 'inner'));
+
+    await expect(manager.moveFiles('ada', app.id, other.id)).rejects.toThrow('already has README.md. Nothing was moved');
+    expect(readdirSync(from).sort()).toEqual(['README.md', 'a.txt', 'inner']);
+    expect(readFileSync(join(to, 'README.md'), 'utf8')).toBe('new');
+    await expect(manager.moveFiles('ada', app.id, inner.id)).rejects.toThrow('is inside');
   });
 
   it("tells the desktop about this computer's folders, however they were added, and lists them for it at start", async () => {

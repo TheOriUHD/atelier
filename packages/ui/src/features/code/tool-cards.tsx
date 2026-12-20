@@ -2,7 +2,16 @@
  * The Code transcript shows every tool call on its own: reads and searches as one-line summaries,
  * edits as inline diffs, commands with their live output and exit status, sub-agents with their own transcript.
  */
-import { createContext, Fragment, useContext, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { AudioLines, Bot, Compass, Film, FolderInput, ListChecks, Maximize2, MessageSquare } from 'lucide-react';
 import { PLAN_MODE_OFF, type BackgroundTask, type Notice, type Todo, type ToolResultPart } from '@atelier/protocol';
 import { Badge, DiffStat, Icon, IconButton, ThinkingDots, cn } from '../../components/ui/index.ts';
@@ -10,7 +19,18 @@ import { queuedLabel, useLiveSession, type LiveSessionState } from '../../lib/li
 import { blobUrl } from '../../lib/platform.ts';
 import { useWorkspaces } from '../../lib/queries.ts';
 import { Markdown, OpenFilePath } from '../chat/markdown.tsx';
-import { Chevron, MessageError, ProviderStopped, Summary, ThinkingBlock, ThinkingText, TranscriptDetail, detailClass, elapsed, useNow } from '../chat/parts.tsx';
+import {
+  Chevron,
+  MessageError,
+  ProviderStopped,
+  Summary,
+  ThinkingBlock,
+  ThinkingText,
+  TranscriptDetail,
+  detailClass,
+  elapsed,
+  useNow,
+} from '../chat/parts.tsx';
 import { LINE } from '../chat/rows.ts';
 import { isStreaming, stepView, toolResults, turnItems, type ActivityStepView } from '../chat/turns.ts';
 import { ChangeView } from './change-view.tsx';
@@ -25,14 +45,43 @@ import { WithViewedImages } from '../chat/images.tsx';
 import { CommandCode } from './command-code.tsx';
 import { navigatorNotes } from '../coop/coop.ts';
 import { MEMORY_TOOLS, MemoryStep } from '../chat/memory-steps.tsx';
-import { activitySummary, asRecord, backgroundId, backgroundSummary, bashResult, changedLines, count, messageReceipt, resultText, shownCall, str, summarize, taskOutcome } from '@atelier/client/tools.ts';
+import {
+  activitySummary,
+  asRecord,
+  backgroundId,
+  backgroundSummary,
+  bashResult,
+  changedLines,
+  count,
+  messageReceipt,
+  resultText,
+  shownCall,
+  str,
+  summarize,
+  taskOutcome,
+} from '@atelier/client/tools.ts';
 import { partialField } from '../../lib/partial-json.ts';
-export { activitySummary, actionWords, asRecord, backgroundId, backgroundSummary, bashResult, computerActions, folderName, folderRead, messageReceipt, str, summarize, taskOutcome } from '@atelier/client/tools.ts';
+export {
+  activitySummary,
+  actionWords,
+  asRecord,
+  backgroundId,
+  backgroundSummary,
+  bashResult,
+  computerActions,
+  folderName,
+  folderRead,
+  messageReceipt,
+  str,
+  summarize,
+  taskOutcome,
+} from '@atelier/client/tools.ts';
 
 export type ToolStep = Extract<ActivityStepView, { kind: 'tool' }>;
 
 /** The workspace root, so cards can show paths relative to it. */
-export const WorkspaceRoot = createContext<string | null>(null);
+export { WorkspaceRoot } from '../chat/markdown.tsx';
+import { WorkspaceRoot } from '../chat/markdown.tsx';
 
 /** Opens a workspace file in the Files pane (the Code page provides it); file names in summaries then open it. */
 export { OpenFilePath as OpenWorkspaceFile } from '../chat/markdown.tsx';
@@ -67,13 +116,22 @@ function useStartsOpen(byDefault: boolean): boolean {
 }
 
 /** A Bash call that started its command in the background. */
-const isBackground = (step: ActivityStepView): step is ToolStep => step.kind === 'tool' && step.call.name === 'Bash' && asRecord(step.call.input).run_in_background === true;
+const isBackground = (step: ActivityStepView): step is ToolStep =>
+  step.kind === 'tool' && step.call.name === 'Bash' && asRecord(step.call.input).run_in_background === true;
 
 /**
  * A run of tool calls (and the thinking between them), one card each. Commands started in the background one after
  * another share one card, where the Background tasks pane can tell how they are doing.
  */
-export function CodeActivity({ steps, live = false, turnSince }: { steps: ActivityStepView[]; live?: boolean; turnSince?: number }) {
+export function CodeActivity({
+  steps,
+  live = false,
+  turnSince,
+}: {
+  steps: ActivityStepView[];
+  live?: boolean;
+  turnSince?: number;
+}) {
   const detail = useContext(TranscriptDetail);
   if (detail === 'verbose') return <ActivityList steps={steps} />;
   return <CompactActivity steps={steps} live={live} thinking={detail === 'thinking'} turnSince={turnSince} />;
@@ -84,7 +142,17 @@ export function CodeActivity({ steps, live = false, turnSince }: { steps: Activi
  * or what it's doing while it runs, opening to the full list. Plans and sub-agents keep their own cards; the Thinking
  * view also keeps the thinking.
  */
-function CompactActivity({ steps, live, thinking, turnSince }: { steps: ActivityStepView[]; live: boolean; thinking: boolean; turnSince?: number }) {
+function CompactActivity({
+  steps,
+  live,
+  thinking,
+  turnSince,
+}: {
+  steps: ActivityStepView[];
+  live: boolean;
+  thinking: boolean;
+  turnSince?: number;
+}) {
   const root = useContext(WorkspaceRoot);
   const asking = useContext(AskingCall);
   const [open, setOpen] = useState(false);
@@ -103,7 +171,9 @@ function CompactActivity({ steps, live, thinking, turnSince }: { steps: Activity
               <Summary open={open} onToggle={() => setOpen((o) => !o)}>
                 <ThinkingDots />
                 <span className="truncate">{activityLabel(folded, root, asking)}</span>
-                {since !== undefined && <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, since)}</span>}
+                {since !== undefined && (
+                  <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, since)}</span>
+                )}
               </Summary>
             </div>
           ) : (
@@ -134,10 +204,22 @@ export function noticeRow(step: Extract<ActivityStepView, { kind: 'notice' }>): 
 }
 
 /** "Read app.ts, ran 9 commands (1 failed)" with the lines its edits added and removed. */
-function FinishedLine({ steps, root, open, onToggle }: { steps: ActivityStepView[]; root: string | null; open: boolean; onToggle(): void }) {
+function FinishedLine({
+  steps,
+  root,
+  open,
+  onToggle,
+}: {
+  steps: ActivityStepView[];
+  root: string | null;
+  open: boolean;
+  onToggle(): void;
+}) {
   const tools = steps.filter((s) => s.kind === 'tool');
   const failed = failedCount(tools);
-  const changed = tools.map((s) => changedLines(s.call)).reduce((a, b) => ({ added: a.added + b.added, removed: a.removed + b.removed }), { added: 0, removed: 0 });
+  const changed = tools
+    .map((s) => changedLines(s.call))
+    .reduce((a, b) => ({ added: a.added + b.added, removed: a.removed + b.removed }), { added: 0, removed: 0 });
   return (
     <Summary open={open} onToggle={onToggle}>
       <span className="truncate">
@@ -169,7 +251,8 @@ function ActivityRow({ step }: { step: ActivityStepView }) {
   const running = step.kind === 'tool' ? step.running : step.kind === 'thinking' ? step.active : false;
   const now = useNow(running);
   // Another agent's word: its own row, as in the transcript (it opens to the message).
-  if (step.kind === 'notice') return <div className="border-t border-line px-3 py-1.5 first:border-t-0">{noticeRow(step)}</div>;
+  if (step.kind === 'notice')
+    return <div className="border-t border-line px-3 py-1.5 first:border-t-0">{noticeRow(step)}</div>;
   let title = 'Thinking';
   let status: ReactNode = null;
   let body: ReactNode;
@@ -183,7 +266,8 @@ function ActivityRow({ step }: { step: ActivityStepView }) {
         const command = str(input.command);
         const done = step.result ? bashResult(resultText(step.result)) : null;
         title = str(input.description) || command;
-        const exit = done?.note ?? (done?.exitCode != null && done.exitCode !== 0 ? `Exit code ${done.exitCode}` : null);
+        const exit =
+          done?.note ?? (done?.exitCode != null && done.exitCode !== 0 ? `Exit code ${done.exitCode}` : null);
         if (exit) status = <span className="shrink-0 text-danger-text">{exit}</span>;
         body = <CommandBlock command={command} output={done ? done.output : (step.output ?? '')} live={!done} split />;
         break;
@@ -192,7 +276,8 @@ function ActivityRow({ step }: { step: ActivityStepView }) {
       case 'Write': {
         const created = step.result && !failed && !text?.startsWith('Updated') && step.call.name === 'Write';
         title = `${failed || !step.result ? step.call.name : step.call.name === 'Edit' ? 'Edited' : created ? 'Created' : 'Updated'} ${summary.target}`;
-        if (text && navigatorNotes(text).notes.length) status = <span className="shrink-0 text-warning-text">Navigator note</span>;
+        if (text && navigatorNotes(text).notes.length)
+          status = <span className="shrink-0 text-warning-text">Navigator note</span>;
         body = <FileChangeBody step={step} />;
         break;
       }
@@ -215,12 +300,20 @@ function ActivityRow({ step }: { step: ActivityStepView }) {
       case 'SaveAudio':
         title = `${summary.verb} ${summary.target}`;
         if (step.result?.saved) status = <SavedThumbnail image={step.result.saved} />;
-        body = <pre className={cn(detailClass, failed ? 'text-danger-text' : 'text-fg')}>{text ?? JSON.stringify(step.call.input, null, 2)}</pre>;
+        body = (
+          <pre className={cn(detailClass, failed ? 'text-danger-text' : 'text-fg')}>
+            {text ?? JSON.stringify(step.call.input, null, 2)}
+          </pre>
+        );
         break;
       default:
         title = `${summary.verb}${summary.target ? ` ${summary.target}` : ''}`;
         if (summary.meta) status = <span className="shrink-0 text-fg-muted">{summary.meta}</span>;
-        body = <pre className={cn(detailClass, failed ? 'text-danger-text' : 'text-fg')}>{text ?? JSON.stringify(step.call.input, null, 2)}</pre>;
+        body = (
+          <pre className={cn(detailClass, failed ? 'text-danger-text' : 'text-fg')}>
+            {text ?? JSON.stringify(step.call.input, null, 2)}
+          </pre>
+        );
     }
     if (failed && !status) status = <span className="shrink-0 text-danger-text">Failed</span>;
   } else {
@@ -236,7 +329,9 @@ function ActivityRow({ step }: { step: ActivityStepView }) {
       >
         {running && <ThinkingDots />}
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        {running && step.kind === 'tool' && <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, step.since)}</span>}
+        {running && step.kind === 'tool' && (
+          <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, step.since)}</span>
+        )}
         {status}
         <Chevron open={open} />
       </button>
@@ -248,9 +343,32 @@ function ActivityRow({ step }: { step: ActivityStepView }) {
 /** The image a SaveImage call wrote, small enough to sit on its row. */
 function SavedThumbnail({ image }: { image: NonNullable<ToolResultPart['saved']> }) {
   // A clip or a sound has no picture of its own to put on a row; the film or wave mark says what was saved.
-  if (image.mime.startsWith('video/')) return <span aria-hidden="true" className="flex h-6 w-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-fill-ghost-hover text-fg-muted"><Film className="size-3.5" /></span>;
-  if (image.mime.startsWith('audio/')) return <span aria-hidden="true" className="flex h-6 w-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-fill-ghost-hover text-fg-muted"><AudioLines className="size-3.5" /></span>;
-  return <img src={blobUrl(image.blob)} alt="" loading="lazy" className="h-6 w-8 shrink-0 rounded-[6px] border border-line bg-fill-ghost-hover object-cover" />;
+  if (image.mime.startsWith('video/'))
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-6 w-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-fill-ghost-hover text-fg-muted"
+      >
+        <Film className="size-3.5" />
+      </span>
+    );
+  if (image.mime.startsWith('audio/'))
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-6 w-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-fill-ghost-hover text-fg-muted"
+      >
+        <AudioLines className="size-3.5" />
+      </span>
+    );
+  return (
+    <img
+      src={blobUrl(image.blob)}
+      alt=""
+      loading="lazy"
+      className="h-6 w-8 shrink-0 rounded-[6px] border border-line bg-fill-ghost-hover object-cover"
+    />
+  );
 }
 
 /** One card per call (Verbose, and an opened compact line). */
@@ -301,13 +419,25 @@ function BackgroundCommandsCard({ steps }: { steps: ToolStep[] }) {
           {rows.map(({ step, id, task }) => {
             const input = asRecord(step.call.input);
             return (
-              <li key={step.key} className="flex h-9 items-center gap-2 border-t border-line px-3 text-body first:border-t-0">
+              <li
+                key={step.key}
+                className="flex h-9 items-center gap-2 border-t border-line px-3 text-body first:border-t-0"
+              >
                 <span className="min-w-0 flex-1 truncate text-fg">{str(input.description) || str(input.command)}</span>
-                <span className={cn('shrink-0 text-footnote', task?.status === 'failed' ? 'text-danger-text' : 'text-fg-muted')}>
+                <span
+                  className={cn(
+                    'shrink-0 text-footnote',
+                    task?.status === 'failed' ? 'text-danger-text' : 'text-fg-muted',
+                  )}
+                >
                   {task ? taskOutcome(task) : step.result?.isError ? 'Failed' : 'Starting'}
                 </span>
                 {id && task && (
-                  <button type="button" onClick={() => session.open?.(id)} className="shrink-0 rounded-xs text-footnote text-interactive-text outline-none focus-ring hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => session.open?.(id)}
+                    className="shrink-0 rounded-xs text-footnote text-interactive-text outline-none focus-ring hover:underline"
+                  >
                     View output
                   </button>
                 )}
@@ -325,7 +455,9 @@ export function GroupedActivity({ steps }: { steps: ActivityStepView[] }) {
   const root = useContext(WorkspaceRoot);
   const [open, setOpen] = useState(useStartsOpen(false));
   const tools = steps.filter((s) => s.kind === 'tool');
-  const changed = tools.map((s) => changedLines(s.call)).reduce((a, b) => ({ added: a.added + b.added, removed: a.removed + b.removed }), { added: 0, removed: 0 });
+  const changed = tools
+    .map((s) => changedLines(s.call))
+    .reduce((a, b) => ({ added: a.added + b.added, removed: a.removed + b.removed }), { added: 0, removed: 0 });
   return (
     <div className="flex flex-col">
       <WithViewedImages steps={steps}>
@@ -357,11 +489,27 @@ function ToolCard({ step }: { step: ToolStep }) {
     case 'ExitPlanMode':
       return <PlanCard step={step} />;
     case 'TodoWrite':
-      return <OneLineCard step={step} detail={<TodoList todos={(asRecord(step.call.input).todos ?? []) as Todo[]} running={false} className="mt-1" />} />;
+      return (
+        <OneLineCard
+          step={step}
+          detail={
+            <TodoList todos={(asRecord(step.call.input).todos ?? []) as Todo[]} running={false} className="mt-1" />
+          }
+        />
+      );
     case 'SendMessage':
       return <OneLineCard step={step} detail={<MessageSent step={step} className="mt-2" />} />;
     case 'WebSearch':
-      return <OneLineCard step={step} detail={step.result ? <SearchResults text={resultText(step.result)} failed={!!step.result.isError} className="mt-2" /> : undefined} />;
+      return (
+        <OneLineCard
+          step={step}
+          detail={
+            step.result ? (
+              <SearchResults text={resultText(step.result)} failed={!!step.result.isError} className="mt-2" />
+            ) : undefined
+          }
+        />
+      );
     default:
       return <OneLineCard step={step} />;
   }
@@ -372,7 +520,21 @@ function ToolCard({ step }: { step: ToolStep }) {
  * and the file name sits above it, so neither button is inside the other. Without a pane to open files in (or for a
  * file outside the workspace), a plain summary.
  */
-function FileSummary({ open, onToggle, running, verb, path, children }: { open: boolean; onToggle(): void; running: boolean; verb: string; path: string; children?: ReactNode }) {
+function FileSummary({
+  open,
+  onToggle,
+  running,
+  verb,
+  path,
+  children,
+}: {
+  open: boolean;
+  onToggle(): void;
+  running: boolean;
+  verb: string;
+  path: string;
+  children?: ReactNode;
+}) {
   const root = useContext(WorkspaceRoot);
   const openFile = useContext(OpenFilePath);
   const shown = displayPath(path, root);
@@ -389,7 +551,12 @@ function FileSummary({ open, onToggle, running, verb, path, children }: { open: 
   }
   return (
     <div className="relative flex max-w-full items-center gap-1.5 self-start text-body leading-[21px] text-fg-secondary hover:text-fg">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex shrink-0 items-center gap-1.5 rounded-sm outline-none after:absolute after:inset-0 focus-ring">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex shrink-0 items-center gap-1.5 rounded-sm outline-none after:absolute after:inset-0 focus-ring"
+      >
         {running && <ThinkingDots />}
         {verb}
       </button>
@@ -422,8 +589,17 @@ function OneLineCard({ step, detail }: { step: ToolStep; detail?: ReactNode }) {
   return (
     <div className="flex flex-col">
       <WithViewedImages steps={[step]}>
-        {step.call.name === 'Read' || step.call.name === 'SaveImage' || step.call.name === 'SaveVideo' || step.call.name === 'SaveAudio' ? (
-          <FileSummary open={open} onToggle={() => setOpen((o) => !o)} running={step.running} verb={verb} path={str(asRecord(step.call.input).file_path)}>
+        {step.call.name === 'Read' ||
+        step.call.name === 'SaveImage' ||
+        step.call.name === 'SaveVideo' ||
+        step.call.name === 'SaveAudio' ? (
+          <FileSummary
+            open={open}
+            onToggle={() => setOpen((o) => !o)}
+            running={step.running}
+            verb={verb}
+            path={str(asRecord(step.call.input).file_path)}
+          >
             {after}
           </FileSummary>
         ) : (
@@ -456,13 +632,19 @@ function FileChangeCard({ step }: { step: ToolStep }) {
   const rows = edit ? editRows(str(input.old_string), str(input.new_string)) : writeRows(str(input.content));
   const text = resultText(step.result);
   const failed = !!step.result?.isError;
-  const verb = !step.result || failed ? step.call.name : edit ? 'Edited' : text.startsWith('Updated') ? 'Updated' : 'Created';
+  const verb =
+    !step.result || failed ? step.call.name : edit ? 'Edited' : text.startsWith('Updated') ? 'Updated' : 'Created';
   return (
     <div className="flex flex-col">
       <FileSummary open={open} onToggle={() => setOpen((o) => !o)} running={step.running} verb={verb} path={path}>
-        <DiffStat added={rows.filter((r) => r.kind === 'add').length} removed={rows.filter((r) => r.kind === 'remove').length} />
+        <DiffStat
+          added={rows.filter((r) => r.kind === 'add').length}
+          removed={rows.filter((r) => r.kind === 'remove').length}
+        />
         {failed && <span className="shrink-0 text-danger-text">Failed</span>}
-        {!failed && navigatorNotes(text).notes.length > 0 && <span className="shrink-0 text-warning-text">Navigator note</span>}
+        {!failed && navigatorNotes(text).notes.length > 0 && (
+          <span className="shrink-0 text-warning-text">Navigator note</span>
+        )}
       </FileSummary>
       {open && (
         <div className="mt-2">
@@ -486,7 +668,9 @@ function FileChangeBody({ step }: { step: ToolStep }) {
   const edit = step.call.name === 'Edit';
   const failed = !!step.result?.isError;
   const place = edit && !failed ? step.result?.edit : undefined;
-  const rows = edit ? placedEditRows(str(input.old_string), str(input.new_string), place) : writeRows(str(input.content));
+  const rows = edit
+    ? placedEditRows(str(input.old_string), str(input.new_string), place)
+    : writeRows(str(input.content));
   // A Write's card holds the whole file already; an Edit's file is read through its session.
   const viewable = !!step.result && !failed && (!edit || !!sessionId);
   const verb = edit ? 'Edited' : resultText(step.result).startsWith('Updated') ? 'Updated' : 'Created';
@@ -499,7 +683,11 @@ function FileChangeBody({ step }: { step: ToolStep }) {
           language={languageOf(path)}
           lineNumbers={!edit || !!place}
           limit={edit ? 40 : 12}
-          action={viewable && <IconButton icon={Maximize2} label="Show the whole file" size="sm" onClick={() => setWhole(true)} />}
+          action={
+            viewable && (
+              <IconButton icon={Maximize2} label="Show the whole file" size="sm" onClick={() => setWhole(true)} />
+            )
+          }
         />
       )}
       {place && place.matches > 1 && (
@@ -529,7 +717,11 @@ export function NavigatorNotes({ text }: { text: string }) {
   return (
     <>
       {notes.map((n, i) => (
-        <aside key={i} aria-label={`Navigator · ${n.name}`} className="flex flex-col gap-0.5 rounded-lg bg-warning-subtle px-3 py-2">
+        <aside
+          key={i}
+          aria-label={`Navigator · ${n.name}`}
+          className="flex flex-col gap-0.5 rounded-lg bg-warning-subtle px-3 py-2"
+        >
           <span className="flex items-center gap-1.5 text-footnote font-medium text-warning-text">
             <Icon icon={Compass} className="size-3.5" />
             Navigator · {n.name}
@@ -556,7 +748,9 @@ function BashCard({ step }: { step: ToolStep }) {
         {step.running && <ThinkingDots />}
         <span className="truncate">{str(input.description) || command}</span>
         {step.running && <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, step.since)}</span>}
-        {status && <span className={cn('shrink-0', done?.exitCode === 0 ? 'text-fg-muted' : 'text-danger-text')}>{status}</span>}
+        {status && (
+          <span className={cn('shrink-0', done?.exitCode === 0 ? 'text-fg-muted' : 'text-danger-text')}>{status}</span>
+        )}
       </Summary>
       {/* Streaming output would be read out chunk by chunk; the end is said once instead. */}
       <span role="status" className="sr-only">
@@ -575,7 +769,17 @@ function BashCard({ step }: { step: ToolStep }) {
  * The command with its output under it: in one code card, or (`split`, as in an opened group of steps) the command in
  * its card and the output below it on the page.
  */
-function CommandBlock({ command, output, live, split }: { command: string; output: string; live: boolean; split?: boolean }) {
+function CommandBlock({
+  command,
+  output,
+  live,
+  split,
+}: {
+  command: string;
+  output: string;
+  live: boolean;
+  split?: boolean;
+}) {
   const line = (
     <pre className="px-3 py-2 break-words whitespace-pre-wrap text-fg">
       <span className="text-fg-muted select-none">$ </span>
@@ -590,7 +794,11 @@ function CommandBlock({ command, output, live, split }: { command: string; outpu
       </div>
     );
   return (
-    <div aria-label="Command" role="group" className="overflow-hidden rounded-xl bg-code-background font-mono text-code inset-ring inset-ring-line">
+    <div
+      aria-label="Command"
+      role="group"
+      className="overflow-hidden rounded-xl bg-code-background font-mono text-code inset-ring inset-ring-line"
+    >
       {line}
       {output && <CommandOutput text={output} live={live} />}
     </div>
@@ -604,7 +812,14 @@ function CommandOutput({ text, live, bare }: { text: string; live: boolean; bare
     if (live && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [text, live]);
   return (
-    <pre ref={ref} aria-label="Output" className={cn('max-h-64 overflow-auto break-words whitespace-pre-wrap text-fg-secondary', bare ? 'px-1' : 'border-t border-line px-3 py-2')}>
+    <pre
+      ref={ref}
+      aria-label="Output"
+      className={cn(
+        'max-h-64 overflow-auto break-words whitespace-pre-wrap text-fg-secondary',
+        bare ? 'px-1' : 'border-t border-line px-3 py-2',
+      )}
+    >
       {text}
     </pre>
   );
@@ -640,7 +855,11 @@ function PlanCard({ step }: { step: ToolStep }) {
       </Summary>
       {open && (
         <div className="mt-2 rounded-xl px-4 py-3 inset-ring inset-ring-line">
-          {plan ? <Markdown text={plan} streaming={!given} /> : <span className="text-body text-fg-muted">The plan is on its way.</span>}
+          {plan ? (
+            <Markdown text={plan} streaming={!given} />
+          ) : (
+            <span className="text-body text-fg-muted">The plan is on its way.</span>
+          )}
         </div>
       )}
     </div>
@@ -673,7 +892,11 @@ function SubagentCard({ step }: { step: ToolStep }) {
         <span className="max-w-[50%] min-w-0 truncate text-fg">{description}</span>
         {background && <Badge>Background</Badge>}
         <span className="flex min-w-0 shrink-0 grow basis-24 items-center gap-1.5">
-          {childId ? <SubagentStatus sessionId={childId} step={step} task={background ? (task ?? null) : undefined} /> : step.running && <ThinkingDots />}
+          {childId ? (
+            <SubagentStatus sessionId={childId} step={step} task={background ? (task ?? null) : undefined} />
+          ) : (
+            step.running && <ThinkingDots />
+          )}
         </span>
         <Chevron open={open} />
       </button>
@@ -717,22 +940,54 @@ function childOutcome(live: LiveSessionState): 'done' | 'failed' | 'stopped' | n
  * What a sub-agent is doing, or how it ended: from the Agent call's result, or, for one in the background (`task`: its
  * entry in Background tasks, null where there is none), from its task and its own run.
  */
-function SubagentStatus({ sessionId, step, task }: { sessionId: string; step: ToolStep; task?: BackgroundTask | null }) {
+function SubagentStatus({
+  sessionId,
+  step,
+  task,
+}: {
+  sessionId: string;
+  step: ToolStep;
+  task?: BackgroundTask | null;
+}) {
   const root = useContext(WorkspaceRoot);
   const live = useLiveSession(sessionId);
-  const calls = live.messages.flatMap((m) => (m.role === 'assistant' ? m.parts.filter((p) => p.type === 'tool_call') : []));
-  const ended = task === undefined ? callOutcome(step.result) : task ? (task.status === 'running' ? null : task.status) : childOutcome(live);
+  const calls = live.messages.flatMap((m) =>
+    m.role === 'assistant' ? m.parts.filter((p) => p.type === 'tool_call') : [],
+  );
+  const ended =
+    task === undefined
+      ? callOutcome(step.result)
+      : task
+        ? task.status === 'running'
+          ? null
+          : task.status
+        : childOutcome(live);
   if (ended)
     return ended === 'done' ? (
       <span className="truncate text-fg-muted">Done · {count(calls.length, 'tool use')}</span>
     ) : (
-      <span className={cn('truncate', ended === 'stopped' ? 'text-fg-muted' : 'text-danger-text')}>{ended === 'stopped' ? 'Stopped' : 'Failed'}</span>
+      <span className={cn('truncate', ended === 'stopped' ? 'text-fg-muted' : 'text-danger-text')}>
+        {ended === 'stopped' ? 'Stopped' : 'Failed'}
+      </span>
     );
   if (task === undefined && !step.running) return null;
   const last = calls.at(-1);
   const activity = last ? summarize(last, null, root) : null;
   // Waiting for its turn: the model's server is busy with other sub-agents or requests.
-  const label = live.phase === 'retrying' ? `Connection interrupted. Retry ${live.retryAttempt ?? 1} of 10` : live.queued !== null ? queuedLabel(live.queued) : live.compacting ? 'Compacting conversation…' : live.phase === 'loading' ? 'Loading model…' : live.phase === 'reading' ? 'Reading context…' : activity ? `${activity.verb} ${activity.target}` : 'Working…';
+  const label =
+    live.phase === 'retrying'
+      ? `Connection interrupted. Retry ${live.retryAttempt ?? 1} of 10`
+      : live.queued !== null
+        ? queuedLabel(live.queued)
+        : live.compacting
+          ? 'Compacting conversation…'
+          : live.phase === 'loading'
+            ? 'Loading model…'
+            : live.phase === 'reading'
+              ? 'Reading context…'
+              : activity
+                ? `${activity.verb} ${activity.target}`
+                : 'Working…';
   return (
     <>
       <ThinkingDots />
@@ -777,10 +1032,15 @@ export function MovedNotice({ notice }: { notice: Extract<Notice, { kind: 'moved
     return folder ? workspaceLabel(folder) : (root.split(/[\\/]/).filter(Boolean).at(-1) ?? root);
   };
   return (
-    <div {...LINE} title={`${notice.from.root} → ${notice.to.root}`} className="flex min-h-6 items-center gap-1.5 text-footnote text-fg-muted">
+    <div
+      {...LINE}
+      title={`${notice.from.root} → ${notice.to.root}`}
+      className="flex min-h-6 items-center gap-1.5 text-footnote text-fg-muted"
+    >
       <Icon icon={FolderInput} className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
         Moved from {name(notice.from)} to <span className="text-fg-secondary">{name(notice.to)}</span>
+        {notice.files ? ', with its files' : ''}
       </span>
     </div>
   );
@@ -802,7 +1062,11 @@ function MessageSent({ step, className }: { step: ToolStep; className?: string }
       <p data-selectable className="text-body break-words whitespace-pre-wrap text-fg">
         {str(input.message)}
       </p>
-      {text != null && <p className={cn('text-footnote', failed ? 'text-danger-text' : 'text-fg-muted')}>{sent ? sent.status : text}</p>}
+      {text != null && (
+        <p className={cn('text-footnote', failed ? 'text-danger-text' : 'text-fg-muted')}>
+          {sent ? sent.status : text}
+        </p>
+      )}
     </div>
   );
 }
@@ -840,12 +1104,19 @@ export function MessageNotice({ notice }: { notice: Extract<Notice, { kind: 'mes
             {from.relation === 'sub-agent' ? (
               task &&
               tasks?.open && (
-                <button type="button" onClick={() => tasks.open!(task.id)} className="rounded-xs text-interactive-text outline-none focus-ring hover:underline">
+                <button
+                  type="button"
+                  onClick={() => tasks.open!(task.id)}
+                  className="rounded-xs text-interactive-text outline-none focus-ring hover:underline"
+                >
                   View transcript
                 </button>
               )
             ) : (
-              <a href={`#${SESSION_ROUTE[from.mode].replace('$sessionId', from.sessionId)}`} className="rounded-xs text-interactive-text outline-none focus-ring hover:underline">
+              <a
+                href={`#${SESSION_ROUTE[from.mode].replace('$sessionId', from.sessionId)}`}
+                className="rounded-xs text-interactive-text outline-none focus-ring hover:underline"
+              >
                 Open session
               </a>
             )}
@@ -860,7 +1131,13 @@ export function MessageNotice({ notice }: { notice: Extract<Notice, { kind: 'mes
 }
 
 /** A sub-agent's turn as it goes: its text, and its tool calls as `activity` shows them (a card each by default). */
-export function SubagentTranscript({ sessionId, activity: Activity = CodeActivity }: { sessionId: string; activity?: ComponentType<{ steps: ActivityStepView[] }> }) {
+export function SubagentTranscript({
+  sessionId,
+  activity: Activity = CodeActivity,
+}: {
+  sessionId: string;
+  activity?: ComponentType<{ steps: ActivityStepView[] }>;
+}) {
   const live = useLiveSession(sessionId);
   const results = toolResults(live.messages);
   const run = {
@@ -872,20 +1149,32 @@ export function SubagentTranscript({ sessionId, activity: Activity = CodeActivit
   return (
     <TranscriptSession.Provider value={sessionId}>
       {turnItems(live.messages).map((item) => {
-    switch (item.kind) {
-      case 'text':
-        return <Markdown key={item.ref.key} text={item.ref.part.text} streaming={isStreaming(item.ref, live.streamingMessageId)} />;
-      case 'thinking':
-        return <ThinkingBlock key={item.ref.key} text={item.ref.part.text} active={isStreaming(item.ref, live.streamingMessageId)} />;
-      case 'activity':
-        return <Activity key={item.key} steps={item.steps.map((ref) => stepView(ref, results, run))} />;
-      case 'error':
-        return <MessageError key={`${item.message.id}:error`} error={item.message.error!} />;
-      case 'refusal':
-        return <ProviderStopped key={`${item.message.id}:refusal`} />;
-      default:
-        return null;
-    }
+        switch (item.kind) {
+          case 'text':
+            return (
+              <Markdown
+                key={item.ref.key}
+                text={item.ref.part.text}
+                streaming={isStreaming(item.ref, live.streamingMessageId)}
+              />
+            );
+          case 'thinking':
+            return (
+              <ThinkingBlock
+                key={item.ref.key}
+                text={item.ref.part.text}
+                active={isStreaming(item.ref, live.streamingMessageId)}
+              />
+            );
+          case 'activity':
+            return <Activity key={item.key} steps={item.steps.map((ref) => stepView(ref, results, run))} />;
+          case 'error':
+            return <MessageError key={`${item.message.id}:error`} error={item.message.error!} />;
+          case 'refusal':
+            return <ProviderStopped key={`${item.message.id}:refusal`} />;
+          default:
+            return null;
+        }
       })}
     </TranscriptSession.Provider>
   );
