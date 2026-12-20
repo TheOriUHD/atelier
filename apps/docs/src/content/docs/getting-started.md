@@ -212,7 +212,7 @@ an admin changed it). See [Tasks](/chat/#tasks).
 ### The sidebar
 
 - The header has the sidebar toggle (⌘B) and two tabs, **Chat** and **Code**.
-- **Search** (⌘K) finds chat titles and message text, and offers actions such as a new chat.
+- **Search** (⌘K) finds chats and Code sessions by title and message text, artifacts and projects by name, and offers actions such as a new chat.
 - In Chat: **New**, **Projects**, **Artifacts**, **Images** (once image generation is set up), **Customize** (skills,
   connectors and plugins) and **More** (**Settings**, **Usage**, **Keyboard shortcuts**, **What’s new**,
   **Join a co-op session…**, **Decide** where there is a decision model, **Report an issue** and
