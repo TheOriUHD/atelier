@@ -2373,7 +2373,10 @@ export class ChatService {
     const { messages } = await this.deps.repo.branch(sessionId);
     const last = messages.at(-1);
     const part = last?.role === 'assistant' ? last.parts.findLast((p) => p.type === 'text' || p.type === 'tool_call') : undefined;
-    return part?.type === 'text' && endsOnLeadIn(part.text);
+    if (part?.type !== 'text' || !endsOnLeadIn(part.text)) return false;
+    // A reply that already drew it this turn and then talks about it ("Here's how it looks") is done.
+    const asked = messages.findLastIndex((m) => m.role === 'user' && m.kind !== 'context');
+    return !messages.slice(asked + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && (p.name === 'inline_visual' || p.name === 'artifact')));
   }
 
   private async endsAsking(sessionId: string): Promise<boolean> {
@@ -4179,7 +4182,13 @@ export function endsOnLeadIn(text: string): boolean {
   if (/^\s*(\||[-*+] |\d+\.)/.test(line)) return false;
   if (/:$/.test(line)) return !/\b\d{1,2}:$/.test(line);
   const sentence = line.split(/(?<=[.!?])\s+/).at(-1) ?? '';
-  return /\b(below|here)[.!]$/i.test(sentence) && /\b(try|drag|move|slide|play|explore|see|watch|look|shows?|visual|diagram|slider|animation|interactive)\b/i.test(sentence);
+  if (/\b(below|here)[.!]$/i.test(sentence) && /\b(try|drag|move|slide|play|explore|see|watch|look|shows?|visual|diagram|slider|animation|interactive)\b/i.test(sentence)) return true;
+  // The last paragraph presents a picture that isn't there: "Here's roughly how I'd imagine it looking. The values are
+  // illustrative." or "I've put together a little interactive concept of what I'm imagining." The caller asks only when
+  // the turn drew nothing.
+  const paragraph = t.slice(t.lastIndexOf('\n\n') + 1);
+  return /\bhere(['’]s| is)\b[^.!?\n]*\b(look|looks|looking|mock-?up|concept|visual|diagram|sketch|preview|prototype|demo)\b/i.test(paragraph)
+    || /\bI(['’]ve| have)? (put together|made|built|sketched|drawn|drew|mocked up|prepared)\b[^.!?\n]*\b(mock-?up|concept|visual|diagram|sketch|preview|prototype|demo|chart)\b/i.test(paragraph);
 }
 
 /** How much of the conversation's end the goal check reads. */

@@ -2653,6 +2653,10 @@ describe('a reply that ends on a lead-in', () => {
     expect(endsOnLeadIn('The diagram below shows the light path. Drag the slider here!')).toBe(true);
     expect(endsOnLeadIn('I am glad to help here.')).toBe(false);
     expect(endsOnLeadIn('Temperatures stay below.')).toBe(false);
+    expect(endsOnLeadIn("It runs in Gaming Mode.\n\nHere's roughly how I'd imagine it looking. The values are illustrative.")).toBe(true);
+    expect(endsOnLeadIn('It plugs into Decky.\n\nI’ve put together a little interactive concept of what I’m imagining.')).toBe(true);
+    expect(endsOnLeadIn("Here's how it looks.\n\nUndervolting saves the most battery.")).toBe(false);
+    expect(endsOnLeadIn('I have made a list of the three best plugins above.')).toBe(false);
   });
 
 });
