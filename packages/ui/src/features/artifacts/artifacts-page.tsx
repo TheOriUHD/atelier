@@ -124,10 +124,6 @@ function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
   );
 }
 
-/** Drawn pages shown at a quarter of this width, like a page seen from afar. */
-const THUMB_WIDTH = 1040;
-const THUMB_SCALE = 0.25;
-
 /**
  * What the artifact looks like: pages and pictures drawn small (inert, so clicks and the keyboard go to the tile), text
  * as its first lines. Loaded once the tile scrolls into view, so a long list doesn't draw sixty pages at once.
@@ -162,10 +158,8 @@ function Thumbnail({ artifact }: { artifact: ArtifactListItem }) {
       className="relative h-[150px] overflow-hidden rounded-xl bg-fill-ghost-hover inset-ring inset-ring-line"
     >
       {content === undefined ? null : drawn ? (
-        <div
-          className="pointer-events-none absolute top-0 left-1/2 flex h-[600px] origin-top"
-          style={{ width: THUMB_WIDTH, transform: `translateX(-50%) scale(${THUMB_SCALE})` }}
-        >
+        // Four times the tile's size, shrunk to a quarter: the page lays out as on a wide screen and fills the tile.
+        <div className="pointer-events-none absolute top-0 left-0 flex size-[400%] origin-top-left scale-25">
           <ArtifactFrame type={artifact.type} content={content} theme={theme} />
         </div>
       ) : (
