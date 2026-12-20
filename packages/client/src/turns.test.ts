@@ -81,3 +81,30 @@ describe('artifact calls', () => {
     ]);
   });
 });
+
+describe('a turn a check sent back to work', () => {
+  const report = (id: string, text: string, stopReason: Message['stopReason'] = 'end') => ({ ...message(id, 'assistant', [{ type: 'text', text }]), stopReason });
+  const checked = (id: string) =>
+    message(id, 'user', [{ type: 'context', text: 'You ended your turn, but…', notice: { kind: 'continued', reason: 'The cave still clips.' } }]);
+
+  it('folds the reply that ended the turn into the check, so only the last report shows', () => {
+    const messages = [
+      message('u', 'user', [{ type: 'text', text: 'Build it' }]),
+      message('a1', 'assistant', [{ type: 'text', text: 'Starting.' }, call('c1', 'Edit')]),
+      message('r1', 'tool', [{ type: 'tool_result', callId: 'c1', content: [{ type: 'text', text: 'ok' }] }]),
+      report('a2', 'Long report one'),
+      checked('n1'),
+      message('a3', 'assistant', [call('c2', 'Bash')]),
+      message('r2', 'tool', [{ type: 'tool_result', callId: 'c2', content: [{ type: 'text', text: 'ok' }] }]),
+      report('a4', 'Final report'),
+    ];
+    const turns = groupTurns(messages);
+    expect(turns.map((t) => t.kind)).toEqual(['user', 'assistant']);
+    const items = turnItems((turns[1] as Extract<(typeof turns)[number], { kind: 'assistant' }>).messages);
+    expect(items.map((i) => i.kind)).toEqual(['text', 'activity', 'text']);
+    expect(items.filter((i) => i.kind === 'text').map((i) => (i.kind === 'text' ? i.ref.part.text : ''))).toEqual(['Starting.', 'Final report']);
+    const steps = (items[1] as Extract<(typeof items)[number], { kind: 'activity' }>).steps;
+    const note = steps.find((s) => s.part.type === 'context')!;
+    expect('report' in note && note.report).toBe('Long report one');
+  });
+});

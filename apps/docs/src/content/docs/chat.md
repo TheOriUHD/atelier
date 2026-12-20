@@ -307,7 +307,9 @@ page there until the server is updated (**Settings › Admin › Server › Upda
   prompts appear in the same place.
 - **The check at the end.** When a turn that used tools ends, the chat's model reads the end of the conversation
   against what you asked. If the work is not finished and it can go on without you, it is sent back to work, at most
-  three times. A quick answer without tools is not checked.
+  eight times (it stops sooner after two rounds without a tool call). The reply that had ended the turn folds into one
+  line, **Not finished yet, carried on**, which opens to what the check found and that reply, so you only read the
+  last report. A quick answer without tools is not checked.
 
 After a chat's task (not after every quick answer) the empty message box can show a
 [suggested reply](/code/#suggested-replies), a short guess at your next message: **Tab** puts it in the box. **Settings ›

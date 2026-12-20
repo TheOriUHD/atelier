@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Shorter replies.** The agent now keeps a final message to roughly 250 words, even after long work, and puts reference material such as controls, settings and measurements in a project file instead. A question gets a few short paragraphs, and an open one ("what could I do with…") gets the three to five best options with an offer to go deeper.
+- **One report per turn, and long work goes on.** When the end-of-turn check sends an unfinished turn back to work, the reply it replaced folds into one line, **Not finished yet, carried on**, so the transcript shows only the last report instead of the same long report again and again. A long job can now be sent back up to eight times instead of three, and the agent is told that a final message listing requested items it could still do means it isn't done.
 - **Two more search engines.** Built-in web search can also use Tiger and Swisscows before falling back to Google. When an engine asks for a human check or payment, or Startpage redirects a search, that engine is paused instead of being retried at once.
 
 - **On Windows and Linux the top bar lines up with the window buttons.** Those buttons are drawn in a 36 px strip, and the sidebar's top row, a chat's or Code session's header and a project's header were centred on the taller 48 px header instead, 6 px lower; they now sit on the buttons' line. macOS is unchanged.

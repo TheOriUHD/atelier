@@ -29,13 +29,20 @@ export function agentNote(
   return (part as (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | undefined) ?? null;
 }
 
+/** The note that sent the model back to work after a check found its turn short (`continued`): its context part. */
+export function continuedNote(m: Message): (ContextPart & { notice: Extract<Notice, { kind: 'continued' }> }) | null {
+  if (m.role !== 'user' || !m.parts.length || !m.parts.every((p) => p.type === 'context')) return null;
+  const part = m.parts.find((p): p is ContextPart => p.type === 'context' && p.notice?.kind === 'continued');
+  return (part as (ContextPart & { notice: Extract<Notice, { kind: 'continued' }> }) | undefined) ?? null;
+}
+
 export function groupTurns(messages: readonly Message[]): Turn[] {
   const turns: Turn[] = [];
   for (const m of messages) {
     const last = turns.at(-1);
     if (m.kind === 'compaction_summary') turns.push({ kind: 'compaction', message: m });
     // Messages between agents carry on the assistant's turn, as steps of its work, instead of splitting it.
-    else if (last?.kind === 'assistant' && agentNote(m)) last.messages.push(m);
+    else if (last?.kind === 'assistant' && (agentNote(m) || continuedNote(m))) last.messages.push(m);
     else if (m.role === 'user') turns.push({ kind: 'user', message: m });
     else if (last?.kind === 'assistant') last.messages.push(m);
     else turns.push({ kind: 'assistant', messages: [m] });
@@ -58,14 +65,17 @@ export interface PartRef<P> {
   part: P;
 }
 
-/** A step of a run of work: thinking, a tool call, or another agent's word reaching the model (`agentNote`). */
-export type ActivityStep = PartRef<ThinkingPart> | PartRef<ToolCallPart> | PartRef<ContextPart>;
+/**
+ * A step of a run of work: thinking, a tool call, another agent's word reaching the model (`agentNote`), or a check
+ * that sent it back to work (`continuedNote`), with the reply it folded away (`report`).
+ */
+export type ActivityStep = PartRef<ThinkingPart> | PartRef<ToolCallPart> | (PartRef<ContextPart> & { report?: string });
 
 /** An activity step as the transcript shows it: thinking (live or done) or a tool call with its result. */
 export type ActivityStepView =
   | { kind: 'thinking'; key: string; text: string; active: boolean }
-  /** A message from another agent, or a background sub-agent that ended. */
-  | { kind: 'notice'; key: string; notice: Extract<Notice, { kind: 'message' | 'agent' }> }
+  /** A message from another agent, a background sub-agent that ended, or a check that sent the model back to work. */
+  | { kind: 'notice'; key: string; notice: Extract<Notice, { kind: 'message' | 'agent' | 'continued' }>; report?: string }
   | {
       kind: 'tool';
       key: string;
@@ -94,8 +104,10 @@ export const isStreaming = (ref: PartRef<unknown>, streamingMessageId: string | 
 export function stepView(ref: ActivityStep, results: Map<string, ToolResultPart>, run: RunState): ActivityStepView {
   if (ref.part.type === 'thinking')
     return { kind: 'thinking', key: ref.key, text: ref.part.text, active: isStreaming(ref, run.streamingMessageId) };
-  if (ref.part.type === 'context')
-    return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' }> };
+  if (ref.part.type === 'context') {
+    const report = 'report' in ref ? ref.report : undefined;
+    return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' | 'continued' }>, ...(report ? { report } : {}) };
+  }
   const result = results.get(ref.part.id);
   return {
     kind: 'tool',
@@ -160,6 +172,20 @@ export function turnItems(messages: readonly Message[]): TurnItem[] {
   };
   const last = messages.at(-1);
   for (const message of messages) {
+    // The reply that ended the turn before a check sent the model back is folded into the check's step: only the last
+    // report stays in view.
+    const again = continuedNote(message);
+    if (again) {
+      const folded: string[] = [];
+      while (items.at(-1)?.kind === 'text') folded.unshift((items.pop() as Extract<TurnItem, { kind: 'text' }>).ref.part.text);
+      // With the report gone, the work before it and after it read as one run.
+      const before = items.at(-1);
+      if (!run.length && before?.kind === 'activity') run = (items.pop() as Extract<TurnItem, { kind: 'activity' }>).steps;
+      const index = message.parts.indexOf(again);
+      const report = folded.join('\n\n').trim();
+      run.push({ key: `${message.id}:${index}`, message, index, part: again, ...(report ? { report } : {}) });
+      continue;
+    }
     const note = agentNote(message);
     if (note) {
       run.push({

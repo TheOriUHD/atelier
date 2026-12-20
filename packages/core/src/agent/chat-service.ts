@@ -1732,7 +1732,11 @@ export class ChatService {
         }
         if (verdict.needsPerson) break;
         const before = (await this.deps.repo.history(sessionId)).length;
-        await this.addContextMessage(sessionId, goal ? renderNote('notes/goal-continue', { goal: escapeTags(goal), reason: escapeTags(verdict.reason) }, this.deps.promptOverrides()) : renderNote('notes/finish-continue', { reason: escapeTags(verdict.reason) }, this.deps.promptOverrides()));
+        const text = goal
+          ? renderNote('notes/goal-continue', { goal: escapeTags(goal), reason: escapeTags(verdict.reason) }, this.deps.promptOverrides())
+          : renderNote('notes/finish-continue', { reason: escapeTags(verdict.reason) }, this.deps.promptOverrides());
+        // The transcript folds the reply that ended the turn into one step with this note: only the last report stays.
+        await this.addContextMessage(sessionId, { type: 'context', text, notice: { kind: 'continued', reason: verdict.reason, ...(goal ? { goal: true } : {}) } });
         result = await turn();
         const worked = (await this.deps.repo.history(sessionId)).slice(before).some((m) => m.parts.some((p) => p.type === 'tool_call'));
         idleRounds = worked ? 0 : idleRounds + 1;
@@ -4116,7 +4120,11 @@ const MAX_CONTINUE_ROUNDS = 4;
 /** Times a turn goes back to work for a goal (`/goal`) before it waits for the person. */
 export const MAX_GOAL_ROUNDS = 25;
 /** Times a turn without a goal is sent back to work by the check of what the person asked. */
-const MAX_FINISH_ROUNDS = 3;
+/**
+ * How often a turn that ended short is sent back without a /goal. Long briefs ("work for two hours") need more than a
+ * few; a round that uses no tool ends it sooner (two in a row), and so does a check that finds only the person can go on.
+ */
+const MAX_FINISH_ROUNDS = 8;
 /** How much of the conversation's end the goal check reads. */
 const GOAL_CHECK_CHARS = 16_000;
 /** Auto mode's quick check, when it may approve: a loaded decision model answers in a fraction of this. */

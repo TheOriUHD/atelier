@@ -89,6 +89,12 @@ export const Notice = z.discriminatedUnion('kind', [
     /** The sub-agent's own session, for its transcript. */
     sessionId: z.string(),
   }),
+  /**
+   * The turn ended, a check found the request not finished (or the person's /goal not reached), and the model was sent
+   * back to work. The transcript folds the reply that ended the turn into one step with this, so only the last report
+   * stays in view. `reason`: what the check found.
+   */
+  z.object({ kind: z.literal('continued'), reason: z.string(), goal: z.boolean().optional() }),
   /** The app came back after it closed while the session was working, and carried on by itself: one quiet line. */
   z.object({ kind: z.literal('resumed') }),
   /** A command the person ran (`/compact`), shown as what they sent. It tells the model nothing. */

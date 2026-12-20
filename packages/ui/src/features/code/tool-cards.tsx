@@ -12,7 +12,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { AudioLines, Bot, Compass, Film, FolderInput, ListChecks, Maximize2, MessageSquare } from 'lucide-react';
+import { AudioLines, Bot, ChevronRight, Compass, Film, FolderInput, ListChecks, Maximize2, MessageSquare, RotateCw } from 'lucide-react';
 import { PLAN_MODE_OFF, type BackgroundTask, type Notice, type Todo, type ToolResultPart } from '@atelier/protocol';
 import { Badge, DiffStat, Icon, IconButton, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { queuedLabel, useLiveSession, type LiveSessionState } from '../../lib/live-session.ts';
@@ -200,7 +200,41 @@ export function runSummary(steps: readonly ActivityStepView[], root: string | nu
 
 /** A message from another agent, or a background agent that ended, as its row in the transcript. */
 export function noticeRow(step: Extract<ActivityStepView, { kind: 'notice' }>): ReactNode {
+  if (step.notice.kind === 'continued') return <ContinuedNotice notice={step.notice} report={step.report} />;
   return step.notice.kind === 'agent' ? <AgentNotice notice={step.notice} /> : <MessageNotice notice={step.notice} />;
+}
+
+/**
+ * A check found the turn short and sent the model back to work: one line. The reply that had ended the turn is folded
+ * in here (`report`), so only the last report stays in the transcript; it opens to what the check found and that reply.
+ */
+export function ContinuedNotice({ notice, report }: { notice: Extract<Notice, { kind: 'continued' }>; report?: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div {...LINE} className="text-footnote text-fg-muted">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-6 max-w-full items-center gap-1.5 rounded-xs text-left outline-none focus-ring hover:text-fg-secondary"
+      >
+        <Icon icon={RotateCw} className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">{notice.goal ? 'Goal not reached yet, carried on' : 'Not finished yet, carried on'}</span>
+        <Icon icon={ChevronRight} className={cn('size-3 shrink-0 transition-transform', open && 'rotate-90')} />
+      </button>
+      {open && (
+        <div className="mt-1.5 flex flex-col gap-2 border-l border-line pl-3">
+          <p className="text-fg-secondary">{notice.reason}</p>
+          {report && (
+            <div className="text-body text-fg-secondary">
+              <p className="mb-1 text-footnote text-fg-muted">The reply it replaced</p>
+              <Markdown text={report} streaming={false} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** "Read app.ts, ran 9 commands (1 failed)" with the lines its edits added and removed. */

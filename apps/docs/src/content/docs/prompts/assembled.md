@@ -22,7 +22,7 @@ prompts or replies.
 
 | Case | What it shows | Size |
 |---|---|---|
-| [`chat.full`](/prompts/assembled/chat.full.txt) | Chat, full tier, web search on: the baseline. | 37 KB |
+| [`chat.full`](/prompts/assembled/chat.full.txt) | Chat, full tier, web search on: the baseline. | 38 KB |
 | [`chat.full.no-web`](/prompts/assembled/chat.full.no-web.txt) | Chat with web search and fetch switched off by an administrator. | 30 KB |
 | [`chat.full.project`](/prompts/assembled/chat.full.project.txt) | Chat inside a project: its instructions and files. | 38 KB |
 | [`chat.full.organization`](/prompts/assembled/chat.full.organization.txt) | Chat with an administrator’s instructions for everyone. | 38 KB |

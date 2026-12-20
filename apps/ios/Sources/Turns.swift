@@ -142,7 +142,7 @@ struct Turn: Identifiable {
                         switch part["notice"]["kind"].string {
                         case "quote": quotes.append(part["notice"]["text"].string)
                         case "area": areas.append(part["notice"])
-                        case "loop", "command", "moved", "resumed": notice = part["notice"]
+                        case "loop", "command", "moved", "resumed", "continued": notice = part["notice"]
                         default: muted += (muted.isEmpty ? "" : "\n") + part["text"].string
                         }
                     default: break
@@ -150,6 +150,16 @@ struct Turn: Identifiable {
                 }
                 if let notice, notice["kind"].string == "moved" || notice["kind"].string == "resumed" {
                     turns.append(Turn(id: id, role: .note, blocks: [], source: message, lastMessageID: id, notice: notice, messageIDs: [id]))
+                    continue
+                }
+                // A check sent the model back to work: the reply that had ended the turn is folded away (only the last
+                // report stays in view) and one quiet line takes its place.
+                if let notice, notice["kind"].string == "continued" {
+                    if let last = turns.indices.last, turns[last].role == .assistant {
+                        while let tail = turns[last].blocks.last, case .text = tail { turns[last].blocks.removeLast() }
+                    }
+                    let line = notice["goal"].bool == true ? "Goal not reached yet, carried on" : "Not finished yet, carried on"
+                    turns.append(Turn(id: id, role: .note, blocks: [], source: message, lastMessageID: id, mutedLine: line, messageIDs: [id]))
                     continue
                 }
                 if let notice, notice["kind"].string == "command" {

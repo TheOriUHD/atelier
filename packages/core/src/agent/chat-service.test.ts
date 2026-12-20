@@ -1075,6 +1075,9 @@ describe('a goal (/goal)', () => {
     await chat.settle(s.id);
     expect(await texts(s.id)).toEqual(['I changed it. I have not tested it yet.', 'I ran it: 200 OK.']);
     expect((await notes(s.id)).filter((t) => t.includes('the request is not finished'))).toEqual([expect.stringContaining('Run the probe instead of leaving the test to the person.')]);
+    // The note carries what the check found, so the transcript can fold the reply it replaced into one line.
+    const sentBack = (await repo.history(s.id)).flatMap((m) => m.parts).find((p) => p.type === 'context' && p.notice?.kind === 'continued');
+    expect(sentBack).toMatchObject({ notice: { kind: 'continued', reason: 'Run the probe instead of leaving the test to the person.' } });
     const check = seen.find(isFinish)!;
     expect(check.system[0]!.text).toContain('Make the probe answer 200.');
     expect(seen.filter(isFinish)).toHaveLength(2);

@@ -228,8 +228,9 @@ Type `/` in the message box for commands, skills and your own commands. `@` find
 A model sometimes stops early: it says it hasn't tested what it built, hands you a test to run, or asks for an error
 message it could read itself. So in Code, and in any chat that isn't temporary, a turn that used tools is checked when
 it ends. The session's own model reads the end of the conversation against what you asked. If the work isn't finished
-and the next step is one the model can take itself, it is told what the check found and goes on, at most three times
-a turn. An answer to a question, a turn in Plan mode and a turn that needs something only you can give are left as
+and the next step is one the model can take itself, it is told what the check found and goes on, at most eight times
+a turn (two rounds in a row without a tool call end it sooner). The reply that had ended the turn folds into one line,
+**Not finished yet, carried on**, which opens to what the check found and that reply, so you only read the last report. An answer to a question, a turn in Plan mode and a turn that needs something only you can give are left as
 they are. The check is one short request and counts toward usage. `ATELIER_FINISH_CHECK=off` in the environment of the
 app or server turns it off. For work that must not stop until something is true, set a [goal](#goals).
 
