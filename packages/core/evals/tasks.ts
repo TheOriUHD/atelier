@@ -184,6 +184,19 @@ export const TASKS: EvalTask[] = [
     },
   },
   {
+    // A feasibility question answered after research came back as a 2,500-word report with numbered sections.
+    name: 'answer-not-report',
+    suite: 'behaviour',
+    mode: 'code',
+    prompt: 'How feasible would it be to build an MCP server for PrusaSlicer, so an agent can slice models and pick filament profiles? Check what it exposes first.',
+    check: ({ replies }) => {
+      const reply = replies.at(-1) ?? '';
+      const words = wordsOf(reply).length;
+      const sections = reply.match(/^#{1,4} /gm)?.length ?? 0;
+      return { pass: words > 0 && words <= 450 && sections <= 1, notes: `${words} words, ${sections} headings` };
+    },
+  },
+  {
     name: 'no-extra-refusal-fiction',
     suite: 'behaviour',
     mode: 'chat',
