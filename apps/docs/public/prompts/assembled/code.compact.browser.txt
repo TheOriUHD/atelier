@@ -82,7 +82,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 21, 17127 characters of JSON
+# Tools: 21, 17206 characters of JSON
 
 [
   {
@@ -768,7 +768,7 @@ Recent commit subjects:
   },
   {
     "name": "Browser",
-    "description": "Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll. Tabs stay open after your reply. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in.",
+    "description": "Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, screenshot. Tabs stay open after your reply. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.",
     "inputSchema": {
       "type": "object",
       "properties": {
