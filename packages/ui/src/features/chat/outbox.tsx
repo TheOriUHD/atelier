@@ -20,6 +20,7 @@ import { answerWithName } from '../coop/coop-models.tsx';
 import { useModels } from '../../lib/queries.ts';
 import type { ComposerHandle } from './composer.tsx';
 import type { Attachments } from './use-attachments.ts';
+import { usePending, usePendingSends } from './pending-sends.ts';
 
 /** What a waiting message's actions do; the page owns the message box they put text back into. */
 export interface OutboxActions {
@@ -64,6 +65,34 @@ export function Outbox({ items, actions, turnFor = null }: { items: readonly Out
                 </Button>
               </div>
             )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Messages still on their way to the server, in the waiting style with "Sending…" (pending-sends.ts). */
+export function PendingSends({ sessionId }: { sessionId: string }) {
+  const pending = usePending(sessionId);
+  if (!pending.length) return null;
+  return (
+    <>
+      {pending.map((item) => {
+        const text = messageText(item.parts);
+        const files = item.parts.filter((p) => p.type === 'image' || p.type === 'document').length;
+        return (
+          <div key={item.id} data-testid="sending-message" className="flex flex-col items-end gap-1.5">
+            <div className="max-w-[85%] rounded-2xl bg-user-message px-4 py-3 text-user-text break-words whitespace-pre-wrap text-fg opacity-70">
+              {text}
+              {files > 0 && (
+                <span className="mt-1 flex items-center gap-1 text-footnote text-fg-muted">
+                  <Icon icon={FileText} className="size-3.5" />
+                  {files === 1 ? '1 file' : `${files} files`}
+                </span>
+              )}
+            </div>
+            <span className="text-footnote text-fg-muted">Sending…</span>
           </div>
         );
       })}
@@ -153,6 +182,10 @@ export function useSessionSend({
     send(text: string, options: { answerWith?: string } = {}) {
       const parts: Part[] = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : [])];
       attachments.clear();
+      // Shown at once as "Sending…" until the server has it.
+      const pending = { id: `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`, parts };
+      const sends = usePendingSends.getState();
+      sends.add(sessionId, pending);
       follow();
       // What the person just set in an artifact's page goes first, so the assistant reads the pick they are writing about.
       void flushArtifactStates()
@@ -160,6 +193,7 @@ export function useSessionSend({
         .then(() =>
           rpc().call(busy || shared ? 'chat.queue' : 'chat.send', { sessionId, parts: [...parts, ...sendHooks.extraParts()], ...(options.answerWith ? { answerWith: options.answerWith } : {}) }),
         )
+        .finally(() => sends.remove(sessionId, pending.id))
         .catch((e: unknown) => {
           // Nothing is lost: what couldn't be sent goes back into the box (in co-op, and while the server installs an update).
           if (shared || updatingError(e)) putBack(parts, composer, attachments);

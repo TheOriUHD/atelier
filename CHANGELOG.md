@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **A sent message shows at once.** When you press Enter, your message appears right away, marked Sending…, until the server has it, instead of the box emptying with nothing to show while a slow server catches up.
 - **New Code sessions start with No folder on this computer, and Enter sends.** A new session from New no longer picks your latest folder; choose one from the folder chip, or start from a folder's + in the sidebar. After you pick a folder or environment, the focus goes back to the message box, so Enter sends your prompt instead of opening the chip again.
 - **Closer to Claude around the chat.** The new-chat screen shows your three latest artifacts under the message box, with View all. Search (⌘K) also finds Code sessions, artifacts and projects. A chat's title menu can add it to a project or take it out, and a chat in a project shows the project before its title. Projects are compact rows, and headings in replies are a step smaller.
 - **A promised visual comes even when the model starts it as text.** A reply that ended on "something like this on your dashboard:" followed by a stray, empty bit of HTML now gets its visual, like any other reply that ends on a lead-in.

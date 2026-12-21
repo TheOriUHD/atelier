@@ -32,7 +32,7 @@ import { MessageTime } from './message-time.tsx';
 import { ReplyStatsButton } from './reply-stats.tsx';
 import { AgentNotice, MessageNotice, MovedNotice, StreamingInputs, noticeRow } from '../code/tool-cards.tsx';
 import { noticePhrases } from '../code/activity-summary.ts';
-import { AuthorLabel, Outbox, type OutboxActions } from './outbox.tsx';
+import { AuthorLabel, Outbox, PendingSends, type OutboxActions } from './outbox.tsx';
 import type { Reaction } from '../coop/coop-reactions.tsx';
 import { reportError, turnOwner, useCoopView, type CoopView } from '../coop/coop.ts';
 import { SecondOpinion, answerWithName } from '../coop/coop-models.tsx';
@@ -157,6 +157,7 @@ export function Transcript({
           running && last?.kind !== 'assistant' && <Waiting label="Waiting for the reply" phase={live.phase} />
         ))}
       {outbox && <Outbox items={live.outbox} actions={outbox} turnFor={turnFor} />}
+      <PendingSends sessionId={sessionId} />
       {footer}
       {live.session?.status === 'interrupted' && last && (
         <div className="flex items-center gap-3 text-body text-fg-muted">

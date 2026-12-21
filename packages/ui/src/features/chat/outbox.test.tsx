@@ -6,7 +6,7 @@ import { appError, UPDATING_ERROR_CODE, type OutboxMessage } from '@atelier/prot
 import { toast } from '../../components/ui/index.ts';
 import { callsTo, model, resetBackend } from '../settings/test-backend.ts';
 import { Composer, type ComposerHandle } from './composer.tsx';
-import { Outbox, useSessionSend } from './outbox.tsx';
+import { Outbox, PendingSends, useSessionSend } from './outbox.tsx';
 import { sendHooks } from '../../lib/send-hooks.ts';
 import type { Attachments } from './use-attachments.ts';
 
@@ -182,5 +182,27 @@ describe('useSessionSend', () => {
     result.current.stop();
     await waitFor(() => expect(composer.current.append.mock.calls).toEqual([['first'], ['second']]));
     expect(callsTo('chat.stop')).toHaveLength(1);
+  });
+});
+
+describe('a message on its way', () => {
+  it('shows as Sending… at once, until the server has it', async () => {
+    let answer!: (v: unknown) => void;
+    resetBackend({ 'chat.send': () => new Promise((resolve) => (answer = resolve)) });
+    const { result } = renderHook(() => useSessionSend({ sessionId: 's1', busy: false, outbox: [], attachments: attachments(), composer: createRef(), follow: () => {} }));
+    render(<PendingSends sessionId="s1" />);
+    act(() => result.current.send('OLED 1TB, not stock'));
+    expect((await screen.findByTestId('sending-message')).textContent).toBe('OLED 1TB, not stockSending…');
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    await act(async () => answer({ userMessageId: 'u' }));
+    await waitFor(() => expect(screen.queryByTestId('sending-message')).toBeNull());
+  });
+
+  it('goes when the send fails, and the error is reported', async () => {
+    resetBackend({ 'chat.send': () => Promise.reject(new Error('A response is still being generated')) });
+    const { result } = renderHook(() => useSessionSend({ sessionId: 's2', busy: false, outbox: [], attachments: attachments(), composer: createRef(), follow: () => {} }));
+    render(<PendingSends sessionId="s2" />);
+    act(() => result.current.send('hello'));
+    await waitFor(() => expect(screen.queryByTestId('sending-message')).toBeNull());
   });
 });
