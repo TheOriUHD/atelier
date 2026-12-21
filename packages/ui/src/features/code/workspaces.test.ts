@@ -57,10 +57,11 @@ describe('initialChoice', () => {
   const folder = (w: WorkspaceSummary) => ({ kind: 'folder', workspace: w });
   const none = { kind: 'none', host: null };
 
-  it('starts with no folder before the first folder, and after a session that had none', () => {
+  it('starts with no folder on this computer unless a folder is asked for', () => {
     expect(initialChoice([], undefined, null)).toEqual(none);
     expect(initialChoice([ws('a', 1), scratch('s1', 5)], undefined, null)).toEqual(none);
-    expect(initialChoice([ws('a', 6), scratch('s1', 5)], undefined, null)).toEqual(folder(ws('a', 6)));
+    expect(initialChoice([ws('a', 6), scratch('s1', 5)], undefined, null)).toEqual(none);
+    expect(initialChoice([ws('a', 6), scratch('s1', 5)], 'a', null)).toEqual(folder(ws('a', 6)));
   });
 
   it('takes the folder asked for, or no folder, and never a scratch folder by its id', () => {

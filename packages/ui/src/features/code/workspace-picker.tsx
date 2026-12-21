@@ -147,10 +147,18 @@ export interface WorkspaceChipsProps {
   onEnvironmentChange(environment: Environment, folderId?: string, host?: string): void;
   /** A folder's id, or `NO_FOLDER`. */
   onChange(folderId: string): void;
+  /** Where the focus goes once a pick is made (the message box), so Enter sends rather than opening the chip again. */
+  returnFocus?: () => void;
 }
 
 /** The environment chip, the folder chip and the add-folder button. */
-export function WorkspaceChips({ environment, folders, value, noFolder, onEnvironmentChange, onChange }: WorkspaceChipsProps) {
+export function WorkspaceChips({ environment, folders, value, noFolder, onEnvironmentChange, onChange, returnFocus }: WorkspaceChipsProps) {
+  const finalFocus = returnFocus
+    ? () => {
+        returnFocus();
+        return false;
+      }
+    : undefined;
   const qc = useQueryClient();
   const { data: workspaces = [] } = useWorkspaces();
   const offered = useEnvironments();
@@ -181,6 +189,7 @@ export function WorkspaceChips({ environment, folders, value, noFolder, onEnviro
       toast.error(describeError(e).message);
     } finally {
       setAdding(false);
+      returnFocus?.();
     }
   };
   const openFolder = () =>
@@ -224,7 +233,7 @@ export function WorkspaceChips({ environment, folders, value, noFolder, onEnviro
         <MenuTrigger render={<Button size="sm" leadingIcon={ENVIRONMENTS[environment].icon} aria-label={`Environment: ${label}`} className={CHIP_CLASS} />}>
           <span className="max-w-40 truncate">{label}</span>
         </MenuTrigger>
-        <MenuContent className="w-[200px]">
+        <MenuContent className="w-[200px]" finalFocus={finalFocus}>
           {offered.includes('local') && (
             <MenuRadioGroup value={environment} onValueChange={(env: Environment) => onEnvironmentChange(env)}>
               <MenuRadioItem value="local" icon={Laptop} closeOnClick>
@@ -274,7 +283,7 @@ export function WorkspaceChips({ environment, folders, value, noFolder, onEnviro
           {folder && <KindBadge workspace={folder} />}
         </MenuTrigger>
         {/* Plain rows: the path (and the computer) is the row's tooltip and accessible description. */}
-        <MenuContent className="w-72">
+        <MenuContent className="w-72" finalFocus={finalFocus}>
           {noFolder && (
             <MenuRadioGroup value={value?.kind === 'none' ? NO_FOLDER : folder?.scratch ? folder.id : ''} onValueChange={(id: string) => onChange(id)}>
               <MenuRadioItem value={NO_FOLDER} icon={FolderDot} title="A new, empty folder for each session" closeOnClick>

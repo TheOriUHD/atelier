@@ -3,7 +3,7 @@
  * the environment and folder chips and the composer at the bottom. The session is created on first send, in the
  * chosen folder or with no folder (a new scratch folder), and in Code with the chosen permission mode.
  */
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { Effort, PermissionMode } from '@atelier/protocol';
 import { toast } from '../../components/ui/index.ts';
@@ -13,7 +13,7 @@ import { desktop } from '../../lib/platform.ts';
 import { draftKeys } from '../../lib/drafts.ts';
 import { useSplitCell } from '../../lib/split-cell.tsx';
 import { useAccount, useModels, usePrefs, useProviderType } from '../../lib/queries.ts';
-import { Composer, FileDropZone } from '../chat/composer.tsx';
+import { Composer, FileDropZone, type ComposerHandle } from '../chat/composer.tsx';
 import { ModelPicker } from '../chat/model-picker.tsx';
 import { useDefaultModel } from '../chat/models.ts';
 import { modelCommand } from '../chat/session-view.tsx';
@@ -48,6 +48,7 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
   const [modelRef, setModelRef] = useState<string | null>(null);
   const [effort, setEffort] = useState<Effort | null>(null);
   const [pickingModel, setPickingModel] = useState(false);
+  const composer = useRef<ComposerHandle>(null);
   // null follows the system default, which the session then keeps following.
   const [chosenMode, setChosenMode] = useState<PermissionMode | null>(null);
   const mode = useEffectiveMode(chosenMode);
@@ -105,10 +106,12 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
                 pickFolder(id, host);
               }}
               onChange={(id) => pickFolder(id, scratchHost ?? undefined)}
+              returnFocus={() => composer.current?.focus()}
             />
             {!desktop && !choice && <span className="text-footnote text-fg-muted">{NO_FOLDER_HINT}</span>}
           </div>
           <Composer
+            ref={composer}
             variant="reply"
             // The new Cowork task shares the new chat's draft; a split view cell's new session keeps none (several can be open).
             draftKey={cell ? undefined : code ? draftKeys.newCode : draftKeys.newChat}

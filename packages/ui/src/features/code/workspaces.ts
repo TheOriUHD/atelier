@@ -50,14 +50,15 @@ export interface FolderSearch {
 
 /**
  * What a new session starts in, from one environment's folders, scratch folders included: the folder asked for while
- * its machine is online (a scratch folder too), or no folder (`NO_FOLDER`); else what the latest session there used
- * (no folder after a scratch folder), and no folder before the first. `scratchHost` is where no folder makes its
+ * its machine is online (a scratch folder too), or no folder (`NO_FOLDER`); with none asked for, no folder on this
+ * computer, elsewhere what the latest session there used (no folder after a scratch folder), and no folder before the first. `scratchHost` is where no folder makes its
  * scratch folders: null for this computer, an SSH host, or undefined where there is no "no folder" (then only the
  * person's folders count).
  */
 export function initialChoice(list: readonly WorkspaceSummary[], requested: string | undefined, scratchHost: string | null | undefined): FolderChoice | undefined {
   const none = scratchHost === undefined ? undefined : ({ kind: 'none', host: scratchHost } as const);
-  if (requested === NO_FOLDER && none) return none;
+  // On this computer a new session starts with no folder unless one is asked for (a group's "+", a link).
+  if ((requested === NO_FOLDER || (requested === undefined && scratchHost === null)) && none) return none;
   const usable = recentWorkspaces(list).filter((w) => w.available && (none || !w.scratch));
   const asked = usable.find((w) => w.id === requested);
   if (asked) return { kind: 'folder', workspace: asked };
