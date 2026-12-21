@@ -4,11 +4,12 @@
  */
 import { RpcError, RunnerErrorCode, type EditPlace } from '@atelier/protocol';
 import { extractText } from '../../files/text-extract.ts';
+import { parsePageList, renderPdfPages } from '../../files/pdf-pages.ts';
 import { unescapeTags } from '../../prompts/escape.ts';
 import { imageSize } from '../../providers/image-size.ts';
 import type { BlobStore } from '../../store/blobs.ts';
 import type { Workspace } from '../../workspaces/workspace.ts';
-import { textOutput, type Tool, type ToolContext } from '../types.ts';
+import { textOutput, type Tool, type ToolContext, type ToolOutput } from '../types.ts';
 
 /** Called before a file changes, so the turn can be rewound (ARCHITECTURE §8). */
 export type Checkpoint = (ctx: ToolContext, path: string) => Promise<void>;
@@ -45,6 +46,8 @@ interface ReadInput {
   file_path: string;
   offset?: number;
   limit?: number;
+  /** A PDF's pages to see as pictures ("2-5"). */
+  pages?: string;
 }
 
 interface WriteInput {
@@ -206,12 +209,23 @@ export function createFileTools(workspace: Workspace, blobs?: Pick<BlobStore, 'p
             'Reads a file from the workspace: text, an image or a PDF. Given a directory, it lists the entries instead.',
             '- Text comes back with a line number and a tab in front of each line, up to 2,000 lines from the top. Pass `offset` and `limit` only for files too long to read at once, or to read just the part you need when you know where it is. Lines longer than 2,000 characters are cut off.',
             `- The line-number prefix isn't part of the file${has('Edit') ? '; never copy it into Edit' : ''}.`,
-            '- Images (PNG, JPEG, GIF, WebP) are shown to you when this model can see images; PDFs come back as their text.',
+            '- Images (PNG, JPEG, GIF, WebP) are shown to you when this model can see images. A PDF comes back as its text and its first 10 pages as pictures; pass `pages` ("3", "2-5") for others.',
             `- Don't guess a path you haven't seen: find it with ${has('Glob') ? 'Glob or Grep' : 'Grep'} first. A path you were given or saw listed needs no check${has('Bash') ? ' with Bash' : ''} before you read it.`,
             "- Don't read a file again right after writing or editing it to confirm the change; the tool would have reported a failure.",
             '- When you will probably need several files, read them all in one message.',
           ].join('\n'),
     compactExample: { file_path: '<path>' },
+    // Small models read a PDF's first pages; `pages` would cost the compact prompt more than it is used there.
+    compactSchema: {
+      type: 'object',
+      properties: {
+        file_path: FILE_PATH,
+        offset: { type: 'integer', minimum: 0, description: 'The 1-based line to start at. Only for files too long to read at once.' },
+        limit: { type: 'integer', minimum: 1, description: 'How many lines to read from `offset`.' },
+      },
+      required: ['file_path'],
+      additionalProperties: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -222,12 +236,13 @@ export function createFileTools(workspace: Workspace, blobs?: Pick<BlobStore, 'p
           description: 'The 1-based line to start at. Only for files too long to read at once.',
         },
         limit: { type: 'integer', minimum: 1, description: 'How many lines to read from `offset`.' },
+        pages: { type: 'string', description: 'A PDF\'s pages to see as pictures, like "3", "2-5" or "1,4" (at most 10). By default the first 10.' },
       },
       required: ['file_path'],
       additionalProperties: false,
     },
     readOnly: true,
-    async run({ file_path, offset, limit }, ctx) {
+    async run({ file_path, offset, limit, pages }, ctx) {
       const ext = /\.([^./\\]+)$/.exec(file_path)?.[1]?.toLowerCase();
       const mime = ext && IMAGE_MIME[ext];
       if (mime || ext === 'pdf') {
@@ -236,7 +251,17 @@ export function createFileTools(workspace: Workspace, blobs?: Pick<BlobStore, 'p
         const bytes = Buffer.from(file.content, 'base64');
         if (!mime) {
           const { text, truncated } = await extractText(bytes, 'application/pdf', MAX_READ_CHARS);
-          return textOutput(truncated ? `${text}\n\n[The text is cut off after ${MAX_READ_CHARS} characters.]` : text);
+          const body = truncated ? `${text}\n\n[The text is cut off after ${MAX_READ_CHARS} characters.]` : text;
+          const wanted = pages ? parsePageList(pages) : undefined;
+          if (wanted === null) return textOutput(`"${pages}" isn't a page list; use "3", "2-5" or "1,4".`, true);
+          // Its pages as pictures: the text layer of a worksheet, scan or form holds little of what is on it.
+          const drawn = blobs ? await renderPdfPages(bytes, wanted).catch(() => null) : null;
+          if (!drawn?.pages.length) return textOutput(body);
+          const shown = drawn.pages.map((p) => p.number);
+          const note = `[${file_path}: ${drawn.total} page${drawn.total === 1 ? '' : 's'}; ${shown.length === drawn.total ? 'all shown' : `page${shown.length === 1 ? '' : 's'} ${shown.join(', ')} shown`} as pictures below.]`;
+          const content: ToolOutput['content'] = [{ type: 'text', text: `${body}\n\n${note}` }];
+          for (const page of drawn.pages) content.push({ type: 'image', mime: 'image/png', blob: (await blobs!.put(page.png, 'image/png')).sha256 });
+          return { content };
         }
         if (!blobs) return textOutput(`${file_path} is an image (${mime}); images can't be shown in this session.`);
         const { sha256 } = await blobs.put(bytes, mime);

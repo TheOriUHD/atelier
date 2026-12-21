@@ -1818,7 +1818,7 @@ You answer a question about one web page for another assistant. Use only the pag
 Reads a file from the workspace: text, an image or a PDF. Given a directory, it lists the entries instead.
 - Text comes back with a line number and a tab in front of each line, up to 2,000 lines from the top. Pass `offset` and `limit` only for files too long to read at once, or to read just the part you need when you know where it is. Lines longer than 2,000 characters are cut off.
 - The line-number prefix isn't part of the file; never copy it into Edit.
-- Images (PNG, JPEG, GIF, WebP) are shown to you when this model can see images; PDFs come back as their text.
+- Images (PNG, JPEG, GIF, WebP) are shown to you when this model can see images. A PDF comes back as its text and its first 10 pages as pictures; pass `pages` ("3", "2-5") for others.
 - Don't guess a path you haven't seen: find it with Glob or Grep first. A path you were given or saw listed needs no check with Bash before you read it.
 - Don't read a file again right after writing or editing it to confirm the change; the tool would have reported a failure.
 - When you will probably need several files, read them all in one message.

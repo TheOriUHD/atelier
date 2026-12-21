@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Models see your PDFs, not just their text.** A model that sees pictures but can't read PDFs (such as ChatGPT plan models) now gets an attached PDF's first 10 pages as pictures along with its text, so worksheets, scans and forms come through. Read does the same for PDFs in a folder, and takes `pages` ("2-5") for later pages. A file attached to a chat before it had a folder is now put into the folder when the chat first uses one, so the agent can open it.
+- **A finished reply no longer looks like it is still thinking.** After a reply ends, Atelier may still check the turn out of view; the reply now shows as done meanwhile instead of keeping the thinking line under it. Turns that only read files are no longer checked.
 - **A sent message shows at once.** When you press Enter, your message appears right away, marked Sending…, until the server has it, instead of the box emptying with nothing to show while a slow server catches up.
 - **New Code sessions start with No folder on this computer, and Enter sends.** A new session from New no longer picks your latest folder; choose one from the folder chip, or start from a folder's + in the sidebar. After you pick a folder or environment, the focus goes back to the message box, so Enter sends your prompt instead of opening the chip again.
 - **Closer to Claude around the chat.** The new-chat screen shows your three latest artifacts under the message box, with View all. Search (⌘K) also finds Code sessions, artifacts and projects. A chat's title menu can add it to a project or take it out, and a chat in a project shows the project before its title. Projects are compact rows, and headings in replies are a step smaller.

@@ -26,7 +26,7 @@ const check = process.argv.includes('--check');
 /** The workspace packages whose code ends up in the app or the image, and outside packages bundled besides. */
 const BUNDLED = ['packages/ui', 'packages/core', 'packages/protocol', 'apps/server'];
 const EXTRA = [{ from: 'apps/desktop', name: 'electron-updater' }];
-const LICENSE_FILE = /^(licen[sc]e|copying|notice)(\.(md|txt|markdown|rst))?$/i;
+const LICENSE_FILE = /^(licen[sc]e|copying|notice|third_party_notices)(\.(md|txt|markdown|rst))?$/i;
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 

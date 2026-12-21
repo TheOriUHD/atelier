@@ -172,12 +172,12 @@ Sound models you can use with GenerateAudio, and what each makes:
 - eleven/music_v2_5 (Eleven Music): music; 3 to 600 seconds, usually 30; sings lyrics, or instrumental
 </context-update>
 
-# Tools: 24, 32808 characters of JSON
+# Tools: 24, 33031 characters of JSON
 
 [
   {
     "name": "Read",
-    "description": "Reads a file from the workspace: text, an image or a PDF. Given a directory, it lists the entries instead.\n- Text comes back with a line number and a tab in front of each line, up to 2,000 lines from the top. Pass `offset` and `limit` only for files too long to read at once, or to read just the part you need when you know where it is. Lines longer than 2,000 characters are cut off.\n- The line-number prefix isn't part of the file; never copy it into Edit.\n- Images (PNG, JPEG, GIF, WebP) are shown to you when this model can see images; PDFs come back as their text.\n- Don't guess a path you haven't seen: find it with Glob or Grep first. A path you were given or saw listed needs no check with Bash before you read it.\n- Don't read a file again right after writing or editing it to confirm the change; the tool would have reported a failure.\n- When you will probably need several files, read them all in one message.",
+    "description": "Reads a file from the workspace: text, an image or a PDF. Given a directory, it lists the entries instead.\n- Text comes back with a line number and a tab in front of each line, up to 2,000 lines from the top. Pass `offset` and `limit` only for files too long to read at once, or to read just the part you need when you know where it is. Lines longer than 2,000 characters are cut off.\n- The line-number prefix isn't part of the file; never copy it into Edit.\n- Images (PNG, JPEG, GIF, WebP) are shown to you when this model can see images. A PDF comes back as its text and its first 10 pages as pictures; pass `pages` (\"3\", \"2-5\") for others.\n- Don't guess a path you haven't seen: find it with Glob or Grep first. A path you were given or saw listed needs no check with Bash before you read it.\n- Don't read a file again right after writing or editing it to confirm the change; the tool would have reported a failure.\n- When you will probably need several files, read them all in one message.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -194,6 +194,10 @@ Sound models you can use with GenerateAudio, and what each makes:
           "type": "integer",
           "minimum": 1,
           "description": "How many lines to read from `offset`."
+        },
+        "pages": {
+          "type": "string",
+          "description": "A PDF's pages to see as pictures, like \"3\", \"2-5\" or \"1,4\" (at most 10). By default the first 10."
         }
       },
       "required": [

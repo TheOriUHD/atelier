@@ -67,6 +67,7 @@ import { decide, outsideRoots, SANDBOX_CODE_TOOLS, SANDBOX_TOOLS, sandboxDecide,
 import { InteractionBroker } from './interactions.ts';
 import type { FileRepo } from '../files/file-repo.ts';
 import { canExtractText, extractText } from '../files/text-extract.ts';
+import { renderPdfPages } from '../files/pdf-pages.ts';
 import { instructionNames, readAncestors } from '../instructions/instructions.ts';
 import { fitCompactBudget, type Trim } from '../prompts/budget.ts';
 import { buildSystemPrompt, type ProjectContext, type PromptContext } from '../prompts/builder.ts';
@@ -571,6 +572,10 @@ export class ChatService {
   /** Counts events that reflect stored changes (everything but streaming output), so snapshots can detect races. */
   private versions = new Map<string, number>();
   private extracted = new Map<string, string>();
+  /** A PDF's pages drawn as pictures, by the PDF's blob (pdfPagesOf). */
+  /** Chats whose earlier attachments went into their new sandbox (sandboxWithFiles), by session and folder. */
+  private filesPlaced = new Set<string>();
+  private drawnPages = new Map<string, Promise<{ total: number; blobs: string[] } | null>>();
   /** Background commands, sub-agents and loops, per top-level session. */
   readonly tasks: BackgroundTasks;
   /** `/loop`: prompts sent again every interval while their session is idle. */
@@ -951,6 +956,25 @@ export class ChatService {
       },
       parts,
     ).catch(() => parts);
+  }
+
+  /**
+   * A chat's sandbox, made on its first use, with the files the person attached before it existed put in (once): a file
+   * attached to a chat that had no folder yet otherwise stays out of reach of its Read and Bash. Their messages learn
+   * the paths, so later turns name them too.
+   */
+  private async sandboxWithFiles(sessionId: string): Promise<Workspace> {
+    const workspace = await this.deps.chatSandbox!(await this.requireSession(sessionId));
+    const key = `${sessionId}:${workspace.id}`;
+    if (!this.filesPlaced.has(key)) {
+      this.filesPlaced.add(key);
+      for (const m of await this.deps.repo.history(sessionId)) {
+        if (m.role !== 'user' || !m.parts.some((p) => p.type === 'document' && !p.path)) continue;
+        const parts = await placeAttachments(workspace, { scratch: true, read: (blob) => this.deps.blobs.read(blob), onError: (name, e) => this.deps.warn?.(`couldn't put the attached ${name} into the chat's folder`, e) }, m.parts).catch(() => m.parts);
+        if (parts !== m.parts) await this.deps.repo.updateMessage(m.id, { parts }).catch(() => undefined);
+      }
+    }
+    return workspace;
   }
 
   /** Edit = a new sibling of the user message, then a fresh reply on that branch. */
@@ -2993,7 +3017,7 @@ export class ChatService {
     return templates.map((template) => ({
       ...template,
       run: async (input, ctx) => {
-        const workspace = await chatSandbox(await this.requireSession(session.id));
+        const workspace = await this.sandboxWithFiles(session.id);
         let tools = this.codeTools.get(workspace);
         if (!tools) {
           const background: BackgroundCommands = {
@@ -3033,7 +3057,7 @@ export class ChatService {
       // Background commands need BashOutput and KillShell, which a chat doesn't have.
       inputSchema: withoutProperty(template.inputSchema, 'run_in_background'),
       run: async (input, ctx) => {
-        const workspace = await chatSandbox(await this.requireSession(session.id));
+        const workspace = await this.sandboxWithFiles(session.id);
         if (!workspace.sandbox) return textOutput('This chat works in a folder, not a sandbox; its commands and files need Chat and Cowork in one turned on.', true);
         let tools = this.codeTools.get(workspace);
         if (!tools) this.codeTools.set(workspace, (tools = createCodeTools(workspace, { blobs: this.deps.blobs })));
@@ -3483,6 +3507,24 @@ export class ChatService {
     return { name: project.name, instructions: project.instructions, files };
   }
 
+  /**
+   * A PDF's first pages as pictures in the blob store, for a model that sees images but doesn't read PDFs: its text
+   * alone loses what is drawn (a worksheet's tasks, a scan, a form). Null when it can't be drawn (locked, broken).
+   */
+  private pdfPagesOf(blob: string): Promise<{ total: number; blobs: string[] } | null> {
+    let drawn = this.drawnPages.get(blob);
+    if (!drawn) {
+      drawn = (async () => {
+        const { total, pages } = await renderPdfPages(await this.deps.blobs.read(blob));
+        const blobs: string[] = [];
+        for (const page of pages) blobs.push((await this.deps.blobs.put(page.png, 'image/png')).sha256);
+        return { total, blobs };
+      })().catch(() => null);
+      this.drawnPages.set(blob, drawn);
+    }
+    return drawn;
+  }
+
   private async textOf(blob: string, mime: string): Promise<string> {
     const cached = this.extracted.get(blob);
     if (cached !== undefined) return cached;
@@ -3512,6 +3554,16 @@ export class ChatService {
         else if (p.type === 'document' && !(p.mime === 'application/pdf' && info.capabilities.pdf)) {
           // In the folder too (attachments.ts): its path, for the tools.
           const at = p.path ? ` path="${escapeAttr(p.path)}"` : '';
+          // A model with eyes sees the pages too: the text layer of a worksheet or scan holds little of it.
+          const drawn = p.mime === 'application/pdf' && info.capabilities.vision ? await this.pdfPagesOf(p.blob) : null;
+          if (drawn?.blobs.length) {
+            const more = drawn.total > drawn.blobs.length ? ` The first ${drawn.blobs.length} of its ${drawn.total} pages are shown as pictures${p.path ? '; Read the file with `pages` for others' : ''}.` : ' Its pages are shown as pictures.';
+            parts.push(
+              { type: 'text', text: `<document name="${escapeAttr(p.name)}"${at}>\n${escapeTags(await this.textOf(p.blob, p.mime))}\n</document>\n[${escapeTags(p.name)}: the text above is only its text layer.${more}]` },
+              ...drawn.blobs.map((sha) => ({ type: 'image' as const, mime: 'image/png', blob: sha })),
+            );
+            continue;
+          }
           parts.push(
             canExtractText(p.mime)
               ? { type: 'text', text: `<document name="${escapeAttr(p.name)}"${at}>\n${escapeTags(await this.textOf(p.blob, p.mime))}\n</document>` }
@@ -4168,6 +4220,8 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
 /** Tools that only look things up or make something for the person to look at: a turn of these alone isn't checked. */
 const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
+  // Reading files is looking things up too: reading an attachment and answering is done when it says so.
+  'Read', 'Glob', 'Grep', 'LS',
   'artifact', 'ArtifactState', 'inline_visual', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
 /** Times a turn that ended with open items on its task list goes back to work. */

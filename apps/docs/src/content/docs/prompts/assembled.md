@@ -30,7 +30,7 @@ prompts or replies.
 | [`code.compact.personality-relaxed`](/prompts/assembled/code.compact.personality-relaxed.txt) | Code, compact tier, with a built-in personality selected (relaxed, more emoji). | 22 KB |
 | [`chat.full.personality-custom`](/prompts/assembled/chat.full.personality-custom.txt) | Chat with a custom personality and a concise response style. | 38 KB |
 | [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 38 KB |
-| [`chat.max.sandbox`](/prompts/assembled/chat.max.sandbox.txt) | Chat with a conversation sandbox at the Max prompt size: the long form follows each part. | 73 KB |
+| [`chat.max.sandbox`](/prompts/assembled/chat.max.sandbox.txt) | Chat with a conversation sandbox at the Max prompt size: the long form follows each part. | 74 KB |
 | [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 68 KB |
 | [`chat.compact`](/prompts/assembled/chat.compact.txt) | Chat, compact tier. | 14 KB |
 | [`chat.compact.prompted`](/prompts/assembled/chat.compact.prompted.txt) | Chat, compact tier, for a model that calls tools through text (prompted tool calls). | 10 KB |
@@ -59,8 +59,8 @@ prompts or replies.
 | [`code.compact.desktop`](/prompts/assembled/code.compact.desktop.txt) | Code, compact tier, written from the desktop app (Preview). | 22 KB |
 | [`code.full.terminal`](/prompts/assembled/code.full.terminal.txt) | Code, full tier, written from the terminal app: no artifact pane, and the note saying where the person is. | 53 KB |
 | [`code.full`](/prompts/assembled/code.full.txt) | Code, full tier: the baseline. | 55 KB |
-| [`code.full.plan`](/prompts/assembled/code.full.plan.txt) | Code in plan mode. | 55 KB |
-| [`code.full.scratch`](/prompts/assembled/code.full.scratch.txt) | Code started with No folder: a scratch folder of its own. | 54 KB |
+| [`code.full.plan`](/prompts/assembled/code.full.plan.txt) | Code in plan mode. | 56 KB |
+| [`code.full.scratch`](/prompts/assembled/code.full.scratch.txt) | Code started with No folder: a scratch folder of its own. | 55 KB |
 | [`code.full.no-effort`](/prompts/assembled/code.full.no-effort.txt) | Code on a model without effort levels, web search off. | 49 KB |
 | [`code.full.subagent`](/prompts/assembled/code.full.subagent.txt) | A sub-agent started by the Agent tool. | 29 KB |
 | [`code.full.defined-agent`](/prompts/assembled/code.full.defined-agent.txt) | A sub-agent defined by an agent file with its own prompt. | 6 KB |
@@ -73,7 +73,7 @@ prompts or replies.
 | [`safeguards.code.full.all`](/prompts/assembled/safeguards.code.full.all.txt) | Code with every safeguard category on. | 59 KB |
 | [`safeguards.code.compact.all`](/prompts/assembled/safeguards.code.compact.all.txt) | Code, compact tier, with every safeguard category on. | 22 KB |
 | [`safeguards.chat.full.person-on`](/prompts/assembled/safeguards.chat.full.person-on.txt) | Chat where the person turned safeguards on for themselves. | 40 KB |
-| [`safeguards.code.full.subagent`](/prompts/assembled/safeguards.code.full.subagent.txt) | A sub-agent inheriting the person’s safeguards (some categories on). | 30 KB |
+| [`safeguards.code.full.subagent`](/prompts/assembled/safeguards.code.full.subagent.txt) | A sub-agent inheriting the person’s safeguards (some categories on). | 31 KB |
 
 ## One file with everything
 

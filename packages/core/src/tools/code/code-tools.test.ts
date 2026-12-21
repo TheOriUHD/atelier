@@ -206,9 +206,14 @@ describe.skipIf(!built)('code tools', { timeout: 30_000 }, () => {
       expect(text(await run('Read', { file_path: 'listing' }))).toBe('listing is a directory:\na/\nb.txt');
     });
 
-    it('extracts the text of PDFs', async () => {
+    it('extracts the text of PDFs, and shows their pages as pictures', async () => {
       write('doc.pdf', tinyPdf());
-      expect(text(await run('Read', { file_path: 'doc.pdf' }))).toContain('Hello PDF');
+      const out = await run('Read', { file_path: 'doc.pdf' });
+      expect(text(out)).toContain('Hello PDF');
+      expect(text(out)).toContain('1 page; all shown as pictures below');
+      expect(out.content[1]).toMatchObject({ type: 'image', mime: 'image/png' });
+      expect(blobs.get((out.content[1] as { blob: string }).blob)?.mime).toBe('image/png');
+      expect((await run('Read', { file_path: 'doc.pdf', pages: 'two' })).isError).toBe(true);
     });
 
     it('refuses paths outside the workspace with the runner message', async () => {
