@@ -75,7 +75,10 @@ export function Transcript({
   const shown = shownMessages(live);
   if (shown !== live.messages) live = { ...live, messages: shown };
   const turns = groupTurns(live.messages);
-  const running = live.session?.status === 'running';
+  // Once the last reply ended on its own, the run only checks the turn (finish check, open tasks) out of view: the
+  // reply shows as finished, not as still thinking. If the check sends the model back to work, its next step shows.
+  const settled = finishedReply(live.messages);
+  const running = live.session?.status === 'running' && !settled;
   const busy = running || live.session?.status === 'waiting';
   const last = turns.at(-1);
   // The running line counts the whole turn, from the person's message (or a retry's start) to the reply, not from the step it is in.
@@ -118,7 +121,7 @@ export function Transcript({
             onEditing={setEditing}
             sessionId={sessionId}
             messages={turn.messages}
-            status={live.session?.status}
+            status={settled && live.session?.status === 'running' ? 'idle' : live.session?.status}
             streamingMessageId={live.streamingMessageId}
             artifacts={live.artifacts}
             // Only the last turn can still be streaming tool input or output; earlier turns keep stable props.
@@ -741,4 +744,10 @@ function artifactKeyOf(item: TurnItem, inputs: Record<string, string | undefined
   const input = (item.ref.part.input ?? {}) as { identifier?: string; file_path?: string };
   const partial = inputs[item.ref.key];
   return input.identifier ?? input.file_path ?? partialField(partial, 'identifier') ?? partialField(partial, 'file_path') ?? null;
+}
+
+/** Whether the conversation ends on a reply that finished on its own (not one that stopped for tools or is streaming). */
+export function finishedReply(messages: readonly { role: string; stopReason?: string | null }[]): boolean {
+  const last = messages.at(-1);
+  return last?.role === 'assistant' && last.stopReason === 'end';
 }
