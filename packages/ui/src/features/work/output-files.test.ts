@@ -87,6 +87,9 @@ describe('opening a file', () => {
       'other',
     ]);
     expect(openAction({ path: 'report.md', name: 'report.md' }, workspace)).toBe('preview');
+    // A PDF's pages are drawn by the backend: it previews too.
+    expect(fileKind('sheet.PDF')).toBe('pdf');
+    expect(openAction({ path: 'sheet.pdf', name: 'sheet.pdf' }, workspace)).toBe('preview');
     // No desktop bridge in the browser: documents download.
     expect(openAction({ path: 'memo.docx', name: 'memo.docx' }, workspace)).toBe('download');
   });

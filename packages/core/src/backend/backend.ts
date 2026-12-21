@@ -3,6 +3,7 @@ import type { BrowserCall } from '../tools/browser.ts';
  * The whole app backend, shared by the Electron utility process and the web server. `platform`
  * injects the only surface-specific pieces; everything else is identical on desktop and web.
  */
+import { renderPdfPages, parsePageList } from '../files/pdf-pages.ts';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, hostname, userInfo } from 'node:os';
 import { z } from 'zod';
@@ -3876,6 +3877,17 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       fileBytes(await openWorkspace(ctx, workspaceId), path).catch((e: unknown) => {
         throw e instanceof FileBytesError ? appError('file_unavailable', e.message) : e;
       }),
+    'workspaces.pdfPages': async ({ workspaceId, path, pages }, ctx) => {
+      const { dataBase64 } = await fileBytes(await openWorkspace(ctx, workspaceId), path).catch((e: unknown) => {
+        throw e instanceof FileBytesError ? appError('file_unavailable', e.message) : e;
+      });
+      const wanted = pages ? parsePageList(pages) : undefined;
+      if (wanted === null) throw appError('invalid_request', `"${pages}" isn't a page list.`);
+      const drawn = await renderPdfPages(Buffer.from(dataBase64, 'base64'), wanted).catch(() => {
+        throw appError('file_unavailable', `${path} can't be shown: it isn't a PDF that opens.`);
+      });
+      return { total: drawn.total, pages: drawn.pages.map((p) => ({ number: p.number, dataBase64: Buffer.from(p.png).toString('base64') })) };
+    },
     'workspaces.gitStatus': async ({ workspaceId }, ctx) => gitStatus(await openWorkspace(ctx, workspaceId)),
     'workspaces.diff': async ({ workspaceId, path, compare = 'head', sessionId }, ctx) => {
       // A co-op guest sees the session's own changes, read through the host's folder, and nothing else of it.

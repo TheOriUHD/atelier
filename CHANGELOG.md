@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **PDFs open beside the chat.** A PDF the agent made shows its pages in the side pane, ten at a time, from its card or its link, instead of only downloading. When a reply hands over a file it made, that file opens beside the chat as soon as the reply ends, as a finished artifact does.
 - **A finished file comes as a card you can open, not a blocked link.** When a reply links a file it made ("[Download the filled-in sheet](sheet.pdf)"), the link opens the file and the card under the reply shows that file, not the script that made it. Links had shown as "[blocked]".
 - **Filling in a PDF works on the PDF.** A file attached to a chat's first message is now put into the chat's folder on any later turn too (a retry found it missing). The server's sandbox has PDF tools (PyMuPDF, pypdf, ReportLab, poppler, qpdf), Word and Excel libraries and fonts that stand in for Arial, Helvetica and Times, and the agent is told to write onto a form or worksheet it was given rather than rebuild it.
 - **One line for a running step.** While a step runs in a chat, its summary line ("Creating notes.md 57s") is the only line saying so; the second line that repeated it as "Writing… 57s" is gone. Between steps, when the model is thinking about what comes next, that line still shows.

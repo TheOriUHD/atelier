@@ -6,7 +6,7 @@ import { FolderBadge } from '../code/workspace-picker.tsx';
 import { WorkspaceRoot } from '../code/tool-cards.tsx';
 import { OutputFiles } from '../work/file-cards.tsx';
 import { FilePreview } from '../work/file-preview.tsx';
-import { linkedFiles, openAction, outputFiles, replyFiles as filesOfReply, saveFile, type OutputFile } from '../work/output-files.ts';
+import { latestRun, linkedFiles, openAction, outputFiles, replyFiles as filesOfReply, saveFile, type OutputFile } from '../work/output-files.ts';
 import { FileLinks } from './markdown.tsx';
 import { TaskPanel } from '../work/work-page.tsx';
 import { useNavigate, useParams } from '@tanstack/react-router';
@@ -18,6 +18,7 @@ import { useMarkSeen } from '../../lib/mark-seen.ts';
 import { useModels, useProviderType } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useUi } from '../../lib/ui-store.ts';
+import { isNarrow } from '../../lib/narrow.ts';
 import { inExtension } from '../../panel/link.ts';
 import { ArtifactPanel } from '../artifacts/artifact-panel.tsx';
 import { InteractionCard } from '../code/interaction-card.tsx';
@@ -99,6 +100,22 @@ export function ChatPage() {
       setPreview(file);
     } else void saveFile(workspace, file);
   };
+  // A reply that hands over a file it made ("[Download the filled-in sheet](sheet.pdf)") opens it beside the chat when it
+  // ends, as a finished artifact does; not on a narrow screen, and not over an artifact of this chat that is open.
+  const wasStreaming = useRef(streaming);
+  useEffect(() => {
+    if (streaming) {
+      wasStreaming.current = true;
+      return;
+    }
+    if (!wasStreaming.current) return;
+    wasStreaming.current = false;
+    if (!workspace || !root || isNarrow() || useUi.getState().artifact?.sessionId === sessionId) return;
+    const handed = linkedFiles(latestRun(live.messages), root).filter((f) => openAction(f, workspace) === 'preview');
+    if (handed.length) setPreview(handed.at(-1)!);
+    // Only the end of a run decides; the messages are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streaming]);
   const opener = useRef(openFile);
   opener.current = openFile;
   const replyFiles = useMemo(() => {

@@ -714,6 +714,11 @@ export const contract = {
       input: z.object({ workspaceId: z.string(), path: z.string().min(1).max(4096) }),
       output: z.object({ dataBase64: z.string(), mime: z.string(), size: z.number() }),
     },
+    /** A PDF's pages drawn as PNGs (base64), for the file preview: the first ten, or `pages` ("2-5"). */
+    'workspaces.pdfPages': {
+      input: z.object({ workspaceId: z.string(), path: z.string().min(1).max(4096), pages: z.string().max(100).optional() }),
+      output: z.object({ total: z.number(), pages: z.array(z.object({ number: z.number(), dataBase64: z.string() })) }),
+    },
     'workspaces.gitStatus': { input: z.object({ workspaceId: z.string() }), output: GitStatus },
     /**
      * A unified diff of the working tree (the Diff pane): against HEAD (`head`, untracked files included), what is staged

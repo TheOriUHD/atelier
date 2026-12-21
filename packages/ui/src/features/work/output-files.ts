@@ -68,7 +68,8 @@ export function latestRun(messages: readonly Message[]): readonly Message[] {
   return messages.slice(last + 1);
 }
 
-export type FileKind = 'image' | 'markdown' | 'text' | 'other';
+/** `pdf`: its pages are drawn by the backend (`workspaces.pdfPages`) and shown as pictures. */
+export type FileKind = 'image' | 'pdf' | 'markdown' | 'text' | 'other';
 
 const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
 /** Files with no text to show: office documents, PDFs, archives, media. Anything else is tried as text. */
@@ -82,6 +83,7 @@ export const extension = (name: string) => /\.([^.]+)$/.exec(name)?.[1]?.toLower
 export function fileKind(name: string): FileKind {
   const ext = extension(name);
   if (IMAGES.has(ext)) return 'image';
+  if (ext === 'pdf') return 'pdf';
   if (ext === 'md' || ext === 'markdown') return 'markdown';
   return BINARY.has(ext) ? 'other' : 'text';
 }
