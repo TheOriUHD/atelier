@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **One line for a running step.** While a step runs in a chat, its summary line ("Creating notes.md 57s") is the only line saying so; the second line that repeated it as "Writing… 57s" is gone. Between steps, when the model is thinking about what comes next, that line still shows.
 - **Models see your PDFs, not just their text.** A model that sees pictures but can't read PDFs (such as ChatGPT plan models) now gets an attached PDF's first 10 pages as pictures along with its text, so worksheets, scans and forms come through. Read does the same for PDFs in a folder, and takes `pages` ("2-5") for later pages. A file attached to a chat before it had a folder is now put into the folder when the chat first uses one, so the agent can open it.
 - **A finished reply no longer looks like it is still thinking.** After a reply ends, Atelier may still check the turn out of view; the reply now shows as done meanwhile instead of keeping the thinking line under it. Turns that only read files are no longer checked.
 - **A sent message shows at once.** When you press Enter, your message appears right away, marked Sending…, until the server has it, instead of the box emptying with nothing to show while a slow server catches up.

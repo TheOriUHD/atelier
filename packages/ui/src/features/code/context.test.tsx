@@ -165,6 +165,14 @@ describe('LiveStatus', () => {
     expect(screen.getByRole('status').textContent).toContain('↓');
   });
 
+  it('leaves a running step to Chat’s summary line, which already says what runs and for how long', async () => {
+    const call = message('a1', 'assistant', { parts: [{ type: 'tool_call', id: 'c1', name: 'Write', input: { file_path: 'notes.md', content: 'x' } }] });
+    const snap = snapshot('s-step', { messages: [message('u1', 'user', { parts: [{ type: 'text', text: 'Fill it in' }] }), call], streamingMessageId: null });
+    show('s-step', snap, <LiveStatus sessionId="s-step" withActivity />);
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('explains a request that waits in line for the model’s server', async () => {
     show('s-line', snapshot('s-line', { queued: 2, streamingMessageId: null, messages: [message('u1', 'user', { parts: [{ type: 'text', text: 'Hi' }] })] }), <LiveStatus sessionId="s-line" />);
     await settle();
