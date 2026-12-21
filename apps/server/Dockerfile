@@ -33,6 +33,11 @@ LABEL org.opencontainers.image.source="https://github.com/TheOriUHD/atelier"
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl wget git openssh-server openssh-client \
     python3 python3-pip python3-venv nodejs npm build-essential jq ripgrep unzip zip less file procps \
+    # Documents, as ChatGPT's sandbox has them: fill in or write on a PDF (PyMuPDF, pypdf, ReportLab, poppler, qpdf),
+    # Word and Excel files, pictures, and fonts to write with (Liberation stands in for Arial, Helvetica and Times,
+    # with the same widths: fontconfig answers "Arial" with it).
+    python3-fitz python3-pypdf python3-reportlab python3-pil python3-docx python3-openpyxl poppler-utils qpdf \
+    fontconfig fonts-liberation2 fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/sshd /keys /home/sandbox /etc/atelier-sandbox \
  && chmod 1777 /keys

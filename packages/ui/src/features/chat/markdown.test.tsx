@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { imageId } from '@atelier/protocol';
 import { SessionImagesProvider, imageIndex, type ImageIndex } from '../images/session-images.tsx';
-import { displayMathLines, fullPath, Markdown, OpenFilePath, WorkspaceRoot, withImageIds } from './markdown.tsx';
+import { displayMathLines, FileLinks, fullPath, Markdown, OpenFilePath, WorkspaceRoot, withImageIds } from './markdown.tsx';
 import { RunInTerminal, isShellLanguage } from './run-in-terminal.ts';
 
 const openExternal = vi.fn();
@@ -323,5 +323,27 @@ describe('paths in a reply', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
     expect(writeText).toHaveBeenLastCalledWith('/Users/p/PosternRework');
     expect(screen.queryByRole('menuitem', { name: 'Open in Files' })).toBeNull();
+  });
+});
+
+describe('file links in a reply', () => {
+  it('open the file from the folder instead of showing [blocked], and stay plain words without one', async () => {
+    const open = vi.fn();
+    const { unmount } = render(
+      <WorkspaceRoot.Provider value="/home/sandbox/chat">
+        <FileLinks.Provider value={open}>
+          <Markdown streaming={false} text="[Download the sheet](sheet%20filled.pdf), or read [the docs](https://example.com)." />
+        </FileLinks.Provider>
+      </WorkspaceRoot.Provider>,
+    );
+    fireEvent.click(await screen.findByRole('link', { name: 'Download the sheet' }));
+    expect(open).toHaveBeenCalledWith({ path: 'sheet filled.pdf', name: 'sheet filled.pdf' });
+    expect(screen.getByRole('link', { name: 'the docs' }).getAttribute('href')).toMatch(/^https:\/\/example\.com\/?$/);
+    expect(document.body.textContent).not.toContain('blocked');
+    unmount();
+    render(<Markdown streaming={false} text="[Download the sheet](sheet.pdf)" />);
+    expect(await screen.findByText('Download the sheet')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Download the sheet' })).toBeNull();
+    expect(document.body.textContent).not.toContain('blocked');
   });
 });

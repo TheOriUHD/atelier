@@ -6,7 +6,8 @@ import { FolderBadge } from '../code/workspace-picker.tsx';
 import { WorkspaceRoot } from '../code/tool-cards.tsx';
 import { OutputFiles } from '../work/file-cards.tsx';
 import { FilePreview } from '../work/file-preview.tsx';
-import { openAction, outputFiles, saveFile, type OutputFile } from '../work/output-files.ts';
+import { linkedFiles, openAction, outputFiles, replyFiles as filesOfReply, saveFile, type OutputFile } from '../work/output-files.ts';
+import { FileLinks } from './markdown.tsx';
 import { TaskPanel } from '../work/work-page.tsx';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { isCoopMirror } from '@atelier/protocol';
@@ -74,7 +75,13 @@ export function ChatPage() {
   const { data: workspaces } = useWorkspaces();
   const workspace = unified ? workspaces?.find((w) => w.id === session?.workspaceId) : undefined;
   const root = workspace?.root ?? null;
-  const files = useMemo(() => (root ? outputFiles(live.messages, root) : []), [live.messages, root]);
+  const files = useMemo(() => {
+    if (!root) return [];
+    // Made by tools, or only by a command (a PDF a script wrote), handed over by a link in a reply.
+    const made = outputFiles(live.messages, root);
+    const known = new Set(made.map((f) => f.path));
+    return [...made, ...linkedFiles(live.messages, root).filter((f) => !known.has(f.path))];
+  }, [live.messages, root]);
   const [preview, setPreview] = useState<OutputFile | null>(null);
   const sidePane = !!artifact && !preview;
   // A finished list of steps is nothing to look at beside a conversation: the panel shows while steps or background
@@ -97,10 +104,12 @@ export function ChatPage() {
   const replyFiles = useMemo(() => {
     if (!workspace || !root) return null;
     return (messages: readonly Message[]) => {
-      const made = outputFiles(messages, root);
+      const made = filesOfReply(messages, root);
       return made.length ? <OutputFiles files={made} workspace={workspace} onOpen={(file) => opener.current(file)} /> : null;
     };
   }, [workspace, root]);
+  // A link in a reply to a file in the folder opens it like its card does.
+  const fileLinks = useMemo(() => (workspace ? (file: OutputFile) => opener.current(file) : null), [workspace]);
   const panel = (className: string) =>
     unified && workspace && working && <TaskPanel className={className} sessionId={sessionId} messages={live.messages} todos={live.todos} tasks={live.tasks} running={streaming} files={files} workspace={workspace} onOpen={openFile} quietProgress />;
 
@@ -151,6 +160,7 @@ export function ChatPage() {
                 </div>
               ) : (
                 <ComposerImages.Provider value={imageReference}>
+                  <FileLinks.Provider value={fileLinks}>
                   <ReplyFiles.Provider value={replyFiles}>
                     <Transcript
                       sessionId={sessionId}
@@ -166,6 +176,7 @@ export function ChatPage() {
                       }
                     />
                   </ReplyFiles.Provider>
+                  </FileLinks.Provider>
                 </ComposerImages.Provider>
               )}
               {/* Narrow windows: the progress goes under the conversation instead of beside it. */}

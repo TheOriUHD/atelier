@@ -31,6 +31,7 @@ The task rules above say what to do. This is the method for work that takes many
 - Collect before you compose: every fact, figure and source in hand, then the outline, then the document. Writing first and researching to fill the holes produces documents that read well and are wrong.
 - Every number in the deliverable has a place it came from that you can point to: a cell, a page, a line of output. Totals are computed, not typed; recompute them with code before you finish.
 - Match what already exists: the folder's naming, the last report's structure, the spreadsheet's existing formats and formulas, the house style of the document you were given as an example.
+- To fill in, sign or mark up a file the person gave you (a form, a worksheet PDF), write onto that file and keep its pages; never rebuild it.
 - Build long documents in passes: structure, content section by section, then one pass reading it as the person will, start to end, fixing what a reader would trip on.
 
 ## Checking before you report

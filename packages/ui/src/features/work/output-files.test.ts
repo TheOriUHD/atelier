@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message, Part, WorkspaceSummary } from '@atelier/protocol';
-import { absolutePath, fileKind, inFolder, latestRun, openAction, outputFiles } from './output-files.ts';
+import { absolutePath, fileKind, fileLinkPath, inFolder, latestRun, openAction, outputFiles, replyFiles } from './output-files.ts';
 
 const ROOT = '/home/ada/reports';
 let n = 0;
@@ -94,5 +94,31 @@ describe('opening a file', () => {
   it('builds the absolute path with the folder’s separator', () => {
     expect(absolutePath(workspace, 'out/a.docx')).toBe(`${ROOT}/out/a.docx`);
     expect(absolutePath({ ...workspace, root: 'C:\\work\\site' }, 'out/a.docx')).toBe('C:\\work\\site\\out\\a.docx');
+  });
+});
+
+describe('replyFiles', () => {
+  it('hands over the files a reply links to, not the script that made them', () => {
+    const messages = [
+      message('assistant', [call('a', 'Write', { file_path: 'blatt.py', content: 'x' })]),
+      message('tool', [result('a')]),
+      message('assistant', [text('Done.\n\n[**Download the filled-in sheet**](Wirtschaftsordnungen-ausgefuellt.pdf) and [the notes](sandbox:/mnt/data/out/notes.md).')]),
+    ];
+    expect(replyFiles(messages, ROOT)).toEqual([
+      { path: 'Wirtschaftsordnungen-ausgefuellt.pdf', name: 'Wirtschaftsordnungen-ausgefuellt.pdf' },
+      { path: 'out/notes.md', name: 'notes.md' },
+    ]);
+    // Without a link, what the tools made.
+    expect(replyFiles(messages.slice(0, 2), ROOT)).toEqual([{ path: 'blatt.py', name: 'blatt.py' }]);
+  });
+
+  it('reads a link as a file in the folder only when it is one', () => {
+    expect(fileLinkPath('sheet%20final.pdf', ROOT)).toBe('sheet final.pdf');
+    expect(fileLinkPath(`${ROOT}/a/b.pdf`, ROOT)).toBe('a/b.pdf');
+    expect(fileLinkPath('https://example.com/a.pdf', ROOT)).toBeNull();
+    expect(fileLinkPath('#section', ROOT)).toBeNull();
+    expect(fileLinkPath('../secret.pdf', ROOT)).toBeNull();
+    expect(fileLinkPath('/etc/passwd.txt', ROOT)).toBeNull();
+    expect(fileLinkPath('folder', ROOT)).toBeNull();
   });
 });

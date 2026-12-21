@@ -37,6 +37,7 @@ import { CodeBlock, CodeFrame, CodePre, useHighlightedLines } from './code-block
 import { CopyButton } from './copy-button.tsx';
 import { ZoomableImage } from './images.tsx';
 import { isSourceLink } from './source-link.ts';
+import { fileLinkPath } from '../work/folder-paths.ts';
 import { SourceChip } from './source-chip.tsx';
 import './markdown.css';
 
@@ -257,7 +258,45 @@ function InlinePath({ text, children }: { text: string; children?: ReactNode }) 
   );
 }
 
+/**
+ * How a link in a reply to a file in the conversation's folder opens it ("[Download the sheet](sheet.pdf)"); null
+ * where there is no folder. Such a link is otherwise refused by the sanitizer, which shows "[blocked]".
+ */
+export const FileLinks = createContext<((file: { path: string; name: string }) => void) | null>(null);
+
+/** Streamdown drops a link without a scheme it knows: a file link travels under this made-up address (see withFileLinks). */
+const FILE_HOST = 'https://atelier-file.invalid/';
+
+/** Links to files (no scheme, or ChatGPT's `sandbox:`) under FILE_HOST, so they reach Link. */
+function withFileLinks(text: string): string {
+  if (!text.includes('](')) return text;
+  return text.replace(/\]\(<?([^)>\s]+)>?\)/g, (whole, href: string) =>
+    /^(#|[a-z][a-z0-9+.-]+:)/i.test(href) && !/^sandbox:/i.test(href) ? whole : `](${FILE_HOST}${encodeURIComponent(href)})`,
+  );
+}
+
 function Link({ node: _node, href, children, ...props }: ComponentProps<'a'> & ExtraProps) {
+  const open = useContext(FileLinks);
+  const root = useContext(WorkspaceRoot);
+  if (href?.startsWith(FILE_HOST)) {
+    const path = open && root ? fileLinkPath(decodeURIComponent(href.slice(FILE_HOST.length)), root) : null;
+    // A file outside the folder, or no folder to open it from: the words, without a dead link.
+    if (!open || !path) return <>{children}</>;
+    const file = { path, name: path.slice(path.lastIndexOf('/') + 1) };
+    return (
+      <a
+        {...props}
+        href="#"
+        title={path}
+        onClick={(e) => {
+          e.preventDefault();
+          open(file);
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
   const external = !!href && /^(https?:|mailto:)/i.test(href);
   // While a reply streams, its words are wrapped in spans for the fade, so read the text from the tree.
   const label = textOf(_node as HastNode | undefined);
@@ -480,7 +519,7 @@ export const Markdown = memo(function Markdown({
       linkSafety={linkSafety}
       controls={false}
     >
-      {displayMathLines(protectCurrency(verbatim ? text : withImageIds(text, images)))}
+      {displayMathLines(protectCurrency(verbatim ? text : withFileLinks(withImageIds(text, images))))}
     </Streamdown>
   );
 });

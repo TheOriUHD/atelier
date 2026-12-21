@@ -7,19 +7,13 @@ import { downloadBlob } from '../artifacts/artifact-files.ts';
 import { toolResults } from '../chat/turns.ts';
 import { asRecord, str } from '../code/tool-cards.tsx';
 
+import { fileLinkPath, inFolder } from './folder-paths.ts';
+export { fileLinkPath, inFolder } from './folder-paths.ts';
+
 export interface OutputFile {
   /** Relative to the folder, `/`-separated. */
   path: string;
   name: string;
-}
-
-/** `path` relative to `root`, or null when it lies outside it. Tools usually get absolute paths. */
-export function inFolder(path: string, root: string): string | null {
-  if (!path) return null;
-  const absolute = /^([\\/]|[A-Za-z]:[\\/])/.test(path);
-  if (absolute && !(path.startsWith(root) && /[\\/]/.test(path[root.length] ?? ''))) return null;
-  const parts = (absolute ? path.slice(root.length + 1) : path).split(/[\\/]+/).filter((p) => p && p !== '.');
-  return parts.length && !parts.includes('..') ? parts.join('/') : null;
 }
 
 /** Tools that leave a file in the folder, at their `file_path`. */
@@ -41,6 +35,31 @@ export function outputFiles(messages: readonly Message[], root: string): OutputF
     }
   }
   return [...paths].map((path) => ({ path, name: path.slice(path.lastIndexOf('/') + 1) }));
+}
+
+/**
+ * Files in the folder that the replies link to ("[Download the filled-in sheet](sheet.pdf)", also ChatGPT's
+ * `sandbox:/…` form), each once, in order: what a reply hands over, which a script that made it is not.
+ */
+export function linkedFiles(messages: readonly Message[], root: string): OutputFile[] {
+  const paths = new Set<string>();
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue;
+    for (const part of message.parts) {
+      if (part.type !== 'text') continue;
+      for (const match of part.text.matchAll(/\]\(<?([^)>\s]+)>?\)/g)) {
+        const path = fileLinkPath(match[1]!, root);
+        if (path) paths.add(path);
+      }
+    }
+  }
+  return [...paths].map((path) => ({ path, name: path.slice(path.lastIndexOf('/') + 1) }));
+}
+
+/** What a reply hands over: the files it links to, or, when it links none, the files its tools made. */
+export function replyFiles(messages: readonly Message[], root: string): OutputFile[] {
+  const linked = linkedFiles(messages, root);
+  return linked.length ? linked : outputFiles(messages, root);
 }
 
 /** What the latest request started: everything after the person's last message (a hook's hidden feedback continues the run). */

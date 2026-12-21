@@ -780,6 +780,28 @@ describe('ChatService', () => {
     expect(user.parts[0]).toMatchObject({ type: 'document', name: 'blatt.txt', path: 'blatt.txt' });
   });
 
+  it('puts a file attached before the chat had a folder into the folder it has by a later turn, once', async () => {
+    const written: string[] = [];
+    const runner = { call: async (_m: string, p: { path: string }) => (written.push(p.path), { created: true }), on: () => () => undefined };
+    let ready = false;
+    const chat = service(undefined, undefined, { attachmentFolder: async () => (ready ? { workspace: { id: 'sb', runner } as unknown as Workspace, scratch: true } : null) });
+    const s = await repo.create({ mode: 'chat' });
+    const { sha256 } = await new BlobStore(db, join(dir, 'blobs')).putText('%PDF sheet');
+    await chat.send(s.id, [{ type: 'document', mime: 'text/plain', blob: sha256, name: 'blatt.txt' }, { type: 'text', text: 'Lösen.' }]);
+    await chat.settle(s.id);
+    expect(written).toEqual([]);
+    // The first turn made the chat its sandbox; the retry finds the file in it.
+    await repo.update(s.id, { workspaceId: 'sb' });
+    ready = true;
+    await chat.send(s.id, [{ type: 'text', text: 'Nochmal.' }]);
+    await chat.settle(s.id);
+    await chat.send(s.id, [{ type: 'text', text: 'Und nochmal.' }]);
+    await chat.settle(s.id);
+    expect(written).toEqual(['blatt.txt']);
+    const user = (await chat.snapshot(s.id)).messages.find((m) => m.role === 'user')!;
+    expect(user.parts[0]).toMatchObject({ type: 'document', path: 'blatt.txt' });
+  });
+
   it('offers the clock everywhere and the usage figures only where the model\'s provider has some', async () => {
     const toolsOf = async (usage?: ChatServiceDeps['usage']) => {
       seen.length = 0;

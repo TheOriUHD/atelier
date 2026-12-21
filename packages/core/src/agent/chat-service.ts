@@ -959,22 +959,34 @@ export class ChatService {
   }
 
   /**
-   * A chat's sandbox, made on its first use, with the files the person attached before it existed put in (once): a file
-   * attached to a chat that had no folder yet otherwise stays out of reach of its Read and Bash. Their messages learn
-   * the paths, so later turns name them too.
+   * A chat's sandbox, made on its first use, with the files the person attached before it existed put in (placeEarlier).
    */
   private async sandboxWithFiles(sessionId: string): Promise<Workspace> {
     const workspace = await this.deps.chatSandbox!(await this.requireSession(sessionId));
-    const key = `${sessionId}:${workspace.id}`;
-    if (!this.filesPlaced.has(key)) {
-      this.filesPlaced.add(key);
-      for (const m of await this.deps.repo.history(sessionId)) {
-        if (m.role !== 'user' || !m.parts.some((p) => p.type === 'document' && !p.path)) continue;
-        const parts = await placeAttachments(workspace, { scratch: true, read: (blob) => this.deps.blobs.read(blob), onError: (name, e) => this.deps.warn?.(`couldn't put the attached ${name} into the chat's folder`, e) }, m.parts).catch(() => m.parts);
-        if (parts !== m.parts) await this.deps.repo.updateMessage(m.id, { parts }).catch(() => undefined);
-      }
-    }
+    await this.placeEarlier(sessionId, workspace, true);
     return workspace;
+  }
+
+  /**
+   * At a turn's start, the files attached while the conversation had no folder yet (a chat's first message, before its
+   * sandbox) put into the folder it has now, once: a retry or a later turn otherwise looks for them there in vain.
+   */
+  private async placeEarlierFiles(session: SessionRow): Promise<void> {
+    if (!session.workspaceId || !this.deps.attachmentFolder) return;
+    const folder = await this.deps.attachmentFolder(session).catch(() => null);
+    if (folder) await this.placeEarlier(session.id, folder.workspace, folder.scratch);
+  }
+
+  /** Puts the conversation's attached files that have no place yet into `workspace`; their messages learn the paths, so later turns name them too. */
+  private async placeEarlier(sessionId: string, workspace: Workspace, scratch: boolean): Promise<void> {
+    const key = `${sessionId}:${workspace.id}`;
+    if (this.filesPlaced.has(key)) return;
+    this.filesPlaced.add(key);
+    for (const m of await this.deps.repo.history(sessionId)) {
+      if (m.role !== 'user' || !m.parts.some((p) => p.type === 'document' && !p.path)) continue;
+      const parts = await placeAttachments(workspace, { scratch, read: (blob) => this.deps.blobs.read(blob), onError: (name, e) => this.deps.warn?.(`couldn't put the attached ${name} into the folder`, e) }, m.parts).catch(() => m.parts);
+      if (parts !== m.parts) await this.deps.repo.updateMessage(m.id, { parts }).catch(() => undefined);
+    }
   }
 
   /** Edit = a new sibling of the user message, then a fresh reply on that branch. */
@@ -1669,6 +1681,8 @@ export class ChatService {
       if (gone()) return;
       // Named from the first message right away, ahead of the reply. In co-op only on the host's own models (helpers are theirs).
       if (!session.parentSessionId && !session.title && !this.titling.has(sessionId) && !actor.ref && actor.payer === session.userId) void this.generateTitle(sessionId, resolved);
+      // A file attached before the conversation had a folder is there by the time the model looks for it.
+      if (!session.parentSessionId && !actor.shared) await this.placeEarlierFiles(session);
       const run = await this.requestContext(session, resolved, signal, true);
       if (gone()) return;
       if (!session.parentSessionId) await this.announce(session, run);
