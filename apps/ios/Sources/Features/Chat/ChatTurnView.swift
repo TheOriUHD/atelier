@@ -132,6 +132,7 @@ struct TurnView: View {
             ForEach(Array(turn.blocks.enumerated()), id: \.element.id) { index, block in
                 blockView(block, last: running && isLast && index == turn.blocks.count - 1)
             }
+            if !running { ReplyFileCards(store: store, messageIDs: turn.messageIDs) }
             ChatReactionPills(store: store, messageID: turn.lastMessageID, align: .leading)
             if !running, turn.hasReply { actions }
         }
@@ -153,9 +154,9 @@ struct TurnView: View {
             ChatMessageError(error: error, retry: error["retryable"] == .bool(false) || !mayEdit ? nil : { retry(turn.messageIDs.first ?? turn.id) })
         case .refusal:
             ChatProviderStopped(edit: mayEdit && !running ? { if let asked = askedTurnID { editAsked(asked) } } : nil, retry: mayEdit && !running ? { retry(turn.messageIDs.first ?? turn.id) } : nil)
-        case .artifact(_, let step):
-            ArtifactCard(step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: hub.toolInputs.first { $0.key.hasPrefix(turn.messageIDs.last ?? "") }?.value) { onOpenArtifact?($0) }
-        case .visual(_, let step): ChatInlineVisual(step: step, running: running && !step.finished)
+        case .artifact(let id, let step):
+            ArtifactCard(step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: ChatPartialJSON.input(hub.toolInputs, block: id)) { onOpenArtifact?($0) }
+        case .visual(let id, let step): ChatInlineVisual(step: step, running: running && !step.finished, partialInput: ChatPartialJSON.input(hub.toolInputs, block: id)) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .shown(_, let step): ShownCardView(step: step, running: running) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)
         case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !busy ? { areaItem = $0 } : nil)
@@ -423,41 +424,6 @@ struct ChatProviderStopped: View {
                 if let edit { Button { edit() } label: { Label("Edit", systemImage: "pencil") } }
                 if let retry { Button { retry() } label: { Label("Try again", systemImage: "arrow.clockwise") } }
             }.font(.subheadline.weight(.semibold)).tint(Theme.clay)
-        }
-    }
-}
-
-/// An interactive picture or diagram the model drew in its reply: a small page that runs inside a sealed cell.
-struct ChatInlineVisual: View {
-    let step: ToolStep
-    let running: Bool
-    @State private var full = false
-    private var input: JSON { step.call["input"] }
-    private var title: String { input["title"].string.isEmpty ? "Picture" : input["title"].string }
-    private var html: String { input["html"].string }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if step.failed || (!running && !step.finished) {
-                Label("The picture could not be drawn.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.inkMuted)
-            } else if !step.finished {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Drawing \(title)").font(.footnote).foregroundStyle(Theme.inkMuted) }.padding(.vertical, 8)
-            } else {
-                IsolatedHTML(content: html, scripts: true).frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
-                    .accessibilityLabel(input["description"].string.isEmpty ? title : input["description"].string)
-                HStack {
-                    Text(title).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
-                    Spacer()
-                    Button { full = true } label: { Label("Full screen", systemImage: "arrow.up.left.and.arrow.down.right").font(.caption) }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted)
-                }
-            }
-        }
-        .fullScreenCover(isPresented: $full) {
-            NavigationStack {
-                IsolatedHTML(content: html, scripts: true).ignoresSafeArea(edges: .bottom).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { full = false } } }
-            }.tint(Theme.clay)
         }
     }
 }

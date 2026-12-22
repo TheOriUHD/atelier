@@ -30,7 +30,7 @@ enum ChatDemo {
         store.models = models
         store.selectedModel = "anthropic/opus"
         if state == "coop" { hub.coop["c1"] = coopState }
-        if ["media", "chat", "tools", "cards3"].contains(state) { seedImages() }
+        if ["media", "chat", "tools", "cards3"].contains(state) || state.hasPrefix("reply") { seedImages() }
         store.artifacts = artifacts
         hub.settings = settings["effective"]
         hub.prefs = prefs
@@ -209,6 +209,7 @@ enum ChatDemo {
                 message("a3", "assistant", [text("בעברית הכיוון הוא מימין לשמאל, והטקסט מתיישר לימין. Mixed text like **Atelier** keeps working.")], parent: "u3", model: "anthropic/opus", stop: "end", ago: 400),
             ]
         case "rtl": messages = Array(snapshot("long")["messages"].array.suffix(4))
+        case let name where name.hasPrefix("reply"): messages = ReplyDemo.messages(name)
         case "media":
             messages = [
                 message("u1", "user", [text("Make me a poster of a calm harbour at dawn, a short clip and a jingle."), ["type": "image", "mime": "image/png", "blob": .string(blobC)]], ago: 900),
@@ -351,6 +352,7 @@ enum ChatDemo {
         case "groups.create": return ["id": "g9", "name": params["name"] ?? "New", "collapsed": false, "createdAt": 9]
         case "groups.update": return ["id": params["id"] ?? "g1", "name": params["name"] ?? "Work", "collapsed": params["collapsed"] ?? false, "createdAt": 1]
         case "artifacts.list": return .array(artifacts)
+        case "artifacts.get" where ReplyDemo.artifact(params["id"]?.string ?? "") != nil: return ReplyDemo.artifact(params["id"]?.string ?? "")!
         case "artifacts.get":
             let id = params["id"]?.string ?? "ar1"
             let summary = artifacts.first { $0["id"].string == id } ?? artifacts[0]
