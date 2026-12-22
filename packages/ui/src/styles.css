@@ -188,9 +188,14 @@ html:root:not([data-focus='tab']) {
   }
 }
 
+/* Room for a scrollbar on both sides, so the conversation stays centred over the message box when one is showing. */
+@utility transcript-scroller {
+  scrollbar-gutter: stable both-edges;
+}
+
 /*
- * How wide the message box and the notices on it get: 12px past the conversation's text on either side. The text is
- * centred in what a scrollbar leaves, up to 8px further left, and must never pass beside the box it goes behind.
+ * How wide the message box and the notices on it get: 12px past the conversation's text on either side, so text never
+ * passes beside the box it goes behind.
  */
 @utility composer-column {
   max-width: calc(var(--at-transcript-max) + 24px);

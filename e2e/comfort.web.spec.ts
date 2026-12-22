@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test, type Page } from '@playwright/test';
 
 // What makes several chats and devices easy to live with. A second browser window stands for the person's other device:
 // it has the same account and its own storage.
@@ -83,25 +83,34 @@ test('coming back to a chat at work, the New line stands between its steps', asy
   await shot(page, 'new-line-working');
 });
 
-test('the message box covers the text that goes behind it, at every width', async ({ page }) => {
-  await page.goto('/');
-  await ask(page, 'markdown please');
-  await expect(page).toHaveTitle('Sorting algorithms compared — Atelier');
-  // How far the box reaches past the text on either side, also with a scrollbar that takes room (Windows, a mouse on a Mac).
-  const past = (scrollbar: number) =>
-    page.evaluate((bar) => {
-      const turns = document.querySelector<HTMLElement>('[data-transcript-turns]')!;
-      const scroller = turns.closest<HTMLElement>('.overflow-y-auto')!;
-      scroller.style.paddingRight = `${bar}px`;
-      const style = getComputedStyle(turns);
-      const text = turns.getBoundingClientRect();
-      const box = document.querySelector('.composer-dock .rounded-composer')!.getBoundingClientRect();
-      return [text.left + parseFloat(style.paddingLeft) - box.left, box.right - (text.right - parseFloat(style.paddingRight))];
-    }, scrollbar);
-  for (const width of [1600, 1280, 1000, 800, 600, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const bar of [0, 15]) for (const side of await past(bar)) expect(side, `${width}px, scrollbar ${bar}px`).toBeGreaterThanOrEqual(4);
-    if (process.env.ATELIER_SHOTS && [1280, 800, 390].includes(width)) await page.screenshot({ path: `${process.env.ATELIER_SHOTS}/composer-${width}.png` });
+test('the message box covers the text that goes behind it, evenly on both sides', async ({ baseURL, storageState }) => {
+  // With scrollbars that take room, as on Windows or with a mouse on a Mac: Playwright hides them otherwise.
+  const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const page = await (await browser.newContext({ ...(baseURL ? { baseURL } : {}), ...(storageState ? { storageState } : {}) })).newPage();
+    await page.goto('/');
+    await ask(page, 'markdown please');
+    await expect(page).toHaveTitle('Sorting algorithms compared — Atelier');
+    for (const width of [1600, 1280, 1000, 800, 600, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      const { past, scrollbar } = await page.evaluate(() => {
+        const turns = document.querySelector<HTMLElement>('[data-transcript-turns]')!;
+        const scroller = turns.closest<HTMLElement>('.transcript-scroller')!;
+        const style = getComputedStyle(turns);
+        const text = turns.getBoundingClientRect();
+        const box = document.querySelector('.composer-dock .rounded-composer')!.getBoundingClientRect();
+        return {
+          past: [text.left + parseFloat(style.paddingLeft) - box.left, box.right - (text.right - parseFloat(style.paddingRight))] as const,
+          scrollbar: scroller.offsetWidth - scroller.clientWidth,
+        };
+      });
+      if (process.env.ATELIER_SHOTS) console.log(width, past, scrollbar);
+      expect(Math.min(...past), `${width}px`).toBeGreaterThanOrEqual(8);
+      expect(Math.abs(past[0] - past[1]), `${width}px`).toBeLessThanOrEqual(1);
+      if (process.env.ATELIER_SHOTS && [1280, 390].includes(width)) await page.screenshot({ path: `${process.env.ATELIER_SHOTS}/composer-${width}.png` });
+    }
+  } finally {
+    await browser.close();
   }
 });
 

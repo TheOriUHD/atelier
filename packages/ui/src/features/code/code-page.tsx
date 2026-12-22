@@ -572,7 +572,7 @@ function CodeSession({ sessionId, titled = true }: { sessionId: string; titled?:
                             <div className="relative min-h-0 flex-1">
                               <div
                                 ref={scroller}
-                                className="h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0"
+                                className="transcript-scroller h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0"
                                 onScroll={onScroll}
                               >
                                 {reading.loading ? (

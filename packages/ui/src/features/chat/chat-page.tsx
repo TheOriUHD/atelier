@@ -176,7 +176,7 @@ export function ChatPage() {
             <div
               ref={scroller}
               // The chat content sits 8px right of the header (centers at +4px); the composer below matches.
-              className="h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0"
+              className="transcript-scroller h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0"
               onScroll={onScroll}
             >
               {reading.loading ? (

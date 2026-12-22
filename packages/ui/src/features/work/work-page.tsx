@@ -149,7 +149,7 @@ export function WorkPage() {
             <div className="flex min-h-0 flex-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="relative min-h-0 flex-1">
-                  <div ref={scroller} className="h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0" onScroll={onScroll}>
+                  <div ref={scroller} className="transcript-scroller h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0" onScroll={onScroll}>
                     {reading.loading ? (
                       <div className="flex h-full items-center justify-center text-fg-muted">
                         <Spinner label="Loading task" />

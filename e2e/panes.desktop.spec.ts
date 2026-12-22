@@ -65,7 +65,8 @@ test('desktop Code panes: toggles, tiling, splitters, maximize, files from the t
         const around = document.querySelector('.composer-dock .rounded-composer')!.getBoundingClientRect();
         return [text.left + parseFloat(style.paddingLeft) - around.left, around.right - (text.right - parseFloat(style.paddingRight))];
       });
-      for (const side of past) expect(side).toBeGreaterThanOrEqual(4);
+      for (const side of past) expect(side).toBeGreaterThanOrEqual(8);
+      near(past[0]!, past[1]!, 1);
     };
     await covers();
 

@@ -166,7 +166,7 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
-        <div ref={scroller} className="h-full overflow-x-hidden overflow-y-auto" onScroll={onScroll}>
+        <div ref={scroller} className="transcript-scroller h-full overflow-x-hidden overflow-y-auto" onScroll={onScroll}>
           {live.status === 'loading' ? (
             <div className="flex h-full items-center justify-center text-fg-muted">
               <Spinner label="Loading side chat" />
