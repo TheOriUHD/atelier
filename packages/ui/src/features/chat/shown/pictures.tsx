@@ -13,6 +13,8 @@ export function Pictures({ shown }: { shown: Shown }) {
   if (shown.compare && shown.rows.length === 2) return <Compare shown={shown} />;
   const all = shown.rows.flatMap((row) => row.photos.map((photo) => ({ src: blobUrl(photo.blob), alt: photo.title ?? row.name })));
   const single = shown.rows.every((row) => row.photos.length === 1);
+  // Every row in the same columns: a lone photo stretched over the whole width would show only its middle.
+  const across = Math.max(...shown.rows.map((row) => row.photos.length));
   const starts = shown.rows.map((_, i) => shown.rows.slice(0, i).reduce((n, r) => n + r.photos.length, 0));
   return (
     <section aria-label={shown.title ?? 'Pictures'} className="@container/card w-full min-w-0 text-body">
@@ -20,7 +22,7 @@ export function Pictures({ shown }: { shown: Shown }) {
       <div className={single && shown.rows.length > 1 ? cn('grid gap-3', shown.rows.length === 2 || shown.rows.length === 4 ? 'grid-cols-2' : 'grid-cols-2 @md/card:grid-cols-3') : 'flex flex-col gap-4'}>
         {shown.rows.map((row, i) => (
           <figure key={i} className={cn('m-0 min-w-0', single ? 'flex flex-col' : 'flex flex-col-reverse')}>
-            <div className={cn('grid gap-1 overflow-hidden rounded-xl', row.photos.length === 1 ? 'grid-cols-1' : row.photos.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
+            <div className={cn('grid gap-1 overflow-hidden rounded-xl', across === 1 ? 'grid-cols-1' : across === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
               {row.photos.map((photo, j) => (
                 <Photo key={photo.blob} photo={photo} alt={photo.title ?? row.name} alone={single && shown.rows.length === 1} onOpen={() => setOpen(starts[i]! + j)} />
               ))}
@@ -41,7 +43,7 @@ function Photo({ photo, alt, alone, onOpen }: { photo: ShownPhoto; alt: string; 
   const menu = useImageMenu();
   const image = { src: blobUrl(photo.blob), alt };
   return (
-    <div className="group/photo relative min-w-0 bg-fill-ghost-hover">
+    <div className="group/photo relative min-w-0 overflow-hidden bg-fill-ghost-hover last:rounded-r-xl">
       <button type="button" aria-label={`Open picture: ${alt}`} onClick={onOpen} onContextMenu={(e) => menu.onContextMenu(image, e)} onKeyDown={(e) => menu.onKeyDown(image, e)} className="block w-full cursor-zoom-in outline-none focus-ring">
         <img src={image.src} alt={alt} loading="lazy" className={cn('block w-full', alone ? 'max-h-96 object-contain' : 'h-40 object-cover @lg/card:h-44')} />
       </button>

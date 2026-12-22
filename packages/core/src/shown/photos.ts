@@ -211,8 +211,8 @@ export function showsNamed(name: string, title: string): boolean {
   return rest.filter(has).length * 2 >= rest.length;
 }
 
-/** A listing of the thing with something else, or of something for it: its picture may show either. */
-const WITH_OTHERS = /\s\+\s|\b(bundle|combo|set of|kit with|case for|cover for|compatible with|replacement|hülle|ersatz\p{L}*|kompatibel)(?!\p{L})/iu;
+/** A listing of the thing with something else, of something for it, or of an edition that looks different. */
+const WITH_OTHERS = /\s\+\s|\b(bundle|combo|set of|kit with|case for|cover for|compatible with|replacement|(?:special|limited) edition|hülle|ersatz\p{L}*|kompatibel)(?!\p{L})/iu;
 export const soldAlone = (name: string, title: string): boolean => WITH_OTHERS.test(name) || !WITH_OTHERS.test(title);
 
 /** Whether a page is on the site of the maker a product's name starts with (logitech.com for "Logitech MX Master 4"). */
@@ -222,9 +222,14 @@ export function makersPage(name: string, url: string): boolean {
   return (URL.parse(url)?.hostname ?? '').split('.').slice(0, -1).some((part) => part.length > 2 && (part === one || part === one + two));
 }
 
-/** Sites whose pages open with a video's cover or somebody's collage, not with the thing itself. */
-const NOT_THE_THING = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|x\.com|pinterest\.[a-z.]+)$/;
-export const opensWithIt = (url: string): boolean => !NOT_THE_THING.test(URL.parse(url)?.hostname ?? '');
+/** Sites whose pages open with a video's cover, whatever a seller uploaded, somebody's collage or a project's or an app's banner, not with the thing itself. */
+const NOT_THE_THING = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|x\.com|github\.com|gitlab\.com|pinterest\.[a-z.]+|ebay\.[a-z.]+|(?:accio|alibaba|aliexpress|dhgate|temu)\.com|[^.]+\.app)$/;
+/** A maker's help pages: they open with a logo or a drawing, and would take the turn of the page that sells the thing. */
+const HELP = /(^|\.)(support|help|hub|community|forums?|docs|manuals?|wiki)\./;
+export const opensWithIt = (url: string): boolean => {
+  const host = URL.parse(url)?.hostname ?? '';
+  return !NOT_THE_THING.test(host) && !HELP.test(host);
+};
 
 /** As `showsNamed`, for a whole page: one that compares or ranks several things opens with a picture of any of them. */
 export function aboutOne(name: string, title: string): boolean {

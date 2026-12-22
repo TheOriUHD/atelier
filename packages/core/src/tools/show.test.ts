@@ -67,10 +67,31 @@ describe('Show', () => {
     const { run } = setup({
       photos: async () => { throw new Error('refused'); },
       pages: async () => [{ url: 'https://a.example/vs', title: 'Sony WH-CH720N vs Bose QC45' }, { url: 'https://b.example/other', title: 'Sony WH-CH520' }, { url: 'https://sony.example/ch720n', title: 'WH-CH720N headphones | Sony' }],
-      pagePicture: async (url) => (read.push(url), { blob: sha, mime: 'image/png', title: 'Sony WH-CH720N' }),
+      pagePicture: async (url) => (read.push(url), url.endsWith('/') ? null : { blob: sha, mime: 'image/png', title: 'Sony WH-CH720N' }),
     });
     expect((await run({ kind: 'products', items: [{ name: 'Sony WH-CH720N' }] })).shown).toMatchObject({ items: [{ photo: { blob: sha, site: 'sony.example' } }] });
-    expect(read).toEqual(['https://sony.example/ch720n']);
+    expect(read).toEqual(['https://sony.example/ch720n', 'https://sony.example/']);
+  });
+
+  it('searches once more in other words when no page had a photo', async () => {
+    const asked: string[] = [];
+    const { run } = setup({
+      photos: async () => [],
+      pages: async (q) => (asked.push(q), asked.length === 1 ? [{ url: 'https://wall.example/q9', title: 'Acme Q9' }] : [{ url: 'https://wall.example/q9', title: 'Acme Q9' }, { url: 'https://acme.example/q9', title: 'Acme Q9' }]),
+      // The first site gives its logo everywhere.
+      pagePicture: async (url) => (url.includes('wall') ? { blob: 'b'.repeat(64), mime: 'image/png', title: 'Acme Q9' } : url.endsWith('/') ? null : { blob: sha, mime: 'image/png', title: 'Acme Q9' }),
+    });
+    expect((await run({ kind: 'products', items: [{ name: 'Acme Q9' }] })).shown).toMatchObject({ items: [{ photo: { site: 'acme.example' } }] });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('knows the maker’s page by the search words when the name leaves the maker out', async () => {
+    const { run } = setup({
+      photos: async () => [],
+      pages: async () => [{ url: 'https://shop.example/mx', title: 'Logitech MX Master 4' }, { url: 'https://www.logitech.example/mx', title: 'MX Master 4 | Logitech' }],
+      pagePicture: async (url) => (url.endsWith('/') ? null : { blob: sha, mime: 'image/png', title: 'MX Master 4' }),
+    });
+    expect((await run({ kind: 'pictures', items: [{ name: 'MX Master 4', search: 'Logitech MX Master 4 graphite' }] })).shown).toMatchObject({ rows: [{ photos: [{ site: 'logitech.example' }] }] });
   });
 
   it('reads files of the folder and none outside it', async () => {

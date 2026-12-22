@@ -170,22 +170,33 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
     // A shop's front page or a "not found" has a picture too: its logo.
     if (page && url && (page.title === null || showsNamed(name, page.title))) return { blob: page.blob, mime: page.mime, url, site: siteOf(url) };
     const about = (title: string) => aboutOne(name, title) && soldAlone(name, title);
-    const pages = ((await deps.pages(name, ctx.signal).catch(orNone)) ?? []).filter((p) => p.url !== url && opensWithIt(p.url) && about(p.title));
+    const tried = new Set([url]);
+    const pagesFor = async (query: string) => ((await deps.pages(query, ctx.signal).catch(orNone)) ?? []).filter((p) => !tried.has(p.url) && tried.add(p.url) && opensWithIt(p.url) && about(p.title));
+    const pages = await pagesFor(name);
     const leadOf = async (some: { url: string }[]): Promise<ShownPhoto | undefined> => {
       for (const { url: at } of some) {
         const lead = await deps.pagePicture(at, ctx).catch(orNone);
-        if (lead && (lead.title === null || about(lead.title))) return { blob: lead.blob, mime: lead.mime, url: at, site: siteOf(at) };
+        if (!lead || (lead.title !== null && !about(lead.title))) continue;
+        // The picture its front page has too is the site's own (a logo), whatever its file is called.
+        const front = await deps.pagePicture(new URL('/', at).href, ctx).catch(orNone);
+        if (front?.blob !== lead.blob) return { blob: lead.blob, mime: lead.mime, url: at, site: siteOf(at) };
       }
       return undefined;
     };
+    // A row called "MX Master 4" may name its maker in the search words only.
+    const makers = (at: string) => makersPage(name, at) || (search !== undefined && makersPage(search, at));
     // The maker's own page is the surest; then a photo named after it; then a shop's or a review's page.
-    const makers = await leadOf(pages.filter((p) => makersPage(name, p.url)).slice(0, 2));
-    if (makers) return makers;
+    const own = await leadOf(pages.filter((p) => makers(p.url)).slice(0, 3));
+    if (own) return own;
     for (const query of new Set([search ?? name, name])) {
       const [found] = (await photosOf(query, 1, ctx, (h) => showsNamed(name, h.title) && soldAlone(name, h.title)).catch(orNone)) ?? [];
       if (found) return found;
     }
-    return leadOf(pages.filter((p) => !makersPage(name, p.url)).slice(0, 4));
+    const shops = await leadOf(pages.filter((p) => !makers(p.url)).slice(0, 4));
+    if (shops) return shops;
+    // Another engine may answer other words, with pages that can be read.
+    const more = await pagesFor(search && search !== name ? search : `${name} official product page`);
+    return leadOf([...more.filter((p) => makers(p.url)), ...more.filter((p) => !makers(p.url))].slice(0, 4));
   }
 
   /** Where each item is, one after the other, as OpenStreetMap asks; null for one it doesn't know. */
