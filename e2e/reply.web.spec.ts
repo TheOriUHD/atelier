@@ -37,6 +37,8 @@ test('a quoted passage can be removed before sending', async ({ page }) => {
   await box.press('Enter');
   const answer = page.getByText('You said: Name a colour', { exact: true });
   await expect(answer).toBeVisible();
+  // The reply is drawn once more as it ends, which drops a selection made just before.
+  await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
   await answer.click({ clickCount: 3 });
   await page.getByRole('button', { name: 'Reply to the selected text' }).click();
   await expect(page.getByRole('group', { name: 'Quoted text' })).toHaveCount(1);
