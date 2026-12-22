@@ -224,6 +224,7 @@ export function Composer({
   const shownText = spoken ? placeWords(spoken, dictation.heard).value : text;
   const canSend = sendable(shownText);
 
+  const early = useRef(0);
   const submit = (value: string = text) => {
     const lead = /^\/(\S+)\s*([\s\S]*)$/.exec(value);
     const run = lead ? commands.find((c) => c.run && c.name === lead[1]) : undefined;
@@ -233,12 +234,23 @@ export function Composer({
       return;
     }
     // While the agent works the message is sent all the same: it waits for the agent's next step (or Send now).
-    if (!sendable(value)) return;
+    if (!sendable(value)) {
+      // Enter right after the page opened, before the models are known: it goes as soon as they are.
+      early.current = model ? 0 : Date.now();
+      return;
+    }
     if (answerWith) onSubmit(value.trim(), { answerWith: answerWith.value });
     else onSubmit(value.trim());
     setText('');
     setAnswerWith(null);
   };
+
+  useEffect(() => {
+    if (!model || !early.current) return;
+    const soon = Date.now() - early.current < 5000;
+    early.current = 0;
+    if (soon) submit();
+  });
 
   const startDictation = () => {
     if (!canDictate || spokenRef.current || dictation.phase !== 'idle') return;
@@ -526,6 +538,7 @@ export function Composer({
             {...(suggested ? { 'aria-description': `Suggested: ${suggested}. Press Tab to use it.` } : {})}
             onChange={(e) => {
               if (spokenRef.current) return;
+              early.current = 0;
               setText(e.target.value);
               setCaret(e.target.selectionStart);
               if (e.target.value.trim()) onTyping?.();

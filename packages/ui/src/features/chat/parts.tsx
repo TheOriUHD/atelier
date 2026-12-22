@@ -8,7 +8,7 @@ import { useOpenSettings } from '../../app/navigation.ts';
 import { blobUrl } from '../../lib/platform.ts';
 import type { ActivityStepView } from './turns.ts';
 import { WithViewedImages, ZoomableImage } from './images.tsx';
-import { MEMORY_TOOLS, MemoryStepRow, memoryStepLabel, splitMemorySteps } from './memory-steps.tsx';
+import { MEMORY_TOOLS, MemoryStep, MemoryStepRow, memoryStepLabel, splitMemorySteps } from './memory-steps.tsx';
 import { activityPhrases, joinPhrases } from '@atelier/client/tools.ts';
 import { activityLabel } from '@atelier/client/activity.ts';
 
@@ -132,6 +132,9 @@ export const NoticePhrases = createContext<(steps: readonly ActivityStepView[]) 
 export function ToolActivity({ steps, turnSince }: { steps: ActivityStepView[]; turnSince?: number }) {
   // A chat doesn't show the end-of-turn check that sent the model on (Code does): the reply reads as one.
   const shown = steps.filter((s) => !(s.kind === 'notice' && s.notice.kind === 'continued'));
+  // Only looks at memory (or one save): that line itself opens to the memories, not to a second line saying the same.
+  const [only, ...more] = splitMemorySteps(shown);
+  if (only?.kind === 'memory' && !more.length && !shown.some(isActive)) return <MemoryStep steps={only.steps} />;
   return shown.length ? <GenericActivity steps={shown} turnSince={turnSince} /> : null;
 }
 

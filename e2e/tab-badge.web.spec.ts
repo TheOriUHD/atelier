@@ -15,6 +15,16 @@ async function send(page: Page, text: string) {
 const clip = { x: 0, y: 0, width: 300, height: 420 };
 
 test('a chat that works, finished or asks shows on the Chat tab while you are in Code, until you open it', async ({ page }) => {
+  // What other tests left finished and unopened would show instead: open those first.
+  await page.goto('/');
+  await expect(page.getByRole('radio', { name: /^Chat/ })).toBeVisible();
+  await page.getByRole('radio', { name: /^Chat/ }).click();
+  await page.waitForTimeout(1000);
+  const unseen = page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: /Finished|Needs your attention/ });
+  for (let left = await unseen.count(); left > 0; left--) {
+    await unseen.first().click();
+    await expect(unseen).toHaveCount(left - 1);
+  }
   await send(page, 'reconnect-probe 40');
   await expect(page).toHaveURL(/chat\//);
   const chat = page.url();

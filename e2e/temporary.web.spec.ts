@@ -20,7 +20,7 @@ test('a temporary chat stays out of the sidebar and search, and is gone once lef
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Search' });
   await palette.getByRole('combobox').fill('zebracorn');
-  await expect(palette.getByText('No chats match “zebracorn”.')).toBeVisible();
+  await expect(palette.getByText('Nothing matches “zebracorn”.')).toBeVisible();
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Leave temporary chat' }).click();

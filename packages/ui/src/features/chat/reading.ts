@@ -29,7 +29,8 @@ interface Follow {
 
 /** `loading` until it is known where to open; `newFrom` is the message the "New" line stands above. */
 export function useReading(sessionId: string, live: LiveSessionState, follow: Follow, enabled = true): { loading: boolean; newFrom: string | null } {
-  const [readTo, setReadTo] = useState<string | null | undefined>(enabled ? undefined : null);
+  // `enabled` can turn off once the conversation is loaded (a temporary chat): then there is nothing to wait for.
+  const [readTo, setReadTo] = useState<string | null | undefined>(undefined);
   const [newFrom, setNewFrom] = useState<string | null>(null);
   const [placed, setPlaced] = useState(false);
   useEffect(() => {
@@ -42,11 +43,11 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
     };
   }, [sessionId, enabled]);
 
-  const ready = live.status === 'ready' && readTo !== undefined;
+  const ready = live.status === 'ready' && (!enabled || readTo !== undefined);
   const { messages } = live;
   if (ready && !placed) {
     setPlaced(true);
-    const from = firstUnread(messages, readTo);
+    const from = enabled ? firstUnread(messages, readTo ?? null) : null;
     if (from) setNewFrom(from);
   }
   const { showAt, ref } = follow;
