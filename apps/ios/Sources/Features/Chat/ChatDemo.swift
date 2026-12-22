@@ -30,7 +30,7 @@ enum ChatDemo {
         store.models = models
         store.selectedModel = "anthropic/opus"
         if state == "coop" { hub.coop["c1"] = coopState }
-        if ["media", "chat", "tools", "cards3"].contains(state) { seedImages() }
+        if ["media", "chat", "tools", "cards3"].contains(state) || state.hasPrefix("reply") { seedImages() }
         store.artifacts = artifacts
         hub.settings = settings["effective"]
         hub.prefs = prefs
@@ -76,7 +76,7 @@ enum ChatDemo {
     static let imageModels: [JSON] = [["ref": "comfy/flux", "providerId": "comfy", "displayName": "FLUX.1 dev", "hidden": false, "favorite": true, "order": 0], ["ref": "openai-img/gpt-image", "providerId": "openai-img", "displayName": "GPT Image", "hidden": false, "favorite": false, "order": 1]]
     static let slash: [JSON] = [["name": "review", "description": "Review the staged changes", "kind": "command", "argumentHint": "[focus]"], ["name": "pdf", "description": "Read, fill and merge PDF files", "kind": "skill"], ["name": "frontend-design", "description": "Guidance for distinctive, intentional visual design", "kind": "skill"]]
     static let groups: [JSON] = [["id": "g1", "name": "Work", "collapsed": false, "createdAt": 1], ["id": "g2", "name": "Personal", "collapsed": false, "createdAt": 2], ["id": "g3", "name": "Ideas", "collapsed": true, "createdAt": 3]]
-    static let artifacts: [JSON] = [["id": "ar1", "sessionId": "c1", "identifier": "launch-plan", "type": "markdown", "title": "Launch plan for 0.11", "language": .null, "version": 2, "versions": 2, "updatedAt": 1], ["id": "ar2", "sessionId": "c1", "identifier": "status-page", "type": "html", "title": "Status page", "language": .null, "version": 1, "versions": 1, "updatedAt": 1], ["id": "ar3", "sessionId": "c1", "identifier": "helper", "type": "code", "title": "Port helper", "language": "swift", "version": 1, "versions": 1, "updatedAt": 1]]
+    static let artifacts: [JSON] = [["id": "ar1", "sessionId": "c1", "identifier": "launch-plan", "type": "markdown", "title": "Launch plan for 0.11", "language": .null, "version": 2, "versions": 2, "updatedAt": 1], ["id": "ar2", "sessionId": "c1", "identifier": "status-page", "type": "html", "title": "Status page", "language": .null, "version": 1, "versions": 1, "updatedAt": 1], ["id": "ar-react", "sessionId": "c1", "identifier": "budget", "type": "react", "title": "Budget planner", "language": .null, "version": 1, "versions": 1, "updatedAt": 1], ["id": "ar-mermaid", "sessionId": "c1", "identifier": "flow", "type": "mermaid", "title": "Release flow", "language": .null, "version": 1, "versions": 1, "updatedAt": 1], ["id": "ar3", "sessionId": "c1", "identifier": "helper", "type": "code", "title": "Port helper", "language": "swift", "version": 1, "versions": 1, "updatedAt": 1]]
 
     static func session(_ id: String, _ title: String, _ mode: String = "chat", status: String = "idle", ago: Double, pinned: Bool = false, unseen: Bool = false, model: String = "anthropic/opus", project: String? = nil, group: String? = nil, archived: Bool = false, produced: Bool = false, coop: JSON = .null) -> JSON {
         .obj(["id": .string(id), "mode": .string(mode), "workspaceId": mode == "code" ? "w1" : .null, "permissionMode": mode == "code" ? "default" : .null, "title": .string(title), "projectId": project.map(JSON.string) ?? .null, "model": .string(model), "effort": .null, "thinking": true, "remoteControl": true, "connectorsOff": [], "research": false, "status": .string(status), "finishedUnseen": .bool(unseen), "groupId": group.map(JSON.string) ?? .null, "archivedAt": archived ? .number(ms(ago)) : .null, "temporary": .null, "pinnedAt": pinned ? .number(ms(ago)) : .null, "createdAt": .number(ms(ago + 3600)), "updatedAt": .number(ms(ago)), "produced": .bool(produced), "coop": coop])
@@ -209,6 +209,7 @@ enum ChatDemo {
                 message("a3", "assistant", [text("בעברית הכיוון הוא מימין לשמאל, והטקסט מתיישר לימין. Mixed text like **Atelier** keeps working.")], parent: "u3", model: "anthropic/opus", stop: "end", ago: 400),
             ]
         case "rtl": messages = Array(snapshot("long")["messages"].array.suffix(4))
+        case let name where name.hasPrefix("reply"): messages = ReplyDemo.messages(name); if name == "reply-files" { extra["session"] = session("c1", title, ago: 60).setting("workspaceId", "w1") }
         case "media":
             messages = [
                 message("u1", "user", [text("Make me a poster of a calm harbour at dawn, a short clip and a jingle."), ["type": "image", "mime": "image/png", "blob": .string(blobC)]], ago: 900),
@@ -351,6 +352,7 @@ enum ChatDemo {
         case "groups.create": return ["id": "g9", "name": params["name"] ?? "New", "collapsed": false, "createdAt": 9]
         case "groups.update": return ["id": params["id"] ?? "g1", "name": params["name"] ?? "Work", "collapsed": params["collapsed"] ?? false, "createdAt": 1]
         case "artifacts.list": return .array(artifacts)
+        case "artifacts.get" where ReplyDemo.artifact(params["id"]?.string ?? "") != nil: return ReplyDemo.artifact(params["id"]?.string ?? "")!
         case "artifacts.get":
             let id = params["id"]?.string ?? "ar1"
             let summary = artifacts.first { $0["id"].string == id } ?? artifacts[0]

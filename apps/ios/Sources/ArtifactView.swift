@@ -2,19 +2,33 @@ import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
 
-/// An artifact a conversation made: a document, a page, a picture or code. It shows as it looks and as its source, and
-/// can be copied, shared or saved as a file; an artifact with several versions can be read at each of them.
+/// An artifact a conversation made: a document, a page, a picture, a diagram or code. It shows as it looks and as its
+/// source, and can be copied, shared or saved as a file; one with several versions can be read at each of them. What a
+/// person sets in a page is kept for the assistant, as on the desktop.
 struct ArtifactView: View {
     let artifact: JSON
     /// With a store, an artifact that has versions can load the others.
     var store: AppStore?
     @State private var source = false
-    @State private var scripts = true
     @State private var loaded: JSON?
     @State private var version = 0
     @State private var loadingVersion = false
     @State private var exporting = false
+    /// The content with the conversation's pictures in it, and the text it was made from.
+    @State private var filled: (from: String, content: String)?
+    @State private var drawn = false
+    @State private var problem: String?
+    @State private var attempt = 0
+    @State private var colored: [AttributedString] = []
+    @State private var context: ReplyContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+
+    init(artifact: JSON, store: AppStore? = nil) {
+        self.artifact = artifact
+        self.store = store
+        _context = State(initialValue: ReplyContext(store: store?.selected == artifact["sessionId"].string ? store : nil))
+    }
 
     private var shown: JSON { loaded ?? artifact }
     private var kind: String { shown["type"].string }
@@ -23,56 +37,103 @@ struct ArtifactView: View {
     private var current: Int { version > 0 ? version : shown["version"].int }
     private var title: String { shown["title"].string.isEmpty ? "Untitled" : shown["title"].string }
     private var fileName: String { ArtifactFiles.fileName(title: title, type: kind, language: shown["language"].stringOrNil) }
-    /// Mermaid and React need their desktop runtimes: the code is shown instead.
-    private var codeOnly: Bool { ["code", "react", "mermaid"].contains(kind) }
+    private var codeOnly: Bool { kind == "code" || !["markdown", "html", "react", "svg", "mermaid"].contains(kind) }
+    private var showsSource: Bool { source || codeOnly }
+    private var theme: CodeSyntaxTheme { CodeAppearance.shared.theme(dark: scheme == .dark) }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if kind == "mermaid" || kind == "react" { note }
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .background(Theme.background)
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !codeOnly { Button(source ? "Preview" : "Source") { source.toggle() } }
-                    Menu {
-                        ShareLink(item: ArtifactFiles.shareable(text: text, name: fileName)) { Label("Share", systemImage: "square.and.arrow.up") }
-                        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                        Button("Save to Files", systemImage: "folder") { exporting = true }
-                        if kind == "html" { Toggle(isOn: $scripts) { Label("Run scripts", systemImage: "play.circle") } }
-                        if versions > 1 {
-                            Divider()
-                            Picker("Version", selection: Binding(get: { current }, set: { select($0) })) { ForEach((1...versions).reversed(), id: \.self) { Text("Version \($0)").tag($0) } }
-                        }
-                    } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Artifact actions")
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background)
+                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if !codeOnly { Button(source ? "Preview" : "Source") { source.toggle() } }
+                        Menu {
+                            ShareLink(item: ArtifactFiles.shareable(text: text, name: fileName)) { Label("Share", systemImage: "square.and.arrow.up") }
+                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                            Button("Save to Files", systemImage: "folder") { exporting = true }
+                            if !showsSource, kind != "markdown" { Button("Start over", systemImage: "arrow.counterclockwise") { restart() } }
+                            if versions > 1 {
+                                Divider()
+                                Picker("Version", selection: Binding(get: { current }, set: { select($0) })) { ForEach((1...versions).reversed(), id: \.self) { Text("Version \($0)").tag($0) } }
+                            }
+                        } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Artifact actions")
+                    }
                 }
-            }
-            .fileExporter(isPresented: $exporting, document: ArtifactDocument(text: text), contentType: .plainText, defaultFilename: fileName) { _ in }
-            .overlay { if loadingVersion { ProgressView().controlSize(.large) } }
+                .fileExporter(isPresented: $exporting, document: ArtifactDocument(text: text), contentType: .plainText, defaultFilename: fileName) { _ in }
+                .overlay { if loadingVersion { ProgressView().controlSize(.large) } }
         }
         .tint(Theme.clay)
+        .environment(\.replyContext, context)
+        .onDisappear { ArtifactStates.shared.flush() }
     }
 
     @ViewBuilder private var content: some View {
-        if source || codeOnly {
-            ScrollView([.horizontal, .vertical]) {
-                Text(text.isEmpty ? " " : text).font(.system(.callout, design: .monospaced)).textSelection(.enabled).padding().fixedSize(horizontal: true, vertical: false)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        if showsSource {
+            let lines = text.components(separatedBy: "\n")
+            CodeSourceView(lines: colored.count == lines.count ? colored : lines.map { AttributedString($0) }, theme: theme, wrap: true)
+                .task(id: "\(theme.id)|\(text)") {
+                    colored = await CodeHighlighting.lines(lines, language: CodeSyntax.language(fence: language), theme: theme)
+                }
         } else if kind == "markdown" {
             ScrollView { MarkdownView(text: text).padding(20).frame(maxWidth: Theme.readingWidth).frame(maxWidth: .infinity) }
         } else {
-            IsolatedHTML(content: kind == "svg" ? "<div style=\"display:flex;justify-content:center\">\(text)</div>" : text, scripts: scripts && kind == "html")
+            ZStack(alignment: .top) {
+                // A page that says nothing about its ground expects a browser's white one.
+                if kind == "html" { Color.white.ignoresSafeArea(edges: .bottom) }
+                if let filled, filled.from == text {
+                    WebSandbox(page: .artifact(type: kind, content: filled.content), dark: scheme == .dark) { event in
+                        switch event {
+                        case .ready: drawn = false; problem = nil
+                        case .drawn: withAnimation(.easeOut(duration: 0.2)) { drawn = true }
+                        case .failed(let why): problem = why; drawn = true
+                        case .state(let state, let initial): if let store { ArtifactStates.shared.report(state, id: shown["id"].string, version: current, initial: initial, store: store) }
+                        default: break
+                        }
+                    }
+                    .id("\(kind)|\(current)|\(attempt)")
+                    .opacity(drawn ? 1 : 0)
+                    .ignoresSafeArea(edges: .bottom)
+                    .accessibilityLabel(title)
+                }
+                if !drawn { ProgressView().controlSize(.large).tint(kind == "html" ? .gray : nil).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                if let problem {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.danger)
+                        Text(problem).font(.footnote).foregroundStyle(Theme.ink).lineLimit(6).textSelection(.enabled)
+                        Spacer(minLength: 0)
+                        Button("Try again") { restart() }.font(.footnote.weight(.semibold)).tint(Theme.clay)
+                    }
+                    .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.danger.opacity(0.35), lineWidth: 0.5)).padding(12)
+                }
+            }
+            .task(id: text) {
+                let wanted = text
+                let images = await pictures(for: wanted)
+                filled = (wanted, await SandboxImages.resolve(wanted, images: images, server: store?.address ?? ""))
+            }
         }
     }
 
-    private var note: some View {
-        Label(kind == "mermaid" ? "This diagram is shown as its code. The desktop app draws it." : "This is shown as its code. The desktop app runs React pages.", systemImage: "info.circle")
-            .font(.footnote).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10).background(Theme.fill)
+    private var language: String {
+        switch kind {
+        case "html", "svg": "html"
+        case "react": "tsx"
+        case "markdown": "markdown"
+        default: shown["language"].string
+        }
     }
+
+    /// The pictures of the conversation it is from: the open one's, or, for another, those the person's list knows.
+    private func pictures(for content: String) async -> ReplyImages {
+        guard let store, !SandboxImages.references(content).isEmpty else { return ReplyImages() }
+        if store.selected == shown["sessionId"].string { return context.images }
+        return await SandboxImages.known(store)
+    }
+
+    private func restart() { problem = nil; drawn = false; attempt += 1 }
 
     private func select(_ number: Int) {
         guard let store, number != current else { return }
@@ -82,8 +143,42 @@ struct ArtifactView: View {
             do {
                 loaded = try await store.rpc.call("artifacts.get", ["id": shown["id"], "version": .number(Double(number))])
                 version = number
+                problem = nil
+                drawn = false
             } catch { store.error = ChatError.text(error) }
         }
+    }
+}
+
+extension SandboxImages {
+    /// The generated pictures of every conversation, for an artifact whose own conversation is not open.
+    @MainActor static func known(_ store: AppStore) async -> ReplyImages {
+        guard let page = try? await store.rpc.call("generatedImages.list", ["kind": "image", "limit": 100]) else { return ReplyImages() }
+        return ReplyImages([.obj(["parts": .array([.obj(["type": "tool_result", "generated": page["items"]])])])])
+    }
+}
+
+/// What a person sets in an artifact's page reaches the assistant without a Save button: the page reports on every change,
+/// and this passes the latest on a moment after the last one. An older server has no such call: nothing is lost.
+@MainActor final class ArtifactStates {
+    static let shared = ArtifactStates()
+    private struct Waiting { let id: String, version: Int, state: String, initial: Bool; let store: AppStore; let timer: Task<Void, Never> }
+    private var waiting: [String: Waiting] = [:]
+
+    func report(_ state: String, id: String, version: Int, initial: Bool, store: AppStore) {
+        let key = "\(id):\(version)", before = waiting[key]
+        before?.timer.cancel()
+        // A pick the person made is never turned back into a default by a report that follows it.
+        let timer = Task { try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { self.send(key) } }
+        waiting[key] = Waiting(id: id, version: version, state: state, initial: initial && (before?.initial ?? true), store: store, timer: timer)
+    }
+
+    func flush() { for key in Array(waiting.keys) { send(key) } }
+
+    private func send(_ key: String) {
+        guard let next = waiting.removeValue(forKey: key) else { return }
+        next.timer.cancel()
+        Task { _ = try? await next.store.rpc.call("artifacts.setState", ["id": .string(next.id), "version": .number(Double(next.version)), "state": .string(next.state), "initial": .bool(next.initial)]) }
     }
 }
 
@@ -126,8 +221,8 @@ struct ArtifactDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data(text.utf8)) }
 }
 
-/// Generated pages, drawn in a web view with nothing to reach out with: no network, no storage, no forms and no way
-/// back into the app. Scripts run only when asked (a page that moves needs them), and only inside that cell.
+/// A small still page or picture (the looks a question offers), drawn in a web view with nothing to reach out with: no
+/// network, no storage, no forms and no way back into the app. What runs scripts goes through `WebSandbox`.
 struct IsolatedHTML: UIViewRepresentable {
     let content: String
     var scripts = false

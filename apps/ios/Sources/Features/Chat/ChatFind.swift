@@ -81,8 +81,8 @@ extension MarkdownBlock {
         case .heading(_, let text), .paragraph(let text), .quote(let text): return [plain(text)]
         case .list(let items): return items.map { plain($0.text) }
         case .code(_, let code): return [code]
-        case .table(let header, let rows): return [([header] + rows).map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")]
-        case .math, .rule: return []
+        case .table(let header, let rows, _): return [([header] + rows).map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")]
+        case .math, .rule, .pictures: return []
         }
     }
 }

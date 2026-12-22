@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 enum ChatArtifactKind {
     static func symbol(_ type: String) -> String {
@@ -25,7 +26,8 @@ enum ChatArtifactKind {
     }
 }
 
-/// The transcript's card for an `artifact` tool call: it opens the document, and says while it is still being written.
+/// The transcript's card for an `artifact` tool call: it opens the document, says how far it has got while it is being
+/// written, and says so when that failed.
 struct ArtifactCard: View {
     let step: ToolStep
     let artifacts: [JSON]
@@ -33,68 +35,118 @@ struct ArtifactCard: View {
     var partialInput: String?
     let open: (JSON) -> Void
 
-    private var identifier: String {
-        let given = step.call["input"]["identifier"].string
-        if !given.isEmpty { return given }
-        return ChatPartialJSON.field(partialInput, "identifier") ?? ""
-    }
+    private var input: JSON { step.call["input"] }
+    private func field(_ name: String) -> String { input[name].string.isEmpty ? ChatPartialJSON.field(partialInput, name) ?? "" : input[name].string }
+    private var file: String { field("file_path") }
+    /// Code's calls name a file, whose path is the artifact's identifier.
+    private var identifier: String { let given = field("identifier"); return given.isEmpty && !file.isEmpty ? Self.identifier(path: file) : given }
     private var artifact: JSON? { artifacts.first { $0["identifier"].string == identifier && !identifier.isEmpty } }
     private var title: String {
-        artifact?["title"].string ?? (step.call["input"]["title"].stringOrNil ?? ChatPartialJSON.field(partialInput, "title") ?? "Artifact")
+        let names = [artifact?["title"].string ?? "", field("title"), file.split(whereSeparator: { "/\\".contains($0) }).last.map(String.init) ?? ""]
+        return names.first { !$0.isEmpty } ?? "Artifact"
     }
-    private var type: String { artifact?["type"].string ?? step.call["input"]["type"].stringOrNil ?? "code" }
+    private var type: String { let kind = artifact?["type"].string ?? field("type"); return kind.isEmpty ? "code" : kind }
+    private var isWriting: Bool { writing && !step.finished }
+    /// Written to its end, or stopped before that with nothing to open.
+    private var failed: Bool { step.failed || (!writing && !step.finished && artifact == nil) }
+
+    static func identifier(path: String) -> String {
+        let id = path.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).suffix(64).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return id.isEmpty ? "file" : id
+    }
+
+    /// "42 lines", or the size for a page some models write as one long line.
+    static func progress(_ written: String) -> String? {
+        guard !written.isEmpty else { return nil }
+        let lines = written.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        return lines > 5 ? "\(lines) lines" : "\(max(1, Int((Double(written.count) / 1000).rounded()))) KB"
+    }
+
+    /// The version this call left, from what it reported: an earlier card keeps its own number after later edits.
+    static func version(_ result: String) -> Int? {
+        guard let match = result.range(of: #"\(version \d+\)\.?\s*$"#, options: .regularExpression) else { return nil }
+        return Int(result[match].filter(\.isNumber))
+    }
 
     var body: some View {
         Button { if let artifact { open(artifact) } } label: {
             HStack(spacing: 14) {
-                Image(systemName: ChatArtifactKind.symbol(type)).font(.system(size: 20, weight: .light)).foregroundStyle(Theme.inkSecondary)
+                Image(systemName: failed ? "exclamationmark.triangle" : ChatArtifactKind.symbol(type)).font(.system(size: 20, weight: .light)).foregroundStyle(failed ? Theme.danger : Theme.inkSecondary)
                     .frame(width: 46, height: 46).background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
-                        if step.failed { Text("Failed").foregroundStyle(Theme.danger) }
-                        else if writing && artifact == nil { ProgressView().controlSize(.mini); Text("Writing") }
-                        else if let artifact { Text(ChatArtifactKind.label(type) + (artifact["versions"].int > 1 ? ", version \(artifact["version"].int)" : "")) }
-                        else { Text(ChatArtifactKind.label(type)) }
+                        if isWriting { ProgressView().controlSize(.mini) }
+                        Text(status).foregroundStyle(failed ? Theme.danger : Theme.inkMuted).monospacedDigit().contentTransition(.numericText())
                     }.font(.footnote).foregroundStyle(Theme.inkMuted)
+                    if step.failed, !step.resultText.isEmpty { Text(step.resultText).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading) }
                 }
                 Spacer(minLength: 0)
-                if artifact != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
+                if artifact != nil, !isWriting { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
             }
             .padding(12).card(radius: 18)
         }
         .buttonStyle(.plain).disabled(artifact == nil)
-        .accessibilityLabel("\(title), \(ChatArtifactKind.label(type))")
+        .accessibilityLabel("\(title), \(status)")
         .accessibilityHint(artifact == nil ? "" : "Opens the artifact")
+    }
+
+    private var status: String {
+        if isWriting { return Self.progress(ChatPartialJSON.field(partialInput, "content") ?? "").map { "Writing, \($0)" } ?? "Writing" }
+        if failed { return step.failed ? "Failed" : "Not finished" }
+        let versions = artifact?["versions"].int ?? 0
+        return ChatArtifactKind.label(type) + (versions > 1 ? ", version \(Self.version(step.resultText) ?? artifact?["version"].int ?? 1)" : "")
     }
 }
 
 /// Partly received tool input: a top-level string field read out of JSON that is still arriving.
 enum ChatPartialJSON {
+    /// What the model has written so far of the tool call a block shows ("messageId-3" is part 3 of that message).
+    static func input(_ inputs: [String: String], block: String) -> String? {
+        guard !inputs.isEmpty, let dash = block.lastIndex(of: "-") else { return nil }
+        return inputs["\(block[..<dash]):\(block[block.index(after: dash)...])"]
+    }
+
     static func field(_ json: String?, _ field: String) -> String? {
         guard let json, !json.isEmpty else { return nil }
-        let needle = "\"\(field)\""
-        guard let range = json.range(of: needle) else { return nil }
-        var index = range.upperBound
-        while index < json.endIndex, json[index].isWhitespace { index = json.index(after: index) }
-        guard index < json.endIndex, json[index] == ":" else { return nil }
-        index = json.index(after: index)
-        while index < json.endIndex, json[index].isWhitespace { index = json.index(after: index) }
-        guard index < json.endIndex, json[index] == "\"" else { return nil }
-        index = json.index(after: index)
-        var value = ""
-        var escaped = false
-        while index < json.endIndex {
-            let character = json[index]
-            if escaped {
-                switch character { case "n": value.append("\n"); case "t": value.append("\t"); case "\"": value.append("\""); case "\\": value.append("\\"); default: value.append(character) }
-                escaped = false
-            } else if character == "\\" { escaped = true }
-            else if character == "\"" { return value }
-            else { value.append(character) }
-            index = json.index(after: index)
+        let bytes = Array(json.utf8), quote = UInt8(ascii: "\""), slash = UInt8(ascii: "\\")
+        // The end of the string that opens at `start`: its closing quote, or the end of what has arrived.
+        func end(_ start: Int) -> Int { var i = start + 1; while i < bytes.count { if bytes[i] == slash { i += 2; continue }; if bytes[i] == quote { return i }; i += 1 }; return bytes.count }
+        func skip(_ start: Int) -> Int { var i = start; while i < bytes.count, [32, 9, 10, 13].contains(bytes[i]) { i += 1 }; return i }
+        var depth = 0, i = 0
+        while i < bytes.count {
+            switch bytes[i] {
+            case UInt8(ascii: "{"), UInt8(ascii: "["): depth += 1
+            case UInt8(ascii: "}"), UInt8(ascii: "]"): depth -= 1
+            case quote:
+                let close = end(i)
+                guard close < bytes.count else { return nil }
+                let name = String(decoding: bytes[(i + 1)..<close], as: UTF8.self)
+                let colon = skip(close + 1)
+                i = close
+                guard depth == 1, name == field, colon < bytes.count, bytes[colon] == UInt8(ascii: ":") else { break }
+                let start = skip(colon + 1)
+                guard start < bytes.count, bytes[start] == quote else { return nil }
+                let stop = min(end(start), bytes.count)
+                return unescaped(String(decoding: bytes[(start + 1)..<max(start + 1, stop)], as: UTF8.self), whole: stop < bytes.count)
+            default: break
+            }
+            i += 1
         }
-        return value
+        return nil
+    }
+
+    /// A string's text; one that stops in the middle of an escape is read up to it.
+    private static func unescaped(_ text: String, whole: Bool) -> String? {
+        var text = text
+        if !whole, let cut = text.range(of: #"(?<!\\)(\\\\)*\\(u[0-9A-Fa-f]{0,3})?$"#, options: .regularExpression) {
+            let tail = text[cut], open = tail.lastIndex(of: "\\")!
+            text = String(text[..<open])
+        }
+        // Half of an emoji's pair is not a character yet.
+        if !whole, let half = text.range(of: #"\\u[dD][89abAB][0-9A-Fa-f]{2}$"#, options: .regularExpression) { text = String(text[..<half.lowerBound]) }
+        guard text.contains("\\") else { return text }
+        return try? JSONDecoder().decode(String.self, from: Data("\"\(text)\"".utf8))
     }
 }
 
@@ -219,34 +271,47 @@ struct ArtifactsPage: View {
                 if shown.isEmpty {
                     ScrollView { EmptyState(title: model.items.isEmpty ? "No artifacts yet" : "Nothing matches", symbol: "doc.on.doc", message: model.items.isEmpty ? "Documents, pages and code that Atelier writes for you collect here." : "Try another search or type.").padding(.top, 60) }
                 } else {
-                    List {
-                        ForEach(shown, id: \.self) { artifact in
-                            ChatArtifactRow(artifact: artifact, busy: opening == artifact["id"].string, subtitle: "\(ChatArtifactKind.label(artifact["type"].string)) · \(artifact["sessionTitle"].string.isEmpty ? "Untitled conversation" : artifact["sessionTitle"].string)") { open(artifact) }
-                                .swipeActions { Button { openConversation(artifact["sessionId"].string) } label: { Label("Conversation", systemImage: "bubble.left") }.tint(Theme.clay) }
-                                .onAppear { if artifact == model.items.last { Task { await model.load(store: store, more: true) } } }
-                        }
-                        if model.state == .more { HStack { Spacer(); ProgressView(); Spacer() } }
-                    }.scrollContentBackground(.hidden)
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 155, maximum: 260), spacing: 14, alignment: .top)], spacing: 22) {
+                            ForEach(shown, id: \.self) { artifact in
+                                ArtifactTile(store: store, artifact: artifact, busy: opening == artifact["id"].string) { open(artifact) }
+                                    .contextMenu {
+                                        Button("Open", systemImage: "doc") { open(artifact) }
+                                        Button("Go to conversation", systemImage: "bubble.left") { openConversation(artifact["sessionId"].string) }
+                                    }
+                                    .onAppear { if artifact == model.items.last { Task { await model.load(store: store, more: true) } } }
+                            }
+                        }.padding(.horizontal, 16).padding(.vertical, 12)
+                        if model.state == .more { ProgressView().padding(.bottom, 24) }
+                    }
                 }
             }
         }
         .background(Theme.sunken)
+        #if DEBUG
+        .task { if let id = Launch.value("--artifact") { open(["id": .string(id)]) } }
+        #endif
         .navigationTitle("Artifacts").navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Search artifacts")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Show", selection: $model.type) {
-                        Text("All types").tag("")
-                        ForEach(["markdown", "html", "svg", "mermaid", "react", "code"], id: \.self) { Text(ChatArtifactKind.label($0)).tag($0) }
-                    }
-                } label: { Image(systemName: model.type.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }.accessibilityLabel("Filter by type")
-            }
-        }
+        .safeAreaInset(edge: .top, spacing: 0) { types }
         .onChange(of: model.type) { _, _ in Task { await model.load(store: store) } }
         .refreshable { await model.load(store: store) }
         .task { if model.state == .idle { await model.load(store: store) } }
         .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store) }
+    }
+
+    private var types: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(["", "markdown", "html", "react", "svg", "mermaid", "code"], id: \.self) { type in
+                    let on = model.type == type
+                    Button { model.type = type } label: {
+                        Text(type.isEmpty ? "All" : ChatArtifactKind.label(type)).font(.subheadline.weight(.medium)).foregroundStyle(on ? Theme.background : Theme.ink)
+                            .padding(.horizontal, 14).frame(height: 34).background(on ? Theme.ink : Theme.fill, in: Capsule()).padding(.vertical, 5).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }.padding(.horizontal, 16)
+        }.padding(.vertical, 4).background(Theme.sunken)
     }
 
     private func open(_ artifact: JSON) {
@@ -255,5 +320,117 @@ struct ArtifactsPage: View {
             defer { opening = nil }
             do { content = try await store.rpc.call("artifacts.get", ["id": artifact["id"]]) } catch { store.error = ChatError.text(error) }
         }
+    }
+}
+
+/// One artifact on the page of all of them: how it looks, its name, and where and when it was made.
+struct ArtifactTile: View {
+    let store: AppStore
+    let artifact: JSON
+    var busy = false
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    private var type: String { artifact["type"].string }
+    private var about: String {
+        var parts = [artifact["sessionTitle"].string.isEmpty ? "Untitled conversation" : artifact["sessionTitle"].string]
+        if artifact["updatedAt"].double > 1_000_000 { parts.append(Date(timeIntervalSince1970: artifact["updatedAt"].double / 1000).formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "en_US")))) }
+        if artifact["versions"].int > 1 { parts.append("\(artifact["versions"].int) versions") }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let look = ArtifactLooks.shared.look(artifact, dark: scheme == .dark)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Theme.surface.frame(height: 150).overlay(alignment: .topLeading) {
+                    switch look {
+                    case .picture(let image): Image(uiImage: image).resizable().scaledToFill()
+                    case .words(let text): Text(text).font(.system(size: 9.5, design: type == "code" ? .monospaced : .default)).lineSpacing(2).foregroundStyle(Theme.inkSecondary).padding(12).frame(maxWidth: .infinity, alignment: .topLeading).fixedSize(horizontal: false, vertical: true)
+                    case nil: Image(systemName: ChatArtifactKind.symbol(type)).font(.system(size: 26, weight: .light)).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+                .overlay { if busy { ProgressView() } }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(artifact["title"].string.isEmpty ? "Untitled" : artifact["title"].string).font(.system(.subheadline, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(about).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(2).multilineTextAlignment(.leading)
+                }.padding(.horizontal, 2)
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(busy)
+        .task(id: "\(artifact["id"].string)|\(artifact["version"].int)|\(scheme == .dark)") { ArtifactLooks.shared.want(artifact, dark: scheme == .dark, store: store) }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(artifact["title"].string), \(ChatArtifactKind.label(type)), \(about)").accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Small pictures of artifacts, drawn one after the other by one hidden page and kept while the app runs.
+@MainActor @Observable final class ArtifactLooks {
+    enum Look { case picture(UIImage), words(String) }
+    static let shared = ArtifactLooks()
+    private(set) var looks: [String: Look] = [:]
+    @ObservationIgnored private var waiting: [(key: String, artifact: JSON, dark: Bool, store: AppStore)] = []
+    @ObservationIgnored private var tried: Set<String> = []
+    @ObservationIgnored private var working = false
+
+    private func key(_ artifact: JSON, dark: Bool) -> String {
+        let words = ["markdown", "code"].contains(artifact["type"].string)
+        return "\(artifact["id"].string)|\(artifact["version"].int)\(dark && !words ? "|dark" : "")"
+    }
+    func look(_ artifact: JSON, dark: Bool) -> Look? { looks[key(artifact, dark: dark)] }
+
+    func want(_ artifact: JSON, dark: Bool, store: AppStore) {
+        let key = key(artifact, dark: dark)
+        guard tried.insert(key).inserted else { return }
+        // What came into view last is what the person looks at now.
+        waiting.append((key, artifact, dark, store))
+        guard !working else { return }
+        working = true
+        Task {
+            while let next = waiting.popLast() { await draw(next.key, next.artifact, dark: next.dark, store: next.store) }
+            working = false
+        }
+    }
+
+    private func draw(_ key: String, _ artifact: JSON, dark: Bool, store: AppStore) async {
+        guard let full = try? await store.rpc.call("artifacts.get", ["id": artifact["id"], "version": artifact["version"]]) else { tried.remove(key); return }
+        let content = full["content"]["content"].string, type = artifact["type"].string
+        guard ["html", "react", "svg", "mermaid"].contains(type) else { looks[key] = .words(String(content.prefix(900))); return }
+        let images = SandboxImages.references(content).isEmpty ? ReplyImages() : await SandboxImages.known(store)
+        let filled = await SandboxImages.resolve(content, images: images, server: store.address)
+        if let picture = await ArtifactCamera.picture(type: type, content: filled, dark: dark) { looks[key] = .picture(picture) }
+    }
+}
+
+/// Draws an artifact out of sight and takes its picture: four times the tile's size, so it is laid out as on a wide screen.
+@MainActor enum ArtifactCamera {
+    static let size = CGSize(width: 680, height: 600)
+
+    static func picture(type: String, content: String, dark: Bool) async -> UIImage? {
+        guard let window = CodePresenter.topController()?.view.window else { return nil }
+        let (events, continuation) = AsyncStream.makeStream(of: WebSandbox.Event.self)
+        let coordinator = WebSandbox.Coordinator { continuation.yield($0) }
+        let page = WebSandbox.Page.artifact(type: type, content: content)
+        let view = WebSandbox.make(scrolls: true, page: page, handler: coordinator)
+        coordinator.view = view
+        view.frame = CGRect(origin: .zero, size: size)
+        view.overrideUserInterfaceStyle = dark ? .dark : .light
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        if type == "html" { view.isOpaque = true; view.backgroundColor = .white }
+        window.insertSubview(view, at: 0)
+        coordinator.show(page, dark: dark)
+        // A page that never says it is done is left out rather than waited for.
+        let limit = Task { try? await Task.sleep(for: .seconds(8)); continuation.finish() }
+        defer { limit.cancel(); view.removeFromSuperview(); WebSandbox.dismantleUIView(view, coordinator: coordinator) }
+        var drawn = false
+        for await event in events { if event == .drawn { drawn = true; break }; if case .failed = event { break } }
+        guard drawn else { return nil }
+        // Charts and fonts settle a moment after the page is there.
+        try? await Task.sleep(for: .milliseconds(700))
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = 260
+        return try? await view.takeSnapshot(configuration: config)
     }
 }

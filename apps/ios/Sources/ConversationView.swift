@@ -70,6 +70,7 @@ struct ConversationView: View {
         .environment(\.chatServer, store.address)
         .environment(\.chatFind, find)
         .modifier(TranscriptDetailScope(store: store))
+        .modifier(ReplySurface(store: store))
         #if DEBUG
         .modifier(DebugMediaViewer())
         #endif

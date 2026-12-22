@@ -118,6 +118,7 @@ enum CodeSyntax {
             return run
         }
         if name == "markdown" { return lines.map { markdown($0, theme: theme) } }
+        if name == "diff" { return lines.map { diff($0, theme: theme) } }
         guard let language = language(name), lines.count <= 6000 else { return lines.map(plain) }
         var state: State = .none
         return lines.map { line in
@@ -130,11 +131,42 @@ enum CodeSyntax {
     private static func markdown(_ line: String, theme: CodeSyntaxTheme) -> AttributedString {
         var run = AttributedString(line)
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("#") { run.foregroundColor = theme.color(.keyword); run.font = .system(.footnote, design: .monospaced).bold() }
+        if trimmed.hasPrefix("#") { run.foregroundColor = theme.color(.keyword); run.inlinePresentationIntent = .stronglyEmphasized }
         else if trimmed.hasPrefix("```") || trimmed.hasPrefix("    ") { run.foregroundColor = theme.color(.string) }
         else if trimmed.hasPrefix(">") { run.foregroundColor = theme.color(.comment) }
         else { run.foregroundColor = theme.plain }
         return run
+    }
+
+    /// A patch: what comes in green, what goes in red, the places in the comment's grey.
+    private static func diff(_ line: String, theme: CodeSyntaxTheme) -> AttributedString {
+        var run = AttributedString(line)
+        if line.hasPrefix("@@") || line.hasPrefix("diff ") || line.hasPrefix("index ") || line.hasPrefix("+++") || line.hasPrefix("---") { run.foregroundColor = theme.color(.comment) }
+        else if line.hasPrefix("+") { run.foregroundColor = Theme.success }
+        else if line.hasPrefix("-") { run.foregroundColor = Theme.danger }
+        else { run.foregroundColor = theme.plain }
+        return run
+    }
+
+    /// The highlighter's name for what a code fence calls its language ("ts", "py", "c++", "bash"), or nil for plain text.
+    static func language(fence: String) -> String? {
+        let name = fence.lowercased().split(whereSeparator: { $0.isWhitespace || "{,:".contains($0) }).first.map(String.init) ?? ""
+        if let known = CodePath.language("file.\(name)") { return known }
+        switch name {
+        case "javascript", "typescript", "python", "ruby", "rust", "java", "shell", "config", "markup", "markdown", "dockerfile", "makefile", "diff": return name
+        case "kotlin", "groovy", "scala", "dart": return "java"
+        case "c++", "csharp", "c#", "objc", "objective-c", "glsl", "metal": return "c"
+        case "console", "shellscript", "powershell", "ps1", "zshrc": return "shell"
+        case "docker": return "dockerfile"
+        case "make": return "makefile"
+        case "patch": return "diff"
+        case "golang": return "go"
+        case "properties", "dotenv", "nginx", "hcl", "terraform": return "config"
+        case "postgresql", "postgres", "mysql", "sqlite", "plsql": return "sql"
+        case "sass": return "css"
+        case "xhtml", "plist": return "markup"
+        default: return nil
+        }
     }
 
     private static func isWordStart(_ c: Character) -> Bool { c.isLetter || c == "_" || c == "$" || c == "@" }
@@ -148,7 +180,8 @@ enum CodeSyntax {
             guard !pending.isEmpty else { return }
             var run = AttributedString(pending)
             run.foregroundColor = theme.color(pendingRole)
-            if pendingRole == .comment { run.font = .system(.footnote, design: .monospaced).italic() }
+            // An intent, not a font: the comment keeps the size of the code around it (13 points in a file, the reply's in a chat).
+            if pendingRole == .comment { run.inlinePresentationIntent = .emphasized }
             out += run
             pending = ""
         }
