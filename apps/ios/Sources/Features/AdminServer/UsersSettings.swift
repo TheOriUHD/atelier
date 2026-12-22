@@ -198,7 +198,7 @@ struct AdminUserDetail: View {
                 HStack(spacing: 14) {
                     Avatar(name: person.name, size: 58).opacity(person.disabled ? 0.45 : 1)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(person.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(2)
+                        Text(person.name).font(.system(.title3, weight: .medium)).lineLimit(2)
                         Text("@\(person.username)").font(.subheadline).foregroundStyle(Theme.inkMuted)
                         HStack(spacing: 6) {
                             if isSelf { StatusBadge(text: "You") }
@@ -312,7 +312,7 @@ struct AdminPasswordContent: View {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
                     Image(systemName: "key.horizontal").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.clay).accessibilityHidden(true)
-                    Text(heading).font(.system(.title2, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+                    Text(heading).font(.system(.title2, weight: .medium)).multilineTextAlignment(.center)
                     Text("Give this to \(issued.name) privately. They sign in as **\(issued.username)** and choose their own password straight away. It will not be shown again.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
@@ -464,7 +464,7 @@ struct AdminDeleteUserSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         Image(systemName: "trash").font(.system(size: 26, weight: .light)).foregroundStyle(Theme.danger).accessibilityHidden(true)
-                        Text("Delete \(person.name)?").font(.system(.title3, design: .serif, weight: .medium))
+                        Text("Delete \(person.name)?").font(.system(.title3, weight: .medium))
                         Text("This permanently deletes the account and everything it owns: conversations, projects, files, memory, devices and passkeys. It cannot be undone.")
                             .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                         Text("Usage records stay, no longer tied to a name. If you only want to stop them signing in, turn off Can sign in instead.")
@@ -561,7 +561,7 @@ struct AdminInviteSheet: View {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
                     Image(systemName: "ticket").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.clay).accessibilityHidden(true)
-                    Text("Invite code ready").font(.system(.title2, design: .serif, weight: .medium))
+                    Text("Invite code ready").font(.system(.title2, weight: .medium))
                     Text("Give this code to the person you invite. On the sign-in page of **\(URL(string: store.address)?.host ?? store.address)** they choose “I have a code” and create one \(issued.invite.role == .admin ? "admin " : "")account. It works once, \(issued.invite.expiresAt.map { "until \(AdminFormat.date($0))" } ?? "for 7 days"), and is shown only now.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }

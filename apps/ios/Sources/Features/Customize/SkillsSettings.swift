@@ -210,7 +210,7 @@ struct SkillDetailView: View {
             SettingsPage(title: skill.name) {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(skill.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(3).truncationMode(.middle)
+                        Text(skill.name).font(.system(.title3, weight: .medium)).lineLimit(3).truncationMode(.middle)
                         HStack(spacing: 6) {
                             StatusBadge(text: skill.scope.title)
                             if skill.manualOnly { StatusBadge(text: "Only by /\(skill.name)", tone: .clay) }

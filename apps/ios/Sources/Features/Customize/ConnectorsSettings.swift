@@ -138,7 +138,7 @@ struct ConnectorSharedDetail: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Text(status.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(2)
+                        Text(status.name).font(.system(.title3, weight: .medium)).lineLimit(2)
                         StatusBadge(text: status.type.label)
                     }
                     CustomizeStatusLine(presentation: presentation, extra: status.protocolText)

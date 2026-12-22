@@ -228,7 +228,7 @@ struct AMMediaProviderDetail: View {
             HStack(spacing: 14) {
                 IconTile(symbol: provider.preset.symbol, size: 46)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(provider.name).font(.system(.title3, design: .serif, weight: .medium))
+                    Text(provider.name).font(.system(.title3, weight: .medium))
                     HStack(spacing: 6) {
                         StatusBadge(text: provider.preset.label, tone: .neutral)
                         StatusBadge(text: health.label, tone: health.tone)
@@ -438,7 +438,7 @@ struct AMMediaModelDetail: View {
     @ViewBuilder private func content(_ item: AMMediaModel) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.displayName).font(.system(.title3, design: .serif, weight: .medium))
+                Text(item.displayName).font(.system(.title3, weight: .medium))
                 if item.displayName != item.modelID { Text(item.modelID).font(.mono(.footnote)).foregroundStyle(Theme.inkMuted).textSelection(.enabled) }
                 Text(model.resource.value?.providerNames[item.providerID] ?? item.providerID).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 Text("\(item.kindLabel): \(item.summary)").font(.footnote).foregroundStyle(Theme.inkMuted)

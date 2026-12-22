@@ -285,7 +285,7 @@ struct PersonalReportPage: View {
         Section {
             VStack(spacing: 14) {
                 Image(systemName: "checkmark.circle").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.success)
-                Text("\(receipt.kind.sent) It goes straight to the Atelier developer.").font(.system(.title3, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+                Text("\(receipt.kind.sent) It goes straight to the Atelier developer.").font(.system(.title3, weight: .medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 12)
         }.personalPlainRow()
         Section {

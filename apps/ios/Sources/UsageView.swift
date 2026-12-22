@@ -79,7 +79,7 @@ struct UsageView: View {
                 let limit = max(1, context["limit"].int)
                 let fraction = Double(context["used"].int) / Double(limit)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 40, weight: .semibold, design: .serif))
+                    Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 40, weight: .semibold))
                     Text("of the window").font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 }
                 let rows = ChatContext.rows(context)

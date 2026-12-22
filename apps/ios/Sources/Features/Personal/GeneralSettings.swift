@@ -129,11 +129,11 @@ struct GeneralSettings: View {
                 .pickerStyle(.segmented).padding(.vertical, 2)
                 .accessibilityLabel("Theme")
             } header: { Text("Appearance") } footer: {
-                Text("The theme is for this device. Chat font, text size, width and motion are saved to your account for your computer and the browser. This app uses the text size you set in iOS.")
+                Text("The theme is for this device. The rest is saved to your account and counts on your computer and in the browser too. This app uses the chat font, and the text size you set in iOS.")
             }
             PersonalPrefsGate(prefs: prefs) {
                 Section {
-                    PrefPickRow(prefs: prefs, path: ["appearance", "chatFont"], title: "Chat font", options: [("serif", "Atelier Serif"), ("sans", "Atelier Sans"), ("system", "System"), ("dyslexic", "OpenDyslexic")], defaultValue: "serif")
+                    PrefPickRow(prefs: prefs, path: ["appearance", "chatFont"], title: "Chat font", options: [("sans", "Atelier Sans"), ("serif", "Atelier Serif"), ("system", "System"), ("dyslexic", "OpenDyslexic")], defaultValue: "sans")
                     PrefPickRow(prefs: prefs, path: ["appearance", "textSize"], title: "Transcript text size", options: [("s", "Small"), ("m", "Medium"), ("l", "Large")], defaultValue: "m")
                     PrefPickRow(prefs: prefs, path: ["appearance", "transcriptWidth"], title: "Transcript width", options: [("narrow", "Narrow"), ("medium", "Medium"), ("wide", "Wide")], defaultValue: "medium")
                     PrefPickRow(prefs: prefs, path: ["appearance", "motion"], title: "Motion", subtitle: "Reduce animation in streaming responses and other interface elements.", options: [("system", "System"), ("reduced", "Reduced")], defaultValue: "system")

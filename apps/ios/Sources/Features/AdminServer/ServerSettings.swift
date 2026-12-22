@@ -170,7 +170,7 @@ struct ServerSettings: View {
             HStack(alignment: .top, spacing: 12) {
                 IconTile(symbol: "desktopcomputer", size: 36)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("A shared computer").font(.system(.headline, design: .serif, weight: .medium))
+                    Text("A shared computer").font(.system(.headline, weight: .medium))
                     Text("You are connected to the Atelier app on someone's computer, shared on its network. It has one person and no accounts to manage here.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -220,7 +220,7 @@ struct AdminUpdateStatus: View {
         HStack(alignment: .top, spacing: 12) {
             IconTile(symbol: look.symbol, tint: look.tint, size: 36)
             VStack(alignment: .leading, spacing: 6) {
-                Text(look.title).font(.system(.headline, design: .serif, weight: .medium)).foregroundStyle(Theme.ink)
+                Text(look.title).font(.system(.headline, weight: .medium)).foregroundStyle(Theme.ink)
                 if let detail, !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(update.failure != nil ? Theme.danger : Theme.inkSecondary).fixedSize(horizontal: false, vertical: true).monospacedDigit() }
                 if update.isRunning {
                     if let fraction = update.progressFraction { ProgressView(value: fraction).tint(Theme.clay).accessibilityLabel("Server update") } else { ProgressView().controlSize(.small) }

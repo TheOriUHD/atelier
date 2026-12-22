@@ -150,7 +150,7 @@ struct PersonalApproveSignInPage: View {
             Section {
                 VStack(spacing: 14) {
                     Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(tint)
-                    Text(title).font(.system(.title3, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+                    Text(title).font(.system(.title3, weight: .medium)).multilineTextAlignment(.center)
                     Text(text).font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity).padding(.vertical, 12)
             }.personalButtonRow()

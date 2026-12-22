@@ -79,7 +79,7 @@ struct CodePlanPanel: View {
             if waiting { Text("Tap Comment under a passage to tell the assistant what should change there.").font(.footnote).foregroundStyle(Theme.inkMuted) }
             ForEach(Array(CodePlan.blocks(plan.plan).enumerated()), id: \.offset) { _, block in
                 VStack(alignment: .leading, spacing: 6) {
-                    MarkdownView(text: block, serif: false)
+                    MarkdownView(text: block)
                     if waiting {
                         Button { comment = ""; commenting = block } label: { Label("Comment", systemImage: "text.bubble").font(.footnote.weight(.medium)) }
                             .buttonStyle(.plain).foregroundStyle(Theme.clay).padding(.vertical, 2)
@@ -483,7 +483,7 @@ private struct CodeAgentView: View {
                         ForEach(Array(transcript.messages.filter { $0["role"].string == "assistant" }.enumerated()), id: \.offset) { _, message in
                             ForEach(Array(message["parts"].array.enumerated()), id: \.offset) { _, part in
                                 switch part["type"].string {
-                                case "text": MarkdownView(text: part["text"].string, serif: false)
+                                case "text": MarkdownView(text: part["text"].string)
                                 case "tool_call": CodeToolLine(call: part)
                                 default: EmptyView()
                                 }

@@ -16,7 +16,7 @@ enum PersonalDemo {
     static func json(_ text: String) -> JSON { Demo.json(text) }
 
     private static let defaultPrefs: JSON = json(#"""
-    {"appearance":{"theme":"system","chatFont":"serif","interfaceFont":"sans","textSize":"m","transcriptWidth":"medium","motion":"system"},
+    {"appearance":{"theme":"system","chatFont":"sans","interfaceFont":"sans","textSize":"m","transcriptWidth":"medium","motion":"system"},
      "code":{"font":"","syntaxTheme":{"light":"atelier-light","dark":"atelier-dark"},"transcriptView":"normal","suggestions":true,"permanentGoalMode":false,"explainChanges":false},
      "sidebar":{"status":"active","environments":["local","cloud","remote","ssh"],"groupBy":"folder","sortBy":"activity","showEmptyGroups":false},
      "remoteControl":true,"thinking":true,"language":"en","defaultMode":"chat","notifications":{"taskFinished":true,"permissionNeeded":true},"callMe":"Phil",
@@ -26,7 +26,7 @@ enum PersonalDemo {
      "shortcuts":{"search":"Mod+Shift+K","report-issue":null},"connectors":[],"dictation":{"language":"de","holdToRecord":true},"plugins":{"enabled":{}}}
     """#)
 
-    private static let blank: JSON = json(#"{"appearance":{"theme":"system","chatFont":"serif","textSize":"m","transcriptWidth":"medium","motion":"system"},"remoteControl":true,"callMe":"","notifications":{"taskFinished":true,"permissionNeeded":true},"personalization":{"instructions":"","responseStyle":"default","personality":{"selected":"atelier","customModes":[]},"atelierMd":""},"models":{},"privacy":{"historyRetentionDays":null,"temporaryChats":"private"},"memory":{"searchChats":true,"generate":true,"sensitive":false},"shortcuts":{},"dictation":{"language":"auto","holdToRecord":true}}"#)
+    private static let blank: JSON = json(#"{"appearance":{"theme":"system","chatFont":"sans","textSize":"m","transcriptWidth":"medium","motion":"system"},"remoteControl":true,"callMe":"","notifications":{"taskFinished":true,"permissionNeeded":true},"personalization":{"instructions":"","responseStyle":"default","personality":{"selected":"atelier","customModes":[]},"atelierMd":""},"models":{},"privacy":{"historyRetentionDays":null,"temporaryChats":"private"},"memory":{"searchChats":true,"generate":true,"sensitive":false},"shortcuts":{},"dictation":{"language":"auto","holdToRecord":true}}"#)
 
     private static func path(_ params: [String: JSON]) -> [String] { params["path"]?.array.map(\.string) ?? [] }
 

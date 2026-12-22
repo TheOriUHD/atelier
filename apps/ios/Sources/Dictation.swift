@@ -11,12 +11,11 @@ import SwiftUI
     private(set) var phase: Phase = .idle
     /// Everything the server has heard so far (its last words may still change).
     private(set) var heard = ""
-    /// The last couple of seconds of loudness, oldest first, each from 0 to 1: the waveform.
-    private(set) var levels: [CGFloat] = Array(repeating: 0, count: Dictation.bars)
+    /// How loud it has been: the waveform.
+    let track = VoiceTrack()
     /// Set when the server ends the dictation by itself (too long, no speech service): the box shows it and resets.
     @ObservationIgnored var onFailure: (@MainActor (String) -> Void)?
 
-    static let bars = 44
     var active: Bool { phase != .idle }
 
     @ObservationIgnored private var capture: DictationCapture?
@@ -30,7 +29,7 @@ import SwiftUI
         guard phase == .idle else { return }
         phase = .starting
         heard = ""
-        levels = Array(repeating: 0, count: Self.bars)
+        track.reset()
         do {
             guard await AVAudioApplication.requestRecordPermission() else { throw MobileError.message("Allow microphone access in iOS Settings to dictate.") }
             let started = try await rpc.call("dictation.start", ["language": .string("auto")])
@@ -41,7 +40,7 @@ import SwiftUI
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .default)
             try session.setActive(true)
-            let capture = try DictationCapture { [weak self] level in Task { @MainActor in self?.push(level) } }
+            let capture = try DictationCapture { [weak self] levels in Task { @MainActor in self?.push(levels) } }
             self.capture = capture
             let id = self.id
             sender = Task { [chunks = capture.chunks] in
@@ -108,10 +107,9 @@ import SwiftUI
         }
     }
 
-    private func push(_ level: CGFloat) {
+    private func push(_ levels: [CGFloat]) {
         guard phase == .listening else { return }
-        levels.removeFirst()
-        levels.append(level)
+        for level in levels { track.append(level) }
     }
 
     #if DEBUG
@@ -119,9 +117,10 @@ import SwiftUI
     func demo(words: String) {
         phase = .listening
         heard = words
-        levels = (0..<Self.bars).map { index in
-            let wave = abs(sin(Double(index) * 0.55)) * abs(cos(Double(index) * 0.17))
-            return index < 6 || (index > 24 && index < 31) || index > 38 ? 0 : CGFloat(0.25 + wave * 0.7)
+        track.reset()
+        for index in 0..<VoiceTrack.kept {
+            let wave = abs(sin(Double(index) * 0.35)) * abs(cos(Double(index) * 0.11))
+            track.append(index % 40 > 32 ? 0 : CGFloat(0.2 + wave * 0.7))
         }
     }
     #endif
@@ -134,12 +133,12 @@ private final class DictationCapture: @unchecked Sendable {
     private let engine: AVAudioEngine
     private let converter: AVAudioConverter
     private let target: AVAudioFormat
-    private let level: @Sendable (CGFloat) -> Void
+    private let level: @Sendable ([CGFloat]) -> Void
     private let lock = NSLock()
     private var pending = Data()
     private var stopped = false
 
-    init(level: @escaping @Sendable (CGFloat) -> Void) throws {
+    init(level: @escaping @Sendable ([CGFloat]) -> Void) throws {
         guard let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true) else { throw MobileError.message("The microphone could not start.") }
         let engine = AVAudioEngine()
         let input = engine.inputNode.outputFormat(forBus: 0)
@@ -198,35 +197,106 @@ private final class DictationCapture: @unchecked Sendable {
         }
     }
 
-    /// How loud this moment is, from 0 (quiet room) to 1 (loud speech).
-    private static func loudness(_ buffer: AVAudioPCMBuffer) -> CGFloat {
-        guard let channel = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
-        var sum: Float = 0
-        for index in 0..<Int(buffer.frameLength) { sum += channel[index] * channel[index] }
-        let rms = (sum / Float(buffer.frameLength)).squareRoot()
-        let decibels = 20 * log10(max(rms, 0.000_01))
-        let scaled = (decibels + 52) / 40
-        return CGFloat(min(max(scaled, 0), 1))
+    /// How loud it was, from 0 (quiet room) to 1 (loud speech), for each `VoiceTrack.slice` of the buffer: iOS hands over
+    /// about a tenth of a second at a time, too coarse to draw one bar from.
+    private static func loudness(_ buffer: AVAudioPCMBuffer) -> [CGFloat] {
+        let frames = Int(buffer.frameLength)
+        guard let channel = buffer.floatChannelData?[0], frames > 0 else { return [] }
+        let count = max(1, Int((Double(frames) / buffer.format.sampleRate / VoiceTrack.slice).rounded()))
+        return (0..<count).map { part in
+            let from = frames * part / count, to = max(from + 1, frames * (part + 1) / count)
+            var sum: Float = 0
+            for index in from..<min(to, frames) { sum += channel[index] * channel[index] }
+            let decibels = 20 * log10(max((sum / Float(to - from)).squareRoot(), 0.000_01))
+            return CGFloat(min(max((decibels + 52) / 40, 0), 1))
+        }
     }
 }
 
-/// The sound as it comes in: bars where there is speech, a dotted line where it is quiet. The newest is on the right.
+/// The loudness behind the waveform. The microphone hands it over in uneven lumps; `head` turns them into an even
+/// movement, a moment behind, so the bars glide instead of hopping.
+@MainActor final class VoiceTrack {
+    /// The time one bar stands for, in seconds.
+    nonisolated static let slice = 0.05
+    /// Bars kept: more than the widest box shows.
+    static let kept = 240
+    /// How many bars the drawing stays behind the microphone, to bridge the gaps between its lumps.
+    private static let behind = 3.0
+
+    private var levels: [CGFloat] = []
+    private(set) var count = 0
+    private var smooth: CGFloat = 0
+    private var head = 0.0
+    private var drawn: Date?
+
+    func reset() {
+        levels = []
+        count = 0
+        smooth = 0
+        head = 0
+        drawn = nil
+    }
+
+    /// Quick to rise with the voice, slower to fall, as an ear hears it.
+    func append(_ level: CGFloat) {
+        smooth += (level - smooth) * (level > smooth ? 0.65 : 0.3)
+        levels.append(smooth)
+        count += 1
+        if levels.count > Self.kept { levels.removeFirst(levels.count - Self.kept) }
+    }
+
+    /// The bar numbered `index` since the start; nothing before the start or after the newest.
+    func level(_ index: Int) -> CGFloat {
+        let at = index - (count - levels.count)
+        return levels.indices.contains(at) ? levels[at] : 0
+    }
+
+    /// Where the right edge stands at `now`, in bars: moves with the clock, and gently towards the sound when it drifts.
+    func head(at now: Date) -> Double {
+        let target = Double(count) - Self.behind
+        guard let before = drawn else {
+            drawn = now
+            head = target
+            return head
+        }
+        let passed = min(max(now.timeIntervalSince(before), 0), 0.25)
+        drawn = now
+        let drift = target - head
+        if abs(drift) > 20 { head = target } else { head += max(0, passed / Self.slice + drift * min(1, passed * 2)) }
+        // Never past the newest sound: it would show silence that wasn't there.
+        head = min(head, max(Double(count), head - passed / Self.slice))
+        return head
+    }
+}
+
+/// The sound as it comes in, gliding from right to left: tall where there is speech, dots where it is quiet.
 struct VoiceWave: View {
-    let levels: [CGFloat]
+    let track: VoiceTrack
+    var moving = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let pitch: CGFloat = 5
+    private static let bar: CGFloat = 3
 
     var body: some View {
-        Canvas { context, size in
-            guard !levels.isEmpty else { return }
-            let step = size.width / CGFloat(levels.count)
-            for (index, level) in levels.enumerated() {
-                let loud = level > 0.08
-                let height = loud ? max(4, level * size.height) : 3
-                let width: CGFloat = 3
-                let rect = CGRect(x: step * (CGFloat(index) + 0.5) - width / 2, y: (size.height - height) / 2, width: width, height: height)
-                context.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(loud ? Theme.ink : Theme.inkMuted.opacity(0.6)))
+        TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !moving)) { timeline in
+            Canvas { context, size in
+                let head = track.head(at: timeline.date)
+                let newest = Int(head.rounded(.down))
+                let shift = CGFloat(head - Double(newest)) * Self.pitch
+                for step in 0...Int(size.width / Self.pitch) + 1 {
+                    let x = size.width - CGFloat(step) * Self.pitch - shift
+                    guard x > 0 else { break }
+                    let level = track.level(newest - step)
+                    let height = max(Self.bar, level * size.height)
+                    // Both ends fade, so no bar pops in or out.
+                    let edge = min(1, min(x, size.width - x) / 14)
+                    let rect = CGRect(x: x - Self.bar / 2, y: (size.height - height) / 2, width: Self.bar, height: height)
+                    context.opacity = Double(max(0, edge)) * (0.35 + 0.65 * Double(min(1, level / 0.25)))
+                    context.fill(Path(roundedRect: rect, cornerRadius: Self.bar / 2), with: .color(Theme.ink))
+                }
             }
         }
-        .animation(.linear(duration: 0.08), value: levels)
         .accessibilityElement()
         .accessibilityLabel("Listening")
     }

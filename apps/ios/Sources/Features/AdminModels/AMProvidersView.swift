@@ -282,7 +282,7 @@ struct AMProviderDetail: View {
             HStack(spacing: 14) {
                 IconTile(symbol: provider.symbol, size: 46)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(provider.name).font(.system(.title3, design: .serif, weight: .medium))
+                    Text(provider.name).font(.system(.title3, weight: .medium))
                     HStack(spacing: 6) {
                         StatusBadge(text: provider.preset?.name ?? provider.typeLabel, tone: .neutral)
                         StatusBadge(text: health.label, tone: health.tone)

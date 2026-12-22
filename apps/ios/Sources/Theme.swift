@@ -57,9 +57,50 @@ private extension UIColor {
 }
 
 extension Font {
-    /// What the assistant writes, and greetings and titles: New York.
-    static func reading(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font { .system(style, design: .serif, weight: weight) }
+    /// What the assistant writes, in the person's chat font (Settings › General). The logo, greetings and page titles
+    /// are New York whatever it is, as on the computer.
+    @MainActor static func reading(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font {
+        switch ChatFont.shared.choice {
+        case .sans, .system: .system(style, weight: weight)
+        case .serif: .system(style, design: .serif, weight: weight)
+        case .dyslexic: .custom("OpenDyslexic", size: UIFont.preferredFont(forTextStyle: style.uiKit, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize * 0.94, relativeTo: style).weight(weight == .regular ? .regular : .bold)
+        }
+    }
     static func mono(_ style: Font.TextStyle = .footnote) -> Font { .system(style, design: .monospaced) }
+}
+
+private extension Font.TextStyle {
+    var uiKit: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title: .title1
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption1
+        case .caption2: .caption2
+        default: .body
+        }
+    }
+}
+
+/// The font replies are set in: the account's `appearance.chatFont`, kept on the device so the first screen has it too.
+@MainActor @Observable final class ChatFont {
+    enum Choice: String { case sans, serif, system, dyslexic }
+    static let shared = ChatFont()
+    private static let key = "chatFont"
+    private(set) var choice = Choice(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .sans
+
+    func take(_ value: String) {
+        // A name from a newer server, or none from an older one, is the default.
+        let next = Choice(rawValue: value) ?? .sans
+        guard next != choice else { return }
+        choice = next
+        UserDefaults.standard.set(next.rawValue, forKey: Self.key)
+    }
 }
 
 /// The clay rounded square with the palette mark: Atelier's icon.

@@ -370,7 +370,7 @@ struct AMModelDetail: View {
     @ViewBuilder private func content(_ item: AMModel) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.displayName).font(.system(.title3, design: .serif, weight: .medium))
+                Text(item.displayName).font(.system(.title3, weight: .medium))
                 if item.displayName != item.modelID { Text(item.modelID).font(.mono(.footnote)).foregroundStyle(Theme.inkMuted).textSelection(.enabled) }
                 Text(model.resource.value?.providerNames[item.providerID] ?? item.providerID).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 Text(item.sourceText).font(.footnote).foregroundStyle(Theme.inkMuted)

@@ -386,7 +386,7 @@ struct ChatPlanCard: View {
                 Spacer()
                 Button("Open plan") { reading = true }.font(.subheadline.weight(.medium)).tint(Theme.clay)
             }
-            ScrollView { MarkdownView(text: plan, serif: false).padding(14) }
+            ScrollView { MarkdownView(text: plan).padding(14) }
                 .frame(maxHeight: 300).background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             if !comments.isEmpty { Text("\(ChatText.plural(comments.count, "comment")) on the plan will go with your revision.").font(.footnote).foregroundStyle(Theme.inkMuted) }
             if revising {

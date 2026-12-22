@@ -211,7 +211,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(Theme.inkMuted)
-            Text(title).font(.system(.title3, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+            Text(title).font(.system(.title3, weight: .medium)).multilineTextAlignment(.center)
             if let message { Text(message).font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center) }
             if let actionTitle, let action { Button(actionTitle, action: action).buttonStyle(ClayButtonStyle()).frame(maxWidth: 260).padding(.top, 6) }
         }

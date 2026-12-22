@@ -74,7 +74,7 @@ struct ConnectorDetailView: View {
                 HStack(spacing: 12) {
                     IconTile(symbol: CustomizePreset.symbol(for: connector.preset), tint: connector.enabled ? Theme.clay : Theme.inkMuted, size: 40)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(CustomizeText.breakable(connector.name)).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(3).textSelection(.enabled)
+                        Text(CustomizeText.breakable(connector.name)).font(.system(.title3, weight: .medium)).lineLimit(3).textSelection(.enabled)
                         HStack(spacing: 6) {
                             StatusBadge(text: connector.type.label)
                             if connector.oauth { StatusBadge(text: "Signs in") }

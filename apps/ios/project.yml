@@ -25,7 +25,7 @@ targets:
   Atelier:
     type: application
     platform: iOS
-    sources: [Sources, Shared]
+    sources: [Sources, Shared, Fonts]
     dependencies:
       - target: AtelierNotifications
       - target: AtelierShare
@@ -47,6 +47,7 @@ targets:
         # Only the system's own HTTPS/TLS: no export paperwork per upload.
         ITSAppUsesNonExemptEncryption: false
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [OpenDyslexic-Regular.otf, OpenDyslexic-Italic.otf, OpenDyslexic-Bold.otf, OpenDyslexic-BoldItalic.otf]
         # The progress of a chat on the lock screen, and taking back a notification seen on another device.
         NSSupportsLiveActivities: true
         UIBackgroundModes: [remote-notification]

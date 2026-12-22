@@ -211,7 +211,7 @@ struct PersonalProviderPage: View {
                     HStack(spacing: 12) {
                         IconTile(symbol: kind == .image ? "photo" : "server.rack", size: 40)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(provider["name"].string).font(.system(.title3, design: .serif, weight: .medium)).foregroundStyle(Theme.ink)
+                            Text(provider["name"].string).font(.system(.title3, weight: .medium)).foregroundStyle(Theme.ink)
                             HStack(spacing: 6) { StatusBadge(text: PersonalProviderText.typeLabel(provider, kind: kind)); StatusBadge(text: health.label, tone: health.tone) }
                         }
                     }.padding(.vertical, 4)

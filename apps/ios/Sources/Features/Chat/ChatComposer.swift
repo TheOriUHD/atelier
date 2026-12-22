@@ -452,7 +452,7 @@ struct ChatComposer: View {
             Button { cancelDictation() } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
             }.buttonStyle(.plain).disabled(finishing).accessibilityLabel("Cancel dictation")
-            VoiceWave(levels: dictation.levels).frame(height: 36).frame(maxWidth: .infinity)
+            VoiceWave(track: dictation.track, moving: !finishing).frame(height: 36).frame(maxWidth: .infinity)
             Button { finishDictation(send: false) } label: {
                 ZStack {
                     Circle().fill(Theme.fill)

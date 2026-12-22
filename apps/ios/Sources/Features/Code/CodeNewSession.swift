@@ -152,7 +152,7 @@ struct NewCodeSessionPage: View {
                         // The mark goes first when the page is short (an iPad's keyboard in landscape).
                         if page.size.height > 520 { AtelierMark(size: 46) }
                         Text(greeting)
-                            .font(.system(size: 32, weight: .regular, design: .serif)).foregroundStyle(Theme.ink)
+                            .font(.system(size: 32, weight: .regular)).foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.center).padding(.horizontal, 24).fixedSize(horizontal: false, vertical: true)
                     }
                     .transition(.opacity)

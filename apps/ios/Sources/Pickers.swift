@@ -47,13 +47,13 @@ struct ModelPicker: View {
         Section {
             if store.isAdmin {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("No models yet").font(.system(.title3, design: .serif, weight: .medium))
+                    Text("No models yet").font(.system(.title3, weight: .medium))
                     Text("Connect a provider to start. Atelier works with Ollama, llama.cpp, Anthropic, OpenAI and compatible endpoints.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
                     Button("Add a provider") { dismiss(); openSettings(.providers) }.buttonStyle(ClayButtonStyle())
                 }.padding(.vertical, 8)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No models available").font(.system(.title3, design: .serif, weight: .medium))
+                    Text("No models available").font(.system(.title3, weight: .medium))
                     Text("Ask an admin of this server to connect a provider.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 }.padding(.vertical, 8)
             }
@@ -139,7 +139,7 @@ struct EffortPanel: View {
         let warning = ChatEffort.warning(level, model: model)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Text(ChatEffort.name(level, model: model)).font(.system(.title2, design: .serif, weight: .medium)).foregroundStyle(level == "ultracode" ? UltracodeLook.violet : Theme.ink)
+                Text(ChatEffort.name(level, model: model)).font(.system(.title2, weight: .medium)).foregroundStyle(level == "ultracode" ? UltracodeLook.violet : Theme.ink)
                     .animation(.smooth(duration: 0.25), value: level)
                 Spacer(minLength: 8)
                 if let warning {

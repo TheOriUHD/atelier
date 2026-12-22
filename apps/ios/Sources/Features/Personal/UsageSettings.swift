@@ -383,7 +383,7 @@ struct UsageSettings: View {
         return LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 14) {
             ForEach(items, id: \.0) { item in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.1).font(.system(.title3, design: .serif, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(item.1).font(.system(.title3, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                     Text(item.0).font(.footnote).foregroundStyle(Theme.inkMuted)
                 }.accessibilityElement(children: .combine)
             }

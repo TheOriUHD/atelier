@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// What the assistant writes, laid out as a page: headings, lists, quotes, code, tables, math and rules, in New York.
+/// What the assistant writes, laid out as a page: headings, lists, quotes, code, tables, math and rules, in the chat font.
 /// A half-streamed block (an open code fence, a table still being written) renders as far as it has got. Links open
 /// in the browser (only web, mail and phone links), a paragraph in a right-to-left language reads right to left, and
 /// a block can be quoted in a reply.
 struct MarkdownView: View {
     let text: String
-    var serif = true
     /// Offers "Quote in reply" on a block when set.
     var onQuote: ((String) -> Void)?
     /// The text's name for "Find in chat", which lights up its matches.
@@ -76,12 +75,12 @@ struct MarkdownView: View {
         }
     }
 
-    private var bodyFont: Font { serif ? .reading(.body) : .system(.body) }
+    private var bodyFont: Font { .reading(.body) }
     private func heading(_ level: Int) -> Font {
         switch level {
-        case 1: serif ? .reading(.title2, weight: .semibold) : .system(.title2, weight: .semibold)
-        case 2: serif ? .reading(.title3, weight: .semibold) : .system(.title3, weight: .semibold)
-        default: serif ? .reading(.headline, weight: .semibold) : .system(.headline)
+        case 1: .reading(.title2, weight: .semibold)
+        case 2: .reading(.title3, weight: .semibold)
+        default: .reading(.headline, weight: .semibold)
         }
     }
 

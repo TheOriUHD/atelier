@@ -178,7 +178,7 @@ struct PluginDetailView: View {
             SettingsPage(title: plugin.name) {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(plugin.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(3).truncationMode(.middle)
+                        Text(plugin.name).font(.system(.title3, weight: .medium)).lineLimit(3).truncationMode(.middle)
                         HStack(spacing: 6) {
                             if !plugin.version.isEmpty { StatusBadge(text: plugin.version) }
                             if plugin.fromClaudeCode { StatusBadge(text: "Claude Code") }

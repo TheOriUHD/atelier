@@ -300,7 +300,7 @@ struct AdminActivityDetail: View {
                         case .normal: StatusBadge(text: event.title, tone: .neutral)
                         }
                     }
-                    Text(event.sentence).font(.system(.title3, design: .serif, weight: .medium)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text(event.sentence).font(.system(.title3, weight: .medium)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }.padding(.vertical, 6)
             }
             Section("Details") {
@@ -325,7 +325,7 @@ struct AdminExportSheet: View {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.text").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.clay).accessibilityHidden(true)
-                    Text("Activity exported").font(.system(.title2, design: .serif, weight: .medium))
+                    Text("Activity exported").font(.system(.title2, weight: .medium))
                     Text(file.count == 1 ? "1 event is saved as a JSON file." : "\(file.count.formatted()) events are saved as a JSON file.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                     if file.truncated {

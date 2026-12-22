@@ -122,7 +122,7 @@ struct SettingsView: View {
                         Avatar(name: store.userName, size: 54)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
-                                Text(store.userName.isEmpty ? "Your account" : store.userName).font(.system(.title3, design: .serif, weight: .medium))
+                                Text(store.userName.isEmpty ? "Your account" : store.userName).font(.system(.title3, weight: .medium))
                                 if store.isAdmin { StatusBadge(text: "Admin", tone: .clay) }
                             }
                             Text(URL(string: store.address)?.host ?? store.address).font(.footnote).foregroundStyle(Theme.inkMuted)
