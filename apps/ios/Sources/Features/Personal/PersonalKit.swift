@@ -117,7 +117,7 @@ struct PersonalPage<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
-        SettingsPage(title: title) { content }.personalLook()
+        SettingsPage(title: title) { content }
     }
 }
 

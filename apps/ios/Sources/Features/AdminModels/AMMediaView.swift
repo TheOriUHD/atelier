@@ -342,7 +342,7 @@ struct AMMediaModelRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(item.displayName).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                    if item.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.warning).accessibilityLabel("Favorite") }
+                    if item.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.ink).accessibilityLabel("Favorite") }
                 }
                 if item.displayName != item.modelID { Text(item.modelID).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
                 Text(item.summary).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2)

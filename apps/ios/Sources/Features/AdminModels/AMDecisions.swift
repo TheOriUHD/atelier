@@ -405,7 +405,7 @@ private struct AMDecisionServiceRow: View {
         let preset = AMDecisionPreset.of(service)
         let models = service["models"].strings
         let key = AMForm.keyHint(service["apiKey"].stringOrNil, secrets: model.secrets)
-        let meta = [AMFormat.address(service["baseUrl"].string), models.isEmpty ? "Lists its own models" : models.joined(separator: ", "), key.map { "Key \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        let meta = [AMFormat.address(service["baseUrl"].string), models.isEmpty ? "Lists its own models" : models.joined(separator: ", "), key.map { "Key\u{00A0}\($0)" }].compactMap { $0 }.joined(separator: " · ")
         HStack(spacing: 12) {
             IconTile(symbol: preset.key == "custom" ? "server.rack" : "cloud")
             VStack(alignment: .leading, spacing: 3) {
