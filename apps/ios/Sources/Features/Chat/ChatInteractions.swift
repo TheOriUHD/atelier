@@ -192,6 +192,7 @@ struct ChatPermissionCard: View {
         case "GenerateAudio":
             let speech = input["kind"].string != "music" && input["kind"].string != "sound"
             Text(speech ? input["text"].string : input["prompt"].string).font(.subheadline).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        case "ComputerAction" where !ComputerActionWords.steps(input).isEmpty: ComputerActionSteps(input: input)
         default:
             if input != .null { DisclosureGroup { ChatCodeBox(text: input.pretty) } label: { Text("Details").font(.subheadline).foregroundStyle(Theme.inkMuted) }.tint(Theme.inkMuted) }
         }

@@ -47,7 +47,7 @@ extension ChatHub {
             list.append(ChatSlashCommand(name: "compact", detail: "Summarize the conversation so far to free up context", hint: "[focus]"))
             if session.mode == "code" || session.workspaceID != nil { list.append(ChatSlashCommand(name: "loop", detail: "Send a prompt now and again every interval while the session is idle", hint: "[interval] <prompt>")) }
         }
-        return list
+        return list + CodeGoal.commands(session)
     }
 
     /// The commands the `/` menu offers: the built-ins, then the skills and commands the server lists.
@@ -113,7 +113,7 @@ extension ChatHub {
             do { try await ChatActions.compact(store, focus: args) } catch { store.error = ChatError.text(error) }
         case "loop":
             do { hooks.notify(try await ChatActions.runLoop(store, args: args)) } catch { store.error = ChatError.text(error) }
-        default: break
+        default: return await CodeGoal.run(command.name, args: args, store: store)
         }
         return true
     }
@@ -191,7 +191,6 @@ struct ChatComposer: View {
     private var uploading: Bool { !hub.uploading.isEmpty }
     /// Something to send now, or files on their way that a message can wait for.
     private var canSend: Bool { !empty || uploading }
-    @State private var slashHeight: CGFloat = 280
     private var slashQuery: String? { ChatSlash.menuQuery(store.draft) }
     private var mention: String? { mode == "code" && session != nil ? ChatSlash.mention(in: store.draft) : nil }
     private var commandMatches: [ChatSlashCommand] {
@@ -631,32 +630,7 @@ struct ChatComposer: View {
 
     // MARK: the / menu
 
-    private var slashMenu: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(Array(commandMatches.prefix(40).enumerated()), id: \.element.id) { index, command in
-                    Button { pick(command) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: command.symbol).font(.system(size: 14)).foregroundStyle(Theme.inkSecondary).frame(width: 22)
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 6) { Text(command.kind == .prompt ? command.name : "/\(command.name)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink); if !command.hint.isEmpty { Text(command.hint).font(.footnote).foregroundStyle(Theme.inkMuted) } }
-                                if !command.detail.isEmpty { Text(command.detail).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(2).multilineTextAlignment(.leading) }
-                            }
-                            Spacer(minLength: 0)
-                        }.padding(.horizontal, 14).padding(.vertical, 9).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                    if index < min(commandMatches.count, 40) - 1 { Divider().overlay(Theme.hairline).padding(.leading, 48) }
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { slashHeight = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        // As tall as what is in it.
-        .frame(height: min(280, slashHeight))
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
-        .accessibilityLabel("Commands")
-    }
+    private var slashMenu: some View { ChatSlashMenu(commands: commandMatches, pick: pick) }
 
     private func pick(_ command: ChatSlashCommand) {
         if command.kind == .prompt { store.draft = command.text; focused = true; return }

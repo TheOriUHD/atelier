@@ -474,6 +474,8 @@ struct ChatSlashCommand: Identifiable, Equatable {
         case (_, "model"): "cpu"
         case (_, "btw"): "bubble.left.and.text.bubble.right"
         case (_, "loop"): "repeat"
+        case (_, "goal"): "target"
+        case (_, "rewind"): "clock.arrow.circlepath"
         case (.skill, _): "text.book.closed"
         default: "slash.circle"
         }

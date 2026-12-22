@@ -443,7 +443,11 @@ enum ChatReactions {
 
     static func retry(_ store: AppStore, _ messageId: String) async throws {
         let hub = ChatHub.of(store)
-        hub.retrying = messageId
+        // Asked from the person's own message, it is the reply below it that goes.
+        let messages = Branching.resolve(messages: store.transcript.messages, siblings: store.transcript.snapshot["siblings"]).messages
+        hub.retrying = messages.firstIndex { $0["id"].string == messageId }.flatMap { at in
+            messages[at]["role"].string == "user" ? messages[(at + 1)...].first?["id"].string : messageId
+        }
         do { try await store.action("chat.retry", extra: ["messageId": .string(messageId)]) } catch { hub.retrying = nil; throw error }
     }
     static func stop(_ store: AppStore) async throws { try await store.action("chat.stop") }

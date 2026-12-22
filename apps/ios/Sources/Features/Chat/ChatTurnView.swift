@@ -124,6 +124,7 @@ struct TurnView: View {
         }
         if !turn.plainText.isEmpty, turn.notice == nil { Button("Save as prompt", systemImage: "bookmark") { savingPrompt = true } }
         if mayEdit, !busy { Button("Try again", systemImage: "arrow.clockwise") { retry(turn.id) } }
+        if !busy { CodeRewindButton(store: store, messageID: turn.id) }
         if shared { reactMenu(messageID: turn.id) }
     }
 

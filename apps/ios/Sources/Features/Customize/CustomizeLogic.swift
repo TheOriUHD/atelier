@@ -399,6 +399,7 @@ struct CustomizePreset: Identifiable, Sendable {
     let name: String
     let description: String
     let symbol: String
+    /// Empty for one that needs no token.
     let tokenLabel: String
     let tokenURL: String
     let tokenHelp: String
@@ -408,6 +409,10 @@ struct CustomizePreset: Identifiable, Sendable {
     /// The hosted server to sign in to instead of pasting a token.
     let oauthURL: String?
     let note: String?
+    /// What must be set up on the computer first; shown on the form, and on its page while it fails.
+    var setup: String?
+    /// The systems the program exists for, by their `process.platform` names; nil runs anywhere.
+    var platforms: [String]?
     let build: @Sendable (_ secretRef: String, _ fields: [String: String]) -> JSON
 
     func server(secretRef: String, fields: [String: String]) -> JSON { build(secretRef, fields) }
@@ -448,7 +453,28 @@ struct CustomizePreset: Identifiable, Sendable {
                 while base.hasSuffix("/") { base.removeLast() }
                 return ["type": "http", "url": .string("\(base)/api/mcp"), "headers": ["Authorization": .string("Bearer \(ref)")]]
             }),
+        CustomizePreset(
+            id: "roblox-studio", name: "Roblox Studio", description: "Run Luau, read and edit scripts, insert assets, play-test and take screenshots in the place open in Studio.", symbol: "gamecontroller",
+            tokenLabel: "", tokenURL: "", tokenHelp: "",
+            fields: [], desktopOnly: true, oauthURL: nil, note: "Runs the MCP server that comes with Roblox Studio, on your computer.",
+            setup: "Roblox Studio must be installed and open, with Assistant › ⋯ › Manage MCP Servers › Enable Studio as MCP server turned on.",
+            platforms: ["darwin", "win32"],
+            build: { _, fields in
+                // On Windows, Studio's version folder changes with every update; the launcher it keeps finds the current one.
+                fields["platform"] == "win32"
+                    ? ["type": "stdio", "command": "${LOCALAPPDATA}\\Roblox\\mcp.bat"]
+                    : ["type": "stdio", "command": "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP"]
+            }),
     ]
+
+    var needsToken: Bool { !tokenLabel.isEmpty }
+
+    /// Why it can't be added here, in words; nil when it can. `platform` is the computer's behind this server, if it says.
+    func unavailable(runsPrograms: Bool, platform: String?) -> String? {
+        if desktopOnly, oauthURL == nil, !runsPrograms { return "Only in the desktop app: it runs a program on your computer." }
+        if let platforms, let platform, !platform.isEmpty, !platforms.contains(platform) { return "\(name) is only on macOS and Windows." }
+        return nil
+    }
 
     static func named(_ id: String?) -> CustomizePreset? { id.flatMap { id in all.first { $0.id == id } } }
     /// The tile symbol for a connector set up from `preset`; custom ones get the generic one.
@@ -634,7 +660,23 @@ enum CustomizePresetEntry {
         let id = CustomizeSecrets.id("mcp", name)
         var entry = preset.server(secretRef: CustomizeSecrets.reference(id), fields: fields.mapValues { $0.trimmingCharacters(in: .whitespaces) })
         entry = entry.setting("preset", .string(preset.id))
+        guard preset.needsToken else { return (entry, []) }
         return (entry, [CustomizeNewSecret(id: id, label: "\(preset.tokenLabel) for \(name)", kind: CustomizeSecrets.kind(for: preset.tokenLabel), value: token.trimmingCharacters(in: .whitespacesAndNewlines))])
+    }
+
+    /// What `connectors.save` takes for a person's own: the token itself (the server keeps it encrypted, for them only), or the
+    /// hosted server to sign in to.
+    static func personal(_ preset: CustomizePreset, name: String, token: String, fields: [String: String], signIn: Bool) -> [String: JSON] {
+        if signIn { return ["name": .string(name), "type": "http", "url": .string(preset.oauthURL ?? ""), "auth": "oauth", "env": [:], "headers": [:]] }
+        let server = preset.server(secretRef: token.trimmingCharacters(in: .whitespacesAndNewlines), fields: fields.mapValues { $0.trimmingCharacters(in: .whitespaces) })
+        var input: [String: JSON] = ["name": .string(name), "type": server["type"]]
+        if server["type"].string == "stdio" {
+            input["command"] = server["command"]; input["args"] = .array(server["args"].array)
+            input["env"] = server["env"] == .null ? [:] : server["env"]; input["headers"] = [:]
+        } else {
+            input["url"] = server["url"]; input["env"] = [:]; input["headers"] = server["headers"] == .null ? [:] : server["headers"]
+        }
+        return input
     }
 
     static func signIn(_ preset: CustomizePreset) -> JSON {
@@ -650,7 +692,7 @@ enum CustomizePresetEntry {
             if value.isEmpty { fieldErrors[field.id] = "Enter the \(field.label)." }
             else if field.id == "url", !CustomizeConnectorForm.urlLooksValid(value) { fieldErrors[field.id] = "Enter the address with http:// or https://, like \(field.placeholder)." }
         }
-        return (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste your \(CustomizeText.inSentence(preset.tokenLabel))." : nil, fieldErrors)
+        return (preset.needsToken && token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste your \(CustomizeText.inSentence(preset.tokenLabel))." : nil, fieldErrors)
     }
 
     /// A free name from `name`: `name`, `name-2`, `name-3` …

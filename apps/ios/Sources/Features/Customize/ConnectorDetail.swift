@@ -99,6 +99,7 @@ struct ConnectorDetailView: View {
                 if friendly != raw {
                     DisclosureGroup("Details") { Text(raw).font(.mono(.footnote)).foregroundStyle(Theme.inkSecondary).textSelection(.enabled) }.font(.subheadline)
                 }
+                if let setup = CustomizePreset.named(connector.preset)?.setup { Label(setup, systemImage: "checklist").font(.subheadline).foregroundStyle(Theme.inkSecondary) }
             } footer: { Text("Atelier tries again by itself. Test connection tries right now.") }
         }
     }
