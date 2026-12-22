@@ -76,7 +76,8 @@ struct ChatRecentArtifacts: View {
     private var offered: Bool { !ChatHub.of(store).newOptions.temporary && store.sessions.count { $0.mode == "chat" && !$0.archived } >= 5 }
 
     var body: some View {
-        Group {
+        // Not a Group: with nothing in it yet, its task would never run.
+        VStack(spacing: 0) {
             if offered, !items.isEmpty, keyboard == 0 {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {

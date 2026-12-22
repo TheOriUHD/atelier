@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 #if DEBUG
 /// Sample answers for the pages around a conversation: scheduled work, practice, the decision model.
@@ -25,10 +25,10 @@ enum ChatExtrasDemo {
 
     static func respond(_ method: String, _ params: [String: JSON]) throws -> JSON? {
         switch method {
-        case "scheduled.list": return .array(state == "scheduled-empty" ? [] : scheduled)
+        case "scheduled.list": return .array(state == "scheduled-empty" ? [] : state == "scheduled-end" ? Array(scheduled.dropFirst(3)) : scheduled)
         case "scheduled.create", "scheduled.update", "scheduled.run", "scheduled.remove", "practice.answer": return .null
         case "practice.list":
-            if state == "scheduled-empty" { return ["due": [], "total": 0, "nextAt": .null] }
+            if state.hasPrefix("scheduled-") { return ["due": [], "total": 0, "nextAt": .null] }
             return ["due": [
                 ["id": "q1", "topic": "Spanish", "question": "What does “madrugar” mean?", "options": ["To stay up late", "To get up very early", "To take a nap"], "answer": 1, "why": "From “madrugada”, the hours before dawn.", "streak": 1, "dueAt": at(-600)],
                 ["id": "q2", "topic": "Networking", "question": "Which port does HTTPS use by default?", "options": ["80", "8080", "443"], "answer": 2, "streak": 0, "dueAt": at(-600)],
@@ -55,6 +55,21 @@ enum ChatExtrasDemo {
             DecideQuestion(type: .score, instructions: "How urgent is it?", options: ["Can wait", "This week", "Today"].map { DecideOption(value: $0) }),
         ])
         Task { await model.load(store); await model.decide(store) }
+    }
+}
+
+/// `--demo extras`: the parts that sit inside other screens, on one page.
+struct ChatExtrasDemoPage: View {
+    let store: AppStore
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if store.sessions.count > 5 { ChatRecentArtifacts(store: store) }
+                ForEach(ChatExtrasDemo.scheduled.prefix(2), id: \.self) { item in ScheduledRow(store: store, item: item, card: true) { _ in }.padding(12).card(radius: 16) }
+                ChatReplyStatsCard(rows: ReplyStats([["role": "assistant", "createdAt": 1000, "usage": ["durationMs": 41000, "firstTokenMs": 1240, "input": 9000, "promptPerSecond": 2150, "output": 800, "tokensPerSecond": 38.4], "parts": [["type": "tool_call"], ["type": "tool_call"]]]]).rows).card(radius: 20)
+                if let answers = try? ChatExtrasDemo.respond("decisions.decide", [:])?["answers"].array { ForEach(answers, id: \.self) { DecideAnswerView(answer: $0) } }
+            }.padding(16)
+        }.background(Theme.background).task { try? await store.refresh() }
     }
 }
 #endif
