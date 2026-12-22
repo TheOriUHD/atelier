@@ -53,7 +53,7 @@ struct ScheduledPage: View {
             }
             if !hub.done.isEmpty { Section("Done") { ForEach(hub.done.prefix(30), id: \.idString) { row($0) } } }
         }
-        .listStyle(.insetGrouped).scrollContentBackground(.hidden)
+        .listStyle(.insetGrouped).scrollContentBackground(.hidden).listSectionSpacing(16).contentMargins(.top, 8, for: .scrollContent)
         .refreshable { await hub.load(store); await practice.load(store) }
     }
 
@@ -241,11 +241,11 @@ struct ScheduledEditor: View {
                 if form.kind != "reminder" { Section { ToggleRow(title: "Notify me", isOn: $form.notify) } }
                 if let failure { Section { Text(failure).font(.subheadline).foregroundStyle(Theme.danger) } }
             }
-            .scrollContentBackground(.hidden).background(Theme.sunken).scrollDismissesKeyboard(.interactively)
-            .navigationTitle(item == .null ? "Schedule something" : "Edit").navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden).background(Theme.sunken).scrollDismissesKeyboard(.interactively).contentMargins(.top, 12, for: .scrollContent)
+            .navigationTitle(item == .null ? "Schedule" : "Edit").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(item == .null ? "Schedule" : "Save") { save() }.disabled(!form.ready || saving) }
+                ToolbarItem(placement: .confirmationAction) { Button(item == .null ? "Add" : "Save") { save() }.disabled(!form.ready || saving) }
             }
             .animation(.snappy, value: form.repeats)
             .onAppear { if item == .null, form.title.isEmpty { naming = true } }
@@ -270,7 +270,7 @@ struct ScheduledEditor: View {
                             .frame(maxWidth: .infinity, minHeight: 44).background(on ? Theme.ink : Theme.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     }.buttonStyle(.plain).accessibilityLabel(ScheduledText.longDays[day - 1]).accessibilityAddTraits(on ? .isSelected : [])
                 }
-            }.padding(.vertical, 2)
+            }.padding(.vertical, 2).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             clock
         case .daily: clock
         }

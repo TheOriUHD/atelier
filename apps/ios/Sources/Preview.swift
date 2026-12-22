@@ -147,6 +147,7 @@ struct DemoRoot: View {
         case "home", "split", "conversation-root", "preview-list", "preview-chat": RootView(store: store)
         case "code": RootViewInCode(store: store)
         case "settings": SettingsView(store: store)
+        case "extras": ChatExtrasDemoPage(store: store)
         case "model": ConversationView(store: store).sheet(isPresented: .constant(true)) { ModelPicker(store: store) }
         case "usage": NavigationStack { ConversationView(store: store) }.sheet(isPresented: .constant(true)) { UsageView(store: store) }
         default: NavigationStack { ConversationView(store: store) }

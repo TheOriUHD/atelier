@@ -164,7 +164,8 @@ struct ScheduledCardView: View {
     private var item: JSON? { ScheduledHub.id(in: step.resultText).flatMap { id in hub.items?.first { $0["id"].string == id } } }
 
     var body: some View {
-        Group {
+        // Not a Group: with nothing in it yet, its task would never run.
+        VStack(alignment: .leading, spacing: 0) {
             if let item {
                 VStack(alignment: .leading, spacing: 10) {
                     ScheduledRow(store: store, item: item, card: true) { id in Task { await ChatNav.open(store, id) } }
@@ -222,12 +223,13 @@ struct ScheduledRow: View {
     }
 
     private func value(_ live: JSON) -> some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Text(live["value"].string).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+        let long = live["value"].string.count > 9
+        return VStack(alignment: .trailing, spacing: 4) {
+            Text(live["value"].string).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink).lineLimit(long ? 2 : 1).multilineTextAlignment(.trailing).minimumScaleFactor(0.6)
             if let points = ScheduledText.trend(live["history"].array.map { $0["value"].string }) {
                 Path { $0.addLines(points) }.stroke(Theme.inkMuted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)).frame(width: 60, height: 20).accessibilityHidden(true)
             }
-        }.frame(maxWidth: 130, alignment: .trailing).fixedSize(horizontal: true, vertical: false)
+        }.frame(width: long ? 110 : nil, alignment: .trailing).fixedSize(horizontal: true, vertical: false)
     }
 }
 
