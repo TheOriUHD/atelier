@@ -36,14 +36,27 @@ test('asks from a small box, answers in it, and opens in Atelier', async () => {
   const box = quick.getByRole('textbox', { name: 'Message' });
   await expect(box).toBeVisible({ timeout: 15_000 });
   await expect(quick.getByRole('navigation', { name: 'Sidebar' })).toHaveCount(0);
-  await expect(quick.getByText(/Esc puts this away/)).toBeVisible();
-  expect(await height(quick)).toBeLessThan(200);
+  expect(await height(quick)).toBe(100);
   if (process.env.ATELIER_SHOTS) await quick.screenshot({ path: `${process.env.ATELIER_SHOTS}/quick.png` });
   // Room for the list over the box.
   await box.pressSequentially('/');
   await expect.poll(() => height(quick)).toBeGreaterThan(400);
   await box.fill('');
-  await expect.poll(() => height(quick)).toBeLessThan(200);
+  await expect.poll(() => height(quick)).toBe(100);
+
+  // A box dragged over the screen is attached. No test run looks at the screen of the computer it runs on: a picture stands in.
+  await (await app.browserWindow(quick)).evaluate((w) => w.webContents.send('quick:shot', { png: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  await expect(quick.getByRole('button', { name: 'Open Screenshot.png' })).toBeVisible();
+  await expect.poll(() => height(quick)).toBeGreaterThan(200);
+  if (process.env.ATELIER_SHOTS) await quick.screenshot({ path: `${process.env.ATELIER_SHOTS}/quick-shot.png`, omitBackground: true });
+  await quick.getByRole('button', { name: 'Open Screenshot.png' }).hover();
+  await quick.getByRole('button', { name: 'Remove Screenshot.png' }).click();
+  await expect.poll(() => height(quick)).toBe(100);
+  // Where it goes.
+  await quick.getByRole('button', { name: 'Where it goes' }).click();
+  await expect(quick.getByRole('menuitem', { name: 'New chat' })).toBeVisible();
+  if (process.env.ATELIER_SHOTS) await quick.screenshot({ path: `${process.env.ATELIER_SHOTS}/quick-menu.png` });
+  await quick.getByRole('menuitem', { name: 'New chat' }).click();
 
   await box.fill('how far is the moon');
   await box.press('Enter');

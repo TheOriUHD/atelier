@@ -1,24 +1,35 @@
-/** The quick question's box (apps/desktop/src/quick-box.ts): one message box in a small window, which becomes the chat. */
-import { useEffect, useRef } from 'react';
+/** The quick question's bar (apps/desktop/src/quick-box.ts): one slim row floating on the screen, which becomes the chat. */
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { ChevronDown } from 'lucide-react';
+import type { SessionSummary } from '@atelier/protocol';
+import { quickFlat } from '../../app/solo.ts';
+import { BrandMark } from '../../components/brand-mark.tsx';
+import { cn, Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, toast } from '../../components/ui/index.ts';
 import { desktop } from '../../lib/platform.ts';
-import { useModels } from '../../lib/queries.ts';
+import { useModels, useSessions } from '../../lib/queries.ts';
+import { describeError, rpc } from '../../lib/rpc.ts';
 import { Composer, FileDropZone, type ComposerHandle } from './composer.tsx';
 import { useDefaultModel } from './models.ts';
 import { useStartSession } from './start-session.ts';
 import { useAttachments } from './use-attachments.ts';
 
-/** Space for the lists that open over the box ("/" and +): the window can't show anything outside itself. */
+/** Space for the lists that open over the bar ("/" and where it goes): the window can't show anything outside itself. */
 const WITH_LIST_PX = 460;
-
-/** Above and below the box. */
-const PADDING_PX = 28;
+/** The see-through room around the bar (quick-box.ts `QUICK_MARGIN`). */
+const MARGINS_PX = quickFlat ? 0 : 44;
+const RECENT = 6;
 
 export function QuickPage() {
+  const navigate = useNavigate();
   const attachments = useAttachments();
   const { sending, start } = useStartSession(attachments);
   useModels();
   const model = useDefaultModel('chat');
+  const { data: chats } = useSessions({ mode: 'chat' });
+  const recent = [...(chats ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
+  const [into, setInto] = useState<SessionSummary | null>(null);
+  const [noScreen, setNoScreen] = useState(false);
   const composer = useRef<ComposerHandle>(null);
   const page = useRef<HTMLDivElement>(null);
 
@@ -26,7 +37,7 @@ export function QuickPage() {
   useEffect(() => {
     const el = page.current;
     if (!el) return;
-    const fit = () => desktop?.quick?.resize(document.querySelector('[role="listbox"],[role="menu"]') ? WITH_LIST_PX : (el.firstElementChild as HTMLElement).offsetHeight + PADDING_PX);
+    const fit = () => desktop?.quick?.resize(document.querySelector('[role="listbox"],[role="menu"]') ? WITH_LIST_PX : (el.firstElementChild as HTMLElement).offsetHeight + MARGINS_PX);
     const sizes = new ResizeObserver(fit);
     for (const child of el.children) sizes.observe(child);
     const lists = new MutationObserver(fit);
@@ -38,10 +49,55 @@ export function QuickPage() {
     };
   }, []);
 
+  // A box dragged anywhere on the screen.
+  const { add } = attachments;
+  useEffect(
+    () =>
+      desktop?.quick?.onShot?.((shot) => {
+        if ('png' in shot) {
+          setNoScreen(false);
+          void add([new File([shot.png], 'Screenshot.png', { type: 'image/png' })]);
+          composer.current?.focus();
+        } else if (shot.problem === 'permission') setNoScreen(true);
+        else toast.error('The screenshot didn’t work. Try again.');
+      }),
+    [add],
+  );
+
+  const send = async (text: string) => {
+    if (!into) {
+      if (model && (await start({ mode: 'chat', model: model.ref }, text)) === 'updating') composer.current?.append(text);
+      return;
+    }
+    const parts = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : [])];
+    try {
+      const status = chats?.find((c) => c.id === into.id)?.status ?? into.status;
+      await rpc().call(status === 'running' || status === 'waiting' ? 'chat.queue' : 'chat.send', { sessionId: into.id, parts });
+      attachments.clear();
+      void navigate({ to: '/chat/$sessionId', params: { sessionId: into.id } });
+    } catch (error) {
+      composer.current?.append(text);
+      toast.error(describeError(error).message);
+    }
+  };
+
   return (
     <FileDropZone onFiles={(files) => void attachments.add(files)}>
-      <div ref={page} className="app-drag flex flex-1 flex-col justify-end p-4 pb-3">
-        <div className="app-no-drag">
+      <div
+        ref={page}
+        className={cn('flex flex-1 flex-col justify-end', !quickFlat && 'px-6 pt-4 pb-7')}
+        // Beside the bar is what is behind it: a click there puts it away.
+        onPointerDown={(e) => e.target === e.currentTarget && desktop?.quick?.hide()}
+      >
+        <div className="flex flex-col gap-2">
+          {noScreen && (
+            <div role="status" className="flex items-center gap-3 rounded-2xl bg-raised px-4 py-2.5 text-control text-fg-secondary shadow-popover">
+              <span className="min-w-0 flex-1">To attach screenshots, allow Atelier to record the screen.</span>
+              <button type="button" className="shrink-0 rounded-md px-2 py-1 font-medium text-fg outline-none hover:bg-fill-ghost-hover focus-ring" onClick={() => desktop?.quick?.allowScreen()}>
+                Open System Settings
+              </button>
+            </div>
+          )}
           <Composer
             ref={composer}
             variant="reply"
@@ -49,14 +105,33 @@ export function QuickPage() {
             attachments={attachments}
             model={model}
             streaming={sending}
-            placeholder="Ask anything"
-            onSubmit={(text) => {
-              if (!model) return;
-              void start({ mode: 'chat', model: model.ref }, text).then((result) => {
-                if (result === 'updating') composer.current?.append(text);
-              });
+            placeholder="What can I help you with?"
+            onSubmit={(text) => void send(text)}
+            bar={{
+              // The bar can be moved by its mark.
+              start: <span className="app-drag flex size-8 shrink-0 items-center justify-center"><BrandMark className="size-6" /></span>,
+              end: (
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <button type="button" aria-label="Where it goes" className="flex h-8 max-w-44 shrink-0 items-center gap-1 rounded-lg px-2 text-control text-fg-secondary outline-none hover:bg-fill-ghost-hover focus-ring">
+                        <span className="truncate">{into ? into.title || 'Untitled' : 'New chat'}</span>
+                        <Icon icon={ChevronDown} size="sm" className="shrink-0" />
+                      </button>
+                    }
+                  />
+                  <MenuContent side="top" align="end" className="max-w-72">
+                    <MenuItem onClick={() => setInto(null)}>New chat</MenuItem>
+                    {recent.length > 0 && <MenuSeparator />}
+                    {recent.map((chat) => (
+                      <MenuItem key={chat.id} onClick={() => setInto(chat)}>
+                        <span className="truncate">{chat.title || 'Untitled'}</span>
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+              ),
             }}
-            footerEnd={<span className="truncate px-2 text-caption text-fg-muted">{model ? `${model.displayName} · Esc puts this away` : 'Esc puts this away'}</span>}
           />
         </div>
       </div>

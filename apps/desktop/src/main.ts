@@ -4,9 +4,11 @@
  * a relay to the Atelier server (remote.ts).
  */
 import { MacSpeech } from './speech.ts';
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
 import { AppWindows } from './app-windows.ts';
-import { QUICK_SIZE, QuickBox } from './quick-box.ts';
+import { QuickBox, quickSize } from './quick-box.ts';
+import { Snip, SNIP_PAGE } from './snip.ts';
+import { roundedShape } from './computer/overlay-shape.ts';
 import { shortcutIcon, windowIconOption } from './app-icon.ts';
 import { fileExists, repairShortcuts, shortcutPaths } from './shortcuts.ts';
 import { connectIdentity } from './connect-identity.ts';
@@ -286,8 +288,51 @@ const appWindows = new AppWindows<BrowserWindow>();
 const liveWindows = new Map<string, BrowserWindow>();
 app.on('browser-window-focus', (_event, win) => appWindows.focused(win));
 const atelierWindows = () => appWindows.list();
+/** X11 may have no compositing manager, and a see-through window is black then; Wayland has one, but no windows over others. */
+const linuxSession = linuxEnvironment()?.session;
+const quickFlat = linuxSession === 'x11';
+const snip = new Snip({
+  displays: () => screen.getAllDisplays(),
+  cursor: () => screen.getCursorScreenPoint(),
+  frozen: quickFlat,
+  create: (bounds) => {
+    const win = new BrowserWindow({
+      ...bounds,
+      transparent: !quickFlat,
+      frame: false,
+      focusable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      show: false,
+      alwaysOnTop: true,
+      enableLargerThanScreen: true,
+      ...(isMac ? { type: 'panel' as const, acceptFirstMouse: true } : {}),
+      webPreferences: { preload: join(import.meta.dirname, 'snip-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    // Under the bar, and under the Dock and the menu bar: those stay in reach.
+    win.setAlwaysOnTop(true, 'floating', 1);
+    if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    win.setBounds(bounds);
+    void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SNIP_PAGE)}`);
+    return win;
+  },
+  picture: async (display) => {
+    if (isMac && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('screen'))) return null;
+    const size = { width: Math.round(display.bounds.width * display.scaleFactor), height: Math.round(display.bounds.height * display.scaleFactor) };
+    // The first time, this is what makes macOS ask.
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    if (isMac && systemPreferences.getMediaAccessStatus('screen') !== 'granted') return null;
+    const source = sources.find((s) => s.display_id === String(display.id)) ?? (sources.length === 1 ? sources[0] : undefined);
+    return source && !source.thumbnail.isEmpty() ? source.thumbnail : null;
+  },
+});
 const quick = new QuickBox({
-  create: () => createWindow('#/quick?solo=1', 'quick'),
+  create: () => createWindow(`#/quick?solo=1${quickFlat ? '&flat=1' : ''}`, 'quick'),
+  flat: quickFlat,
+  ...(quickFlat ? { shape: (win: BrowserWindow, { width, height }: Electron.Rectangle) => win.setShape(roundedShape(width, height, 16)) } : {}),
+  ...(process.env.ATELIER_HIDE_WINDOW || linuxSession === 'wayland' ? {} : { snip }),
   display: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()),
   unseen: !!process.env.ATELIER_HIDE_WINDOW,
 });
@@ -614,9 +659,14 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
     ...(live ? { width: 420, height: 300, minWidth: 240, minHeight: 170, alwaysOnTop: true, fullscreenable: false } : { width: 1440, height: 900, minWidth: 760, minHeight: 520 }),
     ...(box
       ? {
-          ...QUICK_SIZE,
+          ...quickSize(quickFlat),
           minWidth: 320,
-          minHeight: 100,
+          minHeight: 56,
+          transparent: !quickFlat,
+          // The page draws its own, around the bar.
+          hasShadow: false,
+          // Windows can't size a see-through window by its edges.
+          resizable: process.platform !== 'win32',
           frame: false,
           alwaysOnTop: true,
           skipTaskbar: true,
@@ -628,7 +678,7 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
         }
       : { titleBarStyle: 'hidden' as const }),
     show: false,
-    backgroundColor: box && nativeTheme.shouldUseDarkColors ? '#151515' : '#FCFCFB',
+    backgroundColor: box && !quickFlat ? '#00000000' : box && nativeTheme.shouldUseDarkColors ? '#151515' : '#FCFCFB',
     ...windowIconOption(),
     ...(box ? {} : isMac ? { trafficLightPosition: live ? { x: 12, y: 11 } : { x: 16, y: 18 } } : { titleBarOverlay: live ? { ...THEME_OVERLAY.light, height: 36 } : THEME_OVERLAY.light }),
     webPreferences: {
@@ -1224,6 +1274,14 @@ function registerIpc(): void {
   });
   ipcMain.on('quick:conversation', (event, on: unknown) => fromQuick(event) && quick.conversation(on === true));
   ipcMain.on('quick:hide', (event) => fromQuick(event) && quick.hide());
+  ipcMain.on('quick:allowScreen', (event) => fromQuick(event) && isMac && void shell.openExternal(PERMISSION_PANES.screenRecording));
+  ipcMain.on('snip:click', (event) => snip.owns(BrowserWindow.fromWebContents(event.sender)) && quick.hide());
+  ipcMain.on('snip:area', (event, value: unknown) => {
+    const side = z.number().min(0).max(20_000);
+    const area = z.object({ x: side, y: side, width: side, height: side }).safeParse(value);
+    const from = BrowserWindow.fromWebContents(event.sender);
+    if (area.success && snip.owns(from)) void quick.screenshot((aside) => snip.take(from, area.data, aside));
+  });
   ipcMain.on('quick:open', (event, input: unknown) => {
     const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).safeParse(input);
     if (!fromQuick(event) || !id.success) return;

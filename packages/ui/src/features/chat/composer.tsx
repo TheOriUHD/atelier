@@ -53,6 +53,8 @@ export interface ComposerProps {
   footerCenter?: ReactNode;
   footerEnd?: ReactNode;
   autoFocus?: boolean;
+  /** The quick question's one slim row, with what goes before the text and after it, and nothing under it. */
+  bar?: { start: ReactNode; end: ReactNode };
   /** The 40px one-line box of the Code and Cowork homes and Code sessions (a 48px row otherwise). */
   compact?: boolean;
   /** Overrides the default prompt ("How can I help you today?" / "Reply"). */
@@ -116,6 +118,7 @@ export function Composer({
   footerCenter,
   footerEnd,
   autoFocus,
+  bar,
   compact,
   placeholder,
   onKeyDown,
@@ -440,12 +443,13 @@ export function Composer({
       <div
         data-temporary={temporary || undefined}
         className={cn(
-          'flex flex-col overflow-hidden rounded-composer bg-raised shadow-composer transition-[box-shadow,background-color] duration-(--at-duration-base) ease-standard',
+          'flex flex-col overflow-hidden rounded-composer bg-raised transition-[box-shadow,background-color] duration-(--at-duration-base) ease-standard',
+          bar ? 'rounded-2xl shadow-[0_0_0_1px_var(--at-color-border),0_10px_24px_rgba(0,0,0,0.28)]' : 'shadow-composer',
           temporary && 'border-[1.5px] border-dashed border-line-stronger shadow-none',
         )}
       >
         {dock && <div className="max-h-[60vh] overflow-y-auto border-b border-line">{dock}</div>}
-        <div className={cn('flex flex-col', compact ? 'p-1' : 'p-2')}>
+        <div className={cn('flex flex-col', compact ? 'p-1' : bar ? 'p-3' : 'p-2')}>
         {answerWith && (
           <div className="flex px-1.5 pt-1">
             <span className="flex h-6 max-w-full items-center gap-1.5 rounded-md bg-interactive-subtle pr-0.5 pl-2 text-control-sm text-interactive-text">
@@ -475,6 +479,7 @@ export function Composer({
           </div>
         )}
         <div className="flex items-end gap-1">
+          {bar?.start}
           <div className="relative flex min-w-0 flex-1">
           {/* The command the message starts with is blue: a mirror of the text sits under the (then transparent) box. */}
           {lead && !spoken && (
@@ -583,8 +588,9 @@ export function Composer({
             )}
           />
           </div>
-          {variant === 'reply' && <SendOrStop streaming={streaming} canSend={canSend || !!builtIn} onSend={onSend} onStop={onStop} idleHint code={compact} />}
-          {variant === 'reply' && dictateButton}
+          {bar?.end}
+          {variant === 'reply' && <SendOrStop streaming={streaming} canSend={canSend || !!builtIn} onSend={onSend} onStop={onStop} idleHint={!bar} dim={!!bar} code={compact} />}
+          {variant === 'reply' && !bar && dictateButton}
         </div>
         {variant === 'new' && (
           <div className="mt-2 flex items-center gap-1">
@@ -597,7 +603,7 @@ export function Composer({
         </div>
       </div>
       {/* Narrow screens drop the centered notice; both sides shrink, their labels truncating. */}
-      <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 pt-2 max-md:flex max-md:justify-between">
+      {!bar && <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 pt-2 max-md:flex max-md:justify-between">
         <div className="flex min-w-0 items-center gap-1">
           {variant === 'reply' && attachButton}
           {footerStart}
@@ -607,7 +613,7 @@ export function Composer({
           {(dictation.phase === 'listening' || dictation.phase === 'starting') && <Waveform levels={dictation.levels} className="mr-1" />}
           {footerEnd}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -624,6 +630,7 @@ function SendOrStop({
   onSend,
   onStop,
   idleHint,
+  dim,
   code,
 }: {
   streaming: boolean;
@@ -631,6 +638,8 @@ function SendOrStop({
   onSend(): void;
   onStop?: () => void;
   idleHint?: boolean;
+  /** Shown paler while there is nothing to send, instead of not at all. */
+  dim?: boolean;
   code?: boolean | undefined;
 }) {
   if (streaming && !canSend)
@@ -669,7 +678,7 @@ function SendOrStop({
       onClick={onSend}
       className={cn(
         'flex size-8 shrink-0 items-center justify-center rounded-lg outline-none transition-opacity duration-(--at-duration-fast) focus-ring',
-        code ? 'text-fg hover:bg-fill-ghost-hover disabled:text-fg-muted' : 'bg-accent text-on-accent hover:bg-accent-hover disabled:opacity-0',
+        code ? 'text-fg hover:bg-fill-ghost-hover disabled:text-fg-muted' : 'bg-accent text-on-accent hover:bg-accent-hover', !code && (dim ? 'disabled:opacity-50' : 'disabled:opacity-0'),
       )}
     >
       <Icon icon={code ? CornerDownLeft : ArrowUp} size="sm" />

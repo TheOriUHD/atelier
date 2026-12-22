@@ -37,6 +37,10 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
+  /* The quick question's window (apps/desktop/src/quick-box.ts): only the bar is there. */
+  [data-quick='floating'] body {
+    background: transparent;
+  }
   :focus-visible {
     outline: none;
   }

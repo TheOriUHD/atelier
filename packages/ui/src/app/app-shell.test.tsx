@@ -5,7 +5,7 @@ import { requestTrust } from '../features/workspaces/trust.tsx';
 import { AppShell } from './app-shell.tsx';
 
 // The shell's own pieces are not under test here, only what it mounts for every window.
-vi.mock('@tanstack/react-router', () => ({ Outlet: () => null }));
+vi.mock('@tanstack/react-router', () => ({ Outlet: () => null, useRouterState: () => false }));
 vi.mock('../lib/appearance.ts', () => ({ useAppearance: () => {} }));
 vi.mock('../lib/narrow.ts', () => ({ useNarrow: () => false }));
 const state = vi.hoisted(() => ({

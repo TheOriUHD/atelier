@@ -12,6 +12,9 @@ export const solo = typeof window !== 'undefined' && isSoloHash(window.location.
 
 /** The small window of the quick question (apps/desktop/src/quick-box.ts), also once it shows the chat. */
 export const quickWindow = solo && window.location.hash.startsWith('#/quick');
+/** On X11 that window is cut to the bar; elsewhere it is see-through, with room for a shadow around it. */
+export const quickFlat = quickWindow && window.location.hash.includes('flat=1');
+if (quickWindow) document.documentElement.dataset.quick = quickFlat ? 'flat' : 'floating';
 
 /** A task's live view popped out: it shows one picture, and leaves notifications to the app's other windows. */
 export const liveWindow = solo && window.location.hash.startsWith('#/live/');

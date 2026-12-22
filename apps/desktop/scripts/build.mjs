@@ -15,6 +15,7 @@ await mkdir(`${root}/dist`, { recursive: true });
 await Promise.all([
   build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.mjs', format: 'esm', external: ['electron'], banner: esmBanner }),
   build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs', format: 'cjs', external: ['electron'] }),
+  build({ ...common, entryPoints: ['src/snip-preload.ts'], outfile: 'dist/snip-preload.cjs', format: 'cjs', external: ['electron'] }),
   build({ ...common, entryPoints: ['src/backend.ts'], outfile: 'dist/backend.mjs', format: 'esm', external: ['electron'], banner: esmBanner }),
   build({ ...common, entryPoints: ['src/remote.ts'], outfile: 'dist/remote.mjs', format: 'esm', external: ['electron'], banner: esmBanner }),
   // Atelier for Chrome's native messaging host, run by a browser as Atelier's executable in Node mode (browser/bridge.ts).

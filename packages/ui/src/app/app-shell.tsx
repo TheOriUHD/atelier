@@ -1,7 +1,7 @@
 import { ReportHost } from '../features/reports/report-dialog.tsx';
 import { openReporter } from '../features/reports/open-report.ts';
 import { useEffect } from 'react';
-import { Outlet } from '@tanstack/react-router';
+import { Outlet, useRouterState } from '@tanstack/react-router';
 import { useAppearance } from '../lib/appearance.ts';
 import type { ShortcutId } from '@atelier/protocol';
 import { desktop, type MenuCommand } from '../lib/platform.ts';
@@ -25,9 +25,13 @@ import { useAppBadge, useNextSession } from './attention.ts';
 import { useDraftSync } from '../lib/draft-sync.ts';
 import { rememberTab, tabOf } from './last-tab.ts';
 import { QuickWindow } from '../features/chat/quick-page.tsx';
-import { liveWindow, quickWindow, solo } from './solo.ts';
+import { liveWindow, quickFlat, quickWindow, solo } from './solo.ts';
+import { cn } from '../components/ui/index.ts';
 import { useMode, useNewChat, useNewTemporaryChat, useOpenSettings } from './navigation.ts';
 import { Sidebar, SidebarDrawer } from './sidebar.tsx';
+
+/** The quick question's chat: a card floating in its see-through window (quick-box.ts `QUICK_MARGIN`). */
+const QUICK_CHAT = 'fixed inset-x-6 top-4 bottom-7 rounded-2xl bg-bg shadow-[0_0_0_1px_var(--at-color-border),0_10px_24px_rgba(0,0,0,0.28)]';
 
 export function AppShell() {
   useLiveQueries();
@@ -47,10 +51,12 @@ export function AppShell() {
   const joinCoopOpen = useUi((s) => s.joinCoopOpen);
   const setJoinCoopOpen = useUi((s) => s.setJoinCoopOpen);
 
+  const asking = useRouterState({ select: (s) => s.location.pathname === '/quick' });
+
   // Clip, not hidden: a hidden box can still be scrolled by script, and a page in a pane calling scrollIntoView scrolled
   // the whole app up inside its window.
   return (
-    <div className="flex h-full overflow-clip bg-bg text-fg">
+    <div className={cn('flex overflow-clip text-fg', quickWindow && !quickFlat ? (asking ? 'h-full' : QUICK_CHAT) : 'h-full bg-bg')}>
       {!solo && (narrow ? <SidebarDrawer /> : !sidebarHidden && <Sidebar />)}
       <main className="relative flex min-w-0 flex-1 flex-col">
         <Outlet />

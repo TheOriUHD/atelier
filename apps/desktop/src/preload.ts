@@ -142,6 +142,12 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
     openInApp: (sessionId: string) => ipcRenderer.send('quick:open', sessionId),
     onFresh: (handler: () => void) => listen('quick:fresh', handler),
     onShown: (handler: () => void) => listen('quick:shown', handler),
+    allowScreen: () => ipcRenderer.send('quick:allowScreen'),
+    onShot: (handler: (shot: { png: Uint8Array<ArrayBuffer> } | { problem: string }) => void) => {
+      const listener = (_e: unknown, shot: { png: Uint8Array<ArrayBuffer> } | { problem: string }) => handler(shot);
+      ipcRenderer.on('quick:shot', listener);
+      return () => void ipcRenderer.off('quick:shot', listener);
+    },
   },
   openWindow: (hash: string) => ipcRenderer.invoke('window:open', hash),
   openLiveView: (sessionId: string) => ipcRenderer.invoke('window:live', sessionId),

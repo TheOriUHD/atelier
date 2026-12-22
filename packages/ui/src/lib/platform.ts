@@ -254,6 +254,10 @@ interface DesktopBridge {
     openInApp(sessionId: string): void;
     onFresh(handler: () => void): () => void;
     onShown(handler: () => void): () => void;
+    /** A box the person dragged over the screen, or why there is no picture of it. */
+    onShot(handler: (shot: { png: Uint8Array<ArrayBuffer> } | { problem: string }) => void): () => void;
+    /** macOS: where Atelier is allowed to see the screen. */
+    allowScreen(): void;
   };
   /** Another window of the app on a route ("#/code/<id>"). */
   openWindow(hash: string): Promise<boolean>;
