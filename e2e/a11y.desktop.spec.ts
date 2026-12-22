@@ -51,7 +51,7 @@ test('desktop: a Code session, its prompts and panes have no serious accessibili
     await verboseTranscript(page);
     await box.fill(call('Bash', { command: 'echo done', description: 'Say done' }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     await expect(page.getByText('Exit code 0', { exact: true })).toBeVisible();
     await check('session with tool cards');
     await page.evaluate(() => (location.hash = '#/code'));

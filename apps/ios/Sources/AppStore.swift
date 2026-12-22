@@ -180,6 +180,9 @@ import UniformTypeIdentifiers
     /// A server from before this simply does not know the call, and keeps the minute.
     private func announceLaunch() async {
         _ = try? await rpc.call("app.launch", ["install": .string(Self.installID), "launch": .string(Self.launchID)])
+        // Reminders and "tomorrow" go by the clock of the device in use. An older server does not know the call.
+        _ = try? await rpc.call("account.clock", ["timeZone": .string(TimeZone.current.identifier)])
+        await ScheduledHub.shared.load(self)
     }
 
     /// Whether the server says the conversation is not there (any more).
@@ -406,7 +409,7 @@ import UniformTypeIdentifiers
     }
     func logout() async throws {
         _ = try await rpc.call("auth.logout")
-        CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false
+        CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false; ScheduledHub.shared.clear()
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
     }
     private func receive(_ method: String, _ value: JSON) {
@@ -423,6 +426,8 @@ import UniformTypeIdentifiers
         } else if method == "sessions.changed" {
             let session = Conversation(raw: value)
             if let i = sessions.firstIndex(where: { $0.id == session.id }) { sessions[i] = session } else { sessions.insert(session, at: 0) }
+        } else if method == "scheduled.changed" {
+            Task { await ScheduledHub.shared.load(self) }
         } else if method == "sessions.removed" {
             sessions.removeAll { $0.id == value["id"].string }
             if selected == value["id"].string { newConversation() }

@@ -47,7 +47,7 @@ test('desktop Code: the agent asks to move the session to another folder and the
     // Its tools run in the new folder.
     await box.fill(call('Bash', { command: 'pwd', description: 'Where am I' }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     // Git Bash on Windows writes `C:\Users/me/x` for its working directory: either separator will do.
     const pattern = second.split(/[\\/]/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
     await expect(page.getByText(new RegExp(`^Tool result: ${pattern}`))).toBeVisible();
@@ -91,6 +91,8 @@ test('desktop Code: the person moves the session from the header, and Rewind res
     // The header's folder is a menu of the person's other folders here.
     await page.getByRole('button', { name: `Folder: ${basename(first)}` }).click();
     await page.getByRole('menuitem', { name: basename(second) }).click();
+    // It offers to take the files along; here only the session goes.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Only the session' }).click();
     await expect(page.getByText(`Moved to ${basename(second)}`)).toBeVisible();
     await expect(page.getByText(`Moved from ${basename(first)} to ${basename(second)}`)).toBeVisible();
     await expect(page.getByRole('button', { name: `Folder: ${basename(second)}` })).toBeVisible();

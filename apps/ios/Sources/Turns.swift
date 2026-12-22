@@ -29,13 +29,17 @@ enum TurnBlock: Identifiable {
     case artifact(String, ToolStep)
     /// The `inline_visual` tool: a diagram or small interactive picture inside the reply.
     case visual(String, ToolStep)
+    /// The `Show` tool: a card such as a map, a recipe or the weather.
+    case shown(String, ToolStep)
+    /// What `Schedule` just set up.
+    case scheduled(String, ToolStep)
     /// GenerateImage, GenerateVideo and GenerateAudio.
     case media(String, ToolStep)
     /// Another agent's word, or a background agent that ended: one quiet line among the steps.
     case notice(String, JSON)
     var id: String {
         switch self {
-        case .text(let id, _), .thinking(let id, _), .tools(let id, _), .file(let id, _), .failure(let id, _), .refusal(let id), .artifact(let id, _), .visual(let id, _), .media(let id, _), .notice(let id, _): id
+        case .text(let id, _), .thinking(let id, _), .tools(let id, _), .file(let id, _), .failure(let id, _), .refusal(let id), .artifact(let id, _), .visual(let id, _), .shown(let id, _), .scheduled(let id, _), .media(let id, _), .notice(let id, _): id
         }
     }
 }
@@ -70,7 +74,7 @@ struct Turn: Identifiable {
     var hasReply: Bool {
         blocks.contains {
             switch $0 {
-            case .text, .artifact, .visual, .media: true
+            case .text, .artifact, .visual, .shown, .scheduled, .media: true
             default: false
             }
         }
@@ -190,6 +194,9 @@ struct Turn: Identifiable {
                         switch part["name"].string {
                         case "artifact": blocks.append(.artifact(key, step))
                         case "inline_visual": blocks.append(.visual(key, step))
+                        // A card that didn't work out, and looking at the list, are steps like any other.
+                        case "Show" where !step.failed: blocks.append(.shown(key, step))
+                        case "Schedule" where !step.failed && part["input"]["action"].string == "create": blocks.append(.scheduled(key, step))
                         case "GenerateImage", "GenerateVideo", "GenerateAudio": blocks.append(.media(key, step))
                         default:
                             if case .tools(let first, let steps)? = blocks.last { blocks[blocks.count - 1] = .tools(first, steps + [step]) } else { blocks.append(.tools(key, [step])) }
@@ -249,6 +256,8 @@ struct ToolInfo {
         case "BashOutput", "KillBash": self.init("terminal", "Checked a command", "", .run)
         case "Grep": self.init("magnifyingglass", "Searched", input["pattern"].string, .search)
         case "Glob": self.init("folder", "Listed", input["pattern"].string, .search)
+        case "Show": self.init("rectangle.on.rectangle", "Tried to show a card", "", .other(name))
+        case "Schedule": self.init("clock", "Looked at what is scheduled", "", .other(name))
         case "WebSearch": self.init("globe", "Searched the web", input["query"].string, .web)
         case "WebFetch": self.init("arrow.down.doc", "Fetched", URL(string: input["url"].string)?.host ?? input["url"].string, .web)
         case "Agent", "Task": self.init("person.2", "Ran an agent", input["description"].string, .agent)

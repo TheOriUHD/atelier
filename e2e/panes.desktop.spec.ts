@@ -186,7 +186,7 @@ test('desktop Code panes: toggles, tiling, splitters, maximize, files from the t
     // A command started in the background and a sub-agent show under Running in Background tasks (More).
     await composer.fill(call('Bash', { command: 'echo started-in-background; sleep 60', description: 'Serve forever', run_in_background: true }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     await expect(page.getByText(/^Tool result: Started in the background/)).toBeVisible();
     await expect(page.getByRole('button', { name: '1 background command running' })).toBeVisible();
     await toggle('More').click();

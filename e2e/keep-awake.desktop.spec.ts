@@ -64,7 +64,7 @@ test('desktop: Keep computer awake holds the system awake while the session work
     // Waiting for the person's answer counts as working.
     await composer.fill(call('Bash', { command: 'sleep 20', description: 'Wait a while' }));
     await sendWhenIdle(page);
-    const ask = page.getByRole('region', { name: /Allow Atelier to run/ });
+    const ask = page.getByRole('region', { name: /^Allow Atelier to / });
     await expect(ask).toBeVisible();
     await expect.poll(() => holds(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
     // Windows: "execution required" alone lets a Modern Standby PC sleep; the system request is the one that counts.

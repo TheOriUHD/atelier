@@ -26,6 +26,39 @@ import SwiftUI
         XCTAssertEqual(ChatPermissionCard.title(json(#"{"toolName":"ComputerAction","input":{}}"#)), "Allow Atelier to use your computer?")
     }
 
+    // MARK: cards
+
+    func testATripKeepsItsTimesAndMakesACalendar() {
+        let stops = json(#"[{"name":"Museum, old","time":"09:00","lat":52.5,"lon":13.4},{"name":"Lunch","time":"10:30","lat":52.5,"lon":13.4},{"name":"Park","lat":52.5,"lon":13.4}]"#).array
+        XCTAssertEqual(TripPlan.move(stops, from: 2, to: 0).map { $0["time"].string + $0["name"].string }, ["09:00Park", "10:30Museum, old", "Lunch"])
+        XCTAssertEqual(TripPlan.move(stops, from: 0, to: 3), stops)
+        let file = TripPlan.calendar(title: "Berlin", days: [json(#"{"date":"2026-12-24"}"#)].map { day in guard case .object(var o) = day else { return day }; o["stops"] = .array(stops); return .object(o) })
+        XCTAssertTrue(file.contains("DTSTART:20261224T090000\r\nDTEND:20261224T103000"))
+        XCTAssertTrue(file.contains("DTSTART:20261224T103000\r\nDTEND:20261224T123000"))
+        XCTAssertTrue(file.contains("SUMMARY:Museum\\, old"))
+        XCTAssertTrue(file.contains("DTSTART;VALUE=DATE:20261224"))
+    }
+
+    func testAmountsClocksAndSpots() {
+        XCTAssertEqual([CardText.amount(1.5, unit: ""), CardText.amount(2.0 / 3, unit: "cup"), CardText.amount(333, unit: "g"), CardText.amount(0.75, unit: "kg"), CardText.amount(1.98, unit: "")], ["1½", "⅔", "335", "0.75", "2"])
+        XCTAssertEqual([CardText.clock(65), CardText.clock(3725)], ["1:05", "1:02:05"])
+        XCTAssertEqual(CardTimers.place([20, 10], 24.5).index, 1)
+        XCTAssertEqual(CardTimers.place([20, 10], 24.5).left, 6)
+        XCTAssertEqual(CardTimers.place([20, 10], 30).index, 2)
+        XCTAssertEqual(ChatQuestionCard.places([CGPoint(x: 40.4, y: 20)]), "40% from the left, 20% from the top")
+        XCTAssertEqual(ChatQuestionCard.places([CGPoint(x: 1, y: 2), CGPoint(x: 3, y: 4)]), "spot 1: 1% from the left, 2% from the top; spot 2: 3% from the left, 4% from the top")
+    }
+
+    func testScheduledItems() {
+        XCTAssertEqual(ScheduledHub.id(in: "Scheduled: abc-1 · reminder \"Dentist\" · once"), "abc-1")
+        XCTAssertNil(ScheduledHub.id(in: "Nothing is scheduled."))
+        XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"weekly","days":[1,2,3,4,5],"time":"07:00"}}"#)), "Weekdays at 07:00")
+        XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"interval","minutes":120}}"#)), "Every 2 hours")
+        let now = Date(timeIntervalSince1970: 1000)
+        let items = [#"{"id":"a","kind":"reminder","status":"active","notify":true,"nextAt":3000000}"#, #"{"id":"b","kind":"reminder","status":"active","notify":true,"nextAt":2000000}"#, #"{"id":"past","kind":"reminder","status":"active","notify":true,"nextAt":900000}"#, #"{"id":"task","kind":"task","status":"active","notify":true,"nextAt":3000000}"#, #"{"id":"off","kind":"reminder","status":"paused","notify":true,"nextAt":3000000}"#].map(json)
+        XCTAssertEqual(PhoneNotices.upcoming(items, now: now).map { $0["id"].string }, ["b", "a"])
+    }
+
     // MARK: branches
 
     func testRetryReplacesTheOldBranchAndMakesVersions() {
@@ -358,7 +391,7 @@ import SwiftUI
 
     func testAPermissionTitleSaysWhatIsAsked() {
         func title(_ payload: String) -> String { ChatPermissionCard.title(json(payload)) }
-        XCTAssertEqual(title(#"{"toolName":"Bash","input":{"description":"Run the tests"}}"#), "Allow Atelier to run Run the tests?")
+        XCTAssertEqual(title(#"{"toolName":"Bash","input":{"description":"Run the tests"}}"#), "Allow Atelier to run the tests?")
         XCTAssertEqual(title(#"{"toolName":"Bash","input":{"description":"Run the tests"},"agent":"Check"}"#), "Allow sub-agent \"Check\" to run this command?")
         XCTAssertEqual(title(#"{"toolName":"Edit","input":{"file_path":"/repo/a.swift"}}"#), "Allow Atelier to edit a.swift?")
         XCTAssertEqual(title(#"{"toolName":"GenerateImage","input":{"count":3}}"#), "Allow Atelier to make 3 images?")

@@ -1,5 +1,5 @@
 import { readFile, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { chatInFolder, launchDesktop, setUpLocal } from './desktop-app.ts';
 import { call, tempConfigDir, tempRepo } from './fixtures.ts';
@@ -48,24 +48,19 @@ test('desktop: a chat working in a folder shows its steps, comes back live after
     await expect(progress.getByRole('listitem')).toHaveText(['Read the notes', 'Writing the report']);
     await expect(progress.getByRole('heading')).toHaveText('Progress1 of 2');
 
-    // The command is approved; reloading the window while the task waits on the next card comes back to it live.
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
-    await expect(page.getByRole('region', { name: 'Write report.md?' })).toBeVisible({ timeout: 30_000 });
+    // The command is approved; reloading the window while it runs comes back to the task live.
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     await page.reload();
     await expect(progress.getByRole('listitem')).toHaveText(['Read the notes', 'Writing the report']);
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
 
-    // Both files are approved, then the steps are all done.
-    await page.getByRole('region', { name: 'Write report.md?' }).getByRole('button', { name: 'Allow once' }).click();
-    await page.getByRole('region', { name: 'Write memo.docx?' }).getByRole('button', { name: 'Allow once' }).click();
-    await expect(progress.getByRole('heading')).toHaveText('Progress2 of 2');
+    // A chat runs in Auto mode: files in its folder are written without a card.
     await expect(page.getByText(/^Tool result:/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
     expect(await readFile(join(folder, 'report.md'), 'utf8')).toContain('Revenue grew');
 
-    // The files show beside the steps and, as cards, at the end of the finished task.
-    const where = `in ${basename(folder)}`;
-    await expect(panel.getByRole('region', { name: 'Output files' }).getByRole('button')).toHaveText([`report.md${where}`, `memo.docx${where}`]);
+    // The steps go when the work ends; the files stay as cards at the end of the reply.
+    await expect(panel).toHaveCount(0);
     const cards = page.getByRole('region', { name: 'Files from this task' }).getByRole('button');
     await expect(cards).toHaveText([/^report\.md.*Open$/, /^memo\.docx.*Show in (Finder|folder)$/]);
 

@@ -33,9 +33,9 @@ test('in a browser, a Deny with a reason goes through the server to the model', 
 
   await page.goto('/#/');
   const box = page.getByRole('textbox', { name: 'Message', exact: true });
-  await box.fill(call('mcp__cardmock__echo', { text: 'hello' }));
+  await box.fill(call('mcp__cardmock__ask', {}));
   await box.press('Enter');
-  const card = page.getByRole('region', { name: 'Allow Atelier to use mcp__cardmock__echo?' });
+  const card = page.getByRole('region', { name: 'Allow Atelier to use mcp__cardmock__ask?' });
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: 'Deny with reason…' }).click();
   const reason = card.getByRole('textbox', { name: 'Why not' });

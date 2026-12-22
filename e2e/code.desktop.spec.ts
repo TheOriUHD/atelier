@@ -45,7 +45,7 @@ test('desktop Code: a folder, approvals, live command output, a question, plan a
     await verboseTranscript(page);
     await box.fill(call('Bash', { command: 'echo tick-1; sleep 3; echo tick-2', description: 'Count with a pause' }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     const output = page.getByRole('group', { name: 'Command' }).getByLabel('Output');
     await expect(output).toHaveText('tick-1');
     await expect(output).toHaveText(/tick-1\s+tick-2/);
@@ -158,7 +158,7 @@ test('desktop Code: with no folder each session works in a new scratch folder of
     const box = page.getByRole('textbox', { name: 'Message', exact: true });
     await box.fill(call('Bash', { command: 'pwd; ls -A | wc -l; echo hello > note.txt', description: 'Look around' }));
     await box.press('Enter');
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     await expect(page.getByText(/^Tool result: (\/|[A-Za-z]:).*scratch-/)).toBeVisible();
     await verboseTranscript(page);
     const scratch = await realpath(join(configDir, 'data', 'scratch-workspaces'));
@@ -179,7 +179,7 @@ test('desktop Code: with no folder each session works in a new scratch folder of
     await expect(page.getByRole('button', { name: 'No folder', exact: true })).toBeVisible();
     await box.fill(call('Bash', { command: 'pwd', description: 'Where am I' }));
     await box.press('Enter');
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     await expect(page.getByText(/^Tool result: (\/|[A-Za-z]:).*scratch-/)).toBeVisible();
     const folders = await readdir(join(scratch, user!));
     expect(folders).toHaveLength(2);
@@ -193,7 +193,7 @@ test('desktop Code: with no folder each session works in a new scratch folder of
     await expect(page.getByRole('button', { name: 'No folder', exact: true })).toBeVisible();
     await box.fill(call('Bash', { command: 'pwd', description: 'Still here?' }));
     await box.press('Enter');
-    await page.getByRole('region', { name: /Allow Atelier to run/ }).getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole('region', { name: /^Allow Atelier to / }).getByRole('button', { name: 'Allow once' }).click();
     await verboseTranscript(page);
     await expect(page.getByRole('group', { name: 'Command' }).getByLabel('Output')).toHaveText(
       new RegExp(`^${join(scratch, user!, second).split(/[\\/]/).map(escapeRegExp).join('[\\\\/]')}$`),

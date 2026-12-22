@@ -152,6 +152,8 @@ struct TurnView: View {
         case .artifact(_, let step):
             ArtifactCard(step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: hub.toolInputs.first { $0.key.hasPrefix(turn.messageIDs.last ?? "") }?.value) { onOpenArtifact?($0) }
         case .visual(_, let step): ChatInlineVisual(step: step, running: running && !step.finished)
+        case .shown(_, let step): ShownCardView(step: step, running: running) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
+        case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)
         case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !busy ? { areaItem = $0 } : nil)
         case .notice(_, let notice): NoticeLine(notice: notice)
         }

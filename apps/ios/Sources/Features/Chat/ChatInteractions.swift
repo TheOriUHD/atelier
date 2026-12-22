@@ -110,7 +110,10 @@ struct ChatPermissionCard: View {
         switch payload["toolName"].string {
         case "Bash":
             let what = input["description"].string.trimmingCharacters(in: .whitespaces)
-            return "Allow \(who) to run \(!what.isEmpty && payload["agent"].string.isEmpty ? what : "this command")?"
+            if what.isEmpty || !payload["agent"].string.isEmpty { return "Allow \(who) to run this command?" }
+            // Written as "Switch the Deck to Gaming Mode": it reads on from "to". Anything else is what is run.
+            let action = what.range(of: "^[A-Z][a-z]+ ", options: .regularExpression) != nil ? what.prefix(1).lowercased() + what.dropFirst() : "run \(what)"
+            return "Allow \(who) to \(action.trimmingCharacters(in: CharacterSet(charactersIn: ".?!")))?"
         case "Edit": return "Allow \(who) to edit \(path())?"
         case "Write": return "Allow \(who) to write \(path())?"
         case "GenerateImage": return "Allow \(who) to make \(input["count"].int > 1 ? "\(input["count"].int) images" : "an image")?"
@@ -259,13 +262,19 @@ struct ChatQuestionCard: View {
     let respond: (JSON) -> Void
     @State private var picked: [Int: Set<String>] = [:]
     @State private var other: [Int: String] = [:]
+    /// Where they pointed in a question's picture, in percent.
+    @State private var spots: [Int: [CGPoint]] = [:]
     private var questions: [JSON] { payload["questions"].array }
 
     private func answer(_ index: Int) -> String {
         let question = questions[index]
         let chosen = question["options"].array.map { $0["label"].string }.filter { picked[index]?.contains($0) == true }
         let own = (other[index] ?? "").trimmingCharacters(in: .whitespaces)
-        return (chosen + (own.isEmpty ? [] : [own])).joined(separator: ", ")
+        let pointed = Self.places(spots[index] ?? [])
+        return (chosen + (pointed.isEmpty ? [] : [pointed]) + (own.isEmpty ? [] : [own])).joined(separator: ", ")
+    }
+    static func places(_ spots: [CGPoint]) -> String {
+        spots.enumerated().map { (spots.count > 1 ? "spot \($0 + 1): " : "") + "\(Int($1.x.rounded()))% from the left, \(Int($1.y.rounded()))% from the top" }.joined(separator: "; ")
     }
     private var complete: Bool { questions.indices.allSatisfy { !answer($0).isEmpty } }
 
@@ -277,6 +286,7 @@ struct ChatQuestionCard: View {
                     if !question["header"].string.isEmpty { StatusBadge(text: question["header"].string, tone: .neutral) }
                     Text(question["question"].string).font(.reading(.body, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                     let multi = question["multiSelect"].bool
+                    if question["mark"] != .null { PointAtPicture(picture: question["mark"], spots: Binding(get: { spots[index] ?? [] }, set: { spots[index] = $0 })) }
                     ForEach(question["options"].array, id: \.self) { option in
                         let label = option["label"].string
                         let selected = picked[index]?.contains(label) == true
@@ -287,6 +297,7 @@ struct ChatQuestionCard: View {
                             HStack(alignment: .top, spacing: 12) {
                                 Image(systemName: multi ? (selected ? "checkmark.square.fill" : "square") : (selected ? "largecircle.fill.circle" : "circle")).foregroundStyle(selected ? Theme.clay : Theme.inkMuted).font(.system(size: 18))
                                 VStack(alignment: .leading, spacing: 2) {
+                                    if option["look"] != .null { OptionLook(look: option["look"]) }
                                     Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                                     if !option["description"].string.isEmpty { Text(option["description"].string).font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.leading) }
                                 }
@@ -309,6 +320,43 @@ struct ChatQuestionCard: View {
                     respond(.object(["answers": .object(answers)]))
                 }.buttonStyle(ClayButtonStyle(busy: sending)).disabled(!complete || sending)
             }
+        }
+    }
+}
+
+/// What an option looks like. A drawing goes into a page of its own that may load and run nothing.
+private struct OptionLook: View {
+    let look: JSON
+    var body: some View {
+        Group {
+            if look["picture"] != .null { BlobImage(blob: look["picture"]["blob"].string, mime: look["picture"]["mime"].string, maxHeight: 180, maxWidth: 280, corner: 0) }
+            else if !look["svg"].string.isEmpty { IsolatedHTML(content: "<style>html,body{margin:0;height:100%;background:#fff}svg{width:100%;height:100%;display:block}</style>\(look["svg"].string)", scripts: false).frame(height: 130).allowsHitTesting(false) }
+            else { HStack(spacing: 0) { ForEach(Array(look["colors"].array.enumerated()), id: \.offset) { _, color in Color(hex: UInt32(color.string.dropFirst(), radix: 16) ?? 0) } }.frame(height: 56) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).padding(.bottom, 6).accessibilityHidden(true)
+    }
+}
+
+/// A picture to point at: a tap puts a numbered pin, a tap on a pin takes it away.
+private struct PointAtPicture: View {
+    let picture: JSON
+    @Binding var spots: [CGPoint]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            BlobImage(blob: picture["blob"].string, mime: picture["mime"].string, maxHeight: 300, corner: 12)
+                .overlay {
+                    GeometryReader { room in
+                        Color.clear.contentShape(Rectangle()).onTapGesture { place in
+                            guard spots.count < 9 else { return }
+                            spots.append(CGPoint(x: place.x / room.size.width * 100, y: place.y / room.size.height * 100))
+                        }
+                        ForEach(spots.indices, id: \.self) { index in
+                            Button { spots.remove(at: index) } label: { MarkNumber(number: index + 1).frame(width: 40, height: 40).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Remove pin \(index + 1)")
+                                .position(x: spots[index].x / 100 * room.size.width, y: spots[index].y / 100 * room.size.height)
+                        }
+                    }
+                }
+            Text(spots.isEmpty ? "Tap the spot you mean, or describe it below." : "Tap a pin to take it away.").font(.footnote).foregroundStyle(Theme.inkMuted)
         }
     }
 }
