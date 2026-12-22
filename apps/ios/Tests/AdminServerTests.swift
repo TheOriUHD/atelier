@@ -274,7 +274,7 @@ import XCTest
 
         let upToDate = AdminServerUpdate(json(#"{"version":"0.11.0","latest":{"version":"0.11.0","checkedAt":1794908959913},"latestError":null,"install":"updater","image":null,"updaterError":null,"job":null}"#))!
         XCTAssertNil(upToDate.newerVersion)
-        XCTAssertTrue(upToDate.versionDetail.hasPrefix("Up to date. Checked "))
+        XCTAssertTrue(upToDate.versionDetail.hasPrefix("Up to date: 0.11.0 is the newest release. Checked "))
         XCTAssertNil(upToDate.updateDetail)
 
         let unknown = AdminServerUpdate(json(#"{"version":"0.11.0","latest":null,"latestError":"Could not reach the feed.","install":"updater","image":null,"updaterError":null,"job":null}"#))!
