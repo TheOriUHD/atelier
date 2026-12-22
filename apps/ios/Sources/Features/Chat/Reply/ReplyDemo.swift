@@ -16,16 +16,33 @@ enum ReplyDemo {
         switch name {
         case "reply-math": return assistant([text(math)])
         case "reply-diagram": return assistant([text(diagram)])
+        case "reply-files":
+            return assistant([text("The report is ready, with the numbers beside it."), ["type": "tool_call", "id": "f1", "name": "Write", "input": ["file_path": "/home/me/projects/app/reports/README.md"]], ["type": "tool_call", "id": "f2", "name": "SaveImage", "input": ["file_path": "/home/me/projects/app/chart.png"]]])
+                + [.obj(["id": "t1", "sessionId": "c1", "parentId": "a1", "role": "tool", "parts": [["type": "tool_result", "callId": "f1", "isError": false, "content": []], ["type": "tool_result", "callId": "f2", "isError": false, "content": []]], "createdAt": 1]),
+                   .obj(["id": "a2", "sessionId": "c1", "parentId": "t1", "role": "assistant", "parts": [text("Open it and tell me what to change. The code that draws the chart is in [draw.py](scripts/draw.py).")], "model": "anthropic/opus", "stopReason": "end", "createdAt": 2])]
+        case "reply-quiz", "reply-listen":
+            let quiz = name == "reply-quiz"
+            if quiz { MainActor.assumeIsolated { CardMemory.shared.picks["q1"] = [0, 1]; CardMemory.shared.numbers["q1:at"] = 2 } }
+            let shown: [JSON] = quiz ? [Demo.json(#"{"kind":"quiz","title":"Capitals","questions":[{"question":"Capital of Latvia?","options":["Riga","Vilnius","Tallinn"],"answer":0},{"question":"Capital of Australia?","options":["Canberra","Sydney"],"answer":0,"why":"Sydney is larger."}]}"#), Demo.json(#"{"kind":"quiz","questions":[{"question":"Which planet is the largest?","options":["Saturn","Jupiter"],"answer":1,"hint":"It has a red spot."}]}"#)]
+                : [Demo.json(#"{"kind":"listen","title":"Why the sky is blue","chapters":[{"name":"Sunlight","text":"Sunlight looks white. It is made of every colour."},{"name":"The air","text":"Air scatters blue light most."}]}"#)]
+            return assistant(shown.indices.map { ["type": "tool_call", "id": .string("q\($0 + 1)"), "name": "Show", "input": ["kind": "quiz"]] })
+                + [.obj(["id": "t1", "sessionId": "c1", "parentId": "a1", "role": "tool", "parts": .array(shown.indices.map { ["type": "tool_result", "callId": .string("q\($0 + 1)"), "isError": false, "shown": shown[$0], "content": []] }), "createdAt": 1])]
         case "reply-text": return assistant([text(words)])
         case "reply-visual":
             return assistant([text("Here is how compound interest grows. Drag the slider."), ["type": "tool_call", "id": "v1", "name": "inline_visual", "input": ["title": "Compound interest", "html": .string(visual)]]])
                 + [.obj(["id": "t1", "sessionId": "c1", "parentId": "a1", "role": "tool", "parts": [["type": "tool_result", "callId": "v1", "content": [["type": "text", "text": "Shown."]], "isError": false]], "createdAt": 1]),
                    .obj(["id": "a2", "sessionId": "c1", "parentId": "t1", "role": "assistant", "parts": [text("At 7% the money doubles in about ten years.")], "model": "anthropic/opus", "stopReason": "end", "createdAt": 2])]
         default:
+            // The pictures came up earlier; the reply is about them.
             let picture = { (blob: String) -> JSON in ["type": "image", "blob": .string(blob), "mime": "image/png"] }
-            var all = assistant([text(pictures)])
-            all[0] = .obj(["id": "u1", "sessionId": "c1", "parentId": .null, "role": "user", "parts": [picture(ChatDemo.blobA), picture(ChatDemo.blobB), picture(ChatDemo.blobC), text("Which of these should be the cover?")], "createdAt": 1])
-            return all
+            let searched = "1. What makes a cover work\nhttps://example.com/covers\n   Published: Dec 2, 2026\n   Covers with one clear subject were opened a third more often than busy ones.\n\n2. Colour in lists\nhttps://design.example.org/colour\n   Warm colours stand out."
+            let before: [JSON] = [
+                .obj(["id": "u0", "sessionId": "c1", "parentId": .null, "role": "user", "parts": [picture(ChatDemo.blobA), picture(ChatDemo.blobB), picture(ChatDemo.blobC), text("Look for what makes a good cover.")], "createdAt": 1]),
+                .obj(["id": "a0", "sessionId": "c1", "parentId": "u0", "role": "assistant", "parts": [["type": "tool_call", "id": "w1", "name": "WebSearch", "input": ["query": "good covers"]]], "model": "anthropic/opus", "createdAt": 2]),
+                .obj(["id": "t0", "sessionId": "c1", "parentId": "a0", "role": "tool", "parts": [["type": "tool_result", "callId": "w1", "isError": false, "content": [text(searched)]]], "createdAt": 3]),
+                .obj(["id": "a00", "sessionId": "c1", "parentId": "t0", "role": "assistant", "parts": [text("One clear subject.")], "model": "anthropic/opus", "stopReason": "end", "createdAt": 4]),
+            ]
+            return before + assistant([text(name == "reply-sources" ? sources : pictures)])
         }
     }
 
@@ -49,7 +66,10 @@ enum ReplyDemo {
 
     ![The coast](atelier-image:img_b2b2b2b2) ![The hills](atelier-image:img_c3c3c3c3)
 
-    Covers with one clear subject are clicked more often [example.com](https://example.com/covers), and warm colours stand out in a list [design.example.org](https://design.example.org/colour). The full study is on [the publisher's page](https://example.com/study).
+    """
+
+    private static let sources = """
+    Covers with one clear subject are opened more often [example.com](https://example.com/covers), and warm colours stand out in a list [design.example.org](https://design.example.org/colour). The full study is on [the publisher's page](https://example.com/study).
 
     ```draft
     Hi Anna,

@@ -117,6 +117,9 @@ struct ReplyFileCards: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(files.suffix(12)) { file in ReplyFileCard(store: store, workspace: workspace, file: file) }
                 }
+                #if DEBUG
+                .task { if let path = Launch.value("--file") { try? await Task.sleep(for: .seconds(1)); ReplyFiles.open(path, store: store, workspace: workspace) } }
+                #endif
             }
         }
     }

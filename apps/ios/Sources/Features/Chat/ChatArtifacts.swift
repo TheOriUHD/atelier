@@ -288,6 +288,9 @@ struct ArtifactsPage: View {
             }
         }
         .background(Theme.sunken)
+        #if DEBUG
+        .task { if let id = Launch.value("--artifact") { open(["id": .string(id)]) } }
+        #endif
         .navigationTitle("Artifacts").navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Search artifacts")
         .safeAreaInset(edge: .top, spacing: 0) { types }

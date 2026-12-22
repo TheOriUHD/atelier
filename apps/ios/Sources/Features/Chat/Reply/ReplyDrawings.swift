@@ -96,6 +96,9 @@ struct ReplyDrawing {
         row.append(mark, body); stage.append(row);
         return { row, mark, error };
       });
+      // The fonts are in the style sheet itself; a formula measured before they are there is cut off.
+      stage.getBoundingClientRect();
+      await Promise.all([...document.fonts].map((font) => font.load().catch(() => {})));
       await document.fonts.ready;
       let top = 0;
       return rows.map(({ row, mark, error }) => {
@@ -138,6 +141,7 @@ struct ReplyDrawing {
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.scrollView.hideEdges()
         view.isUserInteractionEnabled = false
         view.accessibilityElementsHidden = true
     }
@@ -170,6 +174,8 @@ struct ReplyDrawing {
         let config = WKSnapshotConfiguration()
         config.rect = rect
         config.afterScreenUpdates = true
+        // A page that has just grown is painted a frame later.
+        _ = try? await call("await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 150); })", [:])
         if scale > 0 { config.snapshotWidth = NSNumber(value: Double(rect.width * scale / max(1, view.traitCollection.displayScale))) }
         return try? await view.takeSnapshot(configuration: config)
     }
@@ -211,8 +217,10 @@ struct ReplyDrawing {
             guard let picture = await snapshot(CGRect(origin: .zero, size: size), scale: scale) else { return .failed("The picture could not be taken.") }
             return .drawn(ReplyDrawing(size: size, depth: 0, shape: false, picture: picture))
         } catch {
+            // Mermaid's own words go on with the lines around the mistake; the first says where it is.
             let said = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
-            return .failed(said.replacingOccurrences(of: "Error: ", with: ""))
+            let first = said.replacingOccurrences(of: "Error: ", with: "").split(separator: "\n").first.map(String.init) ?? said
+            return .failed(first.hasSuffix(":") ? first.dropLast() + "." : first)
         }
     }
 

@@ -96,6 +96,7 @@ struct WebSandbox: UIViewRepresentable {
         view.scrollView.isScrollEnabled = scrolls
         view.scrollView.bounces = scrolls
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.scrollView.hideEdges()
         view.allowsLinkPreview = false
         let touch = UILongPressGestureRecognizer(target: handler, action: #selector(Coordinator.touched))
         touch.minimumPressDuration = 0
@@ -215,6 +216,11 @@ struct WebSandbox: UIViewRepresentable {
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { ready = false; sent = nil; webView.reload() }
     }
+}
+
+extension UIScrollView {
+    /// No blur or shade where the content passes under a bar: it would end up in the pictures taken of a page.
+    func hideEdges() { for edge in [topEdgeEffect, bottomEdgeEffect, leftEdgeEffect, rightEdgeEffect] { edge.isHidden = true } }
 }
 
 // MARK: - Pictures inside a page

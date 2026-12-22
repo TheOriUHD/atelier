@@ -95,6 +95,7 @@ struct ArtifactView: View {
                     }
                     .id("\(kind)|\(current)|\(attempt)")
                     .opacity(drawn ? 1 : 0)
+                    .ignoresSafeArea(edges: .bottom)
                     .accessibilityLabel(title)
                 }
                 if !drawn { ProgressView().controlSize(.large).tint(kind == "html" ? .gray : nil).frame(maxWidth: .infinity, maxHeight: .infinity) }

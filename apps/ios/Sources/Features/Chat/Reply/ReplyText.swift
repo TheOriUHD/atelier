@@ -37,6 +37,9 @@ struct ReplyText: View {
             .alignmentGuide(.firstTextBaseline) { _ in resolved.ascender }
             .popover(item: $chip, attachmentAnchor: .rect(.rect(chip?.place ?? .zero))) { ReplySourceCard(page: $0.page, label: $0.label) { openURL($0) }.presentationCompactAdaptation(.popover) }
             .accessibilityAddTraits(isHeading ? .isHeader : [])
+            #if DEBUG
+            .task { if Launch.value("--sub") == "source", source.contains("/covers"), let page = context?.sources.page("https://example.com/covers") { try? await Task.sleep(for: .seconds(1)); chip = ReplyChip(page: page, label: "example.com", place: CGRect(x: 60, y: 60, width: 80, height: 20)) } }
+            #endif
     }
 
     private var isHeading: Bool { if case .heading = role { true } else { false } }

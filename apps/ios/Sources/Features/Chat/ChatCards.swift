@@ -245,7 +245,10 @@ private struct ProductsCard: View {
                 .overlay(alignment: .topLeading) { badge(item).padding(7) }
                 .contentShape(Rectangle()).onTapGesture { if item["photo"] != .null { open = FullPhoto(photo: item["photo"]) } }
                 .accessibilityElement(children: .ignore).accessibilityLabel("Photo of \(item["name"].string)").accessibilityAddTraits(.isButton).accessibilityHidden(item["photo"] == .null)
-            } else { badge(item) }
+            } else if let first = items.first(where: { !$0["badge"].string.isEmpty }) {
+                // Its room is kept in every column, so the names stand on one line.
+                if item["badge"].string.isEmpty { badge(first).hidden() } else { badge(item) }
+            }
             Text(item["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: items.count > 1)
             if !item["price"].string.isEmpty { Text(item["price"].string).font(.title3.weight(.medium).monospacedDigit()) }
             ForEach(labels, id: \.self) { label in
@@ -602,7 +605,7 @@ private struct WeatherCard: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 16) {
                         ForEach(Array(days[chosen]["hours"].array.enumerated()), id: \.offset) { _, hour in
-                            VStack(spacing: 5) { Text(hour["time"].string).foregroundStyle(Theme.inkMuted); SkyIcon(sky: hour["sky"].string, night: hour["night"].bool).frame(height: 18); Text(CardText.temperature(hour["temperature"].double)); Text(hour["rain"].double >= 0.1 ? String(format: "%.1f", hour["rain"].double) : " ").font(.caption2).foregroundStyle(ReplyColors.linkColor).accessibilityLabel(hour["rain"].double >= 0.1 ? String(format: "%.1f millimetres of rain", hour["rain"].double) : "") }.font(.footnote.monospacedDigit())
+                            VStack(spacing: 5) { Text(hour["time"].string).foregroundStyle(Theme.inkMuted); SkyIcon(sky: hour["sky"].string, night: hour["night"].bool).frame(height: 18); Text(CardText.temperature(hour["temperature"].double)); if days[chosen]["hours"].array.contains(where: { $0["rain"].double >= 0.1 }) { Text(hour["rain"].double >= 0.1 ? String(format: "%.1f", hour["rain"].double) : " ").font(.caption2).foregroundStyle(ReplyColors.linkColor).accessibilityLabel(hour["rain"].double >= 0.1 ? String(format: "%.1f millimetres of rain", hour["rain"].double) : "") } }.font(.footnote.monospacedDigit())
                         }
                     }
                 }.scrollIndicators(.hidden)
@@ -945,7 +948,7 @@ private struct ListenCard: View {
             }
             if mine, texts.indices.contains(chapter) { reading(texts[chapter]) }
             ProgressView(value: Double(min(done, all)), total: Double(max(1, all))).tint(Theme.clay).accessibilityLabel("Progress")
-            HStack(spacing: 22) {
+            HStack(spacing: 8) {
                 // As wide as the pace on the other side, so the big button stays in the middle.
                 Color.clear.frame(width: 52, height: 44)
                 Spacer(minLength: 0)
