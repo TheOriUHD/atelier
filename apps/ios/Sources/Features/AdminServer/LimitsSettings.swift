@@ -155,7 +155,7 @@ struct AdminMeterBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.fillStrong)
-                Capsule().fill(reached ? Theme.danger : (near ? Theme.waiting : Theme.clay))
+                Capsule().fill(reached ? Theme.dangerFill : (near ? Theme.waiting : Theme.clay))
                     .frame(width: fraction <= 0 ? 0 : max(8, proxy.size.width * min(1, fraction)))
             }
         }

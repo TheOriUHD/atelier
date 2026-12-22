@@ -76,7 +76,7 @@ import UniformTypeIdentifiers
         switch method {
         case "auth.signedOut": signedOutMessage = "Your sign-in ended. Sign in again to carry on."
         case "groups.changed": groups = value.array
-        case "prefs.changed": prefs = value; ChatFont.shared.take(value["appearance"]["chatFont"].string)
+        case "prefs.changed": prefs = value; ReplyLook.take(value)
         case "settings.changed": settings = value["effective"]
         case "mcp.changed": mcp = value.array
         case "savedPrompts.changed": savedPrompts = value.array
@@ -129,7 +129,7 @@ import UniformTypeIdentifiers
         guard let store else { return }
         if let value = try? await store.rpc.call("groups.list") { groups = value.array }
         if let value = try? await store.rpc.call("settings.get") { settings = value["effective"] }
-        if let value = try? await store.rpc.call("prefs.get") { prefs = value; ChatFont.shared.take(value["appearance"]["chatFont"].string) }
+        if let value = try? await store.rpc.call("prefs.get") { prefs = value; ReplyLook.take(value) }
         if let value = try? await store.rpc.call("mcp.status") { mcp = value.array }
         if let value = try? await store.rpc.call("imageModels.list") { imageModels = value.array }
         if let value = try? await store.rpc.call("workspaces.list") { workspaces = value.array }

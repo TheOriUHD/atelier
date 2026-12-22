@@ -186,7 +186,7 @@ struct StatusBadge: View {
     private var color: Color {
         switch tone {
         case .good: Theme.success
-        case .warn: Color(hex: 0xB77800)
+        case .warn: Theme.warning
         case .bad: Theme.danger
         case .clay: Theme.clay
         case .neutral: Theme.inkMuted
@@ -225,7 +225,7 @@ struct InlineError: View {
     var retry: (() -> Void)?
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.waiting)
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.warning)
             Text(message).font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
             if let retry { Button("Try again", action: retry).buttonStyle(QuietButtonStyle()).frame(maxWidth: 200) }
         }

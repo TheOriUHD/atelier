@@ -181,7 +181,7 @@ struct SignInView: View {
                                     Image(systemName: "desktopcomputer").foregroundStyle(Theme.clay).frame(width: 24)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(server.name).foregroundStyle(Theme.ink).lineLimit(1)
-                                        Text(server.compatible ? foundLine(server) : "Too old for the app. Update it first.").font(.footnote).foregroundStyle(server.compatible ? Theme.inkMuted : Theme.waiting).lineLimit(1)
+                                        Text(server.compatible ? foundLine(server) : "Too old for the app. Update it first.").font(.footnote).foregroundStyle(server.compatible ? Theme.inkMuted : Theme.warning).lineLimit(1)
                                     }
                                     Spacer(minLength: 8)
                                     if !server.secure { Image(systemName: "lock.open").font(.footnote).foregroundStyle(Theme.inkMuted).accessibilityLabel("Not encrypted") }
@@ -237,7 +237,7 @@ struct SignInView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     statusLine("Atelier server at \(URL(string: ChatSignIn.normalized(store.address))?.host ?? store.address)", symbol: "checkmark.circle", tone: Theme.success)
                     if ChatSignIn.normalized(store.address).lowercased().hasPrefix("http://") {
-                        statusLine("Not encrypted. Only sign in like this on your own network.", symbol: "exclamationmark.shield", tone: Theme.waiting)
+                        statusLine("Not encrypted. Only sign in like this on your own network.", symbol: "exclamationmark.shield", tone: Theme.warning)
                     }
                 }
             case .unreachable(let text):
@@ -246,7 +246,7 @@ struct SignInView: View {
                     Button("Try again") { Task { await model.check(store.address) } }.font(.footnote.weight(.semibold))
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case .certificate(let text): statusLine(text, symbol: "lock.trianglebadge.exclamationmark", tone: Theme.danger)
-            case .tooOld(let text): statusLine(text, symbol: "arrow.down.circle", tone: Theme.waiting)
+            case .tooOld(let text): statusLine(text, symbol: "arrow.down.circle", tone: Theme.warning)
             case .notAtelier(let text): statusLine(text, symbol: "questionmark.circle", tone: Theme.danger)
             }
         }
@@ -258,7 +258,7 @@ struct SignInView: View {
     }
 
     private func notice(_ text: String, symbol: String) -> some View {
-        Label { Text(text).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).foregroundStyle(Theme.waiting) }
+        Label { Text(text).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).foregroundStyle(Theme.warning) }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
