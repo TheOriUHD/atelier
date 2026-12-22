@@ -101,7 +101,7 @@ struct Transcript: Sendable {
             messages[i] = messages[i].setting("error", event["error"]).setting("usage", event["usage"])
         case "status":
             let atWork = ["running", "waiting"].contains(event["status"].string)
-            // A server from before 0.10.19 doesn't say when it began: one that begins now began now.
+            // A server from before 0.11.0 doesn't say when it began: one that begins now began now.
             if !atWork { snapshot = snapshot.setting("runStartedAt", .null) }
             else if event["runStartedAt"] != .null { snapshot = snapshot.setting("runStartedAt", event["runStartedAt"]) }
             else if !["running", "waiting"].contains(status) { snapshot = snapshot.setting("runStartedAt", .number(Date.now.timeIntervalSince1970 * 1000)) }

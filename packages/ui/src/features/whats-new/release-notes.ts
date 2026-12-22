@@ -38,6 +38,55 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.11.0',
+    intro: 'Atelier does things later by itself, shows things instead of describing them, and follows you between devices.',
+    highlights: [
+      {
+        icon: Clock,
+        title: 'Reminders, tasks and watches',
+        body: 'Say “remind me at 6”, “every morning at 7, sum up the AI news” or “tell me when this is below 80 €”. The reply shows what was scheduled and when it runs next, and Scheduled in the sidebar lists everything. Results come as a chat of their own; a watch stays quiet until there is something to tell.',
+      },
+      {
+        icon: Images,
+        title: 'Replies that show things',
+        body: 'When a card says it better than text, you get one: photos, products side by side with price and shop, places on a map, a trip by days, a recipe to cook along with, a quiz, the weather or a timer. When looks decide, you choose by clicking a picture.',
+      },
+      {
+        icon: MessageSquareText,
+        title: 'A quick question from anywhere',
+        body: 'In the desktop app, ⌥⇧Space (Alt+Shift+Space on Windows and Linux) opens a slim bar over whatever you are doing. Drag anywhere on the screen to attach a picture of that part (on Linux with X11).',
+      },
+      {
+        icon: History,
+        title: 'Pick up where you left off',
+        body: 'A chat opens where you last read, with a New line above what came since, also in the middle of a reply that is still at work. A message you started typing on one device waits for you on the others.',
+      },
+      {
+        icon: SquareTerminal,
+        title: 'A terminal you share',
+        body: 'For a command that needs you, such as sudo, the assistant runs it in a terminal you can see and stops at the password prompt. You type the password, which it never sees, and it carries on when the command ends. In Code it can also read the terminal and browser pages you have open.',
+      },
+      {
+        icon: MessagesSquare,
+        title: 'Calmer, clearer chats',
+        body: 'Answers lead with the verdict and stay short, sources are small chips you can open, and a run of steps is one line. Files and PDFs a reply made open beside the chat, and models that can’t read PDFs now see their pages as pictures.',
+      },
+    ],
+    also: [
+      'Status dots mean the same everywhere: yellow needs you, blue is finished, pulsing grey is working. The Chat and Code tabs show each other’s, and the app’s icon counts the chats that wait for you.',
+      'Find in this chat, saved prompts, a shortcut to the next chat that needs you, and Remind me, which puts a chat away until later.',
+      'Auto mode goes by what you approved: a short “yes”, an answer on a card or an approved plan is no longer asked about again.',
+      'A session that was working when Atelier closed carries on by itself afterwards.',
+      'Moving a session to another folder can take its files along.',
+      'Chats always work in Auto mode; only Code has a mode picker.',
+      'Web search has many more engines to fall back on when the usual ones don’t answer. The privacy page lists them all.',
+      'Browser tabs are named after the open chat.',
+      'Search also finds Code sessions, artifacts and projects.',
+      'A provider that can’t be reached leaves the model pickers, and comes back by itself.',
+      'A sent message shows at once, and scrolling stays steady while a reply is written.',
+    ],
+  },
+  {
     version: '0.10.18',
     intro: 'A fix release: two commands that only worked in Code now work in chats.',
     highlights: [

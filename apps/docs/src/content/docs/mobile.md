@@ -42,14 +42,15 @@ Customize. Admins also get the providers, models, users and server pages.
 - **Co-op.** You can join a [co-op](/co-op/) session from an invite link.
 - **On-device models.** **Settings › On-device models** downloads small models from Hugging Face onto the device. See
   [Models on your iPhone or iPad](/local-models/#models-on-your-iphone-or-ipad).
-
 - **Share to Atelier.** In another app's share sheet, pick **Atelier**: the photo, file, link or text goes into a new chat
-  with your question, without opening the app.
+  with your question, without opening the app. *From app version 1.1 on.*
 
 ## Notifications
 
+*From app version 1.1 on. Version 1.0, now in the App Store, doesn't have them yet.*
+
 Turn them on in **Settings › General › Notifications**. The app then tells you, also when it is closed, when a chat asks
-for your OK, has a question for you or has finished. This needs a server on version 0.10.19 or later that can reach the internet.
+for your OK, has a question for you or has finished. This needs a server on version 0.11.0 or later that can reach the internet.
 
 - **Allow and Deny.** Hold the notification to answer a permission from there. It is offered only when the notification
   shows all that would happen, such as one command, and never for something risky. The phone has to be unlocked.
