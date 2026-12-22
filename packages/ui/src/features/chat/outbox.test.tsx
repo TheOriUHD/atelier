@@ -190,7 +190,7 @@ describe('a message on its way', () => {
     let answer!: (v: unknown) => void;
     resetBackend({ 'chat.send': () => new Promise((resolve) => (answer = resolve)) });
     const { result } = renderHook(() => useSessionSend({ sessionId: 's1', busy: false, outbox: [], attachments: attachments(), composer: createRef(), follow: () => {} }));
-    render(<PendingSends sessionId="s1" />);
+    render(<PendingSends sessionId="s1" arrived={[]} />);
     act(() => result.current.send('OLED 1TB, not stock'));
     expect((await screen.findByTestId('sending-message')).textContent).toBe('OLED 1TB, not stockSending…');
     await waitFor(() => expect(answer).toBeTypeOf('function'));
@@ -198,10 +198,22 @@ describe('a message on its way', () => {
     await waitFor(() => expect(screen.queryByTestId('sending-message')).toBeNull());
   });
 
+  it('is the one in the conversation as soon as that shows, not a second one until the call is answered', async () => {
+    resetBackend({ 'chat.send': () => new Promise(() => {}) });
+    const { result } = renderHook(() => useSessionSend({ sessionId: 's3', busy: false, outbox: [], attachments: attachments(), composer: createRef(), follow: () => {} }));
+    const message = (id: string, text: string) => ({ id, role: 'user', parts: [{ type: 'text' as const, text }] });
+    // The same words, sent earlier: not this one.
+    const { rerender } = render(<PendingSends sessionId="s3" arrived={[message('old', 'yes')]} />);
+    act(() => result.current.send('yes'));
+    expect(await screen.findByTestId('sending-message')).toBeTruthy();
+    rerender(<PendingSends sessionId="s3" arrived={[message('old', 'yes'), message('new', 'yes')]} />);
+    expect(screen.queryByTestId('sending-message')).toBeNull();
+  });
+
   it('goes when the send fails, and the error is reported', async () => {
     resetBackend({ 'chat.send': () => Promise.reject(new Error('A response is still being generated')) });
     const { result } = renderHook(() => useSessionSend({ sessionId: 's2', busy: false, outbox: [], attachments: attachments(), composer: createRef(), follow: () => {} }));
-    render(<PendingSends sessionId="s2" />);
+    render(<PendingSends sessionId="s2" arrived={[]} />);
     act(() => result.current.send('hello'));
     await waitFor(() => expect(screen.queryByTestId('sending-message')).toBeNull());
   });

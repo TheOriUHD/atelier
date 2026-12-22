@@ -106,7 +106,7 @@ test('desktop Code: Ask shows the words, the sound plays through the app’s own
   }
 });
 
-test('desktop, a chat in a folder: music shows in its card, and a saved one is among the Output files', async () => {
+test('desktop, a chat in a folder: music shows in its card, and a saved one is a card under the reply', async () => {
   test.setTimeout(180_000);
   const configDir = await tempConfigDir(AUDIO_SETTINGS);
   const folder = await tempRepo();
@@ -122,7 +122,6 @@ test('desktop, a chat in a folder: music shows in its card, and a saved one is a
     const box = page.getByRole('textbox', { name: 'Message', exact: true });
     await box.fill(generate({ kind: 'music', prompt: 'A short upbeat jingle for the quarterly report', seconds: 15 }));
     await box.press('Enter');
-    await page.getByRole('region', { name: /Allow Atelier to make music/ }).getByRole('button', { name: 'Allow once' }).click();
     await expect(card(page)).toBeVisible({ timeout: 30_000 });
     await expect(card(page).getByText('Music', { exact: true })).toBeVisible();
 
@@ -130,9 +129,8 @@ test('desktop, a chat in a folder: music shows in its card, and a saved one is a
     const id = await lastSoundId(page);
     await box.fill(call('SaveAudio', { audio: id, file_path: join(folder, 'jingle.mp3') }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /save jingle\.mp3\?/i }).getByRole('button', { name: 'Allow once' }).click();
-    const panel = page.getByRole('complementary', { name: 'Task progress' });
-    await expect(panel.getByRole('region', { name: 'Output files' }).getByRole('button', { name: /^jingle\.mp3/ })).toBeVisible();
+    // Chats run in Auto mode: nothing to answer. The file it saved is a card under the reply.
+    await expect(page.getByRole('button', { name: /^jingle\.mp3/ })).toBeVisible({ timeout: 30_000 });
     await shot(page, 'desktop-audio-cowork-output');
   } finally {
     await app.close();

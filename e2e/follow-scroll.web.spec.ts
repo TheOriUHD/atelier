@@ -63,6 +63,36 @@ test('a sent message is glided to at once, without a jump', async ({ page }) => 
   await expect(page.getByRole('button', { name: /Stop/ })).toHaveCount(0);
 });
 
+test('over a slow connection a sent message is there once, and the page never goes past the end and back', async ({ page }) => {
+  // Everything takes 90 ms each way, as to a server further off: the message shows in the conversation before its send is answered.
+  await page.addInitScript(() => {
+    const socket = WebSocket.prototype;
+    const send = socket.send;
+    socket.send = function (data) {
+      setTimeout(() => send.call(this, data), 90);
+    };
+    const { get, set } = Object.getOwnPropertyDescriptor(socket, 'onmessage')!;
+    Object.defineProperty(socket, 'onmessage', {
+      configurable: true,
+      get,
+      set(this: WebSocket, handler: ((e: MessageEvent) => void) | null) {
+        set!.call(this, handler && ((e: MessageEvent) => setTimeout(() => handler.call(this, e), 90)));
+      },
+    });
+  });
+  const box = await longChat(page);
+  await box.fill('Name a fruit');
+  await record(page);
+  await box.press('Enter');
+  await page.waitForTimeout(2700);
+  const seen = await frames(page);
+  const steps = seen.slice(1).map((f, i) => f.top - seen[i]!.top);
+  expect(Math.min(...steps)).toBeGreaterThan(-3);
+  // The page's length says the same: it never held the message twice.
+  expect(Math.max(...seen.map((f) => f.end))).toBeLessThan(seen.at(-1)!.end + 3);
+  expect(seen.at(-1)!.end - seen.at(-1)!.top).toBeLessThan(2);
+});
+
 test('a reader far up stays there when they send, and the arrow brings them down', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 500 });
   const box = await longChat(page);

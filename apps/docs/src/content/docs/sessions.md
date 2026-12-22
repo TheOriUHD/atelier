@@ -107,7 +107,7 @@ Code rows start with a dot that tells you where to look, and chats show the same
 | **Blue** dot ("Finished") | A turn finished while you were in another session, and you have not opened it since. |
 
 The tab you are not in, **Chat** or **Code**, carries the most urgent dot of its list: yellow first, then blue, then
-grey. The dots mean the same in every app: the browser, the desktop app, the iPhone and iPad app, the browser
+grey. A turn that finished more than an hour ago gives way to one that is running now. The dots mean the same in every app: the browser, the desktop app, the iPhone and iPad app, the browser
 extension’s list, and `/resume` in the terminal.
 
 Opening the session, or watching the turn end, clears the blue dot on all your devices. A turn you stopped, or one that ended in an

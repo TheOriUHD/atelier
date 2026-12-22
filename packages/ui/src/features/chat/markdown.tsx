@@ -314,6 +314,7 @@ function Link({ node: _node, href, children, ...props }: ComponentProps<'a'> & E
     if (!open || !path) return <>{children}</>;
     const file = { path, name: path.slice(path.lastIndexOf('/') + 1) };
     return (
+      // eslint-disable-next-line jsx-a11y/anchor-is-valid -- a link in the text that opens the file beside the chat
       <a
         {...props}
         href="#"

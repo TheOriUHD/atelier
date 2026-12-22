@@ -4,7 +4,7 @@
  * desktop app, pop-out into a small window that stays on top of the others, as ChatGPT's live view does.
  */
 import { usePageTitle } from '../../lib/page-title.ts';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { Eye, PictureInPicture2, X } from 'lucide-react';
 import type { Message } from '@atelier/protocol';

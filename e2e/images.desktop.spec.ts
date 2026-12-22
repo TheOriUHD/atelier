@@ -101,7 +101,7 @@ test('desktop Code: Ask shows what will be made, the image lands big, SaveImage 
   }
 });
 
-test('desktop, a chat in a folder: an image shows big, and a saved one is among the Output files', async () => {
+test('desktop, a chat in a folder: an image shows big, and a saved one is a card under the reply', async () => {
   test.setTimeout(180_000);
   const configDir = await tempConfigDir(IMAGE_SETTINGS);
   const folder = await tempRepo();
@@ -117,7 +117,6 @@ test('desktop, a chat in a folder: an image shows big, and a saved one is among 
     const box = page.getByRole('textbox', { name: 'Message', exact: true });
     await box.fill(generate({ prompt: 'A cover for the quarterly report' }));
     await box.press('Enter');
-    await page.getByRole('region', { name: 'Allow Atelier to make an image?' }).getByRole('button', { name: 'Allow once' }).click();
     await expect(openButton(page)).toBeVisible({ timeout: 30_000 });
     expect((await newest(page).locator('.group\\/image').boundingBox())!.width).toBeGreaterThan(400);
 
@@ -125,9 +124,8 @@ test('desktop, a chat in a folder: an image shows big, and a saved one is among 
     const id = await lastImageId(page);
     await box.fill(call('SaveImage', { image: id, file_path: join(folder, 'cover.png') }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /save cover\.png\?/i }).getByRole('button', { name: 'Allow once' }).click();
-    const panel = page.getByRole('complementary', { name: 'Task progress' });
-    await expect(panel.getByRole('region', { name: 'Output files' }).getByRole('button', { name: /^cover\.png/ })).toBeVisible();
+    // Chats run in Auto mode: nothing to answer. The file it saved is a card under the reply.
+    await expect(page.getByRole('button', { name: /^cover\.png/ })).toBeVisible({ timeout: 30_000 });
     await shot(page, 'desktop-cowork-output');
   } finally {
     await app.close();

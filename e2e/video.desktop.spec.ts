@@ -126,7 +126,7 @@ test('desktop Code: Ask shows what will be made, the clip plays through the appâ
   }
 });
 
-test('desktop, a chat in a folder: a clip shows in its frame, and a saved one is among the Output files', async () => {
+test('desktop, a chat in a folder: a clip shows in its frame, and a saved one is a card under the reply', async () => {
   test.setTimeout(180_000);
   const configDir = await tempConfigDir(VIDEO_SETTINGS);
   const folder = await tempRepo();
@@ -142,7 +142,6 @@ test('desktop, a chat in a folder: a clip shows in its frame, and a saved one is
     const box = page.getByRole('textbox', { name: 'Message', exact: true });
     await box.fill(generate({ prompt: 'A short intro clip for the quarterly report' }));
     await box.press('Enter');
-    await page.getByRole('region', { name: /Allow Atelier to make a video/ }).getByRole('button', { name: 'Allow once' }).click();
     await expect(player(page)).toBeVisible({ timeout: 40_000 });
     expect((await newest(page).locator('.group\\/video').boundingBox())!.width).toBeGreaterThan(400);
 
@@ -150,9 +149,8 @@ test('desktop, a chat in a folder: a clip shows in its frame, and a saved one is
     const id = await lastVideoId(page);
     await box.fill(call('SaveVideo', { video: id, file_path: join(folder, 'intro.webm') }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: /save intro\.webm\?/i }).getByRole('button', { name: 'Allow once' }).click();
-    const panel = page.getByRole('complementary', { name: 'Task progress' });
-    await expect(panel.getByRole('region', { name: 'Output files' }).getByRole('button', { name: /^intro\.webm/ })).toBeVisible();
+    // Chats run in Auto mode: nothing to answer. The file it saved is a card under the reply.
+    await expect(page.getByRole('button', { name: /^intro\.webm/ })).toBeVisible({ timeout: 30_000 });
     await shot(page, 'desktop-video-cowork-output');
   } finally {
     await app.close();

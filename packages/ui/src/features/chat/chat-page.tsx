@@ -1,5 +1,5 @@
 import { sessionPageTitle, usePageTitle } from '../../lib/page-title.ts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MessageBox } from './shown/message-box.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUnifiedChat } from '../../lib/unified-chat.ts';
@@ -119,12 +119,15 @@ export function ChatPage() {
     wasStreaming.current = false;
     if (!workspace || !root || isNarrow() || useUi.getState().artifact?.sessionId === sessionId) return;
     const handed = linkedFiles(latestRun(live.messages), root).filter((f) => openAction(f, workspace) === 'preview');
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the end of a run is an event, not something to derive
     if (handed.length) setPreview(handed.at(-1)!);
     // Only the end of a run decides; the messages are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streaming]);
   const opener = useRef(openFile);
-  opener.current = openFile;
+  useLayoutEffect(() => {
+    opener.current = openFile;
+  });
   const replyFiles = useMemo(() => {
     if (!workspace || !root) return null;
     return (messages: readonly Message[]) => {

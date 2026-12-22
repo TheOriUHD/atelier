@@ -17,7 +17,7 @@ async function send(page: Page, text: string) {
 const idle = (page: Page) => expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, { timeout: 30_000 });
 /** Opens the newest artifact from its card (the text "Open", where a picture's own button is "Open image"). */
 async function openArtifact(page: Page) {
-  await page.getByText('Open', { exact: true }).last().click();
+  // It opens by itself once it is written.
   await expect(page.getByRole('complementary', { name: 'Artifact' }).or(page.getByRole('region', { name: 'Artifact' }))).toBeVisible();
 }
 const newest = (page: Page) => page.getByRole('figure').last();

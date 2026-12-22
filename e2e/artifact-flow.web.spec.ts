@@ -7,8 +7,7 @@ test('an artifact created in chat opens in the panel and runs in the sandbox', a
   await box.fill('make an artifact');
   await box.press('Enter');
 
-  await expect(page.getByText('Click counter')).toBeVisible();
-  await page.getByRole('button', { name: 'Open' }).click();
+  // It opens by itself once it is written.
   const panel = page.getByRole('complementary', { name: 'Artifact' }).or(page.getByRole('region', { name: 'Artifact' }));
   await expect(panel).toBeVisible();
 

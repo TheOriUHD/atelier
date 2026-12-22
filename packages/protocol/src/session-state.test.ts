@@ -21,7 +21,12 @@ describe('a session’s dot', () => {
   });
   it('a tab shows the most urgent of its list', () => {
     expect(urgentDot([s({})])).toBeNull();
-    expect(urgentDot([s({ status: 'running' }), s({ finishedUnseen: true })])).toBe('finished');
+    const now = 1_800_000_000_000;
+    const ago = (minutes: number) => now - minutes * 60_000;
+    expect(urgentDot([s({ status: 'running', updatedAt: now }), s({ finishedUnseen: true, updatedAt: ago(5) })], now)).toBe('finished');
+    // Finished days ago and never opened: it doesn't hide that something works now.
+    expect(urgentDot([s({ status: 'running', updatedAt: now }), s({ finishedUnseen: true, updatedAt: ago(3000) })], now)).toBe('running');
+    expect(urgentDot([s({ finishedUnseen: true, updatedAt: ago(3000) })], now)).toBe('finished');
     expect(urgentDot([s({ finishedUnseen: true }), s({ status: 'waiting' })])).toBe('waiting');
   });
 });

@@ -48,6 +48,10 @@ export function findRanges(root: Element, query: string): Range[] {
 
 const highlights = () => (typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined' ? CSS.highlights : null);
 
+const scrollBy = (el: HTMLElement, down: number) => {
+  el.scrollTop += down;
+};
+
 /** `container`: the conversation's scroller; `onJump`: the page stops following the end of it. */
 export function FindBar({ container, onJump }: { container: RefObject<HTMLElement | null>; onJump(el: HTMLElement): void }) {
   const open = useUi((s) => s.finding);
@@ -77,16 +81,15 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
   }, []);
 
   const jump = useCallback(
-    (at: number) => {
-      const el = container.current;
+    (el: HTMLElement | null, at: number) => {
       const range = ranges.current[at];
       if (!el || !range) return;
       onJump(el);
       const box = range.getBoundingClientRect();
       const view = el.getBoundingClientRect();
-      if (box.top < view.top + 64 || box.bottom > view.bottom - 48) el.scrollTop += box.top - view.top - el.clientHeight / 3;
+      if (box.top < view.top + 64 || box.bottom > view.bottom - 48) scrollBy(el, box.top - view.top - el.clientHeight / 3);
     },
-    [container, onJump],
+    [onJump],
   );
 
   const go = (step: number) => {
@@ -95,7 +98,7 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
     const at = (state.at + step + length) % length;
     setState({ count: length, at });
     paint(at);
-    jump(at);
+    jump(container.current, at);
   };
 
   // A new search starts at the newest match: that is what was just read. The matches follow the conversation as it changes.
@@ -109,7 +112,7 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
     const count = scan();
     setState({ count, at: Math.max(0, count - 1) });
     paint(Math.max(0, count - 1));
-    jump(count - 1);
+    jump(container.current, count - 1);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new MutationObserver(() => {
       timer ??= setTimeout(() => {

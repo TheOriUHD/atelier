@@ -56,7 +56,7 @@ export const ReplyFiles = createContext<((messages: readonly Message[]) => React
  */
 export function Transcript({
   sessionId,
-  live,
+  live: given,
   activity = ToolActivity,
   footer,
   rewind,
@@ -78,8 +78,8 @@ export function Transcript({
   const coop = useCoopView();
   const { data: models } = useModels();
   // A retry just asked for: the reply it replaces leaves the page at once, not when the new one's first words arrive.
-  const shown = shownMessages(live);
-  if (shown !== live.messages) live = { ...live, messages: shown };
+  const shown = shownMessages(given);
+  const live = shown === given.messages ? given : { ...given, messages: shown };
   const turns = groupTurns(live.messages);
   // Once the last reply ended on its own, the run only checks the turn (finish check, open tasks) out of view: the
   // reply shows as finished, not as still thinking. If the check sends the model back to work, its next step shows.
@@ -169,7 +169,7 @@ export function Transcript({
           running && last?.kind !== 'assistant' && <Waiting label="Waiting for the reply" phase={live.phase} />
         ))}
       {outbox && <Outbox items={live.outbox} actions={outbox} turnFor={turnFor} />}
-      <PendingSends sessionId={sessionId} />
+      <PendingSends sessionId={sessionId} arrived={[...live.messages, ...live.outbox]} />
       {footer}
       {live.session?.status === 'interrupted' && last && (
         <div className="flex items-center gap-3 text-body text-fg-muted">
@@ -191,7 +191,7 @@ export function Transcript({
 /** Above what came since the person last read here, on any of their devices. */
 function NewLine() {
   return (
-    <div role="separator" aria-label="New since you were last here" data-new-line data-find-skip className="flex items-center gap-3 text-footnote text-interactive">
+    <div role="separator" aria-label="New since you were last here" data-new-line data-find-skip className="flex items-center gap-3 text-footnote text-interactive-text">
       <span aria-hidden className="h-px flex-1 bg-interactive opacity-40" />
       New
       <span aria-hidden className="h-px flex-1 bg-interactive opacity-40" />

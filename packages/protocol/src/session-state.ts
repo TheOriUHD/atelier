@@ -26,12 +26,16 @@ export function sessionDot(session: Pick<SessionSummary, 'status' | 'coop' | 'fi
   return session.finishedUnseen && !seen ? (session.finishedAsking ? 'waiting' : 'finished') : null;
 }
 
-const URGENCY: readonly SessionDot[] = ['waiting', 'finished', 'running'];
+/** A finished chat is news on the tabs for an hour: then its dot in the list may be far down, and what works now goes first. */
+const NEWS_MS = 60 * 60_000;
 
 /** The most urgent dot a list shows: what the Chat and Code tabs say about each other's sessions. */
-export function urgentDot(sessions: readonly SessionSummary[]): SessionDot | null {
-  const shown = new Set(sessions.map((s) => sessionDot(s)));
-  return URGENCY.find((d) => shown.has(d)) ?? null;
+export function urgentDot(sessions: readonly SessionSummary[], now = Date.now()): SessionDot | null {
+  const having = (dot: SessionDot) => sessions.filter((s) => sessionDot(s) === dot);
+  if (having('waiting').length) return 'waiting';
+  const finished = having('finished');
+  if (having('running').length && !finished.some((s) => s.updatedAt >= now - NEWS_MS)) return 'running';
+  return finished.length ? 'finished' : null;
 }
 
 /**

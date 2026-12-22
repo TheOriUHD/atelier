@@ -41,10 +41,10 @@ export default function App() {
     <div style={{ width: 200, height: 100 }}><ResponsiveContainer><BarChart data={[{ v: 1 }, { v: n }]}><Bar dataKey="v" /></BarChart></ResponsiveContainer></div></div>;
 }`;
   expect(await render('react', app)).toBe('rendered');
-  const frame = page.frameLocator('iframe');
+  const frame = page.frameLocator('body > iframe');
   await frame.getByRole('button', { name: 'Stars: 2' }).click();
   await expect(frame.getByRole('button', { name: 'Stars: 3' })).toBeVisible();
 
   expect(await render('markdown', '# Notes\n\n- one\n- two')).toBe('rendered');
-  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Notes' })).toBeVisible();
+  await expect(page.frameLocator('body > iframe').getByRole('heading', { name: 'Notes' })).toBeVisible();
 });

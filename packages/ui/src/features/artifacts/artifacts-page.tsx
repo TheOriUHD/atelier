@@ -136,11 +136,10 @@ function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
  */
 export function ArtifactThumbnail({ artifact, className }: { artifact: ArtifactListItem; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(false);
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     const el = box.current;
     if (!el || seen) return;
-    if (typeof IntersectionObserver === 'undefined') return setSeen(true);
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) setSeen(true);
     }, { rootMargin: '200px' });

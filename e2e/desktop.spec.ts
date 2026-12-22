@@ -34,8 +34,7 @@ test('desktop: an artifact runs in the panel from the atelier-artifact scheme', 
     const box = page.getByRole('textbox', { name: 'Message' });
     await box.fill('make an artifact');
     await box.press('Enter');
-    await page.getByRole('button', { name: 'Open' }).click();
-    // The preview stays hidden behind a skeleton until the runtime reports it rendered.
+    // It opens by itself once it is written. The preview stays hidden behind a skeleton until the runtime reports it rendered.
     await expect(page.locator('[aria-busy="false"]:has(iframe[title="Artifact preview"])')).toBeVisible();
     // Clicks inside a frame are only checked for stability within the frame: wait until the sliding panel settles.
     await settled(page.locator('iframe[title="Artifact preview"]'));

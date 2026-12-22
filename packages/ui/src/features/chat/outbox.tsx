@@ -8,7 +8,7 @@
  * (the host may remove anyone's).
  */
 import { sendHooks } from '../../lib/send-hooks.ts';
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import { CornerDownLeft, FileText, Merge, X } from 'lucide-react';
 import { messageText, type OutboxMessage, type Part } from '@atelier/protocol';
 import { Button, Icon, IconButton } from '../../components/ui/index.ts';
@@ -73,30 +73,34 @@ export function Outbox({ items, actions, turnFor = null }: { items: readonly Out
 }
 
 /** Messages still on their way to the server, in the waiting style with "Sending…" (pending-sends.ts). */
-export function PendingSends({ sessionId }: { sessionId: string }) {
-  const pending = usePending(sessionId);
-  if (!pending.length) return null;
+export function PendingSends({ sessionId, arrived }: { sessionId: string; arrived: readonly Arrived[] }) {
+  return usePending(sessionId).map((item) => <PendingSend key={item.id} parts={item.parts} arrived={arrived} />);
+}
+
+type Arrived = { id: string; role?: string; parts: Part[] };
+
+/**
+ * One message on its way. The server shows it in the conversation a moment before it answers the call that sent it:
+ * from then on it is that one, or it would stand there twice and the page would scroll down for both and back up.
+ */
+function PendingSend({ parts, arrived }: { parts: Part[]; arrived: readonly Arrived[] }) {
+  const text = messageText(parts);
+  const [before] = useState(() => new Set(arrived.map((m) => m.id)));
+  if (arrived.some((m) => !before.has(m.id) && (m.role ?? 'user') === 'user' && messageText(m.parts).trim() === text.trim())) return null;
+  const files = parts.filter((p) => p.type === 'image' || p.type === 'document').length;
   return (
-    <>
-      {pending.map((item) => {
-        const text = messageText(item.parts);
-        const files = item.parts.filter((p) => p.type === 'image' || p.type === 'document').length;
-        return (
-          <div key={item.id} data-testid="sending-message" className="flex flex-col items-end gap-1.5">
-            <div className="max-w-[85%] rounded-2xl bg-user-message px-4 py-3 text-user-text break-words whitespace-pre-wrap text-fg opacity-70">
-              {text}
-              {files > 0 && (
-                <span className="mt-1 flex items-center gap-1 text-footnote text-fg-muted">
-                  <Icon icon={FileText} className="size-3.5" />
-                  {files === 1 ? '1 file' : `${files} files`}
-                </span>
-              )}
-            </div>
-            <span className="text-footnote text-fg-muted">Sending…</span>
-          </div>
-        );
-      })}
-    </>
+    <div data-testid="sending-message" className="flex flex-col items-end gap-1.5">
+      <div className="max-w-[85%] rounded-2xl bg-user-message px-4 py-3 text-user-text break-words whitespace-pre-wrap text-fg opacity-70">
+        {text}
+        {files > 0 && (
+          <span className="mt-1 flex items-center gap-1 text-footnote text-fg-muted">
+            <Icon icon={FileText} className="size-3.5" />
+            {files === 1 ? '1 file' : `${files} files`}
+          </span>
+        )}
+      </div>
+      <span className="text-footnote text-fg-muted">Sending…</span>
+    </div>
   );
 }
 

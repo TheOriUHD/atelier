@@ -82,9 +82,14 @@ extension Conversation {
 }
 
 extension StatusDot.Kind {
-    static func mostUrgent(in sessions: [Conversation]) -> Self? {
+    /// The same rule as `urgentDot` in packages/protocol/src/session-state.ts: a finished chat is news for an hour, then
+    /// what works now goes first.
+    static func mostUrgent(in sessions: [Conversation], now: Date = .now) -> Self? {
         let shown = Set(sessions.compactMap(\.dot))
-        return [.waiting, .finished, .running].first(where: shown.contains)
+        if shown.contains(.waiting) { return .waiting }
+        let news = sessions.contains { $0.dot == .finished && $0.updated >= now.addingTimeInterval(-3600) }
+        if shown.contains(.running), !news { return .running }
+        return shown.contains(.finished) ? .finished : nil
     }
 }
 

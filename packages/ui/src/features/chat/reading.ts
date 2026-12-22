@@ -31,7 +31,7 @@ interface Follow {
 export function useReading(sessionId: string, live: LiveSessionState, follow: Follow, enabled = true): { loading: boolean; newFrom: string | null } {
   const [readTo, setReadTo] = useState<string | null | undefined>(enabled ? undefined : null);
   const [newFrom, setNewFrom] = useState<string | null>(null);
-  const placed = useRef(false);
+  const [placed, setPlaced] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let here = true;
@@ -44,8 +44,8 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
 
   const ready = live.status === 'ready' && readTo !== undefined;
   const { messages } = live;
-  if (ready && !placed.current) {
-    placed.current = true;
+  if (ready && !placed) {
+    setPlaced(true);
     const from = firstUnread(messages, readTo);
     if (from) setNewFrom(from);
   }
@@ -73,7 +73,9 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
   const end = messages.findLast((m) => m.id !== live.streamingMessageId)?.id;
   // Coming back to a window that was hidden or covered: what came meanwhile is new, if the end was on screen before.
   const now = useRef({ messages, end, atBottom: follow.atBottom });
-  now.current = { messages, end, atBottom: follow.atBottom };
+  useLayoutEffect(() => {
+    now.current = { messages, end, atBottom: follow.atBottom };
+  });
   useEffect(() => {
     if (!enabled || !ready) return;
     let left: string | null = null;

@@ -109,13 +109,15 @@ export function useFollowScroll(content: unknown, streaming = false) {
   const ref = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const following = useRef(true);
-  following.current = atBottom;
   /** The glide under way: its end moves with the content, and its scroll events aren't the reader's. */
   const glide = useRef<{ frame: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   /** Where the scroll stood at the last scroll event, to tell which way this one went. */
   const lastTop = useRef(0);
   const live = useRef(streaming);
-  live.current = streaming;
+  useLayoutEffect(() => {
+    following.current = atBottom;
+    live.current = streaming;
+  }, [atBottom, streaming]);
   const stopGlide = () => {
     if (!glide.current) return;
     cancelAnimationFrame(glide.current.frame);
@@ -160,9 +162,9 @@ export function useFollowScroll(content: unknown, streaming = false) {
           if (body && !state.closing) {
             const height = body.getBoundingClientRect().height;
             const readers = Date.now() - touched.current < TOUCH_MS;
-            if (live.current && following.current && !readers && height < state.tallest - 1) {
+            if (live.current && following.current && !glide.current && !readers && height < state.tallest - 1) {
               body.style.minHeight = `${state.tallest}px`;
-              state.hold ??= setTimeout(() => letGo(state, following.current), HOLD_MS);
+              state.hold ??= setTimeout(() => letGo(state, following.current && !glide.current), HOLD_MS);
             } else state.tallest = height;
           }
           if (following.current && !glide.current) el.scrollTop = el.scrollHeight;
@@ -178,7 +180,7 @@ export function useFollowScroll(content: unknown, streaming = false) {
   });
   useEffect(() => {
     // The reply ended: its own height again.
-    if (!streaming && watched.current) letGo(watched.current, following.current);
+    if (!streaming && watched.current) letGo(watched.current, following.current && !glide.current);
   }, [streaming]);
   useEffect(
     () => () => {
@@ -204,7 +206,7 @@ export function useFollowScroll(content: unknown, streaming = false) {
     const onTouch = () => {
       touched.current = Date.now();
       stopGlide();
-      if (watched.current) letGo(watched.current, following.current);
+      if (watched.current) letGo(watched.current, following.current && !glide.current);
     };
     el.addEventListener('wheel', onWheel, { passive: true });
     el.addEventListener('pointerdown', onTouch, { passive: true });
@@ -223,6 +225,7 @@ export function useFollowScroll(content: unknown, streaming = false) {
     const started = Date.now();
     // The browser rounds the scroll position; the glide keeps its own, or its last small steps would come to nothing.
     let at = el.scrollTop;
+    let set = at;
     let before = performance.now();
     const finish = () => {
       stopGlide();
@@ -230,11 +233,14 @@ export function useFollowScroll(content: unknown, streaming = false) {
     };
     const step = (now: number) => {
       if (!glide.current) return;
+      // The browser moved the page along with something that grew above: go on from there, not back.
+      if (Math.abs(el.scrollTop - set) > 1) at = el.scrollTop;
       const end = el.scrollHeight - el.clientHeight;
       at += (end - at) * (1 - Math.exp(-Math.max(0, now - before) / GLIDE_PACE_MS));
       before = now;
       if (Math.abs(end - at) < 0.5) at = end;
       el.scrollTop = at;
+      set = el.scrollTop;
       if (at === end && Date.now() - started >= GLIDE_MS) return finish();
       glide.current.frame = requestAnimationFrame(step);
     };

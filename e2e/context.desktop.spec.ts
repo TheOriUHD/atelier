@@ -68,6 +68,10 @@ test('desktop Code: live output tokens, auto-compaction on a small window and th
 
     // A new session: eight reads of a long log overflow the 8k window several times; it compacts on the way and finishes.
     await page.evaluate(() => (location.hash = '#/code'));
+    // A new session starts with no folder.
+    await page.getByRole('button', { name: 'No folder', exact: true }).click();
+    await page.getByRole('menuitem', { name: basename(repo) }).click();
+    await expect(page.getByRole('button', { name: basename(repo) })).toBeVisible();
     await box.fill(Array.from({ length: 8 }, () => call('Read', { file_path: join(repo, 'build.log') })).join('\n'));
     await box.press('Enter');
     // Its answer: with the last read's result, or (when a compaction came right after that read) from the summary, which

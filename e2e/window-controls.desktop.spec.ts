@@ -58,7 +58,7 @@ test('desktop: controls docked to the right of the top strip keep clear of the w
     await page.getByRole('link', { name: 'New', exact: true }).click();
     await box.fill('make an artifact');
     await box.press('Enter');
-    await page.getByRole('button', { name: /Click counter/ }).click();
+    // It opens by itself once it is written.
     const panel = page.getByRole('complementary', { name: 'Artifact' });
     await expect(panel).toBeVisible();
     // The panel slides in; measure it once it has stopped.

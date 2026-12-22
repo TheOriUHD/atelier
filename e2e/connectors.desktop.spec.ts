@@ -69,8 +69,8 @@ test('desktop Chat: the assistant adds an MCP server the person gave it to Setti
 
     await box.fill(call('mcp__fusion__echo', { text: 'from this computer' }));
     await sendWhenIdle(page);
-    await page.getByRole('region', { name: 'Allow Atelier to use mcp__fusion__echo?' }).getByRole('button', { name: 'Allow once' }).click();
-    await expect(page.getByText('Tool result: from this computer')).toBeVisible();
+    // Chats run in Auto mode: its reviewer allows it.
+    await expect(page.getByText('Tool result: from this computer')).toBeVisible({ timeout: 30_000 });
   } finally {
     await app.close();
     mock.process.kill();

@@ -169,7 +169,7 @@ export function memoryDigest(
   const prefs = usable.find((e) => e.section === 'preferences');
   if (prefs) {
     blocks.push(
-      `<user_instructions source="memory">\nHow ${name} wants you to respond, saved from earlier conversations. These are their standing instructions: follow them in every reply, starting with the first one, whatever it is about, without being reminded. A line that records one past request (\"On <date>, asked for…\", \"for a particular test…\") shows what they wanted that time, not a rule: it doesn't make other replies longer or change their format.\n${body(prefs, limits.preferences)}\n</user_instructions>`,
+      `<user_instructions source="memory">\nHow ${name} wants you to respond, saved from earlier conversations. These are their standing instructions: follow them in every reply, starting with the first one, whatever it is about, without being reminded. A line that records one past request ("On <date>, asked for…", "for a particular test…") shows what they wanted that time, not a rule: it doesn't make other replies longer or change their format.\n${body(prefs, limits.preferences)}\n</user_instructions>`,
     );
   }
   const parts: string[] = [];

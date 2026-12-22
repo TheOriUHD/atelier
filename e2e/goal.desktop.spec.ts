@@ -29,9 +29,10 @@ test('desktop Code: /goal keeps the session working until the check says it is r
     await composer.fill('/goal the build is green');
     await composer.press('Enter');
     // The goal is sent as the message; the scripted check wants two answers, so the model is sent back once.
-    // (Its second answer is to the note that sent it back, which the scripted model echoes as nothing.)
-    await expect(page.getByText('You said: the build is green')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('[id^="code-transcript"]').getByText(/^You said:/)).toHaveCount(3, { timeout: 30_000 });
+    // The first answer folds away under "Carried on after a check"; the second is to the note that sent it back, which
+    // the scripted model echoes as nothing.
+    await expect(page.getByRole('button', { name: 'Carried on after a check' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[id^="code-transcript"]').getByText(/^You said:/)).toHaveCount(2, { timeout: 30_000 });
     // Reached: the bar is gone again and the session is idle.
     await expect(page.getByRole('status').filter({ hasText: 'Working until:' })).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);

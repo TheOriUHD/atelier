@@ -259,7 +259,7 @@ function RecentArtifacts({ className }: { className?: string }) {
               <ArtifactThumbnail artifact={a} className="h-[84px] transition-opacity duration-(--at-duration-fast) hover:opacity-80" />
               <span className="mt-1.5 flex items-baseline gap-2 px-1 text-caption">
                 <span className="min-w-0 flex-1 truncate text-fg-secondary">{a.title}</span>
-                <span className="shrink-0 text-fg-muted">{relativeTime(a.updatedAt, Date.now(), { narrow: true })}</span>
+                <span className="shrink-0 text-fg-muted">{relativeTime(a.updatedAt, undefined, { narrow: true })}</span>
               </span>
             </Link>
           </li>

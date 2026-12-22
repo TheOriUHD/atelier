@@ -59,6 +59,7 @@ export function RemindDialog({ session, open, onOpenChange }: { session: Session
 function PickTime({ session, onDone }: { session: SessionSummary; onDone(): void }) {
   const [value, setValue] = useState(() => local(session.remindAt ?? remindTimes().find((t) => t.id === 'tomorrow')!.at));
   const at = new Date(value).getTime();
+  const [opened] = useState(() => Date.now());
   return (
     <form
       onSubmit={(e) => {
@@ -70,11 +71,11 @@ function PickTime({ session, onDone }: { session: SessionSummary; onDone(): void
     >
       <p className="mb-4 text-body text-fg-muted">It leaves your list and comes back then, marked as waiting for you.</p>
       <Field label="Date and time">
-        <TextField type="datetime-local" value={value} min={local(Date.now())} autoFocus onChange={(e) => setValue(e.target.value)} />
+        <TextField type="datetime-local" value={value} min={local(opened)} autoFocus onChange={(e) => setValue(e.target.value)} />
       </Field>
       <DialogFooter>
         <Button onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!(at > Date.now())}>
+        <Button type="submit" variant="primary" disabled={!(at > opened)}>
           Remind me
         </Button>
       </DialogFooter>

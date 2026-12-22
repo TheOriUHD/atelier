@@ -157,6 +157,7 @@ import SwiftUI
         XCTAssertEqual(dot(["status": "running", "coop": ["role": "host", "knocking": [["id": "p", "name": "Ben"]]]]), .waiting)
         XCTAssertNil(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1)]))
         XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 1, unseen: true)]), .finished)
+        XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 2 * 86400, unseen: true)]), .running)
         XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, unseen: true), session("b", ago: 1, status: "waiting")]), .waiting)
     }
 
