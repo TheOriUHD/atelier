@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bingImages, opensWithIt, parseBingImages, parseCommonsPhotos, parseOpenverse, parseWikipedia, showsNamed, wikipediaPhoto } from './photos.ts';
+import { bingImages, makersPage, opensWithIt, soldAlone, parseBingImages, parseCommonsPhotos, parseOpenverse, parseWikipedia, showsNamed, wikipediaPhoto } from './photos.ts';
 import { MapService } from './places.ts';
 import { parseForecast, skyOf } from './weather.ts';
 
@@ -29,6 +29,12 @@ describe('photos', () => {
     expect(showsNamed('Logitech MX Master 3S', 'Logitech MX Keys Mini Keyboard + MX Anywhere 3S')).toBe(false);
     expect(showsNamed('Logitech MX Master 3S', 'MX Master 3S Wireless Mouse')).toBe(true);
     expect(showsNamed('Bose QuietComfort Ultra', 'Bose QuietComfort 45')).toBe(false);
+    expect(soldAlone('Logitech MX Anywhere 3S', 'Logitech MX Keys Mini Keyboard + MX Anywhere 3S Wireless')).toBe(false);
+    expect(soldAlone('iPhone 17', 'Hülle für iPhone 17')).toBe(false);
+    expect(soldAlone('Logitech MX Anywhere 3S', 'MX Anywhere 3S, kompakte Maus')).toBe(true);
+    expect(['https://www.logitech.com/x', 'https://de.logitech.com/x', 'https://amazon.com/logitech'].map((u) => makersPage('Logitech MX Master 4', u))).toEqual([true, true, false]);
+    expect(makersPage('Bambu Lab A1 mini', 'https://eu.store.bambulab.com/products/a1-mini')).toBe(true);
+    expect(makersPage('Bambu Lab A1 mini', 'https://bambubar.app/a1-mini')).toBe(false);
     expect(['https://www.youtube.com/watch?v=x', 'https://www.logitech.com/x'].map(opensWithIt)).toEqual([false, true]);
   });
 });

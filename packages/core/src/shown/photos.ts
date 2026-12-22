@@ -211,6 +211,17 @@ export function showsNamed(name: string, title: string): boolean {
   return rest.filter(has).length * 2 >= rest.length;
 }
 
+/** A listing of the thing with something else, or of something for it: its picture may show either. */
+const WITH_OTHERS = /\s\+\s|\b(bundle|combo|set of|kit with|case for|cover for|compatible with|replacement|hülle|ersatz\p{L}*|kompatibel)(?!\p{L})/iu;
+export const soldAlone = (name: string, title: string): boolean => WITH_OTHERS.test(name) || !WITH_OTHERS.test(title);
+
+/** Whether a page is on the site of the maker a product's name starts with (logitech.com for "Logitech MX Master 4"). */
+export function makersPage(name: string, url: string): boolean {
+  const [one = '', two = ''] = words(name);
+  // "Bambu Lab A1 mini" is on bambulab.com; hosts drop the space and the apostrophe.
+  return (URL.parse(url)?.hostname ?? '').split('.').slice(0, -1).some((part) => part.length > 2 && (part === one || part === one + two));
+}
+
 /** Sites whose pages open with a video's cover or somebody's collage, not with the thing itself. */
 const NOT_THE_THING = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|x\.com|pinterest\.[a-z.]+)$/;
 export const opensWithIt = (url: string): boolean => !NOT_THE_THING.test(URL.parse(url)?.hostname ?? '');

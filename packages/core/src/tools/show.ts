@@ -7,7 +7,7 @@
  */
 import { CalendarDate, ClockTime, imageId, SHOW_KINDS, unescapeTags, type Shown, type ShownPhoto, type ShowKind } from '@atelier/protocol';
 import { audioFacts, checkAudio } from '../images/audio.ts';
-import { aboutOne, opensWithIt, showsNamed, type PhotoHit } from '../shown/photos.ts';
+import { aboutOne, makersPage, opensWithIt, showsNamed, soldAlone, type PhotoHit } from '../shown/photos.ts';
 import type { MapService } from '../shown/places.ts';
 import { folderFile, Misuse, pictureOf, type PictureDeps } from '../shown/picture-ref.ts';
 import { chapterFor, videoId, type Video } from '../shown/video.ts';
@@ -169,17 +169,23 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
     const page = url ? await deps.pagePicture(url, ctx).catch(orNone) : null;
     // A shop's front page or a "not found" has a picture too: its logo.
     if (page && url && (page.title === null || showsNamed(name, page.title))) return { blob: page.blob, mime: page.mime, url, site: siteOf(url) };
+    const about = (title: string) => aboutOne(name, title) && soldAlone(name, title);
+    const pages = ((await deps.pages(name, ctx.signal).catch(orNone)) ?? []).filter((p) => p.url !== url && opensWithIt(p.url) && about(p.title));
+    const leadOf = async (some: { url: string }[]): Promise<ShownPhoto | undefined> => {
+      for (const { url: at } of some) {
+        const lead = await deps.pagePicture(at, ctx).catch(orNone);
+        if (lead && (lead.title === null || about(lead.title))) return { blob: lead.blob, mime: lead.mime, url: at, site: siteOf(at) };
+      }
+      return undefined;
+    };
+    // The maker's own page is the surest; then a photo named after it; then a shop's or a review's page.
+    const makers = await leadOf(pages.filter((p) => makersPage(name, p.url)).slice(0, 2));
+    if (makers) return makers;
     for (const query of new Set([search ?? name, name])) {
-      const [found] = (await photosOf(query, 1, ctx, (h) => showsNamed(name, h.title)).catch(orNone)) ?? [];
+      const [found] = (await photosOf(query, 1, ctx, (h) => showsNamed(name, h.title) && soldAlone(name, h.title)).catch(orNone)) ?? [];
       if (found) return found;
     }
-    // Image search refuses often; the maker's or a shop's own page nearly always opens with the right picture.
-    const pages = (await deps.pages(name, ctx.signal).catch(orNone)) ?? [];
-    for (const { url: at } of pages.filter((p) => p.url !== url && opensWithIt(p.url) && aboutOne(name, p.title)).slice(0, 4)) {
-      const lead = await deps.pagePicture(at, ctx).catch(orNone);
-      if (lead && (lead.title === null || aboutOne(name, lead.title))) return { blob: lead.blob, mime: lead.mime, url: at, site: siteOf(at) };
-    }
-    return undefined;
+    return leadOf(pages.filter((p) => !makersPage(name, p.url)).slice(0, 4));
   }
 
   /** Where each item is, one after the other, as OpenStreetMap asks; null for one it doesn't know. */
@@ -222,7 +228,7 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
           // A certain model ("MX Master 4"), not a label ("Option 2"): only photos that name it, as on a product card.
           const model = (name.match(/[\p{L}\p{N}]*\d[\p{L}\p{N}]*/gu) ?? []).filter((w) => !search || search.toLowerCase().includes(w.toLowerCase()));
           if (model.length) {
-            const named = await photosOf(search ?? name, count, ctx, (h) => showsNamed(name, h.title));
+            const named = await photosOf(search ?? name, count, ctx, (h) => showsNamed(name, h.title) && soldAlone(name, h.title));
             const one = named.length ? undefined : await productPhoto(name, search, undefined, ctx);
             return one ? [one] : named;
           }
