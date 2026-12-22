@@ -1572,8 +1572,8 @@ A description depends on the prompt tier, the mode and which other tools the ses
 
 ````text wrap
 Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
-- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
-- `products`: two to five things to buy, side by side, each with its photo, `price` as you found it with the currency, `shop`, `url` of the page you read it on, two to five short `facts` with the same labels on every item, and a `badge` ("Best value") on at most two. Look prices up first, never from memory; the card takes its photo from the product’s own page, so link that rather than a list.
+- `pictures`: what something looks like (breeds, styles, parts), not things to buy. One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
+- `products`: whenever they ask what to buy: two to five, each with its photo, `price` as you found it with the currency, `shop`, `url` of the page you read it on, two to five short `facts` with the same labels on every item, and a `badge` ("Best value") on at most two. Look prices up first, never from memory; the card takes its photo from the product’s own page, so link that rather than a list.
 - `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
 - `quiz`: questions to test themselves: the question in `name`, two to five `options`, `answer` (0 is the first), and `why`. Mix where the right answer stands.
 - `places`: spots on a map: `address` with the street and town, and why it is worth it in `note`. For a walk or route, in order.

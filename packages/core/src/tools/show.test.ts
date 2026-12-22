@@ -47,6 +47,13 @@ describe('Show', () => {
     expect(text).toContain('You have not seen these photos');
   });
 
+  it('shows a certain model in pictures only by photos that name it; a number that is a label asks for nothing', async () => {
+    const hits = [{ image: 'https://i/9', title: 'Logitech G502 X gaming mouse', url: 'https://a.example' }, { image: 'https://i/8', title: 'Logitech MX Master 4 Graphite', url: 'https://b.example' }];
+    const { run } = setup({ photos: async () => hits });
+    expect((await run({ kind: 'pictures', items: [{ name: 'Logitech MX Master 4', search: 'Logitech MX Master 4 mouse' }] })).shown).toMatchObject({ rows: [{ photos: [{ site: 'b.example' }] }] });
+    expect((await run({ kind: 'pictures', items: [{ name: 'Option 2', search: 'gaming mouse' }] })).shown).toMatchObject({ rows: [{ photos: [{ site: 'a.example' }, { site: 'b.example' }] }] });
+  });
+
   it('gives a product only a photo of that product, and an ordinary link', async () => {
     const { run } = setup({ photos: async () => [{ image: 'https://i/9', title: 'Sony WH-CH520', url: 'https://a.example' }] });
     const { shown, text } = await run({ kind: 'products', items: [{ name: 'Sony WH-CH720N', price: '89 €', url: 'javascript:alert(1)', facts: [{ label: 'Battery', value: '35 h' }] }, { name: 'Mine', picture: imageId(sha) }, { name: 'Space One', url: 'https://shop.example/space-one' }, { name: 'Tune 760', url: 'https://shop.example/gone' }] });

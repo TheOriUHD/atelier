@@ -83,8 +83,8 @@ const describe =
   (kinds: readonly ShowKind[], online: boolean) =>
   ({ has }: DescribeContext): string => {
     const all: Record<ShowKind, string> = {
-      pictures: `- \`pictures\`: what something looks like (breeds, styles, parts). One item each, ${online ? 'with `search` words for photos from the web, or `picture`' : 'with its `picture`'}. Two items with a \`picture\` each and \`compare\` lay one over the other with a slider.`,
-      products: '- `products`: two to five things to buy, side by side, each with its photo, `price` as you found it with the currency, `shop`, `url` of the page you read it on, two to five short `facts` with the same labels on every item, and a `badge` ("Best value") on at most two. Look prices up first, never from memory; the card takes its photo from the product’s own page, so link that rather than a list.',
+      pictures: `- \`pictures\`: what something looks like (breeds, styles, parts)${kinds.includes('products') ? ', not things to buy' : ''}. One item each, ${online ? 'with `search` words for photos from the web, or `picture`' : 'with its `picture`'}. Two items with a \`picture\` each and \`compare\` lay one over the other with a slider.`,
+      products: '- `products`: whenever they ask what to buy: two to five, each with its photo, `price` as you found it with the currency, `shop`, `url` of the page you read it on, two to five short `facts` with the same labels on every item, and a `badge` ("Best value") on at most two. Look prices up first, never from memory; the card takes its photo from the product’s own page, so link that rather than a list.',
       sounds: '- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.',
       quiz: '- `quiz`: questions to test themselves: the question in `name`, two to five `options`, `answer` (0 is the first), and `why`. Mix where the right answer stands.',
       places: '- `places`: spots on a map: `address` with the street and town, and why it is worth it in `note`. For a walk or route, in order.',
@@ -219,6 +219,13 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
         // By the words given, else by the thing's own name: a long search finds little in a library of photos.
         const found = async (item: Item, name: string, count: number) => {
           const search = text(item.search, 200);
+          // A certain model ("MX Master 4"), not a label ("Option 2"): only photos that name it, as on a product card.
+          const model = (name.match(/[\p{L}\p{N}]*\d[\p{L}\p{N}]*/gu) ?? []).filter((w) => !search || search.toLowerCase().includes(w.toLowerCase()));
+          if (model.length) {
+            const named = await photosOf(search ?? name, count, ctx, (h) => showsNamed(name, h.title));
+            const one = named.length ? undefined : await productPhoto(name, search, undefined, ctx);
+            return one ? [one] : named;
+          }
           const first = await photosOf(search ?? name, count, ctx);
           return first.length || !search || search === name ? first : photosOf(name, count, ctx);
         };
