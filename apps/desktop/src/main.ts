@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { APP, AppTier, artifactRuntimeCsp, blobHeaders, blobResponse, ComputerApp, ComputerMode, shortcutBindings, ShortcutPrefs, toAccelerator, type BrowserMethods, type ControllerMethods, type PanelReveal, type ShortcutBindings, type ShortcutId } from '@atelier/protocol';
 import type { BackendToMain, MainToBackend, MenuCommand } from './bridge.ts';
 
-import { BROWSER_PARTITION, attachGuest, fetchFavicon, hardenWebview, prepareBrowserSession, type BrowserEvents } from './browser.ts';
+import { BROWSER_PARTITION, attachGuest, capturePage, fetchFavicon, hardenWebview, prepareBrowserSession, type BrowserEvents } from './browser.ts';
 import { healthCheck, resolveConnection, scanNetwork, type Connection, type LinkProblem } from '@atelier/core/device';
 import { localConfigDir, localDataDir } from './data-dir.ts';
 import { readTrustedFolders, trustedPath } from '@atelier/core/device';
@@ -918,6 +918,7 @@ function registerIpc(): void {
     if (answer.success) fileReads.answer(event.sender.id, answer.data.id, answer.data.dataBase64);
   });
   ipcMain.handle('browser:favicon', (_e, input: unknown) => fetchFavicon(session.fromPartition(BROWSER_PARTITION), z.string().max(2048).parse(input)));
+  ipcMain.handle('browser:capture', (event, input: unknown) => capturePage(webContents.fromId(z.number().int().parse(input)), event.sender));
   ipcMain.on('open-external', (_e, input: unknown) => {
     const url = ExternalUrl.safeParse(input);
     if (url.success) void shell.openExternal(url.data);

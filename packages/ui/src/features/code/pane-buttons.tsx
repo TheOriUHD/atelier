@@ -26,6 +26,18 @@ export const PANE_TITLES: Record<PaneId, string> = {
   side: 'Side chat',
 };
 
+/** A pane's icon where it is named by itself: a link to it in a reply. */
+export const PANE_ICONS: Record<PaneId, LucideIcon> = {
+  terminal: Terminal,
+  diff: SquareDiff,
+  browser: Globe,
+  files: Folder,
+  tasks: Activity,
+  plan: ListChecks,
+  artifact: Shapes,
+  side: MessageCircleQuestion,
+};
+
 const TOGGLES: { pane: PaneId; icon: LucideIcon }[] = [
   { pane: 'terminal', icon: Terminal },
   { pane: 'diff', icon: SquareDiff },

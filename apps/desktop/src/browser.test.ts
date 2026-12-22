@@ -1,6 +1,8 @@
 import type { Session, WebContents, WebPreferences } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
-import { BROWSER_PARTITION, attachGuest, browsable, fetchFavicon, hardenWebview, prepareBrowserSession } from './browser.ts';
+import { BROWSER_PARTITION, attachGuest, browsable, fetchFavicon, hardenWebview, onWhite, prepareBrowserSession } from './browser.ts';
+
+vi.mock('electron', () => ({}));
 
 describe('the Browser pane’s pages', () => {
   it('only shows http(s)', () => {
@@ -8,6 +10,12 @@ describe('the Browser pane’s pages', () => {
     expect(browsable('https://docs.example.com/a')).toBe(true);
     for (const url of ['file:///etc/passwd', 'app://ui/index.html', 'atelier-blob://abc', 'javascript:alert(1)', 'chrome://gpu', 'about:blank', 'not a url'])
       expect(browsable(url)).toBe(false);
+  });
+
+  it('are pictured on white where they are see-through', () => {
+    // See-through, black text, a half-drawn edge, and a solid colour.
+    const pixels = Buffer.from([0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 128, 10, 20, 30, 255]);
+    expect([...onWhite(pixels)]).toEqual([255, 255, 255, 255, 0, 0, 0, 255, 127, 127, 127, 255, 10, 20, 30, 255]);
   });
 
   it('attach without preload or Node, isolated and sandboxed, in the pane’s own session, whatever was asked', () => {

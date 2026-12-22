@@ -8,7 +8,7 @@
  * Every guest passes through `attachGuest`, which is where model-controlled browsing can hook in later (driving a
  * guest's webContents and annotating its page); nothing does yet.
  */
-import type { Session, WebContents, WebPreferences } from 'electron';
+import { nativeImage, type Session, type WebContents, type WebPreferences } from 'electron';
 import { PAGES_SCHEME, isWorkspacePage, sameGrant } from './workspace-pages.ts';
 
 export const BROWSER_PARTITION = 'persist:atelier-browser';
@@ -56,6 +56,35 @@ export function hardenWebview(webPreferences: WebPreferences & { preloadURL?: st
   delete webPreferences.disableBlinkFeatures;
   params.partition = BROWSER_PARTITION;
   return openable(params.src ?? '');
+}
+
+/** The widest picture of a page the assistant gets, in pixels. */
+const CAPTURE_WIDTH = 1280;
+
+/**
+ * Puts a picture (premultiplied, four bytes a pixel with alpha last) on white, in place: a page that sets no background
+ * is see-through, shows white in the pane, and would come out black as a JPEG.
+ */
+export function onWhite(pixels: Buffer): Buffer {
+  for (let i = 3; i < pixels.length; i += 4) {
+    const rest = 255 - pixels[i]!;
+    if (!rest) continue;
+    for (let c = i - 3; c < i; c++) pixels[c] = Math.min(255, pixels[c]! + rest);
+    pixels[i] = 255;
+  }
+  return pixels;
+}
+
+/** A picture of one of `host`'s own Browser pane pages, as it shows; null for anything else. */
+export async function capturePage(page: WebContents | undefined, host: WebContents): Promise<{ dataBase64: string; width: number; height: number } | null> {
+  if (!page || page.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== host) return null;
+  const image = await page.capturePage();
+  if (image.isEmpty()) return null;
+  const small = image.getSize().width > CAPTURE_WIDTH ? image.resize({ width: CAPTURE_WIDTH }) : image;
+  // Drawn at scale 1: `toBitmap` and the size then speak of the same pixels.
+  const { width, height } = small.getSize(1);
+  const solid = nativeImage.createFromBitmap(onWhite(Buffer.from(small.toBitmap({ scaleFactor: 1 }))), { width, height });
+  return { dataBase64: solid.toJPEG(80).toString('base64'), width, height };
 }
 
 /** What the main process tells the window showing the pane. */

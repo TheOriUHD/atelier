@@ -229,6 +229,8 @@ interface DesktopBridge {
     onDownloadBlocked(handler: (event: { webContentsId: number; filename: string }) => void): () => void;
     /** A page's icon as a data URL, fetched in the pane's own session; null if it isn't a small image. */
     favicon(url: string): Promise<string | null>;
+    /** A picture (JPEG) of one of this window's pages; null if it can't be taken. Absent in older desktop shells. */
+    capture?(webContentsId: number): Promise<{ dataBase64: string; width: number; height: number } | null>;
     /**
      * The origin a workspace's files are served under to the pane in this window (`atelier-files://<grant>/`). Absent
      * in desktop shells older than the UI bundle.

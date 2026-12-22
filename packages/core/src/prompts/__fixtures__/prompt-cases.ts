@@ -364,6 +364,8 @@ export async function assemble(c: PromptCase, model = modelFor(c)): Promise<Asse
             },
           }
         : {}),
+      // A desktop window shows its panes; the snapshots don't ask it anything.
+      ...(c.app === 'desktop' ? { panes: { offered: () => true, ask: async () => ({ ok: false as const, error: 'Not in a prompt snapshot.' }) } } : {}),
       chatSandbox: async () => workspace,
       codeContext: async () =>
         c.scratch

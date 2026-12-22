@@ -57,6 +57,8 @@ import {
   type SafeguardCategories,
   type CoopTrack,
   type Message,
+  type PaneAnswer,
+  type PaneAsk,
   type SessionSummary,
   type Settings,
   type SettingsSnapshot,
@@ -288,6 +290,9 @@ export interface Backend {
    */
   dispose(options?: { exiting?: boolean }): Promise<void>;
 }
+
+/** How long a window has to say what its panes show. */
+const PANE_ASK_MS = 12_000;
 
 interface Connection {
   rpc: RpcServerConnection<AppContract>;
@@ -536,6 +541,25 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const oidc = new Oidc({ db, accounts, secrets, log: (message, reason) => platform.logger.error(message, reason) });
 
   const connections = new Set<Connection>();
+  /** The window that shows a session's panes, the latest that said so (`panes.ready`), and the sessions one ever did for. */
+  const paneWindows = new Map<string, Connection>();
+  const panesSeen = new Set<string>();
+  const paneAsks = new Map<string, { connection: Connection; resolve(answer: PaneAnswer): void }>();
+  const askPanes = (sessionId: string, ask: PaneAsk): Promise<PaneAnswer> => {
+    const connection = paneWindows.get(sessionId);
+    if (!connection) return Promise.resolve({ ok: false, error: 'No Atelier window shows this conversation right now, so its panes can’t be read. Ask the person to open it.' });
+    const askId = newId();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => done({ ok: false, error: 'The Atelier window didn’t answer. It may be asleep or loading: try once more.' }), PANE_ASK_MS);
+      const done = (answer: PaneAnswer) => {
+        clearTimeout(timer);
+        paneAsks.delete(askId);
+        resolve(answer);
+      };
+      paneAsks.set(askId, { connection, resolve: done });
+      connection.rpc.emit('panes.ask', { askId, sessionId, ask });
+    });
+  };
   /** Co-op (ARCHITECTURE §24): who else takes part in a session, and what they may do. */
   const coop = new CoopService({
     db,
@@ -1485,6 +1509,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     // Co-op guests' own models run on their computers (coop/peer-model.ts).
     models: withPeerModels(registry, (keyId) => coopHost?.peerOf(keyId) ?? null, (keyId) => coopHost?.peerName(keyId) ?? null),
     promptOverrides: () => promptOverrides,
+    panes: { offered: (sessionId) => panesSeen.has(sessionId), ask: askPanes },
     finishCheck: platform.env.ATELIER_FINISH_CHECK !== 'off',
     // Whether a connection may follow a conversation was settled when it subscribed, and `syncRemoteAccess` ends the
     // subscriptions of those who lose it. A check here would cost a database read for every streamed token.
@@ -3939,6 +3964,21 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await terminals.resize(ctx.connection(), terminalId, cols, rows);
       return { ok: true as const };
     },
+    'panes.ready': async ({ sessionId, ready }, ctx) => {
+      await sessionOrThrow(sessionId, ctx);
+      const connection = ctx.connection();
+      if (ready) {
+        paneWindows.set(sessionId, connection);
+        panesSeen.add(sessionId);
+      } else if (paneWindows.get(sessionId) === connection) paneWindows.delete(sessionId);
+      return { ok: true };
+    },
+    'panes.answer': async ({ askId, answer }, ctx) => {
+      const waiting = paneAsks.get(askId);
+      // Only the window that was asked; a late answer is dropped.
+      if (waiting?.connection === ctx.connection()) waiting.resolve(answer);
+      return { ok: true };
+    },
     'terminals.close': async ({ terminalId }, ctx) => {
       await terminals.close(ctx.connection(), terminalId);
       return { ok: true as const };
@@ -4263,6 +4303,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
         });
         // Its terminals wait a few minutes for the same person to attach them again (a reload, a dropped socket).
         terminals.detachAll(connection);
+        for (const [id, c] of paneWindows) if (c === connection) paneWindows.delete(id);
+        for (const waiting of [...paneAsks.values()]) if (waiting.connection === connection) waiting.resolve({ ok: false, error: 'The Atelier window went away.' });
         dictation.dropAll(connection);
       };
     },

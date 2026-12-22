@@ -41,6 +41,8 @@ import {
   type RunPhase,
   type OutboxMessage,
   type SessionSnapshot,
+  type PaneAnswer,
+  type PaneAsk,
   type SessionSummary,
   type Settings,
   type PendingInteraction,
@@ -90,6 +92,7 @@ import { createSaveAudioTool } from '../tools/save-audio.ts';
 import type { BlobStore } from '../store/blobs.ts';
 import { createArtifactStateTool, createArtifactTool, renderArtifactState } from '../tools/artifact.ts';
 import { createPreviewTool } from '../tools/preview.ts';
+import { createPanesTool } from '../tools/panes.ts';
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
 import { createAskUserTool } from '../tools/ask-user.ts';
@@ -290,6 +293,8 @@ export interface ChatServiceDeps {
   };
   /** Atelier for Chrome on the person's computer (ARCHITECTURE §22): web pages in tabs of its own; offered while connected. */
   browser?: { call: BrowserSessionCall; browsers?: BrowserChoices };
+  /** The panes beside a session, asked of the window that shows it (tools/panes.ts); offered once one that can has shown it. */
+  panes?: { offered(sessionId: string): boolean; ask(sessionId: string, ask: PaneAsk): Promise<PaneAnswer> };
   /** Image generation (ARCHITECTURE §23): the tools a session gets when it has an image model, and what it's told about them. */
   images?: {
     generate: GenerateImageDeps['generate'];
@@ -2968,6 +2973,7 @@ export class ChatService {
           : [];
     // Web pages as a browser shows them, in the desktop app's Browser pane (not a co-op session's: the pane is the host's).
     const preview = session.mode === 'code' && workspace && !shared && this.apps.get(session.id) === 'desktop' ? [createPreviewTool(workspace)] : [];
+    const panes = session.mode === 'code' && workspace && !shared && !terminal && this.deps.panes?.offered(session.id) ? [createPanesTool({ ask: this.deps.panes.ask, blobs: this.deps.blobs })] : [];
     // Background sub-agents (and commands, where they run) can be stopped in every top-level conversation that has them.
     const stopTasks = [this.taskStop];
     // Folders on this computer or an SSH host only: a codespace is one repository, a lent folder belongs to its computer.
@@ -2982,7 +2988,7 @@ export class ChatService {
     const saveVideo = workspace && videos.length ? [createSaveVideoTool(workspace, { history: (id) => this.deps.repo.history(id), read: (sha) => this.deps.blobs.read(sha), ...(checkpoints ? { checkpoint: (ctx, path) => checkpoints.capture(workspace, ctx.sessionId, path) } : {}) })] : [];
     // And with sound: SaveAudio exists only where a session can make one.
     const saveAudio = workspace && sounds.length ? [createSaveAudioTool(workspace, { history: (id) => this.deps.repo.history(id), read: (sha) => this.deps.blobs.read(sha), ...(checkpoints ? { checkpoint: (ctx, path) => checkpoints.capture(workspace, ctx.sessionId, path) } : {}) })] : [];
-    return [...code, this.todoWrite, this.askUser, agent, ...between, this.time, ...usage, ...stopTasks, ...moveSession, ...skills, ...(session.mode === 'code' ? [this.exitPlanMode] : []), ...artifact, ...preview, ...inlineVisual, ...images, ...videos, ...sounds, ...saveImage, ...saveVideo, ...saveAudio, ...web, ...decideTools, ...connect, ...computer, ...browser, ...memory, ...mcp];
+    return [...code, this.todoWrite, this.askUser, agent, ...between, this.time, ...usage, ...stopTasks, ...moveSession, ...skills, ...(session.mode === 'code' ? [this.exitPlanMode] : []), ...artifact, ...preview, ...panes, ...inlineVisual, ...images, ...videos, ...sounds, ...saveImage, ...saveVideo, ...saveAudio, ...web, ...decideTools, ...connect, ...computer, ...browser, ...memory, ...mcp];
   }
 
   /** What memory a session gets (memory/access.ts `memoryFor`); none without the memory service. */
@@ -4230,7 +4236,7 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
 const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
   // Reading files is looking things up too: reading an attachment and answering is done when it says so.
-  'Read', 'Glob', 'Grep', 'LS',
+  'Read', 'Glob', 'Grep', 'LS', 'Panes',
   'artifact', 'ArtifactState', 'inline_visual', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
 /**

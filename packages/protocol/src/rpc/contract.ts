@@ -42,6 +42,7 @@ import { LOOP_MAX_INTERVAL_MS } from '../loops.ts';
 import { LimitsStatus, PersonLimits, UserLimits } from '../limits.ts';
 import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
+import { PaneAnswer, PaneAsk } from '../panes.ts';
 import { REPORT_LIMITS, ReportApp, ReportChat, ReportDiagnostics, ReportImageType, ReportKind, ReportReceipt } from '../reports.ts';
 import { SshAnswer, SshConnectionInput, SshConnectionView, SshPrompt, SshTestResult } from '../ssh.ts';
 import { ClaudeCodeStatus, Effort, ModelInfo, PlanUsage, ProviderShare, ProviderStatus, ProviderType, ShareTerms } from '../models.ts';
@@ -769,6 +770,9 @@ export const contract = {
       input: z.object({ terminalId: z.string(), since: z.number().int().nonnegative() }),
       output: z.object({ data: z.string(), truncated: z.boolean() }),
     },
+    /** This window shows the session with its panes (`ready`), and answers `panes.ask` for it, or no longer does. */
+    'panes.ready': { input: z.object({ sessionId: z.string(), ready: z.boolean() }), output: Ok },
+    'panes.answer': { input: z.object({ askId: z.string(), answer: PaneAnswer }), output: Ok },
     /** A background command's output from character `since` on (`offset` is where the next read starts). */
     'tasks.output': {
       input: z.object({ sessionId: z.string(), taskId: z.string(), since: z.number().int().nonnegative() }),
@@ -957,6 +961,8 @@ export const contract = {
     /** Terminal output, only to the connection that opened the terminal. */
     'terminals.data': z.object({ terminalId: z.string(), data: z.string() }),
     'terminals.exit': z.object({ terminalId: z.string(), code: z.number().nullable() }),
+    /** The assistant asks what the panes beside a session show, only on the connection that shows it (answer with `panes.answer`). */
+    'panes.ask': z.object({ askId: z.string(), sessionId: z.string(), ask: PaneAsk }),
     /** Dictation's words so far, only to the connection that dictates. */
     'dictation.update': DictationUpdate,
     /** Dictation's status changed here (the speech model's download, a provider added): `dictation.status` again. */

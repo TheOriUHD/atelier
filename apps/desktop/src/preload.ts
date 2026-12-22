@@ -123,6 +123,7 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
       return () => ipcRenderer.off('browser:download-blocked', listener);
     },
     favicon: (url: string) => ipcRenderer.invoke('browser:favicon', url),
+    capture: (webContentsId: number) => ipcRenderer.invoke('browser:capture', webContentsId),
     serve: (workspaceId: string) => ipcRenderer.invoke('browser:serve', workspaceId),
     setFileReader: (reader: PageReader) => void (fileReader = reader),
   },

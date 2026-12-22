@@ -9,6 +9,7 @@ import type { WorkspaceSummary } from '@atelier/protocol';
 import { IconButton, MenuItem, Spinner, cn } from '../../components/ui/index.ts';
 import { PaneMessage } from './file-tree.tsx';
 import { PaneFrame, PaneTitle, type PaneFrameState } from './pane-dock.tsx';
+import { tabKey, usePaneTabs, type OpenPaneTabs } from './open-panes.ts';
 import type { TerminalHandle } from './terminal-panel.tsx';
 
 const TerminalPanel = lazy(() => import('./terminal-panel.tsx'));
@@ -68,6 +69,10 @@ interface Tab {
   id: number;
   /** Where its shell starts, relative to the workspace root; the root when absent. */
   dir?: string;
+  /** Its name for the assistant and links to it. */
+  key: string;
+  /** What the assistant called it; "Terminal" and its number otherwise. */
+  title?: string;
 }
 
 export function TerminalPane({
@@ -75,15 +80,17 @@ export function TerminalPane({
   workspace,
   commands,
   folders,
+  open,
 }: {
   frame: PaneFrameState;
   workspace: WorkspaceSummary | undefined;
   commands?: TerminalCommands;
   folders?: TerminalFolders;
+  open?: OpenPaneTabs;
 }) {
   // Opened for a folder: its terminal is the first, rather than one in the root beside it.
   const [seed] = useState(() => [...(folders?.peek() ?? [])]);
-  const [tabs, setTabs] = useState<Tab[]>(() => (seed.length ? seed.map((dir, i) => ({ id: i + 1, dir })) : [{ id: 1 }]));
+  const [tabs, setTabs] = useState<Tab[]>(() => (seed.length ? seed.map((dir, i) => ({ id: i + 1, dir, key: tabKey() })) : [{ id: 1, key: tabKey() }]));
   const [active, setActive] = useState(() => Math.max(1, seed.length));
   const seeded = useRef(seed.length);
   const handles = useRef(new Map<number, TerminalHandle>());
@@ -105,10 +112,12 @@ export function TerminalPane({
     return commands.subscribe(drain);
   }, [available, commands, drain]);
   const lastId = useRef(Math.max(1, seed.length));
-  const add = useCallback((dir?: string) => {
+  const add = useCallback((dir?: string, title?: string) => {
     const id = ++lastId.current;
-    setTabs((current) => [...current, dir ? { id, dir } : { id }]);
+    const key = tabKey();
+    setTabs((current) => [...current, { id, key, ...(dir ? { dir } : {}), ...(title ? { title } : {}) }]);
     setActive(id);
+    return key;
   }, []);
   useEffect(
     () =>
@@ -125,7 +134,27 @@ export function TerminalPane({
     setTabs(rest);
     if (active === tab) setActive(rest[Math.max(0, tabs.findIndex((t) => t.id === tab) - 1)]!.id);
   };
-  const name = (tab: number) => (tabs.length > 1 ? `Terminal ${tab}` : 'Terminal');
+  const name = (tab: number) => tabs.find((t) => t.id === tab)?.title ?? (tabs.length > 1 ? `Terminal ${tab}` : 'Terminal');
+  usePaneTabs(open, 'terminal', {
+    tabs: () => (usable ? tabs.map((t) => ({ key: t.key, title: name(t.id), front: t.id === active })) : []),
+    read: async (key, lines) => {
+      const handle = handles.current.get(tabs.find((t) => t.key === key)?.id ?? 0);
+      if (!handle) throw new Error('This terminal is still starting: read it again in a moment.');
+      return handle.read(lines);
+    },
+    show: (key) => {
+      const tab = tabs.find((t) => t.key === key);
+      if (!tab) return;
+      setActive(tab.id);
+      handles.current.get(tab.id)?.focus();
+    },
+    ...(usable
+      ? {
+          add: (title?: string) => add(undefined, title),
+          rename: (key: string, title: string) => setTabs((current) => current.map((t) => (t.key === key ? { ...t, title } : t))),
+        }
+      : {}),
+  });
 
   const newTab = usable && <IconButton icon={Plus} label="New terminal" size="xs" className="shrink-0 text-fg-secondary" onClick={() => add()} />;
 
@@ -164,7 +193,7 @@ export function TerminalPane({
           </div>
         ) : (
           <>
-            <PaneTitle>Terminal</PaneTitle>
+            <PaneTitle>{name(tabs[0]!.id)}</PaneTitle>
             {newTab}
           </>
         )

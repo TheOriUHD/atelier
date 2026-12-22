@@ -82,7 +82,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 17, 12058 characters of JSON
+# Tools: 18, 12818 characters of JSON
 
 [
   {
@@ -621,6 +621,40 @@ Recent commit subjects:
       },
       "required": [
         "page"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Panes",
+    "description": "What the person has open in panes beside the chat: list them, read a terminal or a browser tab, screenshot a browser tab, open_terminal. \"Read the terminal\" means this. Name one in a reply as a link: [its title](#pane/terminal/k3f9).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "read",
+            "screenshot",
+            "open_terminal"
+          ]
+        },
+        "pane": {
+          "type": "string",
+          "description": "read, screenshot: a name from list, such as terminal/k3f9, or terminal or browser for the one in front."
+        },
+        "lines": {
+          "type": "integer",
+          "description": "read: how many of a terminal’s last lines."
+        },
+        "title": {
+          "type": "string",
+          "description": "open_terminal: a short name for its tab."
+        }
+      },
+      "required": [
+        "action"
       ],
       "additionalProperties": false
     }

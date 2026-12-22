@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { ArrowLeft, ExternalLink, Globe, Plus, RotateCw, X } from 'lucide-react';
 import { Icon, IconButton, MenuItem, TextField, cn, toast } from '../../components/ui/index.ts';
 import { desktop } from '../../lib/platform.ts';
+import { tabKey, usePaneTabs, type OpenPaneTabs } from './open-panes.ts';
 import { PaneFrame, type PaneFrameState } from './pane-dock.tsx';
 
 /** The partition the main process gives every Browser pane page (it enforces it, whatever is asked). */
@@ -25,10 +26,13 @@ interface WebviewElement extends HTMLElement {
   stop(): void;
   loadURL(url: string): Promise<void>;
   getWebContentsId(): number;
+  executeJavaScript(code: string): Promise<unknown>;
 }
 
 interface Tab {
   id: number;
+  /** Its name for the assistant and links to it. */
+  key: string;
   /** What the address field shows: the page's URL, or what was typed. */
   url: string;
   /** The address the tab's page started at; null until the first one is entered. */
@@ -86,11 +90,23 @@ export function addressUrl(typed: string): string | null {
   return URL.canParse(url) ? new URL(url).toString() : null;
 }
 
+/** A page's words, as it shows them. */
+const PAGE_TEXT = `(document.body ? document.body.innerText : '').slice(0, 30000)`;
+
+/** `promise`, or the reason it is given up on: a page can be stuck in its own script. */
+function within<T>(promise: Promise<T>, reason: string, ms = 6000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(reason)), ms);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /** Tabs the pane holds; more are refused with a notice (pages can open them in a loop). */
 const MAX_TABS = 20;
 
 const blank = (id: number, url = ''): Tab => ({
   id,
+  key: tabKey(),
   url,
   page: url || null,
   title: url || 'New tab',
@@ -112,7 +128,7 @@ function restored(sessionId: string | undefined): { tabs: Tab[]; active: number 
   if (!saved?.tabs.length) return null;
   const tabs = saved.tabs.map((t) => {
     const at = t.page ? (addressUrl(t.url) ?? t.page) : null;
-    return { ...blank(t.id, at ?? ''), url: at ?? t.url, title: t.title, favicon: t.favicon };
+    return { ...blank(t.id, at ?? ''), key: t.key, url: at ?? t.url, title: t.title, favicon: t.favicon };
   });
   return { tabs, active: tabs.some((t) => t.id === saved.active) ? saved.active : tabs[0]!.id };
 }
@@ -126,10 +142,12 @@ export function BrowserPane({
   frame,
   pages,
   sessionId,
+  open,
 }: {
   frame: PaneFrameState;
   pages?: BrowserPages;
   sessionId?: string;
+  open?: OpenPaneTabs;
 }) {
   const [initial] = useState(() => restored(sessionId));
   const [tabs, setTabs] = useState<Tab[]>(() => initial?.tabs ?? [blank(1)]);
@@ -188,6 +206,40 @@ export function BrowserPane({
       else openTab(url);
     }
   };
+
+  const viewOf = (key: string): WebviewElement => {
+    const view = views.current.get(tabs.find((t) => t.key === key)?.id ?? 0);
+    if (!view) throw new Error('This tab has no page yet.');
+    return view;
+  };
+  const capture = desktop?.browser?.capture;
+  usePaneTabs(open, 'browser', {
+    tabs: () => tabs.map((t) => ({ key: t.key, title: t.title, ...(t.page ? { url: t.url } : {}), front: t.id === active })),
+    read: async (key) => {
+      const text = await within(viewOf(key).executeJavaScript(PAGE_TEXT), 'The page didn’t answer.');
+      return typeof text === 'string' ? text : '';
+    },
+    show: (key) => {
+      const tab = tabs.find((t) => t.key === key);
+      if (tab) setActive(tab.id);
+    },
+    ...(capture
+      ? {
+          screenshot: async (key: string) => {
+            const view = viewOf(key);
+            // A tab behind another draws nothing to picture: it comes to the front.
+            const tab = tabs.find((t) => t.key === key)!;
+            if (tab.id !== active) {
+              setActive(tab.id);
+              await new Promise((r) => setTimeout(r, 300));
+            }
+            const shot = await within(capture(view.getWebContentsId()), 'The page couldn’t be pictured.');
+            if (!shot) throw new Error('The page couldn’t be pictured.');
+            return shot;
+          },
+        }
+      : {}),
+  });
 
   const opener = useRef(openTab);
   const pageOpener = useRef(openPages);

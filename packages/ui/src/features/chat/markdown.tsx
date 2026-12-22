@@ -16,10 +16,10 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { Code2, Copy, FileText, FolderSearch, Workflow } from 'lucide-react';
+import { Code2, Copy, FileText, FolderSearch, Workflow, type LucideIcon } from 'lucide-react';
 import remarkMath from 'remark-math';
 import { protectCurrency } from './currency.ts';
-import { unescapeTags } from '@atelier/protocol';
+import { PANE_LINK, unescapeTags } from '@atelier/protocol';
 import {
   defaultRemarkPlugins,
   Streamdown,
@@ -28,7 +28,7 @@ import {
   type Components,
   type ExtraProps,
 } from 'streamdown';
-import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, toast } from '../../components/ui/index.ts';
+import { cn, Icon, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, toast } from '../../components/ui/index.ts';
 import { blobUrl, desktop, openExternal } from '../../lib/platform.ts';
 import { referencedImages } from '../artifacts/image-refs.ts';
 import { pathKey, useSessionImages, type ImageIndex } from '../images/session-images.tsx';
@@ -264,6 +264,15 @@ function InlinePath({ text, children }: { text: string; children?: ReactNode }) 
  */
 export const FileLinks = createContext<((file: { path: string; name: string }) => void) | null>(null);
 
+/**
+ * How a link in a reply to a pane beside the conversation opens it ("[Dev server](#pane/terminal/k3f9)"), and the icon it
+ * shows; null where there are no panes, and the link is just its words.
+ */
+export const PaneLinks = createContext<{ icon(name: string): LucideIcon | null; open(name: string): void } | null>(null);
+
+/** A pane link travels under this made-up address, as a file link does. */
+const PANE_HOST = 'https://atelier-pane.invalid/';
+
 /** Streamdown drops a link without a scheme it knows: a file link travels under this made-up address (see withFileLinks). */
 const FILE_HOST = 'https://atelier-file.invalid/';
 
@@ -271,13 +280,34 @@ const FILE_HOST = 'https://atelier-file.invalid/';
 function withFileLinks(text: string): string {
   if (!text.includes('](')) return text;
   return text.replace(/\]\(<?([^)>\s]+)>?\)/g, (whole, href: string) =>
-    /^(#|[a-z][a-z0-9+.-]+:)/i.test(href) && !/^sandbox:/i.test(href) ? whole : `](${FILE_HOST}${encodeURIComponent(href)})`,
+    href.startsWith(PANE_LINK) ? `](${PANE_HOST}${encodeURIComponent(href.slice(PANE_LINK.length))})` : /^(#|[a-z][a-z0-9+.-]+:)/i.test(href) && !/^sandbox:/i.test(href) ? whole : `](${FILE_HOST}${encodeURIComponent(href)})`,
   );
 }
 
 function Link({ node: _node, href, children, ...props }: ComponentProps<'a'> & ExtraProps) {
   const open = useContext(FileLinks);
   const root = useContext(WorkspaceRoot);
+  const panes = useContext(PaneLinks);
+  if (href?.startsWith(PANE_HOST)) {
+    const name = decodeURIComponent(href.slice(PANE_HOST.length));
+    const icon = panes?.icon(name);
+    if (!panes || !icon) return <>{children}</>;
+    return (
+      // The icon sits in the link's own padding, so it stays with the first word where a long title wraps.
+      <a
+        {...props}
+        className={cn(props.className, 'relative pl-[1.4em]')}
+        href={`${PANE_LINK}${name}`}
+        onClick={(e) => {
+          e.preventDefault();
+          panes.open(name);
+        }}
+      >
+        <Icon icon={icon} className="absolute top-[0.15em] left-0" />
+        {children}
+      </a>
+    );
+  }
   if (href?.startsWith(FILE_HOST)) {
     const path = open && root ? fileLinkPath(decodeURIComponent(href.slice(FILE_HOST.length)), root) : null;
     // A file outside the folder, or no folder to open it from: the words, without a dead link.

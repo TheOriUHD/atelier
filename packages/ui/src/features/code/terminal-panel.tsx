@@ -53,8 +53,26 @@ export interface TerminalHandle {
   focus(): void;
   /** Types `command` into the shell and presses Enter (held until the shell is open). Several lines run in turn. */
   run(command: string): void;
+  /** The last `lines` lines it shows, as plain text; a line that wrapped is one line. */
+  read(lines: number): string;
 }
 
+
+/** What a terminal shows, scrollback included. */
+function terminalText(term: Terminal, lines: number): string {
+  const buffer = term.buffer.active;
+  const out: string[] = [];
+  for (let i = 0; i < buffer.length; i++) {
+    const line = buffer.getLine(i);
+    if (!line) continue;
+    // A line that goes on in the next row keeps its spaces at the end.
+    const text = line.translateToString(!buffer.getLine(i + 1)?.isWrapped);
+    if (line.isWrapped && out.length) out[out.length - 1] += text;
+    else out.push(text);
+  }
+  while (out.length && !out.at(-1)!.trim()) out.pop();
+  return out.slice(-lines).join('\n');
+}
 
 /** How long the shell is quiet before the folder's panes and git bar are read again. */
 const SETTLE_MS = 1500;
@@ -82,7 +100,7 @@ export default function TerminalPanel({
   // Where typed input goes: the shell, or this queue until a shell is open (the handle is there before the effect runs).
   const waiting = useRef<string[]>([]);
   const send = useRef<(data: string) => void>((data) => void waiting.current.push(data));
-  useImperativeHandle(ref, () => ({ clear: () => terminal.current?.clear(), focus: () => terminal.current?.focus(), run: (command) => send.current(keystrokes(command)) }), []);
+  useImperativeHandle(ref, () => ({ clear: () => terminal.current?.clear(), focus: () => terminal.current?.focus(), run: (command) => send.current(keystrokes(command)), read: (lines) => (terminal.current ? terminalText(terminal.current, lines) : '') }), []);
 
   useEffect(() => {
     const fontFamily = getComputedStyle(document.documentElement).getPropertyValue('--at-font-code').trim();

@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { imageId } from '@atelier/protocol';
+import { SquareTerminal } from 'lucide-react';
 import { SessionImagesProvider, imageIndex, type ImageIndex } from '../images/session-images.tsx';
-import { displayMathLines, FileLinks, fullPath, Markdown, OpenFilePath, WorkspaceRoot, withImageIds } from './markdown.tsx';
+import { displayMathLines, FileLinks, fullPath, Markdown, OpenFilePath, PaneLinks, WorkspaceRoot, withImageIds } from './markdown.tsx';
 import { RunInTerminal, isShellLanguage } from './run-in-terminal.ts';
 
 const openExternal = vi.fn();
@@ -344,6 +345,26 @@ describe('file links in a reply', () => {
     render(<Markdown streaming={false} text="[Download the sheet](sheet.pdf)" />);
     expect(await screen.findByText('Download the sheet')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Download the sheet' })).toBeNull();
+    expect(document.body.textContent).not.toContain('blocked');
+  });
+
+  it('shows a link to a pane with its icon and brings that pane up; its words alone where there are no panes', async () => {
+    const open = vi.fn();
+    const panes = { icon: (name: string) => (name.startsWith('terminal/') ? SquareTerminal : null), open };
+    const { unmount } = render(
+      <PaneLinks.Provider value={panes}>
+        <Markdown streaming={false} text="It runs in [Dev server](#pane/terminal/k3f9), not in [that](#pane/nothing)." />
+      </PaneLinks.Provider>,
+    );
+    const link = await screen.findByRole('link', { name: 'Dev server' });
+    expect(link.parentElement!.querySelector('svg')).toBeTruthy();
+    fireEvent.click(link);
+    expect(open).toHaveBeenCalledWith('terminal/k3f9');
+    expect(screen.queryByRole('link', { name: 'that' })).toBeNull();
+    unmount();
+    render(<Markdown streaming={false} text="It runs in [Dev server](#pane/terminal/k3f9)." />);
+    expect(await screen.findByText(/Dev server/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Dev server' })).toBeNull();
     expect(document.body.textContent).not.toContain('blocked');
   });
 });

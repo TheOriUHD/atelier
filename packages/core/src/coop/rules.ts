@@ -52,6 +52,8 @@ export const COOP_RULES = {
   'tasks.clear': 'owner',
   'loops.start': 'owner',
   'loops.stop': 'owner',
+  // What is open beside the conversation is the host's own.
+  'panes.ready': 'owner',
   'sideChats.start': 'owner',
   'sideChats.list': 'owner',
   // Co-op itself: everyone sees it, chooses their own models, says they're typing and may leave; the rest is the host's.

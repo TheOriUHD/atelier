@@ -79,7 +79,9 @@ import { FilesPane, type OpenFiles } from './file-tree.tsx';
 import { InteractionCard } from './interaction-card.tsx';
 import { NeedsInput } from './needs-input.tsx';
 import { useKeepAwake } from './keep-awake.tsx';
-import { PaneButtons } from './pane-buttons.tsx';
+import { PANE_ICONS, PaneButtons } from './pane-buttons.tsx';
+import { OpenPaneTabs, paneRef, usePaneAnswers } from './open-panes.ts';
+import { PaneLinks } from '../chat/markdown.tsx';
 import { DockSplitter, PaneDock, dockWidth, useDockRoom, type PaneFrameState } from './pane-dock.tsx';
 import {
   PANES,
@@ -385,11 +387,40 @@ function CodeSession({ sessionId }: { sessionId: string }) {
   });
   const imageReference = useImageReference(attachments, composer);
 
+  // What the assistant sees of the panes, and links in its replies to them.
+  const paneTabs = useMemo(() => new OpenPaneTabs(), []);
+  usePaneAnswers(sessionId, !!session && !coop.shared, { open: () => [...open], available: panes, openPane, tabs: paneTabs });
+  const paneLinks = useMemo(
+    () => ({
+      icon: (name: string) => {
+        const pane = paneRef(name)?.pane;
+        return pane && panes.includes(pane) ? PANE_ICONS[pane] : null;
+      },
+      open: (name: string) => {
+        const ref = paneRef(name);
+        if (!ref) return;
+        const { key } = ref;
+        if (!key) return openPane(ref.pane);
+        const show = (tabs: ReturnType<OpenPaneTabs['get']>) => {
+          if (!tabs?.tabs().some((t) => t.key === key)) return void toast(ref.pane === 'terminal' ? 'This terminal is closed.' : 'This tab is closed.');
+          openPane(ref.pane);
+          tabs.show(key);
+        };
+        const drawn = paneTabs.get(ref.pane);
+        // A closed Browser pane comes back with its tabs; a closed Terminal pane ended its shells.
+        if (drawn || ref.pane !== 'browser') return show(drawn);
+        openPane('browser');
+        void paneTabs.drawn('browser').then(show);
+      },
+    }),
+    [panes, paneTabs, openPane],
+  );
+
   const renderPane = (frame: PaneFrameState) => {
     switch (frame.pane) {
       case 'terminal':
         return (
-          <TerminalPane frame={frame} workspace={workspace} commands={terminalCommands} folders={terminalFolders} />
+          <TerminalPane frame={frame} workspace={workspace} commands={terminalCommands} folders={terminalFolders} open={paneTabs} />
         );
       case 'diff':
         // A guest reads the session's own changes through the host (any workspace id does on a guest's own computer).
@@ -402,7 +433,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
           />
         );
       case 'browser':
-        return <BrowserPane frame={frame} pages={browserPages} sessionId={sessionId} />;
+        return <BrowserPane frame={frame} pages={browserPages} sessionId={sessionId} open={paneTabs} />;
       case 'files':
         return (
           <FilesPane
@@ -543,6 +574,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                   // Cards decide whether they start open when they mount, so a new view mounts the transcript afresh.
                                   <TranscriptDetail.Provider key={view} value={view}>
                                     <ComposerImages.Provider value={imageReference}>
+                                      <PaneLinks.Provider value={paneLinks}>
                                       <Transcript
                                         sessionId={sessionId}
                                         live={live}
@@ -563,6 +595,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                           )
                                         }
                                       />
+                                      </PaneLinks.Provider>
                                     </ComposerImages.Provider>
                                   </TranscriptDetail.Provider>
                                 )}

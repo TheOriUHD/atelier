@@ -29,6 +29,7 @@ export * from './computer.ts';
 export * from './computer-apps.ts';
 export * from './browser.ts';
 export * from './preview.ts';
+export * from './panes.ts';
 export * from './reports.ts';
 export * from './dictation.ts';
 export * from './decisions.ts';

@@ -200,6 +200,10 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return plural(n, 'made an artifact', 'made # artifacts');
       case 'Preview':
         return plural(n, 'opened a page', 'opened # pages');
+      case 'Panes': {
+        const opened = list.every((c) => str(asRecord(c.input).action) === 'open_terminal');
+        return opened ? plural(n, 'opened a terminal', 'opened # terminals') : 'looked at the open panes';
+      }
       case 'ToolSearch':
         return 'looked up tools';
       case 'Skill':
@@ -352,6 +356,14 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
     case 'Preview': {
       const page = str(input.page);
       return { verb: result === null ? 'Opening' : 'Opened', target: pageAddress(page) ?? displayPath(page, root), meta: 'in the Browser pane' };
+    }
+    case 'Panes': {
+      const pane = str(input.pane).replace(/^#?pane\//, '');
+      const what = pane.startsWith('browser') ? 'the page in the Browser pane' : 'the terminal';
+      if (input.action === 'open_terminal') return { verb: result === null ? 'Opening' : 'Opened', target: str(input.title) ? `terminal ${str(input.title)}` : 'a terminal' };
+      if (input.action === 'read') return { verb: result === null ? 'Reading' : 'Read', target: what };
+      if (input.action === 'screenshot') return { verb: 'Looked at', target: 'the page in the Browser pane' };
+      return { verb: 'Checked', target: 'the open panes' };
     }
     case 'BashOutput':
       return { verb: 'Checked the output of', target: str(input.bash_id) };
