@@ -1,4 +1,5 @@
 /** Scheduled (Chat sidebar): what Atelier does later by itself, and what it did. */
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { BellRing, CalendarClock, Eye, Newspaper } from 'lucide-react';
@@ -34,6 +35,7 @@ const IDEAS: { icon: LucideIcon; label: string; detail: string; draft: Scheduled
 ];
 
 export function ScheduledPage() {
+  usePageTitle('Scheduled');
   const items = useScheduled();
   const [dialog, setDialog] = useState<{ open: boolean; preset?: ScheduledDraft }>({ open: false });
   const current = items?.filter((i) => i.status !== 'done') ?? [];

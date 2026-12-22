@@ -1,3 +1,4 @@
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ChevronDown, MessagesSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
@@ -30,6 +31,7 @@ export function ProjectPage() {
 
 function ProjectView({ projectId }: { projectId: string }) {
   const { data: project, error } = useProject(projectId);
+  usePageTitle(project?.name);
 
   return (
     <>

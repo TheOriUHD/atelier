@@ -3,6 +3,7 @@
  * latest screenshot of that window or tab, what it is doing right now, ✕ to hide it (the task goes on) and, in the
  * desktop app, pop-out into a small window that stays on top of the others, as ChatGPT's live view does.
  */
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { Eye, PictureInPicture2, X } from 'lucide-react';
@@ -164,9 +165,7 @@ export function LiveViewPage() {
   const live = useLiveSession(sessionId);
   const running = live.session?.status === 'running' || live.session?.status === 'waiting';
   const screen = useMemo(() => liveScreen(latestRun(live.messages)), [live.messages]);
-  useEffect(() => {
-    document.title = screen?.title ? `${screen.title} — Atelier` : 'Live view — Atelier';
-  }, [screen?.title]);
+  usePageTitle(screen?.title || 'Live view');
   return (
     <div className="flex h-full flex-col bg-bg text-fg">
       {/* The strip at the top moves the window; the traffic lights sit at its left on a Mac. */}

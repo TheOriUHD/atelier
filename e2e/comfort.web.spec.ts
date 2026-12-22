@@ -83,6 +83,17 @@ test('coming back to a chat at work, the New line stands between its steps', asy
   await shot(page, 'new-line-working');
 });
 
+test('the browser tab is called like the chat', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('Atelier');
+  await ask(page, 'markdown please');
+  await expect(page).toHaveTitle('Sorting algorithms compared — Atelier');
+  await page.goto('/#/customize');
+  await expect(page).toHaveTitle('Customize — Atelier');
+  await page.goto('/#/');
+  await expect(page).toHaveTitle('Atelier');
+});
+
 test('finds text in the chat and steps through it; Esc puts it away', async ({ page }) => {
   await page.goto('/');
   await ask(page, 'markdown please');

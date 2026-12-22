@@ -3,6 +3,7 @@
  * with a card per tool call and the question the run waits on at its end, the composer with the permission mode, and
  * the dock of panes beside them (Terminal, Diff, Browser, Files, Background tasks, Plan, Artifact, Side chat).
  */
+import { sessionPageTitle, usePageTitle } from '../../lib/page-title.ts';
 import { FindBar } from '../chat/find-bar.tsx';
 import { useReading } from '../chat/reading.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -158,7 +159,7 @@ export function CodePage() {
     <SplitPanes
       cells={cells.map((id) => ({
         id,
-        node: id === NEW_CELL ? <NewSessionCell /> : <CodeSession key={id} sessionId={id} />,
+        node: id === NEW_CELL ? <NewSessionCell /> : <CodeSession key={id} sessionId={id} titled={id === active} />,
       }))}
       active={active!}
       onActivate={activate}
@@ -180,9 +181,11 @@ function NewSessionCell() {
   );
 }
 
-function CodeSession({ sessionId }: { sessionId: string }) {
+/** `titled`: it names the browser's tab; side by side, only the one you work in does. */
+function CodeSession({ sessionId, titled = true }: { sessionId: string; titled?: boolean }) {
   const live = useLiveSession(sessionId);
   useMarkSeen(sessionId, live.session?.status);
+  usePageTitle(titled ? sessionPageTitle(live.session) : null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const composer = useRef<ComposerHandle>(null);

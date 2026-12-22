@@ -1,4 +1,5 @@
 /** Artifacts (Chat sidebar): everything the person's chats built, newest first; a card opens its chat with the panel open. */
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -16,6 +17,7 @@ import { ArtifactFrame } from './artifact-frame.tsx';
 const PAGE = 60;
 
 export function ArtifactsPage() {
+  usePageTitle('Artifacts');
   const [type, setType] = useState<ArtifactType | null>(null);
   const query = useInfiniteQuery({
     queryKey: ['artifacts', type],

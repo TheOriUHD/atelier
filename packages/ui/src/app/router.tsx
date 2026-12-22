@@ -8,6 +8,7 @@ import { HomePage } from '../features/chat/home-page.tsx';
 import { ChatPage } from '../features/chat/chat-page.tsx';
 import { ProjectsPage } from '../features/projects/projects-page.tsx';
 import { ProjectPage } from '../features/projects/project-view.tsx';
+import { usePageTitle } from '../lib/page-title.ts';
 import { FolderHome } from '../features/code/code-home.tsx';
 import type { FolderSearch } from '../features/code/workspaces.ts';
 import { CodePage } from '../features/code/code-page.tsx';
@@ -74,7 +75,11 @@ const workSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/
 const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: '/live/$sessionId', component: LiveViewPage, remountDeps: ({ params }) => params.sessionId });
 /** The quick question's small window (desktop). */
 const quickRoute = createRoute({ getParentRoute: () => rootRoute, path: '/quick', component: QuickPage });
-const codeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/code', component: () => <FolderHome mode="code" />, validateSearch: folderSearch });
+function CodeHomeRoute() {
+  usePageTitle('Code');
+  return <FolderHome mode="code" />;
+}
+const codeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/code', component: CodeHomeRoute, validateSearch: folderSearch });
 /** `?split=<session>`: a second Code session beside this one (split view). */
 const codeSessionRoute = createRoute({
   getParentRoute: () => rootRoute,

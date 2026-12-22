@@ -171,6 +171,7 @@ The **Open in ›** submenu is where a session can go besides where it is:
 - **Where you were.** A conversation opens at the first message you haven't read, under a **New** line, whichever device
   you read the rest on. In a reply still at work the line stands between the steps you have seen and the ones since, also
   when the chat stayed open while its window was covered or your phone was away.
+- **The browser tab** is called like the open chat, session or project. A temporary chat shows only as "Temporary chat".
 - **The number on the app's icon** counts the chats that wait for you (desktop app, iPhone and iPad).
 - **Narrow windows** (under 768 px): the sidebar slides in over the page and closes when you pick something, press Esc,
   or swipe left.

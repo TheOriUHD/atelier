@@ -1,4 +1,5 @@
 /** Images (Chat sidebar): everything the person's conversations made, pictures, videos and sounds, newest first, searchable by prompt. */
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
@@ -36,6 +37,7 @@ export function totalSize(bytes: number): string {
 }
 
 export function ImagesPage() {
+  usePageTitle('Images');
   const offered = useImageGeneration();
   const { data: models } = useImageModels();
   const [typed, setTyped] = useState('');

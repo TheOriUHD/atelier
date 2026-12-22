@@ -1,3 +1,4 @@
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpDown, FolderClosed, Pin, Search } from 'lucide-react';
@@ -8,6 +9,7 @@ import { ProjectDetailsDialog } from './project-dialogs.tsx';
 import { projectMeta, visibleProjects, type ProjectSort } from './projects.ts';
 
 export function ProjectsPage() {
+  usePageTitle('Projects');
   const { data: projects } = useProjects();
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);

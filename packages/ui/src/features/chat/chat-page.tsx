@@ -1,3 +1,4 @@
+import { sessionPageTitle, usePageTitle } from '../../lib/page-title.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageBox } from './shown/message-box.ts';
 import { useQueryClient } from '@tanstack/react-query';
@@ -52,6 +53,7 @@ export function ChatPage() {
   const { sessionId } = useParams({ from: '/chat/$sessionId' });
   const live = useLiveSession(sessionId);
   useMarkSeen(sessionId, live.session?.status);
+  usePageTitle(sessionPageTitle(live.session));
   const navigate = useNavigate();
   const { data: models } = useModels();
   const [pickingModel, setPickingModel] = useState(false);

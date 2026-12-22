@@ -15,6 +15,7 @@ import { Spinner, cn, toast } from '../../components/ui/index.ts';
 import { draftKeys } from '../../lib/drafts.ts';
 import { useLiveSession } from '../../lib/live-session.ts';
 import { useMarkSeen } from '../../lib/mark-seen.ts';
+import { sessionPageTitle, usePageTitle } from '../../lib/page-title.ts';
 import { keys, useModels, useProviderType, useWorkspaces } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { Composer, FileDropZone, type ComposerHandle } from '../chat/composer.tsx';
@@ -59,6 +60,7 @@ export function WorkPage() {
   const { sessionId } = useParams({ from: '/work/$sessionId' });
   const live = useLiveSession(sessionId);
   useMarkSeen(sessionId, live.session?.status);
+  usePageTitle(sessionPageTitle(live.session));
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: models } = useModels();

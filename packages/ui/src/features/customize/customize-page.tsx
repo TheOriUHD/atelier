@@ -3,6 +3,7 @@
  * connectors and plugins are admin settings, so everyone else sees them read-only, beside their own connectors (on a
  * server) and the plugins on their own computer.
  */
+import { usePageTitle } from '../../lib/page-title.ts';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Tab, Tabs, TabsList, TabsPanel } from '../../components/ui/index.ts';
 import { useAccount } from '../../lib/queries.ts';
@@ -22,6 +23,7 @@ export interface CustomizeSearch {
 }
 
 export function CustomizePage() {
+  usePageTitle('Customize');
   const search: CustomizeSearch = useSearch({ from: '/customize' });
   const navigate = useNavigate();
   const { account } = useAccount();
