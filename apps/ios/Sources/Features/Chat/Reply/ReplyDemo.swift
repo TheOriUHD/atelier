@@ -37,9 +37,9 @@ enum ReplyDemo {
             let picture = { (blob: String) -> JSON in ["type": "image", "blob": .string(blob), "mime": "image/png"] }
             let searched = "1. What makes a cover work\nhttps://example.com/covers\n   Published: Dec 2, 2026\n   Covers with one clear subject were opened a third more often than busy ones.\n\n2. Colour in lists\nhttps://design.example.org/colour\n   Warm colours stand out."
             let before: [JSON] = [
-                .obj(["id": "u0", "sessionId": "c1", "parentId": .null, "role": "user", "parts": [picture(ChatDemo.blobA), picture(ChatDemo.blobB), picture(ChatDemo.blobC), text("Look for what makes a good cover.")], "createdAt": 1]),
+                .obj(["id": "u0", "sessionId": "c1", "parentId": .null, "role": "user", "parts": [text("Look for what makes a good cover.")], "createdAt": 1]),
                 .obj(["id": "a0", "sessionId": "c1", "parentId": "u0", "role": "assistant", "parts": [["type": "tool_call", "id": "w1", "name": "WebSearch", "input": ["query": "good covers"]]], "model": "anthropic/opus", "createdAt": 2]),
-                .obj(["id": "t0", "sessionId": "c1", "parentId": "a0", "role": "tool", "parts": [["type": "tool_result", "callId": "w1", "isError": false, "content": [text(searched)]]], "createdAt": 3]),
+                .obj(["id": "t0", "sessionId": "c1", "parentId": "a0", "role": "tool", "parts": [["type": "tool_result", "callId": "w1", "isError": false, "pictures": [picture(ChatDemo.blobA), picture(ChatDemo.blobB), picture(ChatDemo.blobC)], "content": [text(searched)]]], "createdAt": 3]),
                 .obj(["id": "a00", "sessionId": "c1", "parentId": "t0", "role": "assistant", "parts": [text("One clear subject.")], "model": "anthropic/opus", "stopReason": "end", "createdAt": 4]),
             ]
             return before + assistant([text(name == "reply-sources" ? sources : pictures)])
