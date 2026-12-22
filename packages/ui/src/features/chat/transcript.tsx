@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useContext, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Bell, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, FileText, History, Pencil, Repeat, RotateCcw } from 'lucide-react';
 import { messageText, unescapeTags, type ArtifactSummary, type ImageProgress, type Message, type ModelInfo, type Notice, type Part, type RunPhase, type SessionStatus } from '@atelier/protocol';
 import { Badge, Button, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ThinkingDots, cn, toast } from '../../components/ui/index.ts';
@@ -28,6 +28,7 @@ import { GeneratedVideos } from './generated-videos.tsx';
 import { GeneratedAudio } from './generated-audio.tsx';
 import { ZoomableImage } from './images.tsx';
 import { CopyButton } from './copy-button.tsx';
+import { SavePromptButton } from './saved-prompts.tsx';
 import { ReadAloudButton } from './read-aloud.tsx';
 import { modelSubtitle, useModelGroups } from './models.ts';
 import { MessageTime } from './message-time.tsx';
@@ -61,6 +62,7 @@ export function Transcript({
   rewind,
   status,
   outbox,
+  newFrom = null,
 }: {
   sessionId: string;
   live: LiveSessionState;
@@ -70,6 +72,8 @@ export function Transcript({
   status?: ReactNode;
   /** What the waiting messages' buttons do (messages sent while the agent works). */
   outbox?: OutboxActions;
+  /** The first message since the person last read here: the "New" line stands above its turn. */
+  newFrom?: string | null;
 }) {
   const coop = useCoopView();
   const { data: models } = useModels();
@@ -83,6 +87,7 @@ export function Transcript({
   const running = live.session?.status === 'running' && !settled;
   const busy = running || live.session?.status === 'waiting';
   const last = turns.at(-1);
+  const newTurn = newFrom ? turns.findIndex((t) => (t.kind === 'assistant' ? t.messages.some((m) => m.id === newFrom) : t.message.id === newFrom)) : -1;
   // The running line counts the whole turn, from the person's message (or a retry's start) to the reply, not from the step it is in.
   const turnSince = busy ? turnStart(live) : undefined;
   // The person's message being edited; a reply's notice can open it too.
@@ -101,10 +106,11 @@ export function Transcript({
     <NoticeRows.Provider value={noticeRow}>
     <NoticePhrases.Provider value={noticePhrases}>
     <div ref={column} data-transcript-turns className={cn('mx-auto flex w-full max-w-[calc(var(--at-transcript-max)+48px)] flex-col px-6 pt-9 pb-10 max-md:px-4', ROW_GAPS)}>
-      {turns.map((turn, i) =>
-        turn.kind === 'user' ? (
+      {turns.map((turn, i) => (
+        <Fragment key={(turn.kind === 'assistant' ? turn.messages[0]! : turn.message).id}>
+        {i === newTurn && <NewLine />}
+        {turn.kind === 'user' ? (
           <UserMessage
-            key={turn.message.id}
             sessionId={sessionId}
             message={turn.message}
             siblings={may.branch ? live.siblings[turn.message.id] : undefined}
@@ -118,7 +124,6 @@ export function Transcript({
           />
         ) : turn.kind === 'assistant' ? (
           <AssistantTurn
-            key={turn.messages[0]!.id}
             asked={mayEditAsked(coop, may, turns[i - 1]) ? editable(turns[i - 1]) : undefined}
             onEditing={setEditing}
             sessionId={sessionId}
@@ -144,9 +149,10 @@ export function Transcript({
             turnSince={turn === last ? turnSince : undefined}
           />
         ) : (
-          <CompactionDivider key={turn.message.id} message={turn.message} noun={sessionNoun(live.session ?? { mode: 'chat' })} />
-        ),
-      )}
+          <CompactionDivider message={turn.message} noun={sessionNoun(live.session ?? { mode: 'chat' })} />
+        )}
+        </Fragment>
+      ))}
       {status ??
         (live.queued !== null ? (
           <div {...LINE} className="flex items-center gap-2 text-body text-fg-muted">
@@ -178,6 +184,17 @@ export function Transcript({
     </SessionSourcesProvider>
     </SessionImagesProvider>
     </ChangeAreaProvider>
+  );
+}
+
+/** Above what came since the person last read here, on any of their devices. */
+function NewLine() {
+  return (
+    <div role="separator" aria-label="New since you were last here" data-new-line data-find-skip className="flex items-center gap-3 text-footnote text-interactive">
+      <span aria-hidden className="h-px flex-1 bg-interactive opacity-40" />
+      New
+      <span aria-hidden className="h-px flex-1 bg-interactive opacity-40" />
+    </div>
   );
 }
 
@@ -415,6 +432,7 @@ const UserMessage = memo(function UserMessage({
           {onRewind && <IconButton icon={History} label="Rewind to here" size="xs" disabled={disabled} onClick={() => onRewind(message.id)} />}
           {canRetry && <IconButton icon={RotateCcw} label="Retry" size="xs" disabled={disabled} onClick={() => void retry(sessionId, message.id)} />}
           {canEdit && <IconButton icon={Pencil} label="Edit" size="xs" disabled={disabled} onClick={() => onEditing(message.id)} />}
+          {text && <SavePromptButton text={text} />}
           <CopyButton text={text} />
         </Actions>
       )}

@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-export const SHORTCUT_IDS = ['new-chat', 'new-temporary-chat', 'search', 'settings', 'toggle-sidebar', 'lock', 'report-issue', 'upload', 'effort', 'dictate'] as const;
+export const SHORTCUT_IDS = ['new-chat', 'new-temporary-chat', 'search', 'next-session', 'find', 'settings', 'toggle-sidebar', 'quick', 'lock', 'report-issue', 'upload', 'effort', 'dictate'] as const;
 export type ShortcutId = (typeof SHORTCUT_IDS)[number];
 
 export interface ShortcutInfo {
@@ -20,8 +20,12 @@ export const SHORTCUTS: readonly ShortcutInfo[] = [
   { id: 'new-chat', label: 'New chat, task or session', group: 'App', binding: 'Mod+N' },
   { id: 'new-temporary-chat', label: 'New temporary chat', group: 'App', binding: 'Mod+Shift+N' },
   { id: 'search', label: 'Search', group: 'App', binding: 'Mod+K' },
+  { id: 'next-session', label: 'Go to the next chat that needs you', group: 'App', binding: 'Mod+J' },
+  { id: 'find', label: 'Find in this chat', group: 'App', binding: 'Mod+F' },
   { id: 'settings', label: 'Settings', group: 'App', binding: 'Mod+,' },
   { id: 'toggle-sidebar', label: 'Show or hide the sidebar', group: 'App', binding: 'Mod+B' },
+  // The desktop app's: it works in every program, so it is a combination hardly any of them uses.
+  { id: 'quick', label: 'Quick question, from any app', group: 'App', binding: 'Alt+Shift+Space' },
   // The screen lock exists only on "Run on this computer".
   { id: 'lock', label: 'Lock Atelier', group: 'App', binding: 'Mod+Shift+L' },
   // One key, so it can be pressed the moment something goes wrong: the window's picture then is attached.
@@ -62,8 +66,11 @@ export const ShortcutPrefs = z.object({
   'new-chat': changed,
   'new-temporary-chat': changed,
   search: changed,
+  'next-session': changed,
+  find: changed,
   settings: changed,
   'toggle-sidebar': changed,
+  quick: changed,
   lock: changed,
   'report-issue': changed,
   upload: changed,
@@ -166,7 +173,8 @@ const RESERVED_OTHER: Record<string, string> = { F11: 'Full screen' };
 export function bindingProblem(id: ShortcutId, binding: string, bindings: ShortcutBindings, mac: boolean): string | null {
   const parsed = parseBinding(binding);
   if (!parsed) return 'That key can’t be used in a shortcut.';
-  if (!parsed.mod && !parsed.ctrl && !/^F\d+$/.test(parsed.key)) return `Add ${mac ? '⌘ or ⌃' : 'Ctrl'}, so the shortcut doesn’t type text.`;
+  // Alt types nothing where the system takes the keys before any app does.
+  if (!parsed.mod && !parsed.ctrl && !(id === 'quick' && parsed.alt) && !/^F\d+$/.test(parsed.key)) return `Add ${mac ? '⌘ or ⌃' : 'Ctrl'}, so the shortcut doesn’t type text.`;
   const reserved = RESERVED[binding] ?? (mac ? RESERVED_MAC : RESERVED_OTHER)[binding];
   if (reserved) return `${shortcutLabel(binding, mac)} is ${reserved}.`;
   const other = SHORTCUTS.find((s) => s.id !== id && bindings[s.id] === binding);

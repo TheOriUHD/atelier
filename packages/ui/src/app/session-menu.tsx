@@ -13,6 +13,7 @@ import { desktop } from '../lib/platform.ts';
 import { describeError, rpc } from '../lib/rpc.ts';
 import { environmentOf } from '../features/code/workspaces.ts';
 import { SESSION_ROUTE } from './navigation.ts';
+import { RemindMenu } from './remind.tsx';
 import { SOLO_PARAM } from './solo.ts';
 import { useCodeSplit } from './split-nav.ts';
 
@@ -24,6 +25,8 @@ interface Props {
   onRename(): void;
   onDelete(): void;
   onNewGroup(): void;
+  /** "Remind me › Pick a time…". */
+  onPickTime?(): void;
   /** Someone else's co-op session: Leave instead of Delete (Remove from sidebar once it ended), and no Fork. */
   onLeave?(): void;
   close(): void;
@@ -33,7 +36,7 @@ interface Props {
 
 const NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
-export function SessionMenuContent({ session, workspace, groups, onRename, onDelete, onNewGroup, onLeave, close, anchor }: Props) {
+export function SessionMenuContent({ session, workspace, groups, onRename, onDelete, onNewGroup, onPickTime, onLeave, close, anchor }: Props) {
   const navigate = useNavigate();
   const fail = (e: unknown) => void toast.error(describeError(e).message);
   const update = (patch: { pinned?: boolean; groupId?: string | null; archived?: boolean; unread?: boolean }) =>
@@ -177,6 +180,7 @@ export function SessionMenuContent({ session, workspace, groups, onRename, onDel
         <MenuItem onClick={onNewGroup}>New group…</MenuItem>
       </MenuSubmenu>
       <MenuSeparator />
+      {!guest && onPickTime && <RemindMenu session={session} onPickTime={onPickTime} />}
       <MenuItem icon={archived ? ArchiveRestore : Archive} shortcut="A" onClick={() => update({ archived: !archived })}>
         {archived ? 'Unarchive' : 'Archive'}
       </MenuItem>

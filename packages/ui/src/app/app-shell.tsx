@@ -21,8 +21,11 @@ import { WhatsNewHost } from '../features/whats-new/whats-new.tsx';
 import { CommandPalette } from './command-palette.tsx';
 import { JoinLinkDialog } from '../features/coop/join-link-dialog.tsx';
 import { useLockNow } from '../features/auth/screen-lock.ts';
+import { useAppBadge, useNextSession } from './attention.ts';
+import { useDraftSync } from '../lib/draft-sync.ts';
 import { rememberTab, tabOf } from './last-tab.ts';
-import { liveWindow, solo } from './solo.ts';
+import { QuickWindow } from '../features/chat/quick-page.tsx';
+import { liveWindow, quickWindow, solo } from './solo.ts';
 import { useMode, useNewChat, useNewTemporaryChat, useOpenSettings } from './navigation.ts';
 import { Sidebar, SidebarDrawer } from './sidebar.tsx';
 
@@ -31,9 +34,11 @@ export function AppShell() {
   const { prefs } = usePrefs();
   useAppearance(prefs);
   useAppShortcuts();
-  useTaskNotifications(!liveWindow);
-  useNotices(!liveWindow);
+  useTaskNotifications(!liveWindow && !quickWindow);
+  useNotices(!liveWindow && !quickWindow);
   useScheduledSync();
+  useAppBadge(!solo && !liveWindow);
+  useDraftSync();
   const narrow = useNarrow();
   const sidebarHidden = useSidebarHidden();
   // The next start opens in the tab you are in now.
@@ -62,7 +67,7 @@ export function AppShell() {
       {/* Also in the browser: a codespace is opened there, and its question must be asked there. */}
       <TrustWorkspaceHost />
       {desktop && <LendScratchHost />}
-      <WhatsNewHost />
+      {quickWindow ? <QuickWindow /> : <WhatsNewHost />}
       <ReportHost />
     </div>
   );
@@ -73,6 +78,8 @@ const APP_SHORTCUTS: [ShortcutId, MenuCommand][] = [
   ['new-chat', 'new-chat'],
   ['new-temporary-chat', 'new-temporary-chat'],
   ['search', 'command-palette'],
+  ['next-session', 'next-session'],
+  ['find', 'find'],
   ['settings', 'settings'],
   ['toggle-sidebar', 'toggle-sidebar'],
   ['report-issue', 'report-issue'],
@@ -90,6 +97,7 @@ function useAppShortcuts(): void {
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
   const setJoinCoopOpen = useUi((s) => s.setJoinCoopOpen);
   const lockNow = useLockNow(openSettings);
+  const nextSession = useNextSession();
   const bindings = useShortcutBindings();
 
   useEffect(() => desktop?.setShortcuts?.(bindings), [bindings]);
@@ -101,6 +109,8 @@ function useAppShortcuts(): void {
       else if (command === 'settings') openSettings();
       else if (command === 'toggle-sidebar') toggleSidebar();
       else if (command === 'lock') lockNow();
+      else if (command === 'next-session') nextSession();
+      else if (command === 'find') useUi.getState().setFinding(true);
       else if (command === 'join-coop') setJoinCoopOpen(true);
       else if (command === 'report-issue') void openReporter('issue', { capture: true });
       else if (command === 'request-feature') void openReporter('feature');
@@ -110,10 +120,12 @@ function useAppShortcuts(): void {
     const onKey = (e: KeyboardEvent) => {
       const command = APP_SHORTCUTS.find(([id]) => pressIs(bindings[id], e))?.[1];
       if (!command) return;
+      // No conversation on the page: a browser's own search is the one that helps.
+      if (command === 'find' && !document.querySelector('[data-transcript-turns]')) return;
       e.preventDefault();
       run(command);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [newChat, newTemporaryChat, openSettings, toggleSidebar, setPaletteOpen, setJoinCoopOpen, lockNow, bindings]);
+  }, [newChat, newTemporaryChat, openSettings, toggleSidebar, setPaletteOpen, setJoinCoopOpen, lockNow, nextSession, bindings]);
 }

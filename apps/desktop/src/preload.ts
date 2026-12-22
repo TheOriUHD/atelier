@@ -33,6 +33,12 @@ const device: unknown = JSON.parse(process.argv.find((arg) => arg.startsWith(DEV
 const CLOCK_ARG = '--atelier-clock=';
 const hourCycle = process.argv.find((arg) => arg.startsWith(CLOCK_ARG))?.slice(CLOCK_ARG.length) ?? null;
 
+function listen(channel: string, handler: () => void): () => void {
+  const listener = () => handler();
+  ipcRenderer.on(channel, listener);
+  return () => void ipcRenderer.off(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('atelierDesktop', {
   platform: process.platform,
   connect: () => {
@@ -128,6 +134,15 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
     setFileReader: (reader: PageReader) => void (fileReader = reader),
   },
   focusWindow: () => ipcRenderer.send('window:focus'),
+  setBadge: (count: number) => ipcRenderer.send('window:badge', count),
+  quick: {
+    resize: (height: number) => ipcRenderer.send('quick:resize', height),
+    conversation: (on: boolean) => ipcRenderer.send('quick:conversation', on),
+    hide: () => ipcRenderer.send('quick:hide'),
+    openInApp: (sessionId: string) => ipcRenderer.send('quick:open', sessionId),
+    onFresh: (handler: () => void) => listen('quick:fresh', handler),
+    onShown: (handler: () => void) => listen('quick:shown', handler),
+  },
   openWindow: (hash: string) => ipcRenderer.invoke('window:open', hash),
   openLiveView: (sessionId: string) => ipcRenderer.invoke('window:live', sessionId),
   onMenu: (handler: (command: MenuCommand) => void) => {

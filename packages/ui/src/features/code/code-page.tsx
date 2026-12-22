@@ -3,6 +3,8 @@
  * with a card per tool call and the question the run waits on at its end, the composer with the permission mode, and
  * the dock of panes beside them (Terminal, Diff, Browser, Files, Background tasks, Plan, Artifact, Side chat).
  */
+import { FindBar } from '../chat/find-bar.tsx';
+import { useReading } from '../chat/reading.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MessageBox } from '../chat/shown/message-box.ts';
 import { Navigate, useNavigate, useParams } from '@tanstack/react-router';
@@ -188,7 +190,9 @@ function CodeSession({ sessionId }: { sessionId: string }) {
   const { data: models } = useModels();
   const { data: workspaces } = useWorkspaces();
   const attachments = useAttachments(draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
+  const follow = useFollowScroll(live, live.session?.status === 'running');
+  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = follow;
+  const reading = useReading(sessionId, live, follow);
   // Switching the view draws the transcript again: the reader stays where they were (at the bottom, or on the same turn).
   const place = useKeepPlace(scroller, atBottom);
   // This session's own pick; until then, the person's default (Settings › Code).
@@ -568,7 +572,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                 className="h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0"
                                 onScroll={onScroll}
                               >
-                                {live.status === 'loading' ? (
+                                {reading.loading ? (
                                   <div className="flex h-full items-center justify-center text-fg-muted">
                                     <Spinner label="Loading session" />
                                   </div>
@@ -585,6 +589,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                         rewind={{ messageIds: rewindable, onRewind: rewindTo }}
                                         status={<LiveStatus sessionId={sessionId} />}
                                         outbox={sending.actions}
+                                        newFrom={reading.newFrom}
                                         footer={
                                           (live.pending || (running > 0 && panes.includes('tasks')) || keepFiles) && (
                                             <>
@@ -604,6 +609,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                   </TranscriptDetail.Provider>
                                 )}
                               </div>
+                              <FindBar container={scroller} onJump={follow.letGo} />
                               {!atBottom && (
                                 <ScrollToBottom onClick={followSmooth} working={live.session?.status === 'running'} />
                               )}

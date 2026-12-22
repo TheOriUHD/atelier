@@ -46,4 +46,4 @@ export type BackendToMain =
   | { kind: 'blob'; id: number; found: false };
 
 /** Menu commands forwarded to the renderer. */
-export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'lock' | 'report-issue' | 'request-feature';
+export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'next-session' | 'find' | 'lock' | 'report-issue' | 'request-feature';

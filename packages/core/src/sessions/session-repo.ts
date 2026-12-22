@@ -33,6 +33,7 @@ export function toSummary(r: SessionRow): SessionSummary {
     finishedAsking: r.finishedUnseenAt !== null && r.finishedAsking,
     groupId: r.groupId,
     archivedAt: r.archivedAt,
+    remindAt: r.remindAt,
     temporary: r.temporary,
     pinnedAt: r.pinnedAt,
     createdAt: r.createdAt,
@@ -190,7 +191,7 @@ export class SessionRepo {
   }
 
   /** Updates fields without touching updatedAt (status bookkeeping must not reorder Recents). */
-  async patchQuietly(id: string, patch: Partial<Pick<SessionRow, 'status' | 'pending' | 'seq' | 'finishedUnseenAt' | 'finishedAsking' | 'groupId' | 'archivedAt' | 'overrides'>>): Promise<void> {
+  async patchQuietly(id: string, patch: Partial<Pick<SessionRow, 'status' | 'pending' | 'seq' | 'finishedUnseenAt' | 'finishedAsking' | 'groupId' | 'archivedAt' | 'remindAt' | 'overrides'>>): Promise<void> {
     await this.db.update(sessions).set(patch).where(eq(sessions.id, id));
   }
 

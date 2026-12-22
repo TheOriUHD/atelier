@@ -62,20 +62,20 @@ describe('Settings › Shortcuts', () => {
     expect(screen.getByRole('alert').textContent).toBe(`${isMac ? '⌘B' : 'Ctrl+B'} already does “Show or hide the sidebar”.`);
     fireEvent.keyDown(recorder, { key: 'c', code: 'KeyC', ...mod });
     expect(screen.getByRole('alert').textContent).toBe(`${isMac ? '⌘C' : 'Ctrl+C'} is Copy.`);
-    fireEvent.keyDown(recorder, { key: 'j', code: 'KeyJ' });
+    fireEvent.keyDown(recorder, { key: 'g', code: 'KeyG' });
     expect(screen.getByRole('alert').textContent).toContain('so the shortcut doesn’t type text');
     expect(callsTo('prefs.set')).toEqual([]);
 
-    fireEvent.keyDown(recorder, { key: 'j', code: 'KeyJ', ...mod });
-    await waitFor(() => expect(keys('Search')).toEqual([MOD, 'J']));
-    expect(callsTo('prefs.set')).toEqual([{ path: ['shortcuts', 'search'], value: 'Mod+J' }]);
+    fireEvent.keyDown(recorder, { key: 'g', code: 'KeyG', ...mod });
+    await waitFor(() => expect(keys('Search')).toEqual([MOD, 'G']));
+    expect(callsTo('prefs.set')).toEqual([{ path: ['shortcuts', 'search'], value: 'Mod+G' }]);
     expect(row('Search').textContent).toContain(`Default: ${MOD} K`);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('cancels with Esc, turns one off, resets one and all', async () => {
-    renderPage({ search: 'Mod+J' });
-    await waitFor(() => expect(keys('Search')).toEqual([MOD, 'J']));
+    renderPage({ search: 'Mod+G' });
+    await waitFor(() => expect(keys('Search')).toEqual([MOD, 'G']));
 
     fireEvent.click(screen.getByRole('button', { name: 'Change the shortcut for New temporary chat' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'New temporary chat' }), { key: 'Escape', code: 'Escape' });

@@ -26,8 +26,10 @@ vi.mock('../features/work/notifications.ts', () => ({ useNotices: () => {}, useT
 vi.mock('../features/scheduled/scheduled.ts', () => ({ useScheduledSync: () => {} }));
 vi.mock('../features/code/keep-awake.tsx', () => ({ KeepAwakeSync: () => null }));
 vi.mock('../features/ssh/ssh-prompts.tsx', () => ({ SshPrompts: () => null }));
-vi.mock('../features/auth/screen-lock.ts', () => ({ useLockNow: () => () => {} }));
+vi.mock('../features/auth/screen-lock.ts', () => ({ useLockNow: () => () => {}, isLocal: () => false }));
 vi.mock('./chrome.tsx', () => ({ SidebarToggle: () => null, trafficLightInset: false, useSidebarHidden: () => true }));
+vi.mock('./attention.ts', () => ({ useAppBadge: () => {}, useNextSession: () => () => {} }));
+vi.mock('../lib/draft-sync.ts', () => ({ useDraftSync: () => {} }));
 vi.mock('./command-palette.tsx', () => ({ CommandPalette: () => null }));
 vi.mock('../features/whats-new/whats-new.tsx', () => ({ WhatsNewHost: () => null, WhatsNewDialog: () => null, useWhatsNewNotes: () => [] }));
 vi.mock('./sidebar.tsx', () => ({ Sidebar: () => null, SidebarDrawer: () => null }));

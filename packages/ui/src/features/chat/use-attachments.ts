@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { QUOTE_MAX_CHARS, QUOTE_MAX_COUNT, type FileRef, type Part } from '@atelier/protocol';
 import { blobUrl } from '../../lib/platform.ts';
-import { draftAttachments, saveDraftAttachments, useDraftScope, type DraftAttachment } from '../../lib/drafts.ts';
+import { draftAttachments, onDraftApplied, saveDraftAttachments, useDraftScope, type DraftAttachment } from '../../lib/drafts.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 
 export const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
@@ -77,6 +77,15 @@ function updateItems(store: AttachmentStore, update: (items: Attachment[]) => At
   for (const listener of store.listeners) listener();
   releaseStore(store);
 }
+
+// Attached or removed on another device: what is still uploading here stays.
+onDraftApplied((stored) => {
+  const store = stores.get(stored);
+  if (!store) return;
+  const there = createStore(stored).items.map((a) => store.items.find((b) => b.key === a.key) ?? a);
+  store.items = [...there, ...store.items.filter((a) => a.status !== 'ready')];
+  for (const listener of store.listeners) listener();
+});
 
 function migrateStore(local: AttachmentStore, store: AttachmentStore, stored: string) {
   if (!local.items.length || local.stored) return;

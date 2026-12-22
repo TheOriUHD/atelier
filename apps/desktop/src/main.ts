@@ -4,8 +4,9 @@
  * a relay to the Atelier server (remote.ts).
  */
 import { MacSpeech } from './speech.ts';
-import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
 import { AppWindows } from './app-windows.ts';
+import { QUICK_SIZE, QuickBox } from './quick-box.ts';
 import { shortcutIcon, windowIconOption } from './app-icon.ts';
 import { fileExists, repairShortcuts, shortcutPaths } from './shortcuts.ts';
 import { connectIdentity } from './connect-identity.ts';
@@ -99,13 +100,17 @@ function openInvite(url: string): void {
   const match = INVITE_LINK.exec(url.trim());
   if (!match) return;
   const route = `#/join/${match[1]}`;
-  const win = app.isReady() && registeredIpc ? atelierWindows()[0] : undefined;
-  if (!win) {
+  if (!app.isReady() || !registeredIpc) {
     // Before the first window: it opens on the join card.
     waitingInvite = route;
-    if (app.isReady() && registeredIpc) createWindow(route);
     return;
   }
+  showRoute(route);
+}
+/** Atelier's window on `route`, in front; a new one when none is open. */
+function showRoute(route: string): void {
+  const win = atelierWindows()[0];
+  if (!win) return void createWindow(route);
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
   win.focus();
@@ -281,6 +286,26 @@ const appWindows = new AppWindows<BrowserWindow>();
 const liveWindows = new Map<string, BrowserWindow>();
 app.on('browser-window-focus', (_event, win) => appWindows.focused(win));
 const atelierWindows = () => appWindows.list();
+const quick = new QuickBox({
+  create: () => createWindow('#/quick?solo=1', 'quick'),
+  display: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()),
+  unseen: !!process.env.ATELIER_HIDE_WINDOW,
+});
+/** The quick question's keys, in force in every app while Atelier runs; a combination another app holds stays theirs. */
+let quickKeys: string | undefined;
+function registerQuickKeys(): void {
+  const keys = accelerator('quick');
+  if (keys === quickKeys) return;
+  if (quickKeys) globalShortcut.unregister(quickKeys);
+  quickKeys = keys;
+  // A test run takes no keys from the computer it runs on.
+  if (!keys || process.env.ATELIER_HIDE_WINDOW) return;
+  try {
+    if (!globalShortcut.register(keys, () => quick.toggle())) logMain(`quick question: ${keys} is taken by another app`);
+  } catch (error) {
+    logMain(`quick question: ${keys} can't be used: ${describe(error)}`);
+  }
+}
 const computer = new ComputerController({
   helper: new ComputerHelper(computerHelperPath ?? '', APP.version),
   // macOS, Windows and Linux (ARCHITECTURE §22); a test's stand-in anywhere.
@@ -582,15 +607,30 @@ const THEME_OVERLAY = {
  * `hash` opens a window on a route of the app ("#/code/<id>"), for "Open in new window". `live`: a task's live view
  * popped out, small and above the other windows.
  */
-function createWindow(hash = '', kind: 'app' | 'live' = 'app'): BrowserWindow {
+function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): BrowserWindow {
   const live = kind === 'live';
+  const box = kind === 'quick';
   const win = new BrowserWindow({
     ...(live ? { width: 420, height: 300, minWidth: 240, minHeight: 170, alwaysOnTop: true, fullscreenable: false } : { width: 1440, height: 900, minWidth: 760, minHeight: 520 }),
+    ...(box
+      ? {
+          ...QUICK_SIZE,
+          minWidth: 320,
+          minHeight: 100,
+          frame: false,
+          alwaysOnTop: true,
+          skipTaskbar: true,
+          fullscreenable: false,
+          minimizable: false,
+          maximizable: false,
+          // A panel takes the keyboard without bringing Atelier's other windows forward.
+          ...(isMac ? { type: 'panel' as const } : {}),
+        }
+      : { titleBarStyle: 'hidden' as const }),
     show: false,
-    backgroundColor: '#FCFCFB',
-    titleBarStyle: 'hidden',
+    backgroundColor: box && nativeTheme.shouldUseDarkColors ? '#151515' : '#FCFCFB',
     ...windowIconOption(),
-    ...(isMac ? { trafficLightPosition: live ? { x: 12, y: 11 } : { x: 16, y: 18 } } : { titleBarOverlay: live ? { ...THEME_OVERLAY.light, height: 36 } : THEME_OVERLAY.light }),
+    ...(box ? {} : isMac ? { trafficLightPosition: live ? { x: 12, y: 11 } : { x: 16, y: 18 } } : { titleBarOverlay: live ? { ...THEME_OVERLAY.light, height: 36 } : THEME_OVERLAY.light }),
     webPreferences: {
       preload: join(import.meta.dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -605,14 +645,17 @@ function createWindow(hash = '', kind: 'app' | 'live' = 'app'): BrowserWindow {
       additionalArguments: [`--atelier-device=${JSON.stringify(device)}`, ...(hourCycle ? [`--atelier-clock=${hourCycle}`] : [])],
     },
   });
-  appWindows.add(win);
+  if (box) {
+    win.setAlwaysOnTop(true, 'floating');
+    if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  } else appWindows.add(win);
   win.on('closed', () => {
     appWindows.remove(win);
     // A hidden window of the app may stay open, so `window-all-closed` wouldn't come and Atelier would run on unseen.
     if (!isMac && atelierWindows().length === 0) app.quit();
   });
   // End-to-end runs set ATELIER_HIDE_WINDOW: the page works the same unseen, and no test window takes the screen or focus.
-  if (!process.env.ATELIER_HIDE_WINDOW) {
+  if (!process.env.ATELIER_HIDE_WINDOW && !box) {
     win.once('ready-to-show', () => win.show());
     // A page that never paints (a GPU or driver problem, a stuck renderer) mustn't leave the app running with no window.
     setTimeout(() => {
@@ -656,8 +699,30 @@ function createWindow(hash = '', kind: 'app' | 'live' = 'app'): BrowserWindow {
   return win;
 }
 
+/** Windows' taskbar mark for "something needs you": the dot of the lists, 16 px, drawn here. */
+function badgeDot(): Electron.NativeImage {
+  const size = 32;
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const cover = Math.max(0, Math.min(1, 14 - Math.hypot(x - 15.5, y - 15.5)));
+      // BGRA, premultiplied: #E0A21B.
+      pixels.set([0x1b, 0xa2, 0xe0, 0xff].map((c) => Math.round(c * cover)), (y * size + x) * 4);
+    }
+  return nativeImage.createFromBitmap(pixels, { width: size, height: size, scaleFactor: 2 });
+}
+
 function sendMenu(command: MenuCommand): void {
-  BrowserWindow.getFocusedWindow()?.webContents.send('menu', command);
+  const focused = BrowserWindow.getFocusedWindow();
+  // The quick question is one box: whatever else is asked for belongs in the app's window.
+  if (!quick.owns(focused) || command === 'find') return void focused?.webContents.send('menu', command);
+  quick.hide();
+  const win = atelierWindows()[0];
+  if (!win) return void createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  win.webContents.send('menu', command);
 }
 
 function buildMenu(): void {
@@ -687,6 +752,7 @@ function buildMenu(): void {
       submenu: [
         { label: 'New Chat', accelerator: accelerator('new-chat'), click: () => sendMenu('new-chat') },
         { label: 'New Temporary Chat', accelerator: accelerator('new-temporary-chat'), click: () => sendMenu('new-temporary-chat') },
+        { label: 'Quick Question', ...(quickKeys ? { accelerator: quickKeys, registerAccelerator: false } : {}), click: () => quick.toggle() },
         { type: 'separator' as const },
         // For a link that didn't open Atelier by itself: paste it.
         { label: 'Join a Co-op Session…', click: () => sendMenu('join-coop') },
@@ -701,6 +767,8 @@ function buildMenu(): void {
       submenu: [
         { label: 'Toggle Sidebar', accelerator: accelerator('toggle-sidebar'), click: () => sendMenu('toggle-sidebar') },
         { label: 'Search', accelerator: accelerator('search'), click: () => sendMenu('command-palette') },
+        { label: 'Next Chat That Needs You', accelerator: accelerator('next-session'), click: () => sendMenu('next-session') },
+        { label: 'Find in This Chat…', accelerator: accelerator('find'), click: () => sendMenu('find') },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
@@ -878,6 +946,7 @@ function registerIpc(): void {
   const applyShortcuts = (next: ShortcutBindings) => {
     if (JSON.stringify(next) === JSON.stringify(shortcuts)) return;
     shortcuts = next;
+    registerQuickKeys();
     buildMenu();
   };
   ipcMain.on('menu:shortcuts', (event, input: unknown) => {
@@ -902,7 +971,7 @@ function registerIpc(): void {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!theme.success || !win) return;
     win.setBackgroundColor(theme.data === 'dark' ? '#151515' : '#FCFCFB');
-    if (!isMac) win.setTitleBarOverlay(THEME_OVERLAY[theme.data]);
+    if (!isMac && !quick.owns(win)) win.setTitleBarOverlay(THEME_OVERLAY[theme.data]);
   });
   ipcMain.on('keep-awake:set', (event, input: unknown) => {
     const ids = SessionIds.safeParse(input);
@@ -973,6 +1042,7 @@ function registerIpc(): void {
     // A second switch may have finished while this one waited; its backend already matches `connection`.
     if (!backend) startBackend();
     // Every window follows the new connection, not only the one that chose it.
+    quick.forget();
     for (const win of atelierWindows()) win.webContents.reload();
     return null;
   });
@@ -986,6 +1056,7 @@ function registerIpc(): void {
     followConnection();
     buildMenu();
     await stopBackend();
+    quick.forget();
     for (const win of atelierWindows()) win.webContents.reload();
   });
   // The first-run choice's "Found on your network"; each server is sent to the page as it answers.
@@ -1144,6 +1215,26 @@ function registerIpc(): void {
     win.show();
     win.focus();
     if (isMac) app.focus({ steal: true });
+  });
+  // The quick question's window, which only it may size or put away.
+  const fromQuick = (event: Electron.IpcMainEvent) => quick.owns(BrowserWindow.fromWebContents(event.sender));
+  ipcMain.on('quick:resize', (event, value: unknown) => {
+    const height = z.number().min(0).max(5000).safeParse(value);
+    if (fromQuick(event) && height.success) quick.resize(height.data);
+  });
+  ipcMain.on('quick:conversation', (event, on: unknown) => fromQuick(event) && quick.conversation(on === true));
+  ipcMain.on('quick:hide', (event) => fromQuick(event) && quick.hide());
+  ipcMain.on('quick:open', (event, input: unknown) => {
+    const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).safeParse(input);
+    if (!fromQuick(event) || !id.success) return;
+    quick.forget();
+    showRoute(`#/chat/${id.data}`);
+  });
+  // How many chats need the person. Windows has no numbers on its taskbar icons: a dot there, the number read out.
+  ipcMain.on('window:badge', (_event, value: unknown) => {
+    const count = z.number().int().min(0).max(9999).catch(0).parse(value);
+    if (process.platform !== 'win32') return void app.setBadgeCount(count);
+    for (const win of appWindows.list()) win.setOverlayIcon(count ? badgeDot() : null, count ? `${count} ${count === 1 ? 'chat needs' : 'chats need'} you` : '');
   });
   // An SSH key: any file, starting in ~/.ssh (its dot-folder shown). Only the path comes back: the file isn't read here.
   ipcMain.handle('files:pickKey', async (event): Promise<string | null> => {

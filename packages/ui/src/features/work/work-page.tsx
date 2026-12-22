@@ -4,6 +4,8 @@
  * background (sub-agents, loops) and the files it produced. A finished task ends with its files as cards; a file opens
  * in a preview panel.
  */
+import { FindBar } from '../chat/find-bar.tsx';
+import { useReading } from '../chat/reading.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageBox } from '../chat/shown/message-box.ts';
 import { useNavigate, useParams } from '@tanstack/react-router';
@@ -62,7 +64,9 @@ export function WorkPage() {
   const { data: models } = useModels();
   const { data: workspaces } = useWorkspaces();
   const attachments = useAttachments(draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
+  const follow = useFollowScroll(live, live.session?.status === 'running');
+  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = follow;
+  const reading = useReading(sessionId, live, follow);
   const [pickingModel, setPickingModel] = useState(false);
   const [preview, setPreview] = useState<OutputFile | null>(null);
   const session = live.session;
@@ -144,7 +148,7 @@ export function WorkPage() {
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="relative min-h-0 flex-1">
                   <div ref={scroller} className="h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0" onScroll={onScroll}>
-                    {live.status === 'loading' ? (
+                    {reading.loading ? (
                       <div className="flex h-full items-center justify-center text-fg-muted">
                         <Spinner label="Loading task" />
                       </div>
@@ -158,6 +162,7 @@ export function WorkPage() {
                             activity={WorkActivity}
                             status={<LiveStatus sessionId={sessionId} withActivity plain />}
                             outbox={sending.actions}
+                            newFrom={reading.newFrom}
                             footer={!live.pending && workspace && latestFiles.length > 0 && <OutputFiles files={latestFiles} workspace={workspace} onOpen={open} />}
                           />
 </MessageBox.Provider>
@@ -173,7 +178,8 @@ export function WorkPage() {
                       <GoalBar sessionId={sessionId} goal={session.goal} />
                     </div>
                   )}
-                  {!atBottom && <ScrollToBottom onClick={followSmooth} working={live.session?.status === 'running'} />}
+                  <FindBar container={scroller} onJump={follow.letGo} />
+                              {!atBottom && <ScrollToBottom onClick={followSmooth} working={live.session?.status === 'running'} />}
                   <SelectionReply container={scroller} onReply={(text) => {
                 attachments.addQuote(text);
                 composer.current?.focus();

@@ -3,7 +3,7 @@ import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { Bug, Code2, FolderClosed, Ghost, Lightbulb, Lock, MessageSquare, Plus, Search, Settings as SettingsIcon, Shapes, Signpost, Users, type LucideIcon } from 'lucide-react';
+import { Bug, CircleDot, Code2, FolderClosed, Ghost, Lightbulb, Lock, MessageSquare, Plus, Search, Settings as SettingsIcon, Shapes, Signpost, Users, type LucideIcon } from 'lucide-react';
 import { Icon, Kbd, cn } from '../components/ui/index.ts';
 import { dialogBackdropClass } from '../components/ui/styles.ts';
 import { relativeTime } from '../lib/dates.ts';
@@ -14,6 +14,7 @@ import { artifactRoute } from '../features/artifacts/artifacts-page.tsx';
 import { useUnifiedChat } from '../lib/unified-chat.ts';
 import { useUi } from '../lib/ui-store.ts';
 import { useMode, useNewChat, useNewTemporaryChat, useOpenSettings } from './navigation.ts';
+import { useNextSession } from './attention.ts';
 import { useLockNow, useScreenLock } from '../features/auth/screen-lock.ts';
 import { sessionTitle } from '../lib/sessions.ts';
 import { JoinLinkDialog } from '../features/coop/join-link-dialog.tsx';
@@ -52,6 +53,7 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const newChat = useNewChat();
   const newTemporaryChat = useNewTemporaryChat();
+  const goNext = useNextSession();
   const mode = useMode();
   const openSettings = useOpenSettings();
   const lock = useScreenLock();
@@ -67,6 +69,7 @@ export function CommandPalette() {
   const actions: Action[] = [
     { id: 'new-chat', label: { chat: 'New chat', work: 'New Cowork task', code: 'New session' }[mode], icon: Plus, run: newChat },
     { id: 'new-temporary-chat', label: 'New temporary chat', icon: Ghost, run: newTemporaryChat },
+    { id: 'next-session', label: 'Go to the next chat that needs you', icon: CircleDot, run: goNext },
     { id: 'join-coop', label: 'Join a co-op session…', icon: Users, run: () => setJoining(true) },
     ...(decide ? [{ id: 'decide', label: 'Decide', icon: Signpost, run: () => setDeciding(true) }] : []),
     { id: 'settings', label: 'Settings', icon: SettingsIcon, run: () => openSettings() },

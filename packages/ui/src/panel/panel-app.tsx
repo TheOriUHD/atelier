@@ -26,6 +26,7 @@ import { StatusGlyph } from '../app/session-rows.tsx';
 import { BrandMark } from '../components/brand-mark.tsx';
 import { useAppearance } from '../lib/appearance.ts';
 import { draftKeys } from '../lib/drafts.ts';
+import { useDraftSync } from '../lib/draft-sync.ts';
 import { queryClient, useLiveQueries, useModels, usePrefs, useProviderType, useSessions } from '../lib/queries.ts';
 import { sendHooks } from '../lib/send-hooks.ts';
 import { sessionTitle } from '../lib/sessions.ts';
@@ -122,6 +123,7 @@ function PanelShell() {
   const { prefs } = usePrefs();
   useAppearance(prefs);
   useLiveQueries();
+  useDraftSync();
   const tab = usePanelTab();
   const chats = usePanelChats();
   const tabId = tab?.id;

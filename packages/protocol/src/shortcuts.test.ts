@@ -35,7 +35,7 @@ describe('keyboard shortcuts', () => {
 
   it('refuses a binding without ⌘ or Ctrl, one the system uses, or another action’s', () => {
     const bindings = shortcutBindings(undefined);
-    expect(bindingProblem('search', 'Mod+J', bindings, true)).toBeNull();
+    expect(bindingProblem('search', 'Mod+G', bindings, true)).toBeNull();
     expect(bindingProblem('search', 'F6', bindings, false)).toBeNull();
     expect(bindingProblem('search', 'Mod+Ctrl+J', bindings, true)).toBeNull();
     expect(bindingProblem('search', 'Shift+J', bindings, true)).toBe('Add ⌘ or ⌃, so the shortcut doesn’t type text.');

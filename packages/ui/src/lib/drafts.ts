@@ -38,6 +38,8 @@ interface Draft {
   text: string;
   attachments?: DraftAttachment[];
   at: number;
+  /** The backend has it like this too (lib/draft-sync.ts). */
+  kept?: boolean;
 }
 type Drafts = Record<string, Draft>;
 
@@ -95,7 +97,12 @@ export function saveDraftAttachments(key: string, attachments: DraftAttachment[]
 function updateDraft(key: string, patch: Partial<Draft>, now: number): void {
   const storage = safeStorage();
   const next = { ...read(storage) };
-  next[key] = { text: '', ...next[key], ...patch, at: now };
+  next[key] = { text: '', ...next[key], ...patch, at: now, kept: false };
+  store(next, now, storage);
+  for (const listener of changes) listener(key);
+}
+
+function store(next: Drafts, now: number, storage = safeStorage()): void {
   lastDrafts = pruneDrafts(next, now);
   try {
     lastRaw = JSON.stringify(lastDrafts);
@@ -104,6 +111,39 @@ function updateDraft(key: string, patch: Partial<Draft>, now: number): void {
     // Storage blocked or full: the draft still lasts while this page is open.
   }
   for (const listener of listeners) listener();
+}
+
+const changes = new Set<(stored: string) => void>();
+/** Tells what was typed or attached here (not what came from another device). */
+export function onDraftChange(listener: (stored: string) => void): () => void {
+  changes.add(listener);
+  return () => changes.delete(listener);
+}
+
+/** One person's drafts by message box; `kept` is false for what the backend doesn't have yet, absent from before it kept any. */
+export function draftsOf(scope: string): Map<string, { text: string; attachments: DraftAttachment[]; at: number; kept?: boolean }> {
+  const mine = Object.entries(pruneDrafts(read(), Date.now())).filter(([key]) => key.startsWith(`${scope}|`));
+  return new Map(mine.map(([key, d]) => [key.slice(scope.length + 1), { text: d.text, attachments: d.attachments ?? NO_ATTACHMENTS, at: d.at, kept: d.kept }]));
+}
+
+const applied = new Set<(stored: string) => void>();
+/** Tells what came from another device: attachments shown in an open message box follow. */
+export function onDraftApplied(listener: (stored: string) => void): () => void {
+  applied.add(listener);
+  return () => applied.delete(listener);
+}
+
+export function applyDraft(scope: string, draft: { key: string; text: string; attachments: DraftAttachment[]; at: number }): void {
+  const stored = `${scope}|${draft.key}`;
+  store({ ...read(), [stored]: { text: draft.text, attachments: draft.attachments, at: Date.now(), kept: true } }, Date.now());
+  for (const listener of applied) listener(stored);
+}
+
+/** The backend has it, unless it was changed again meanwhile. */
+export function markDraftKept(scope: string, key: string, at: number): void {
+  const stored = `${scope}|${key}`;
+  const draft = read()[stored];
+  if (draft?.at === at) store({ ...read(), [stored]: { ...draft, kept: true } }, Date.now());
 }
 
 function subscribe(listener: () => void): () => void {

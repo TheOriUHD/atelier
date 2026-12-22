@@ -58,7 +58,7 @@ function renderPage(role: 'admin' | 'user', url = '/customize', extra: Record<st
 describe('CustomizePage', () => {
   it('shows skills, connectors and plugins as tabs, the tab kept in the address', async () => {
     const router = renderPage('admin');
-    expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['Skills', 'Connectors', 'Plugins']);
+    expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['Skills', 'Prompts', 'Connectors', 'Plugins']);
     expect(await screen.findByText('pdf')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
 

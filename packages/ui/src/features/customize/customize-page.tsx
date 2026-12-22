@@ -9,9 +9,10 @@ import { useAccount } from '../../lib/queries.ts';
 import { ConnectorsOverview, ConnectorsPage } from '../settings/connectors-page.tsx';
 import { PersonalConnectorsSection } from '../settings/personal-connectors.tsx';
 import { PluginsPage } from '../settings/plugins-page.tsx';
+import { SavedPromptsSection } from '../chat/saved-prompts.tsx';
 import { SkillsPage } from '../settings/skills-page.tsx';
 
-export const CUSTOMIZE_TABS = ['skills', 'connectors', 'plugins'] as const;
+export const CUSTOMIZE_TABS = ['skills', 'prompts', 'connectors', 'plugins'] as const;
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
 export interface CustomizeSearch {
@@ -33,7 +34,7 @@ export function CustomizePage() {
         <div className="mx-auto max-w-240">
           <h1 className="mt-1.5 font-serif text-page-title text-fg">Customize</h1>
           <p className="mt-1 text-body text-fg-muted">
-            Skills Atelier can use, connectors to other services, and plugins that bundle them.
+            Skills Atelier can use, prompts you send often, connectors to other services, and plugins that bundle them.
           </p>
           <Tabs
             value={search.tab ?? 'skills'}
@@ -43,11 +44,15 @@ export function CustomizePage() {
           >
             <TabsList className="mt-6 border-b border-line-subtle">
               <Tab value="skills">Skills</Tab>
+              <Tab value="prompts">Prompts</Tab>
               <Tab value="connectors">Connectors</Tab>
               <Tab value="plugins">Plugins</Tab>
             </TabsList>
             <TabsPanel value="skills" className="pt-8">
               <SkillsPage />
+            </TabsPanel>
+            <TabsPanel value="prompts" className="pt-8">
+              <SavedPromptsSection />
             </TabsPanel>
             <TabsPanel value="connectors" className="pt-8">
               {admin ? <ConnectorsPage /> : <ConnectorsOverview />}

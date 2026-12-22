@@ -1,5 +1,5 @@
 /** Drizzle schema (SQLite via node:sqlite). Timestamps are epoch milliseconds. */
-import type { LiveValue } from '@atelier/protocol';
+import type { Draft, LiveValue } from '@atelier/protocol';
 import { sqliteTable, text, integer, real, index, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Accounts (ARCHITECTURE §21). The first account is the admin; data rows reference their owner. */
@@ -244,6 +244,8 @@ export const sessions = sqliteTable(
     groupId: text('group_id').references(() => sessionGroups.id, { onDelete: 'set null' }),
     /** Put away: left out of the lists until someone asks for archived sessions. */
     archivedAt: integer('archived_at'),
+    /** Put away only until then (personal/chat-reminders.ts). */
+    remindAt: integer('remind_at'),
     /** A temporary chat and how private it is (sessions/temporary.ts); null for every other session. */
     temporary: text('temporary', { enum: ['private', 'fresh'] }),
     createdAt: integer('created_at').notNull(),
@@ -733,6 +735,52 @@ export const scheduledItems = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('scheduled_items_due').on(t.status, t.nextAt), index('scheduled_items_user').on(t.userId)],
+);
+
+const personal = () =>
+  text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+
+/** Unsent messages, by message box (packages/core/src/personal). */
+export const drafts = sqliteTable(
+  'drafts',
+  {
+    userId: personal(),
+    key: text('key').notNull(),
+    text: text('text').notNull(),
+    attachments: text('attachments', { mode: 'json' }).$type<Draft['attachments']>().notNull(),
+    at: integer('at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+/** The last message each person read in a conversation; a co-op one may live elsewhere, so nothing is referenced. */
+export const readingMarks = sqliteTable(
+  'reading_marks',
+  { userId: personal(), sessionId: text('session_id').notNull(), messageId: text('message_id').notNull(), at: integer('at').notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.sessionId] })],
+);
+
+export const savedPrompts = sqliteTable(
+  'saved_prompts',
+  { id: text('id').primaryKey(), userId: personal(), name: text('name').notNull(), text: text('text').notNull(), createdAt: integer('created_at').notNull() },
+  (t) => [index('saved_prompts_user').on(t.userId)],
+);
+
+/** iPhones and iPads that get notifications with the app closed. They go with the sign-in that added them. */
+export const phones = sqliteTable(
+  'phones',
+  {
+    token: text('token').primaryKey(),
+    userId: personal(),
+    authSessionId: text('auth_session_id').references(() => authSessions.id, { onDelete: 'cascade' }),
+    /** What messages to it are sealed with (base64). */
+    key: text('key').notNull(),
+    sandbox: integer('sandbox', { mode: 'boolean' }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('phones_user').on(t.userId)],
 );
 
 /** Quiz questions that come back days later (packages/core/src/scheduled/practice.ts). */

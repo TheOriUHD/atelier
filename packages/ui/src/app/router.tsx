@@ -3,6 +3,7 @@ import { useUnifiedChatState } from '../lib/unified-chat.ts';
 import { AppError } from './app-error.tsx';
 import { AppShell } from './app-shell.tsx';
 import { recalledTab, startHash } from './last-tab.ts';
+import { QuickPage } from '../features/chat/quick-page.tsx';
 import { HomePage } from '../features/chat/home-page.tsx';
 import { ChatPage } from '../features/chat/chat-page.tsx';
 import { ProjectsPage } from '../features/projects/projects-page.tsx';
@@ -71,6 +72,8 @@ const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/work', 
 const workSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/work/$sessionId', component: WorkSessionRoute, remountDeps: ({ params }) => params.sessionId });
 /** A task's live view, popped out into a small window of its own (desktop: `openLiveView`). */
 const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: '/live/$sessionId', component: LiveViewPage, remountDeps: ({ params }) => params.sessionId });
+/** The quick question's small window (desktop). */
+const quickRoute = createRoute({ getParentRoute: () => rootRoute, path: '/quick', component: QuickPage });
 const codeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/code', component: () => <FolderHome mode="code" />, validateSearch: folderSearch });
 /** `?split=<session>`: a second Code session beside this one (split view). */
 const codeSessionRoute = createRoute({
@@ -120,6 +123,7 @@ const routeTree = rootRoute.addChildren([
   workRoute,
   workSessionRoute,
   liveRoute,
+  quickRoute,
   codeRoute,
   codeSessionRoute,
   projectsRoute,

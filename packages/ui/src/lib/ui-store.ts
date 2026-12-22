@@ -27,6 +27,11 @@ interface UiState {
   paletteOpen: boolean;
   /** "Join a co-op session…" from the desktop app's File menu: the paste-a-link dialog. */
   joinCoopOpen: boolean;
+  /** Find in this chat (⌘F) is open. */
+  finding: boolean;
+  /** Counts the times it was asked for: again while open selects what was typed. */
+  findAsked: number;
+  setFinding(open: boolean): void;
   artifact: ArtifactPanelState | null;
   /** The session whose folder menu ("Move this session to") is open, from somewhere other than its chip. */
   folderMenuFor: string | null;
@@ -49,6 +54,9 @@ export const useUi = create<UiState>((set) => ({
   drawerOpen: false,
   paletteOpen: false,
   joinCoopOpen: false,
+  finding: false,
+  findAsked: 0,
+  setFinding: (finding) => set((s) => ({ finding, findAsked: s.findAsked + (finding ? 1 : 0) })),
   artifact: null,
   activeCell: null,
   setActiveCell: (activeCell) => set({ activeCell }),

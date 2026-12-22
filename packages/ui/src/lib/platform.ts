@@ -6,7 +6,7 @@ import { inExtension, panelLink, panelTransport } from '../panel/link.ts';
 import { loadPanelBlob, panelBlobUrl } from '../panel/blobs.ts';
 import { APP, type AppTier, type BrowserStatus, type ComputerApp, type ComputerSettings, type ComputerStatus, type DeviceLending, type RpcMessage, type Transport } from '@atelier/protocol';
 
-export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'lock' | 'report-issue' | 'request-feature';
+export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'next-session' | 'find' | 'lock' | 'report-issue' | 'request-feature';
 
 /** A change to what this computer lends the server (packages/core/src/device/lending.ts). */
 export type LendingChange =
@@ -241,6 +241,20 @@ interface DesktopBridge {
   };
   /** Brings this window to the front (after a notification was clicked). */
   focusWindow(): void;
+  /** The number on the Dock or taskbar icon; 0 clears it. Absent in older shells. */
+  setBadge?(count: number): void;
+  /** The quick question's window, asked from inside it. Absent in older shells. */
+  quick?: {
+    /** The box's height as its content needs it. */
+    resize(height: number): void;
+    /** It shows a chat now (or no longer). */
+    conversation(on: boolean): void;
+    hide(): void;
+    /** Opens the chat in Atelier's own window and puts this one away. */
+    openInApp(sessionId: string): void;
+    onFresh(handler: () => void): () => void;
+    onShown(handler: () => void): () => void;
+  };
   /** Another window of the app on a route ("#/code/<id>"). */
   openWindow(hash: string): Promise<boolean>;
   /**

@@ -1,4 +1,7 @@
 /** Pieces the Chat and Code session pages share: the header, following the stream, the context meter and the built-in commands. */
+import { desktop } from '../../lib/platform.ts';
+import { quickWindow } from '../../app/solo.ts';
+import { RemindDialog, RemindMenu } from '../../app/remind.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
@@ -9,6 +12,7 @@ import {
   FolderMinus,
   FolderPlus,
   Goal,
+  Maximize2,
   Pencil,
   Pin,
   PinOff,
@@ -241,6 +245,22 @@ export function useFollowScroll(content: unknown, streaming = false) {
     ref,
     atBottom,
     follow: () => setAtBottom(true),
+    /** Puts `el` near the top of the window, `above` pixels under it, and stops following the end (unless it is there). */
+    showAt: (el: HTMLElement, above: number) => {
+      const box = ref.current;
+      if (!box) return;
+      stopGlide();
+      following.current = false;
+      box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - above;
+      lastTop.current = box.scrollTop;
+      setAtBottom(box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX);
+    },
+    /** The page is moved by something else than the reader (Find): it stays where that puts it. */
+    letGo: () => {
+      stopGlide();
+      following.current = false;
+      setAtBottom(false);
+    },
     followSmooth,
     followSent: () => {
       const el = ref.current;
@@ -439,6 +459,7 @@ export function SessionHeader({
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pickingTime, setPickingTime] = useState(false);
   // In a split view each cell has its own header, and the second one doesn't sit under the window's controls.
   const cell = useSplitCell();
 
@@ -513,6 +534,7 @@ export function SessionHeader({
               </MenuItem>
             )}
             <MenuSeparator />
+            <RemindMenu session={session} onPickTime={() => setPickingTime(true)} />
             <MenuItem icon={Trash2} danger onClick={() => setDeleting(true)}>
               Delete
             </MenuItem>
@@ -520,7 +542,13 @@ export function SessionHeader({
         </Menu>
       )}
       {children}
-      {session && coopButton && <CoopButton session={session} className="ml-auto" />}
+      {quickWindow && session && (
+        <span className="app-no-drag ml-auto flex items-center gap-1">
+          <IconButton icon={SquarePen} label="New question" size="sm" className="text-fg-secondary" onClick={() => void navigate({ to: '/quick', replace: true })} />
+          <IconButton icon={Maximize2} label="Open in Atelier" size="sm" className="text-fg-secondary" onClick={() => desktop?.quick?.openInApp(session.id)} />
+        </span>
+      )}
+      {session && coopButton && !quickWindow && <CoopButton session={session} className="ml-auto" />}
       {cell && (
         <IconButton
           icon={X}
@@ -533,6 +561,7 @@ export function SessionHeader({
       {session && (
         <>
           <RenameDialog session={session} open={renaming} onOpenChange={setRenaming} />
+          <RemindDialog session={session} open={pickingTime} onOpenChange={setPickingTime} />
           <ConfirmDialog
             open={deleting}
             onOpenChange={setDeleting}

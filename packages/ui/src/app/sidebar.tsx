@@ -79,7 +79,7 @@ import { MODE_HOME, modeOf, useMode, useOpenSettings } from './navigation.ts';
 import { UpdateNotice } from './update-notice.tsx';
 import { VersionNotice } from './version-notice.tsx';
 import { useCodeSplit } from './split-nav.ts';
-import { FolderGroups, GroupHeader, RowLead, SessionRow, rowClass, GlyphDot } from './session-rows.tsx';
+import { PutAway, FolderGroups, GroupHeader, RowLead, SessionRow, rowClass, GlyphDot } from './session-rows.tsx';
 import { ShortcutsDialog } from './shortcuts-dialog.tsx';
 import { JoinLinkDialog } from '../features/coop/join-link-dialog.tsx';
 import { DecideDialog, useDecideOffered } from '../features/decisions/decide-dialog.tsx';
@@ -415,6 +415,7 @@ function ChatList() {
           )}
         </section>
       )}
+      <PutAway modes={['chat', 'work']} />
       {groups.map(({ label, items }, i) => (
         <section key={label} aria-label={label} className="mb-4 flex flex-col gap-px">
           <GroupHeader label={label}>{i === 0 && filter}</GroupHeader>

@@ -32,6 +32,8 @@ export * from './preview.ts';
 export * from './panes.ts';
 export * from './shown.ts';
 export * from './session-state.ts';
+export * from './personal.ts';
+export * from './remind-times.ts';
 export * from './scheduled.ts';
 export * from './reports.ts';
 export * from './dictation.ts';

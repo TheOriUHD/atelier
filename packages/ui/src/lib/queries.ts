@@ -77,6 +77,7 @@ export const keys = {
   dictation: ['dictation'] as const,
   /** Decision models: which one this backend asks (and for admins every one, the comparison); `decisions.changed` replaces it. */
   decisions: ['decisions'] as const,
+  savedPrompts: ['savedPrompts'] as const,
 };
 
 /** Wires backend events into the query cache once, at app start. */
@@ -154,6 +155,7 @@ export function useLiveQueries(): void {
         void qc.invalidateQueries({ queryKey: ['sideChats'] });
       }),
       rpc().on('sideChats.changed', ({ sessionId }) => void qc.invalidateQueries({ queryKey: ['sideChats', sessionId] })),
+      rpc().on('savedPrompts.changed', (list) => qc.setQueryData(keys.savedPrompts, list)),
       rpc().on('groups.changed', (list) => {
         qc.setQueryData(keys.groups, list);
         void qc.invalidateQueries({ queryKey: ['sessions'] });

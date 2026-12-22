@@ -1,6 +1,7 @@
 import { SHORTCUTS, type ShortcutBindings, type ShortcutInfo } from '@atelier/protocol';
 import { Button, Dialog, DialogContent, DialogFooter, Kbd } from '../components/ui/index.ts';
 import { keysOf, useShortcutBindings } from '../lib/shortcuts.ts';
+import { desktop } from '../lib/platform.ts';
 import { isLocal } from '../features/auth/screen-lock.ts';
 import { useOpenSettings } from './navigation.ts';
 
@@ -14,8 +15,8 @@ export const FIXED_SHORTCUTS: [string, string[]][] = [
   ['Switch permission mode (Code)', ['Shift', 'Tab']],
 ];
 
-/** The shortcuts that work here: the screen lock exists only on "Run on this computer". */
-export const shortcutsHere = (): readonly ShortcutInfo[] => SHORTCUTS.filter((s) => s.id !== 'lock' || isLocal());
+/** The shortcuts that work here: the screen lock exists only on "Run on this computer", the quick question in the desktop app. */
+export const shortcutsHere = (): readonly ShortcutInfo[] => SHORTCUTS.filter((s) => (s.id !== 'lock' || isLocal()) && (s.id !== 'quick' || !!desktop?.quick));
 
 /** Every shortcut Atelier binds, as the person set them (Settings › Shortcuts changes them). */
 const groups = (bindings: ShortcutBindings): { title: string; keys: [string, string[] | null][] }[] => [

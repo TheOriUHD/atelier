@@ -2493,7 +2493,7 @@ export class ChatService {
     return !messages.slice(asked + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && (p.name === 'inline_visual' || p.name === 'Show' || p.name === 'artifact')));
   }
 
-  private async lastReply(sessionId: string): Promise<string> {
+  async lastReply(sessionId: string): Promise<string> {
     const { messages } = await this.deps.repo.branch(sessionId);
     const last = messages.findLast((m) => m.role === 'assistant');
     return last?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('').trim() ?? '';

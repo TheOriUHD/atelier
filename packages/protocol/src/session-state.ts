@@ -33,3 +33,20 @@ export function urgentDot(sessions: readonly SessionSummary[]): SessionDot | nul
   const shown = new Set(sessions.map((s) => sessionDot(s)));
   return URGENCY.find((d) => shown.has(d)) ?? null;
 }
+
+/**
+ * Where "next chat that needs you" goes: the ones waiting for the person first, then the finished ones, the longest
+ * waiting first. What is on screen (`current`) doesn’t count.
+ */
+export function nextSession(sessions: readonly SessionSummary[], current: readonly string[] = []): SessionSummary | null {
+  const rank = { waiting: 0, finished: 1 };
+  return (
+    sessions
+      .map((session) => ({ session, dot: sessionDot(session) }))
+      .filter((s): s is { session: SessionSummary; dot: 'waiting' | 'finished' } => (s.dot === 'waiting' || s.dot === 'finished') && !current.includes(s.session.id))
+      .sort((a, b) => rank[a.dot] - rank[b.dot] || a.session.updatedAt - b.session.updatedAt)[0]?.session ?? null
+  );
+}
+
+/** How many need the person: the number on the app's icon. */
+export const needingYou = (sessions: readonly SessionSummary[]): number => sessions.filter((s) => sessionDot(s) === 'waiting').length;

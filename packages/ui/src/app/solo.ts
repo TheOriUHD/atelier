@@ -10,5 +10,8 @@ export function isSoloHash(hash: string): boolean {
 
 export const solo = typeof window !== 'undefined' && isSoloHash(window.location.hash);
 
+/** The small window of the quick question (apps/desktop/src/quick-box.ts), also once it shows the chat. */
+export const quickWindow = solo && window.location.hash.startsWith('#/quick');
+
 /** A task's live view popped out: it shows one picture, and leaves notifications to the app's other windows. */
 export const liveWindow = solo && window.location.hash.startsWith('#/live/');

@@ -1,15 +1,16 @@
 /**
  * The composer's suggestion menus (design/components.md › SlashMenu, MentionMenu). `/` at the start lists the
- * built-in commands, then the skills and custom commands people may start; `@` in a Code composer lists the
+ * built-in commands, the skills and custom commands people may start, and their saved prompts; `@` in a Code composer lists the
  * workspace's files, and in a co-op session first the models the person may name for this one message.
  * ↑/↓ move the highlight, Enter or Tab picks, Esc closes.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Bot, File, ScrollText, SquareSlash, type LucideIcon } from 'lucide-react';
+import { Bookmark, Bot, File, ScrollText, SquareSlash, type LucideIcon } from 'lucide-react';
 import { Icon, cn } from '../../components/ui/index.ts';
 import { keys } from '../../lib/queries.ts';
 import { rpc } from '../../lib/rpc.ts';
+import { useSavedPrompts } from './saved-prompts.tsx';
 
 export interface SlashCommand {
   name: string;
@@ -108,6 +109,7 @@ export function useComposerMenu({
   const [highlighted, setHighlighted] = useState({ trigger, index: 0 });
 
   const extensions = useSlashList(workspaceId, slash !== undefined);
+  const { data: prompts } = useSavedPrompts(slash !== undefined);
   const files = useQuery({
     queryKey: [...keys.workspace(workspaceId ?? ''), 'find', query],
     queryFn: () => rpc().call('workspaces.findFiles', { workspaceId: workspaceId!, query: query! }),
@@ -142,6 +144,25 @@ export function useComposerMenu({
         </>
       ),
     }));
+    const q = slash.toLowerCase();
+    // A person's own prompts come first once something of their name is typed; before that the list stays as it was.
+    const own = (prompts ?? [])
+      .filter((p) => !q || p.name.toLowerCase().includes(q))
+      .map(
+        (p): Item => ({
+          icon: Bookmark,
+          title: p.text,
+          // The text goes into the box, to change or to send.
+          pick: () => onChange(p.text, p.text.length),
+          row: (
+            <>
+              <span className="max-w-[60%] shrink-0 truncate text-fg">{p.name}</span>
+              <span className="min-w-0 flex-1 truncate text-fg-muted">{p.text}</span>
+            </>
+          ),
+        }),
+      );
+    items = q ? [...own, ...items] : [...items, ...own];
   } else if (mention && query !== null && (files.data || !workspaceId)) {
     const named = onModel ? filterModels(models, mention.query) : [];
     items = named.map((m) => ({

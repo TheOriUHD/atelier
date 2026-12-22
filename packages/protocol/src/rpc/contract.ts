@@ -44,6 +44,7 @@ import { LimitsStatus, PersonLimits, UserLimits } from '../limits.ts';
 import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
 import { PaneAnswer, PaneAsk } from '../panes.ts';
+import { Draft, PhoneRegistration, SavedPrompt, SavedPromptDraft } from '../personal.ts';
 import { REPORT_LIMITS, ReportApp, ReportChat, ReportDiagnostics, ReportImageType, ReportKind, ReportReceipt } from '../reports.ts';
 import { SshAnswer, SshConnectionInput, SshConnectionView, SshPrompt, SshTestResult } from '../ssh.ts';
 import { ClaudeCodeStatus, Effort, ModelInfo, PlanUsage, ProviderShare, ProviderStatus, ProviderType, ShareTerms } from '../models.ts';
@@ -499,6 +500,8 @@ export const contract = {
     'groups.delete': { input: Id, output: Ok },
     /** The person has looked at a session whose turn finished meanwhile: its sidebar dot goes back to idle. */
     'sessions.markSeen': { input: Id, output: Ok },
+    /** Puts a chat away until `at`, when it comes back as one that needs the person; null brings it back now. */
+    'sessions.remind': { input: z.object({ id: z.string(), at: z.number().int().nullable() }), output: SessionSummary },
     'sessions.delete': { input: Id, output: Ok },
     'sessions.subscribe': { input: Id, output: SessionSnapshot },
     'sessions.unsubscribe': { input: Id, output: Ok },
@@ -820,6 +823,24 @@ export const contract = {
     'push.unsubscribe': { input: z.object({ endpoint: z.string().max(2000) }), output: Ok },
     'push.test': { input: Empty, output: z.object({ sent: z.number().int() }) },
 
+    /** An iPhone or iPad to notify with the app closed, and a test. */
+    'phones.register': { input: PhoneRegistration, output: Ok },
+    'phones.unregister': { input: z.object({ token: z.string().max(200) }), output: Ok },
+    'phones.test': { input: Empty, output: z.object({ sent: z.number().int() }) },
+    /** Unsent messages, the same on all the person's devices. `origin` names the window that typed, which needs no echo. */
+    'drafts.list': { input: Empty, output: z.array(Draft) },
+    'drafts.save': { input: Draft.omit({ at: true }).extend({ origin: z.string().max(100) }), output: z.object({ at: z.number() }) },
+    /**
+     * The last message the person read to the end of in a conversation, on any device; null when nothing is known. It is
+     * theirs alone and kept here, also for a co-op session that lives elsewhere (so it isn't a call on the session).
+     */
+    'reading.get': { input: z.object({ conversation: z.string().max(200) }), output: z.object({ messageId: z.string().nullable() }) },
+    'reading.set': { input: z.object({ conversation: z.string().max(200), messageId: z.string().max(200) }), output: Ok },
+    'savedPrompts.list': { input: Empty, output: z.array(SavedPrompt) },
+    /** Adds one, or changes the one `id` names. */
+    'savedPrompts.save': { input: SavedPromptDraft.extend({ id: z.string().optional() }), output: SavedPrompt },
+    'savedPrompts.remove': { input: Id, output: Ok },
+
     /** Drops the session's finished background tasks from the list. */
     'tasks.clear': { input: z.object({ sessionId: z.string() }), output: Ok },
 
@@ -969,6 +990,8 @@ export const contract = {
     /** Something to notify the person of now (a reminder, a scheduled task's result). */
     notice: DeviceNotice,
     'groups.changed': z.array(SessionGroup),
+    'drafts.changed': Draft.extend({ origin: z.string() }),
+    'savedPrompts.changed': z.array(SavedPrompt),
     'settings.changed': SettingsSnapshot,
     'providers.changed': z.array(ProviderStatus),
     'models.changed': z.array(ModelInfo),

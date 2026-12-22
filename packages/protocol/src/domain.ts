@@ -46,6 +46,8 @@ export const SessionSummary = z.object({
   groupId: z.string().nullable().optional(),
   /** When it was archived (put away), if it was. */
   archivedAt: z.number().nullable().optional(),
+  /** Put away until then ("Remind me about this chat"): it comes back by itself, needing the person. */
+  remindAt: z.number().nullable().optional(),
   /** Set on temporary chats: never listed or searched, and deleted when the person leaves them. */
   temporary: TemporaryMode.nullable().optional(),
   /**

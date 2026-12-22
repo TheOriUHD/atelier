@@ -122,7 +122,8 @@ export function createTaskNotifier(unified = false, knocked?: (knock: Knock, ope
       if (coop && !wasMine && session.coop?.waitingOnYou) event = 'input';
       newKnocks(session, prefs, open);
       const wanted = event === 'input' ? prefs?.notifications.permissionNeeded : prefs?.notifications.taskFinished;
-      if (!event || !wanted || !allowed()) return;
+      // The server pushes it to this browser (sw.js), once however many tabs are open.
+      if (!event || !wanted || pushActive() || !allowed()) return;
       // One per task: a newer one (it finished after asking) replaces the older.
       show(titles(session, unified)[event], sessionTitle(session), session.id, session.id, open);
     },

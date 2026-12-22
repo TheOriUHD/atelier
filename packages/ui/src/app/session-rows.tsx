@@ -4,7 +4,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import {
+import { AlarmClock,
   ChevronRight,
   FileText,
   FolderMinus,
@@ -48,6 +48,7 @@ import { useGroups, useProjects, useSessions, useSidebarView, useWorkspaces } fr
 import { describeError, rpc } from '../lib/rpc.ts';
 import { sessionNoun, sessionTitle } from '../lib/sessions.ts';
 import { desktop } from '../lib/platform.ts';
+import { RemindDialog, RemindMenu, backAt } from './remind.tsx';
 import { MODE_HOME, SESSION_ROUTE } from './navigation.ts';
 import { NameDialog } from './name-dialog.tsx';
 import { ENVIRONMENT_LABELS, arrangeSessions, environmentHint, type ListedGroup } from './sidebar-view.ts';
@@ -150,6 +151,7 @@ export function SessionRow({
   );
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pickingTime, setPickingTime] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const { data: projects } = useProjects();
   // The task lists (Code, Cowork) file sessions under the person's groups and open their folders elsewhere.
@@ -192,7 +194,7 @@ export function SessionRow({
         >
           <RowLead>{lead}</RowLead>
           <span className="min-w-0 flex-1 truncate">{sessionTitle(session)}</span>
-          {(session.produced || dot || coop) && (
+          {(session.produced || dot || coop || session.remindAt != null) && (
             <span
               className={cn(
                 'flex shrink-0 items-center gap-1.5 pr-1.5',
@@ -206,6 +208,7 @@ export function SessionRow({
                   {coop.host && <span aria-hidden className="max-w-20 truncate">{coop.host}</span>}
                 </span>
               )}
+              {session.remindAt != null && <span className="text-footnote text-fg-muted">{backAt(session.remindAt)}</span>}
               {session.produced && (
                 <Icon
                   icon={FileText}
@@ -284,6 +287,7 @@ export function SessionRow({
                   </MenuItem>
                 )}
                 <MenuSeparator />
+                <RemindMenu session={session} onPickTime={() => setPickingTime(true)} />
                 <MenuItem icon={Trash2} danger onClick={() => setDeleting(true)}>
                   Delete
                 </MenuItem>
@@ -297,6 +301,7 @@ export function SessionRow({
                 onDelete={() => setDeleting(true)}
                 {...(guest ? { onLeave: () => setLeaving(true) } : {})}
                 onNewGroup={() => setNamingGroup(true)}
+                onPickTime={() => setPickingTime(true)}
                 close={() => setMenuOpen(false)}
                 anchor={anchor}
               />
@@ -305,6 +310,7 @@ export function SessionRow({
         </Link>
       </Tooltip>
       <RenameDialog session={session} open={renaming} onOpenChange={setRenaming} />
+      <RemindDialog session={session} open={pickingTime} onOpenChange={setPickingTime} />
       {guest && (
         <ConfirmDialog
           open={leaving}
@@ -427,6 +433,7 @@ export function FolderGroups({ mode, className }: { mode: 'work' | 'code'; class
 
   return (
     <div className={className}>
+      <PutAway modes={[mode]} />
       {pinned.length > 0 && (
         <section aria-label="Pinned" className="mt-4 flex flex-col gap-px first:mt-0">
           <GroupHeader label="Pinned" />
@@ -449,6 +456,28 @@ export function FolderGroups({ mode, className }: { mode: 'work' | 'code'; class
         </section>
       )}
     </div>
+  );
+}
+
+/** Conversations put away with "Remind me", soonest first: one line in the list until it is opened. */
+export function PutAway({ modes }: { modes: readonly ('chat' | 'work' | 'code')[] }) {
+  const { data: chats } = useSessions({ mode: 'chat', archived: 'archived' }, { enabled: modes.includes('chat') });
+  const { data: tasks } = useSessions({ mode: 'work', archived: 'archived' }, { enabled: modes.includes('work') });
+  const { data: code } = useSessions({ mode: 'code', archived: 'archived' }, { enabled: modes.includes('code') });
+  const [open, setOpen] = useState(false);
+  const away = [chats, tasks, code]
+    .flatMap((list, i) => (modes.includes((['chat', 'work', 'code'] as const)[i]!) ? (list ?? []) : []))
+    .filter((s) => s.remindAt != null)
+    .sort((a, b) => a.remindAt! - b.remindAt!);
+  if (!away.length) return null;
+  return (
+    <section aria-label="Coming back" className="mb-4 flex flex-col gap-px">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-6 items-center gap-1 rounded-xs pb-0.5 pl-1.5 text-left text-footnote text-fg-muted outline-none focus-ring">
+        Coming back · {away.length}
+        <Icon icon={ChevronRight} size="sm" className={cn('shrink-0 transition-transform', open && 'rotate-90')} />
+      </button>
+      {open && away.map((s) => <SessionRow key={s.id} session={s} lead={<Icon icon={AlarmClock} size="sm" className="text-fg-muted" />} />)}
+    </section>
   );
 }
 

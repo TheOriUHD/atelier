@@ -304,5 +304,17 @@ export const migrations: { name: string; statements: string[] }[] = [
     "statements": [
       "ALTER TABLE `sessions` ADD `finished_asking` integer DEFAULT false NOT NULL;"
     ]
+  },
+  {
+    "name": "20261222181010_glamorous_stepford_cuckoos",
+    "statements": [
+      "CREATE TABLE `drafts` (\n\t`user_id` text NOT NULL,\n\t`key` text NOT NULL,\n\t`text` text NOT NULL,\n\t`attachments` text NOT NULL,\n\t`at` integer NOT NULL,\n\tCONSTRAINT `drafts_pk` PRIMARY KEY(`user_id`, `key`),\n\tCONSTRAINT `fk_drafts_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE\n);",
+      "CREATE TABLE `phones` (\n\t`token` text PRIMARY KEY,\n\t`user_id` text NOT NULL,\n\t`auth_session_id` text,\n\t`key` text NOT NULL,\n\t`sandbox` integer NOT NULL,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_phones_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_phones_auth_session_id_auth_sessions_id_fk` FOREIGN KEY (`auth_session_id`) REFERENCES `auth_sessions`(`id`) ON DELETE CASCADE\n);",
+      "CREATE TABLE `reading_marks` (\n\t`user_id` text NOT NULL,\n\t`session_id` text NOT NULL,\n\t`message_id` text NOT NULL,\n\t`at` integer NOT NULL,\n\tCONSTRAINT `reading_marks_pk` PRIMARY KEY(`user_id`, `session_id`),\n\tCONSTRAINT `fk_reading_marks_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE\n);",
+      "CREATE TABLE `saved_prompts` (\n\t`id` text PRIMARY KEY,\n\t`user_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`text` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_saved_prompts_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE\n);",
+      "ALTER TABLE `sessions` ADD `remind_at` integer;",
+      "CREATE INDEX `phones_user` ON `phones` (`user_id`);",
+      "CREATE INDEX `saved_prompts_user` ON `saved_prompts` (`user_id`);"
+    ]
   }
 ];

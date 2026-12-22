@@ -212,7 +212,7 @@ describe('Sidebar', () => {
     fireEvent.click(await within(sidebar).findByRole('button', { name: 'Options for Tidy up' }));
     const menu = await screen.findByRole('menu');
     const items = within(menu).getAllByRole('menuitem').map((e) => e.textContent);
-    expect(items).toEqual(['Open in', 'PinP', 'Mark as unreadU', 'RenameR', 'ForkF', 'Move to group', 'ArchiveA', 'DeleteD']);
+    expect(items).toEqual(['Open in', 'PinP', 'Mark as unreadU', 'RenameR', 'ForkF', 'Move to group', 'Remind me', 'ArchiveA', 'DeleteD']);
 
     fireEvent.keyDown(menu, { key: 'u' });
     await waitFor(() => expect(callsTo('sessions.update')).toEqual([{ id: 'Tidy up', unread: true }]));

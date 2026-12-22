@@ -103,6 +103,15 @@
   }
 }
 
+/* Find in this chat (features/chat/find-bar.tsx). */
+::highlight(atelier-find) {
+  background-color: color-mix(in srgb, var(--at-color-warning) 32%, transparent);
+}
+::highlight(atelier-find-current) {
+  background-color: var(--at-color-warning);
+  color: #1b1a17;
+}
+
 @utility focus-ring {
   &:focus-visible {
     box-shadow: var(--at-shadow-focus);

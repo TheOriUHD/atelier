@@ -23,6 +23,8 @@ import { isNarrow } from '../../lib/narrow.ts';
 import { inExtension } from '../../panel/link.ts';
 import { ArtifactPanel } from '../artifacts/artifact-panel.tsx';
 import { InteractionCard } from '../code/interaction-card.tsx';
+import { FindBar } from './find-bar.tsx';
+import { useReading } from './reading.ts';
 import { SelectionReply } from './selection-reply.tsx';
 import { LiveStatus } from '../code/live-status.tsx';
 import { UsageLimitWarning } from './usage-limit-warning.tsx';
@@ -54,7 +56,9 @@ export function ChatPage() {
   const { data: models } = useModels();
   const [pickingModel, setPickingModel] = useState(false);
   const attachments = useAttachments(live.session?.temporary ? undefined : draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
+  const follow = useFollowScroll(live, live.session?.status === 'running');
+  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = follow;
+  const reading = useReading(sessionId, live, follow, !live.session?.temporary);
   const session = live.session;
   const connectors = useSessionConnectors(session);
   const research = useSessionResearch(session);
@@ -173,7 +177,7 @@ export function ChatPage() {
               className="h-full overflow-x-hidden overflow-y-auto pl-2 max-md:pl-0"
               onScroll={onScroll}
             >
-              {live.status === 'loading' ? (
+              {reading.loading ? (
                 <div className="flex h-full items-center justify-center text-fg-muted">
                   <Spinner label="Loading conversation" />
                 </div>
@@ -187,6 +191,7 @@ export function ChatPage() {
                       live={live}
                       status={<LiveStatus sessionId={sessionId} withActivity plain />}
                       outbox={sending.actions}
+                      newFrom={reading.newFrom}
                       footer={
                         unified
                           ? undefined
@@ -203,6 +208,7 @@ export function ChatPage() {
               {/* Narrow windows: the progress goes under the conversation instead of beside it. */}
               {!preview && panel('mx-auto max-w-[calc(var(--at-transcript-max)+48px)] px-6 pb-10 @4xl:hidden max-md:px-4')}
             </div>
+            <FindBar container={scroller} onJump={follow.letGo} />
             {!atBottom && <ScrollToBottom onClick={followSmooth} working={live.session?.status === 'running'} />}
             <SelectionReply container={scroller} onReply={(text) => {
                 attachments.addQuote(text);

@@ -1,0 +1,81 @@
+/**
+ * Unsent messages follow the person between their devices: what is typed here is kept by the backend too, and what was
+ * typed elsewhere shows up here. The latest change counts. A server from before this keeps drafts in each browser only.
+ */
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { Draft } from '@atelier/protocol';
+import { applyDraft, draftsOf, markDraftKept, onDraftChange, useDraftScope } from './drafts.ts';
+import { errorCode, rpc } from './rpc.ts';
+
+const TYPING_MS = 800;
+const origin = crypto.randomUUID();
+
+export function startDraftSync(scope: string): () => void {
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let stopped = false;
+  let unsupported = false;
+
+  const push = async (key: string) => {
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    if (stopped || unsupported) return;
+    const draft = draftsOf(scope).get(key);
+    try {
+      await rpc().call('drafts.save', { key, text: draft?.text ?? '', attachments: draft?.attachments ?? [], origin });
+      if (draft) markDraftKept(scope, key, draft.at);
+    } catch (error) {
+      // An older server; anything else is tried again with the next change or connection.
+      if (errorCode(error) === 'unsupported' || (error as { code?: number }).code === -32601) unsupported = true;
+    }
+  };
+  const later = (key: string) => {
+    clearTimeout(timers.get(key));
+    // Sent or cleared: at once, so it doesn't come back on another device.
+    const empty = !draftsOf(scope).has(key);
+    if (empty) void push(key);
+    else timers.set(key, setTimeout(() => void push(key), TYPING_MS));
+  };
+
+  const offs = [
+    onDraftChange((stored) => stored.startsWith(`${scope}|`) && later(stored.slice(scope.length + 1))),
+    rpc().on('drafts.changed', ({ origin: from, ...draft }) => {
+      // What is being typed here is the newer one, and is about to be sent there.
+      if (from !== origin && !timers.has(draft.key)) applyDraft(scope, draft);
+    }),
+  ];
+  void rpc()
+    .call('drafts.list', {})
+    .then((list: Draft[]) => {
+      if (stopped) return;
+      const there = new Map(list.map((d) => [d.key, d]));
+      for (const [key, mine] of draftsOf(scope)) {
+        const theirs = there.get(key);
+        if (mine.kept === false || (mine.kept === undefined && (!theirs || theirs.at < mine.at))) void push(key);
+        else if (!theirs) applyDraft(scope, { key, text: '', attachments: [], at: Date.now() });
+      }
+      for (const draft of list) {
+        const mine = draftsOf(scope).get(draft.key);
+        if (timers.has(draft.key) || mine?.kept === false || (mine && mine.kept === undefined && draft.at < mine.at)) continue;
+        if (mine?.text !== draft.text || mine.attachments.length !== draft.attachments.length) applyDraft(scope, draft);
+      }
+    })
+    .catch(() => undefined);
+  const leaving = () => {
+    for (const key of [...timers.keys()]) void push(key);
+  };
+  window.addEventListener('pagehide', leaving);
+  return () => {
+    leaving();
+    stopped = true;
+    window.removeEventListener('pagehide', leaving);
+    for (const off of offs) off();
+  };
+}
+
+/** Once per window, while someone is signed in; again after the connection was lost (what changed meanwhile was missed). */
+export function useDraftSync(): void {
+  const scope = useDraftScope(true);
+  const qc = useQueryClient();
+  useEffect(() => (scope ? startDraftSync(scope) : undefined), [scope, qc]);
+}

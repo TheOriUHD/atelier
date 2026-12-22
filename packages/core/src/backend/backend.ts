@@ -69,7 +69,10 @@ import {
   REPORTS_URL,
   reportTextProblem,
   type Todo,
-  THIS_COMPUTER, type DeviceNotice
+  THIS_COMPUTER,
+  type DeviceNotice,
+  MAX_SAVED_PROMPTS,
+  needingYou,
 } from '@atelier/protocol';
 import { AccountError, AccountService, type Authenticated, type ClientInfo } from '../accounts/account-service.ts';
 import { TerminalSignIns } from '../accounts/terminal-sign-in.ts';
@@ -127,7 +130,12 @@ import { addTrack, mergeTrack, removeTrack, TrackError, trackBranch, trackDiff, 
 import { LoopLimitError } from '../agent/loops.ts';
 import { PracticeService } from '../scheduled/practice.ts';
 import { PushService } from '../scheduled/push.ts';
-import { ScheduledService, ScheduleError } from '../scheduled/service.ts';
+import { Attention } from '../personal/attention.ts';
+import { ChatReminders } from '../personal/chat-reminders.ts';
+import { answerableAway, pendingLine } from '../personal/pending-line.ts';
+import { PersonalRepo } from '../personal/personal-repo.ts';
+import { PhonePush, PUSH_RELAY } from '../personal/phone-push.ts';
+import { ScheduledService, ScheduleError, short } from '../scheduled/service.ts';
 import { isTimeZone } from '../scheduled/when.ts';
 import { UsageLimits } from '../usage/limits.ts';
 import { sessionUsage, statsSummary, usageSummary } from '../usage/usage.ts';
@@ -1529,8 +1537,42 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       : null;
   const notify = async (userId: string, notice: DeviceNotice) => {
     emitToUser(userId, 'notice', notice);
-    await push?.send(userId, notice);
+    await Promise.all([push?.send(userId, notice), phonePush.send(userId, notice)]);
   };
+  const followed = new PersonalRepo(db);
+  const phonePush = new PhonePush({
+    db,
+    relayUrl: () => (platform.env.ATELIER_PUSH_RELAY === undefined ? PUSH_RELAY : platform.env.ATELIER_PUSH_RELAY || null),
+    fetch: (url, init) => httpFetch(url, init),
+    badge: async (userId) => needingYou(await sessions.list({ userId, limit: 200 })),
+    warn: (message, data) => platform.logger.info(message, data),
+  });
+  const attention = new Attention({
+    now: async (userId, id) => {
+      const summary = await sessions.get(id);
+      return summary ? coopView(summary, userId) : null;
+    },
+    tell: async (userId, session, dot) => {
+      const wants = (await prefs.get(userId)).notifications;
+      if (dot === 'waiting' ? !wants.permissionNeeded : !wants.taskFinished) return;
+      const pending = dot === 'waiting' ? (await sessions.getRow(session.id))?.pending : null;
+      const notice = { title: session.title || 'New chat', body: pending ? pendingLine(pending) : short(await chat.lastReply(session.id)) || 'It’s done.', sessionId: session.id, mode: session.mode };
+      await Promise.all([push?.send(userId, { id: newId(), ...notice }), phonePush.send(userId, { ...notice, ...(pending && answerableAway(pending) ? { permission: pending.id } : {}) })]);
+    },
+    takeBack: (userId, id) => phonePush.clear(userId, id),
+    quiet: (id) => scheduled.runsIn(id),
+    warn: (message, error) => platform.logger.error(message, error),
+  });
+  const reminders = new ChatReminders({
+    db,
+    back: async (userId, sessionId, title) => {
+      const summary = await sessions.get(sessionId);
+      if (!summary) return;
+      emitToUser(userId, 'sessions.changed', summary);
+      await notify(userId, { id: newId(), title: title || 'New chat', body: 'You asked to be reminded about this chat.', sessionId, mode: summary.mode });
+    },
+    warn: (message, error) => platform.logger.error(message, error),
+  });
   const practice = new PracticeService({ db, notify, changed: (userId) => emitToUser(userId, 'practice.changed', {}), warn: (message, error) => platform.logger.error(message, error) });
   const scheduled = new ScheduledService({
     db,
@@ -1622,7 +1664,9 @@ export async function createBackend(platform: Platform): Promise<Backend> {
         .then(async (row) => {
           if (!row) return;
           if (!row.parentSessionId) {
-            emitToUser(row.userId, 'sessions.changed', row.userId ? await coopView(summary, row.userId) : summary);
+            const seenBy = row.userId ? await coopView(summary, row.userId) : summary;
+            emitToUser(row.userId, 'sessions.changed', seenBy);
+            if (row.userId) attention.changed(row.userId, seenBy);
             // Co-op: the others' sidebars follow too.
             for (const p of await coop.participants.list(row.id)) if (p.userId) emitToUser(p.userId, 'sessions.changed', await coopView(summary, p.userId));
           } else if (isSideChat(row)) emitToUser(row.userId, 'sideChats.changed', { sessionId: row.parentSessionId });
@@ -1937,6 +1981,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   // loaded and the desktop that lends a session its folder has had time to reconnect.
   await scheduled.start();
   practice.start();
+  await followed.tidy();
+  await reminders.look();
   const resume = setTimeout(() => void resumeInterrupted().catch((e: unknown) => platform.logger.error('resuming sessions failed', e)), RESUME_DELAY_MS);
   resume.unref();
   graceTimers.add(resume);
@@ -3386,7 +3432,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       // Filing, archiving and marking unread are the person's housekeeping, not activity: they don't reorder Recents.
       const quiet = {
         ...(groupId !== undefined ? { groupId } : {}),
-        ...(archived !== undefined ? { archivedAt: archived ? Date.now() : null } : {}),
+        ...(archived !== undefined ? { archivedAt: archived ? Date.now() : null, remindAt: null } : {}),
         ...(unread !== undefined ? { finishedUnseenAt: unread ? Date.now() : null, finishedAsking: false } : {}),
       };
       if (Object.keys(quiet).length) await sessions.patchQuietly(id, quiet);
@@ -3442,8 +3488,24 @@ export async function createBackend(platform: Platform): Promise<Backend> {
         return { ok: true as const };
       }
       const seen = await sessions.markSeen(id);
-      if (seen) emitToUser(me(ctx).id, 'sessions.changed', await coopView(seen, me(ctx).id));
+      if (seen) {
+        const view = await coopView(seen, me(ctx).id);
+        emitToUser(me(ctx).id, 'sessions.changed', view);
+        attention.changed(me(ctx).id, view);
+      }
       return { ok: true as const };
+    },
+    'sessions.remind': async ({ id, at }, ctx) => {
+      const row = await sessionOrThrow(id, ctx);
+      if (row.temporary) throw appError('unsupported', 'A temporary chat isn’t kept, so it can’t come back.');
+      if (at !== null && at <= Date.now()) throw appError('invalid_request', 'That time has already passed.');
+      // It was dealt with: until then it says nothing.
+      if (at !== null) await sessions.markSeen(id);
+      await reminders.set(id, at);
+      const updated = (await sessions.get(id))!;
+      emitToUser(me(ctx).id, 'sessions.changed', updated);
+      if (updated.projectId) emitToUser(me(ctx).id, 'projects.changed', {});
+      return updated;
     },
     'sessions.delete': async ({ id }, ctx) => {
       const session = await sessionOrThrow(id, ctx);
@@ -3695,6 +3757,38 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       return { ok: true as const };
     },
     'push.test': async (_input, ctx) => ({ sent: (await push?.send(me(ctx).id, { id: newId(), title: 'Atelier', body: 'Notifications work on this device.', sessionId: null, mode: null })) ?? 0 }),
+    'phones.register': async (phone, ctx) => {
+      await phonePush.register(me(ctx).id, ctx.connection().auth?.sessionId ?? null, phone);
+      return { ok: true as const };
+    },
+    'phones.unregister': async ({ token }, ctx) => {
+      await phonePush.unregister(me(ctx).id, token);
+      return { ok: true as const };
+    },
+    'phones.test': async (_input, ctx) => ({ sent: await phonePush.send(me(ctx).id, { title: 'Atelier', body: 'Notifications work on this device.', sessionId: null, mode: null }) }),
+    'drafts.list': async (_input, ctx) => followed.drafts(me(ctx).id),
+    'drafts.save': async ({ origin, ...draft }, ctx) => {
+      const saved = await followed.saveDraft(me(ctx).id, draft);
+      emitToUser(me(ctx).id, 'drafts.changed', { ...saved, origin });
+      return { at: saved.at };
+    },
+    'reading.get': async ({ conversation }, ctx) => ({ messageId: await followed.readTo(me(ctx).id, conversation) }),
+    'reading.set': async ({ conversation, messageId }, ctx) => {
+      await followed.markRead(me(ctx).id, conversation, messageId);
+      return { ok: true as const };
+    },
+    'savedPrompts.list': async (_input, ctx) => followed.prompts(me(ctx).id),
+    'savedPrompts.save': async ({ id, ...draft }, ctx) => {
+      const saved = await followed.savePrompt(me(ctx).id, id ?? null, draft);
+      if (!saved) throw id ? appError('not_found', 'That prompt was removed.') : appError('invalid_request', `You can keep ${MAX_SAVED_PROMPTS} prompts. Remove one first.`);
+      emitToUser(me(ctx).id, 'savedPrompts.changed', await followed.prompts(me(ctx).id));
+      return saved;
+    },
+    'savedPrompts.remove': async ({ id }, ctx) => {
+      await followed.removePrompt(me(ctx).id, id);
+      emitToUser(me(ctx).id, 'savedPrompts.changed', await followed.prompts(me(ctx).id));
+      return { ok: true as const };
+    },
     'loops.stop': async ({ sessionId, target }, ctx) => {
       await sessionOrThrow(sessionId, ctx);
       return { stopped: chat.stopLoops(sessionId, target) };
@@ -4512,6 +4606,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     async dispose(options) {
       autoUpdate?.stop();
       scheduled.dispose();
+      reminders.dispose();
+      attention.dispose();
       practice.dispose();
       stopWatchingProviders();
       await stopSharing();
