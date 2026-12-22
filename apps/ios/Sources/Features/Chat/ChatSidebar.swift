@@ -438,7 +438,7 @@ struct ChatSidebar: View {
     }
 
     private func row(_ session: Conversation) -> some View {
-        ChatSessionRow(store: store, session: session, selected: isOpen(session)) { actions.open(session.id) }
+        ChatSessionRow(store: store, session: session, selected: isOpen(session), underFolder: session.mode == "code" && grouping == .folder && !session.pinned) { actions.open(session.id) }
             .listRowBackground(isOpen(session) ? Theme.fill : Color.clear)
             .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
             .listRowSeparator(.hidden)
@@ -553,6 +553,8 @@ struct ChatSessionRow: View {
     let session: Conversation
     var selected = false
     var showsArchived = false
+    /// Under its folder's heading, which already names the folder.
+    var underFolder = false
     let open: () -> Void
 
     /// A Code session's second line: where it works, or that it is waiting for an answer.
@@ -560,8 +562,17 @@ struct ChatSessionRow: View {
         let workspace = session.workspaceID.flatMap { id in ChatHub.of(store).workspaces.first { $0["id"].string == id } }
         // A session without a folder says which model it uses instead.
         let place = workspace == nil || workspace?["scratch"].bool == true ? ChatModels.name(session.model, in: store.models) : ChatFolders.name(workspace)
-        return session.dot == .waiting ? (place.isEmpty ? "Waiting for you" : "Waiting for you · \(place)") : place
+        return [session.dot == .waiting ? "Waiting for you" : "", underFolder && workspace != nil ? "" : place].filter { !$0.isEmpty }.joined(separator: " · ")
     }
+
+    /// What it is and when it last moved, as one text so the dots sit evenly. A reminder's time has its own label.
+    private func facts(_ model: String) -> String {
+        let about = showsArchived && session.archived ? "Archived" : session.mode == "code" ? codeLine : model
+        let host = session.isGuest && !session.coopHost.isEmpty ? ChatCoopLabel.place(session) : ""
+        return [ChatCoopLabel.knocking(session) == nil && session.remindAt == nil ? about : "", host].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var moved: String { min(session.updated, .now.addingTimeInterval(-1)).formatted(.relative(presentation: .numeric, unitsStyle: .narrow)) }
 
     var body: some View {
         let model = ChatModels.name(session.model, in: store.models)
@@ -574,12 +585,12 @@ struct ChatSessionRow: View {
                         if session.madeSomething { Image(systemName: "doc.text").font(.system(size: 11)).accessibilityLabel("Made an artifact") }
                         if let knock = ChatCoopLabel.knocking(session) { Text("\(knock) wants to join").foregroundStyle(Theme.clay).lineLimit(1) }
                         else if let back = session.remindAt { Label("Back \(RemindTime.back(back))", systemImage: "alarm").labelStyle(.titleAndIcon).lineLimit(1) }
-                        else if showsArchived, session.archived { Text("Archived") }
-                        else if session.mode == "code" { Text(codeLine).lineLimit(1) }
-                        else if !model.isEmpty { Text(model).lineLimit(1) }
-                        if session.isGuest, !session.coopHost.isEmpty { Text("· \(ChatCoopLabel.place(session))").lineLimit(1) }
                         // When it last moved belongs to the second line, so the right edge is left to the dot.
-                        if session.remindAt == nil { Text("· \(min(session.updated, .now.addingTimeInterval(-1)), format: .relative(presentation: .numeric, unitsStyle: .narrow))").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1) }
+                        let facts = facts(model)
+                        HStack(spacing: 0) {
+                            if !facts.isEmpty { Text(facts).lineLimit(1) }
+                            if session.remindAt == nil { Text(facts.isEmpty ? moved : " · \(moved)").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1) }
+                        }
                     }.font(.footnote).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer(minLength: 8)
