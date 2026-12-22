@@ -106,7 +106,8 @@ struct PersonalLicencePage: View {
                 PersonalLinkRow(title: "The license in plain words", symbol: "book", url: "https://docs.atelierhq.dev/license/")
             }
             Section {
-                Text("Atelier for iPhone and iPad is built only with the frameworks that come with iOS. It includes no third-party code.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                Text("Atelier for iPhone and iPad is built with the frameworks that come with iOS. Artifacts, diagrams and formulas are drawn by open source software that is included in the app.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                NavigationLink("Included software") { WebRuntimeLicences() }
             } header: { Text("This app") }
         }
     }

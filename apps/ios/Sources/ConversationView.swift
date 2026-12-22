@@ -64,6 +64,7 @@ struct ConversationView: View {
         .environment(\.keyboardHeight, keyboard)
         .environment(\.chatServer, store.address)
         .environment(\.chatFind, find)
+        .modifier(ReplySurface(store: store))
         #if DEBUG
         .modifier(DebugMediaViewer())
         #endif

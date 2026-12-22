@@ -37,7 +37,7 @@ final class PresentationTests: XCTestCase {
         if case .list(let items) = blocks[3] { XCTAssertEqual(items.map(\.marker), ["1.", "2."]) } else { XCTFail("numbers") }
         if case .quote(let text) = blocks[4] { XCTAssertEqual(text, "quoted") } else { XCTFail("quote") }
         if case .code(let language, let code) = blocks[5] { XCTAssertEqual(language, "swift"); XCTAssertEqual(code, "let a = 1") } else { XCTFail("code") }
-        if case .table(let header, let rows) = blocks[6] { XCTAssertEqual(header, ["A", "B"]); XCTAssertEqual(rows, [["1", "2"]]) } else { XCTFail("table") }
+        if case .table(let header, let rows, _) = blocks[6] { XCTAssertEqual(header, ["A", "B"]); XCTAssertEqual(rows, [["1", "2"]]) } else { XCTFail("table") }
         if case .rule = blocks[7] {} else { XCTFail("rule") }
     }
 
