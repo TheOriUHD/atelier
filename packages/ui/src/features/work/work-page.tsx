@@ -61,7 +61,7 @@ export function WorkPage() {
   const { data: models } = useModels();
   const { data: workspaces } = useWorkspaces();
   const attachments = useAttachments(draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live, live.session?.status === 'running');
+  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const [pickingModel, setPickingModel] = useState(false);
   const [preview, setPreview] = useState<OutputFile | null>(null);
   const session = live.session;
@@ -102,7 +102,7 @@ export function WorkPage() {
   };
 
   const composer = useRef<ComposerHandle>(null);
-  const sending = useSessionSend({ sessionId, busy, outbox: live.outbox, attachments, composer, follow: followSmooth, coop });
+  const sending = useSessionSend({ sessionId, busy, outbox: live.outbox, attachments, composer, follow: followSent, coop });
   const imageReference = useImageReference(attachments, composer);
 
   if (live.status === 'error')

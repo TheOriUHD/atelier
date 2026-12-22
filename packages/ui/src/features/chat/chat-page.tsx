@@ -53,7 +53,7 @@ export function ChatPage() {
   const { data: models } = useModels();
   const [pickingModel, setPickingModel] = useState(false);
   const attachments = useAttachments(live.session?.temporary ? undefined : draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live, live.session?.status === 'running');
+  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const session = live.session;
   const connectors = useSessionConnectors(session);
   const research = useSessionResearch(session);
@@ -134,7 +134,7 @@ export function ChatPage() {
   const update = (patch: { model?: string }) => void rpc().call('sessions.update', { id: sessionId, ...patch }).catch(fail);
 
   const composer = useRef<ComposerHandle>(null);
-  const sending = useSessionSend({ sessionId, busy: streaming, outbox: live.outbox, attachments, composer, follow: followSmooth, coop });
+  const sending = useSessionSend({ sessionId, busy: streaming, outbox: live.outbox, attachments, composer, follow: followSent, coop });
   const imageReference = useImageReference(attachments, composer);
 
   if (live.status === 'error')

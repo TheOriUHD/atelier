@@ -39,64 +39,117 @@ import { describeError, rpc } from '../../lib/rpc.ts';
 import { useSplitCell } from '../../lib/split-cell.tsx';
 import { isLocal } from '../auth/screen-lock.ts';
 import { usePrefs, useProjects } from '../../lib/queries.ts';
+import { prefersReducedMotion } from '../../lib/motion.ts';
 import { sessionNoun, sessionTitle } from '../../lib/sessions.ts';
 import { CoopButton } from '../coop/coop-button.tsx';
 import { useCoopView } from '../coop/coop.ts';
 import type { SlashCommand } from './composer-menu.tsx';
 
-/** How long a smooth scroll to the bottom keeps the reader's own scroll events from ending the following. */
-const SMOOTH_MS = 700;
+/** A glide to the bottom keeps easing after new content for at least this long: the sent message, then the working line. */
+const GLIDE_MS = 600;
+/** However much keeps arriving, a glide is over by now, and new content is followed as usual. */
+const GLIDE_MAX_MS = 1200;
+/** The glide's pace: the time in which it covers about two thirds of what is left. */
+const GLIDE_PACE_MS = 80;
+
+/** How long the page keeps its height when a streaming reply draws shorter, before it closes the space. */
+const HOLD_MS = 500;
+/** After the reader clicks or presses a key in the conversation, what gets shorter is their doing (closed steps). */
+const TOUCH_MS = 1000;
 
 /** This near the bottom, a reader who is scrolling down (or just arrived) is taken to be at it, and followed again. */
 const NEAR_BOTTOM_PX = 32;
 
+interface Watched {
+  el: HTMLDivElement;
+  observer: ResizeObserver;
+  /** The content's greatest height while the reply streams, kept through a moment of drawing shorter. */
+  tallest: number;
+  hold: ReturnType<typeof setTimeout> | null;
+  /** The held space closing. */
+  closing: Animation | null;
+}
+
+/** Lets go of a held height: the space under the reply closes with a short ease, or at once where that can't run. */
+function letGo(state: Watched, following: boolean): void {
+  if (state.hold) clearTimeout(state.hold);
+  state.hold = null;
+  const body = state.el.firstElementChild as HTMLElement | null;
+  if (!body?.style.minHeight) return;
+  const top = state.el.scrollTop;
+  const held = body.getBoundingClientRect().height;
+  body.style.minHeight = '';
+  const own = body.getBoundingClientRect().height;
+  state.tallest = own;
+  if (held - own > 1 && typeof body.animate === 'function' && !prefersReducedMotion()) {
+    const closing = body.animate([{ minHeight: `${held}px` }, { minHeight: `${own}px` }], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    state.closing = closing;
+    closing.onfinish = closing.oncancel = () => {
+      if (state.closing === closing) state.closing = null;
+    };
+  }
+  // Measuring its own height moved the scroll position up.
+  state.el.scrollTop = following ? state.el.scrollHeight : top;
+}
+
 /**
  * Follows new content while the reader is at the bottom; stays put once they scroll up, by however little: a slow scroll
  * up while a reply streams used to stay inside the "near the bottom" margin, so every new line pulled the page down
- * again and the two fought, up and down. `followSmooth` is for the
- * moment a message is sent (and the arrow button): it brings the reader down to the new message with a scroll
- * animation instead of leaving them where they were.
+ * again and the two fought, up and down. `followSmooth` (the arrow button) glides down to the end from anywhere;
+ * `followSent` does so when a message is sent, unless the reader is more than a window's height away, reading something
+ * further up: they stay there.
  */
 export function useFollowScroll(content: unknown, streaming = false) {
   const ref = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const following = useRef(true);
   following.current = atBottom;
-  // Until then the page scrolls to the bottom with an animation, and its scroll events aren't the reader's.
-  const smoothUntil = useRef(0);
+  /** The glide under way: its end moves with the content, and its scroll events aren't the reader's. */
+  const glide = useRef<{ frame: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   /** Where the scroll stood at the last scroll event, to tell which way this one went. */
   const lastTop = useRef(0);
   const live = useRef(streaming);
   live.current = streaming;
+  const stopGlide = () => {
+    if (!glide.current) return;
+    cancelAnimationFrame(glide.current.frame);
+    clearTimeout(glide.current.timer);
+    glide.current = null;
+  };
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !atBottom) return;
-    // The animation that followSmooth started is under way and aims at the end as it grows: starting it again for
-    // every new word (a fast local model writes a hundred a second) made it stutter. The size watch below snaps at its end.
-    if (Date.now() < smoothUntil.current) return;
+    if (!el || !atBottom || glide.current) return;
     el.scrollTop = el.scrollHeight;
   }, [content, atBottom]);
   // Height that changes after React is done (Streamdown draws new blocks a moment later, code is highlighted, pictures
   // load) is followed too, before the frame is painted, so the page doesn't lag a step behind and catch up with a jump.
-  // While a reply streams the text never gets shorter: a half-written table or list that draws shorter for a moment
-  // would pull the page down and back up, so the height it reached is held until the reply ends.
-  const watched = useRef<{ el: HTMLDivElement; observer: ResizeObserver; tallest: number } | null>(null);
+  // While a reply streams, a half-written table or list can draw shorter for a moment, which would pull the page down
+  // and back up: the height it reached is held for that moment. It is let go soon after, so steps that close (by
+  // themselves or by the reader) leave no empty space above the message box.
+  const watched = useRef<Watched | null>(null);
+  const touched = useRef(0);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     if (watched.current?.el !== el) {
+      if (watched.current?.hold) clearTimeout(watched.current.hold);
       watched.current?.observer.disconnect();
-      const state = {
+      const state: Watched = {
         el,
         tallest: 0,
+        hold: null,
+        closing: null,
         observer: new ResizeObserver(() => {
           const body = el.firstElementChild as HTMLElement | null;
-          if (body) {
+          if (body && !state.closing) {
             const height = body.getBoundingClientRect().height;
-            if (live.current && following.current && height < state.tallest - 1) body.style.minHeight = `${state.tallest}px`;
-            else state.tallest = Math.max(height, live.current ? state.tallest : 0);
+            const readers = Date.now() - touched.current < TOUCH_MS;
+            if (live.current && following.current && !readers && height < state.tallest - 1) {
+              body.style.minHeight = `${state.tallest}px`;
+              state.hold ??= setTimeout(() => letGo(state, following.current), HOLD_MS);
+            } else state.tallest = height;
           }
-          if (following.current && Date.now() >= smoothUntil.current) el.scrollTop = el.scrollHeight;
+          if (following.current && !glide.current) el.scrollTop = el.scrollHeight;
         }),
       };
       watched.current = state;
@@ -108,49 +161,85 @@ export function useFollowScroll(content: unknown, streaming = false) {
     if (body) observer.observe(body);
   });
   useEffect(() => {
-    const state = watched.current;
-    if (streaming || !state) return;
     // The reply ended: its own height again.
-    state.tallest = 0;
-    const body = state.el.firstElementChild as HTMLElement | null;
-    if (body?.style.minHeight) body.style.minHeight = '';
+    if (!streaming && watched.current) letGo(watched.current, following.current);
   }, [streaming]);
-  useEffect(() => () => watched.current?.observer.disconnect(), []);
+  useEffect(
+    () => () => {
+      stopGlide();
+      if (watched.current?.hold) clearTimeout(watched.current.hold);
+      watched.current?.observer.disconnect();
+    },
+    [],
+  );
   // The wheel (and a trackpad's two fingers) say which way the reader wants to go before the page has moved. Waiting for
   // the scroll event is too late while a reply streams: the next line may have pulled the page down in between, and the
   // reader's small step up is lost, again and again.
-  const wheeled = useRef<HTMLDivElement | null>(null);
+  const listening = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || wheeled.current === el) return;
-    wheeled.current = el;
+    if (!el || listening.current === el) return;
+    listening.current = el;
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY >= 0 || e.ctrlKey || el.scrollHeight - el.clientHeight <= 1) return;
-      smoothUntil.current = 0;
+      stopGlide();
       setAtBottom(false);
     };
+    const onTouch = () => {
+      touched.current = Date.now();
+      stopGlide();
+      if (watched.current) letGo(watched.current, following.current);
+    };
     el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('pointerdown', onTouch, { passive: true });
+    el.addEventListener('keydown', onTouch);
   });
+  const followSmooth = () => {
+    setAtBottom(true);
+    following.current = true;
+    const el = ref.current;
+    if (!el) return;
+    stopGlide();
+    if (prefersReducedMotion()) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    const started = Date.now();
+    // The browser rounds the scroll position; the glide keeps its own, or its last small steps would come to nothing.
+    let at = el.scrollTop;
+    let before = performance.now();
+    const finish = () => {
+      stopGlide();
+      if (following.current) el.scrollTop = el.scrollHeight;
+    };
+    const step = (now: number) => {
+      if (!glide.current) return;
+      const end = el.scrollHeight - el.clientHeight;
+      at += (end - at) * (1 - Math.exp(-Math.max(0, now - before) / GLIDE_PACE_MS));
+      before = now;
+      if (Math.abs(end - at) < 0.5) at = end;
+      el.scrollTop = at;
+      if (at === end && Date.now() - started >= GLIDE_MS) return finish();
+      glide.current.frame = requestAnimationFrame(step);
+    };
+    // The timer ends it in a window that draws no frames (hidden behind others).
+    glide.current = { frame: requestAnimationFrame(step), timer: setTimeout(finish, GLIDE_MAX_MS) };
+  };
   return {
     ref,
     atBottom,
     follow: () => setAtBottom(true),
-    followSmooth: () => {
-      setAtBottom(true);
+    followSmooth,
+    followSent: () => {
       const el = ref.current;
-      if (!el || typeof el.scrollTo !== 'function') return;
-      smoothUntil.current = Date.now() + SMOOTH_MS;
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-      // Whatever arrived during the animation: the end, once it is over.
-      setTimeout(() => {
-        if (following.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-      }, SMOOTH_MS);
+      if (el && !following.current && el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight) return;
+      followSmooth();
     },
     onScroll: (e: UIEvent<HTMLElement>) => {
       const el = e.currentTarget;
       const up = el.scrollTop < lastTop.current - 0.5;
       lastTop.current = el.scrollTop;
-      if (Date.now() < smoothUntil.current) return;
+      if (glide.current) return;
       const below = el.scrollHeight - el.scrollTop - el.clientHeight;
       // Up and no longer at the very end: the reader moved, and is left alone until they come back down. (Content that
       // shrinks also lowers the scroll position, but leaves it at the end.) Following never scrolls up by itself.

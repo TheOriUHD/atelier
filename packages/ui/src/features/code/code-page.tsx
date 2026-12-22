@@ -184,7 +184,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
   const { data: models } = useModels();
   const { data: workspaces } = useWorkspaces();
   const attachments = useAttachments(draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
-  const { ref: scroller, atBottom, followSmooth, onScroll } = useFollowScroll(live, live.session?.status === 'running');
+  const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   // Switching the view draws the transcript again: the reader stays where they were (at the bottom, or on the same turn).
   const place = useKeepPlace(scroller, atBottom);
   // This session's own pick; until then, the person's default (Settings › Code).
@@ -380,7 +380,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
     outbox: live.outbox,
     attachments,
     composer,
-    follow: followSmooth,
+    follow: followSent,
     coop,
   });
   const imageReference = useImageReference(attachments, composer);
