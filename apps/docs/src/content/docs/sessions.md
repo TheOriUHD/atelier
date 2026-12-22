@@ -91,19 +91,22 @@ a server it follows you to other devices.
 
 ## Status dots
 
-Code rows start with a dot that tells you where to look:
+Code rows start with a dot that tells you where to look, and chats show the same dot at the end of their row:
 
 | Dot | Meaning |
 |---|---|
 | Hollow circle | Idle (also a session that ended in an error or was interrupted). |
-| Pulsing dot | Running. |
-| **Yellow** dot ("Needs your attention") | It is waiting for you: a permission, a question, a plan, a folder change. |
+| **Grey** pulsing dot | Running. |
+| **Yellow** dot ("Needs your attention") | It is waiting for you: a permission, a question, a plan, a folder change, or a reply that ends by asking you something. |
 | **Blue** dot ("Finished") | A turn finished while you were in another session, and you have not opened it since. |
+
+The tab you are not in, **Chat** or **Code**, carries the most urgent dot of its list: yellow first, then blue, then
+grey. There a finished turn counts for a day; in the list its dot stays.
 
 Opening the session clears the blue dot. A turn you stopped, or one that ended in an
 error, does not turn it blue. The marks are kept by the backend, so they survive a restart and show on every device.
-The Chat sidebar shows a document icon instead when the conversation made something (**Made an artifact**, or **Made
-files** on a former Cowork task) and a dot while it runs.
+The Chat sidebar also shows a document icon when the conversation made something (**Made an artifact**, or **Made
+files** on a former Cowork task).
 
 ## Search
 

@@ -23,6 +23,8 @@ enum Theme {
     static let added = Color.adaptive(light: 0x1E7A1E, lightAlpha: 0.10, dark: 0x4FBF4F, darkAlpha: 0.14)
     static let removed = Color.adaptive(light: 0xC22F2F, lightAlpha: 0.10, dark: 0xEC7E7E, darkAlpha: 0.14)
     static let waiting = Color(hex: 0xE0A21B)
+    /// A reply nobody has opened yet: the desktop's blue.
+    static let finished = Color.adaptive(light: 0x2A78D6, dark: 0x3987E5)
 
     /// Debug builds launched with `--expand` open every fold, to look at what is inside.
     static var expandedForDemo: Bool {
@@ -74,14 +76,14 @@ struct AtelierMark: View {
     }
 }
 
-/// A conversation's state at a glance: working, waiting for an answer, or a reply you haven't seen.
+/// A conversation's state at a glance: working (grey), waiting for an answer (yellow), or a reply you haven't seen (blue).
 struct StatusDot: View {
     enum Kind { case running, waiting, unseen }
     let kind: Kind
     @State private var pulse = false
     var body: some View {
         Circle()
-            .fill(kind == .waiting ? Theme.waiting : Theme.clay)
+            .fill(kind == .waiting ? Theme.waiting : kind == .running ? Theme.inkMuted : Theme.finished)
             .frame(width: 8, height: 8)
             .opacity(kind == .running ? (pulse ? 0.35 : 1) : 1)
             .animation(kind == .running ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: pulse)

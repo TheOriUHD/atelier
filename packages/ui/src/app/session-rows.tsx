@@ -92,11 +92,11 @@ export function GroupHeader({ label, children }: { label: string; children?: Rea
   );
 }
 
-/** What a session's dot says: it needs the person, it works, or a turn finished while they were elsewhere. */
+/** What a session's dot says, in colours told apart at a glance (yellow, grey, blue): it needs the person, it works, or a turn finished while they were elsewhere. */
 export type Glyph = 'waiting' | 'running' | 'finished';
 const DOTS: Record<Glyph, { label: string; className: string }> = {
   waiting: { label: 'Needs your attention', className: 'bg-warning' },
-  running: { label: 'Running', className: cn('bg-accent animate-pulse', reducedMotionClass) },
+  running: { label: 'Running', className: cn('bg-fg-muted animate-pulse', reducedMotionClass) },
   finished: { label: 'Finished', className: 'bg-interactive' },
 };
 
@@ -115,7 +115,7 @@ export function GlyphDot({ glyph, className }: { glyph: Glyph; className?: strin
 }
 
 /**
- * Code and Cowork rows lead with the session's state: a hollow circle when idle, a pulsing clay dot while it runs, a
+ * Code and Cowork rows lead with the session's state: a hollow circle when idle, a pulsing grey dot while it runs, a
  * yellow one when it waits for you (a permission, a question, a reply that ends on one) and a blue one when a turn
  * finished while you were elsewhere (until you open it). Chats show the same dot at the end of their row.
  */

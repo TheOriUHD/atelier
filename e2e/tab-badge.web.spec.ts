@@ -14,11 +14,13 @@ async function send(page: Page, text: string) {
 }
 const clip = { x: 0, y: 0, width: 300, height: 420 };
 
-test('a chat that finished or asks shows on the Chat tab while you are in Code, until you open it', async ({ page }) => {
-  await send(page, 'Hello there');
+test('a chat that works, finished or asks shows on the Chat tab while you are in Code, until you open it', async ({ page }) => {
+  await send(page, 'reconnect-probe 40');
   await expect(page).toHaveURL(/chat\//);
   const chat = page.url();
   await page.getByRole('radio', { name: 'Code' }).click();
+  await expect(page.getByRole('radio', { name: 'Chat, Running' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/tab-badge-running.png', clip, animations: 'disabled' });
   await expect(page.getByRole('radio', { name: 'Chat, Finished' })).toBeVisible({ timeout: 15_000 });
   await page.screenshot({ path: 'test-results/tab-badge-finished.png', clip });
   await page.goto(chat);
