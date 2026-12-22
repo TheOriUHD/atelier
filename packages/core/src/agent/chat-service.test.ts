@@ -1153,6 +1153,10 @@ describe('a goal (/goal)', () => {
     const check = seen.find(isFinish)!;
     expect(check.system[0]!.text).toContain('Make the probe answer 200.');
     expect(seen.filter(isFinish)).toHaveLength(2);
+    // The second check knows what the first one sent it back for.
+    const said = seen.filter(isFinish).map((req) => messageText(req.messages[0]!.parts));
+    expect(said[0]).not.toContain('<sent-back>');
+    expect(said[1]).toContain('<sent-back>\n- Run the probe instead of leaving the test to the person.\n</sent-back>');
 
     // A turn that used no tool (an answer) is not checked.
     const plain = scripted(['Paris.'], []);
@@ -1173,6 +1177,28 @@ describe('a goal (/goal)', () => {
     await chat3.settle(r.id);
     expect(await texts(r.id)).toEqual(['It opened in 1913.']);
     expect(asked3.filter(isFinish)).toHaveLength(0);
+  });
+
+  it('judges an answer ("yeah, do it") with the reply it answers', async () => {
+    const seen: ChatRequest[] = [];
+    const inner = scripted(['I can build a dashboard that records your runs. Shall I?', 'call', 'It is built.'], []);
+    const adapter: ProviderAdapter = {
+      ...inner,
+      async *stream(req): AsyncIterable<StreamEvent> {
+        if (!req.system.some((b) => b.text.includes('stopped too early'))) return yield* inner.stream(req);
+        seen.push(req);
+        yield { type: 'text', delta: '{"met": true, "needs_person": false, "reason": "Built."}' };
+        yield { type: 'finish', reason: 'end' };
+      },
+    };
+    const chat = service({ resolve: async () => ({ adapter, info }) }, undefined, { mcpTools: async () => [probe], finishCheck: true });
+    const s = await repo.create({ mode: 'work' });
+    await chat.send(s.id, [{ type: 'text', text: 'Make my Steam Deck faster.' }]);
+    await chat.settle(s.id);
+    await chat.send(s.id, [{ type: 'text', text: 'yeah lets do it' }]);
+    await chat.settle(s.id);
+    const system = seen.at(-1)!.system[0]!.text;
+    expect(system).toMatch(/Make my Steam Deck faster\.[\s\S]*I can build a dashboard that records your runs\. Shall I\?[\s\S]*yeah lets do it/);
   });
 
   it('waits for the person when only they can go on, and keeps the goal', async () => {

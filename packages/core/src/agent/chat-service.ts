@@ -2768,17 +2768,12 @@ export class ChatService {
       }
     }
     const end = lines.join('\n\n').slice(-GOAL_CHECK_CHARS);
-    // Without a goal: what the person wrote last (and the message before, which often holds the task itself).
-    const asked = history
-      .filter((m) => m.role === 'user' && m.kind === 'normal')
-      .slice(-2)
-      .map((m) => messageText(m.parts).slice(0, 3000))
-      .filter(Boolean)
-      .join('\n\n');
+    const { asked, sentBack } = finishRequest(history);
+    const before = goal || !sentBack.length ? '' : `\n\n<sent-back>\n${sentBack.map((reason) => `- ${escapeTags(reason)}`).join('\n')}\n</sent-back>`;
     try {
       const answer = await collectText(model, {
         system: [{ text: render(template(goal ? 'goal-check' : 'finish-check', this.deps.promptOverrides()), { goal: escapeTags(goal ?? asked) }) }],
-        user: `<transcript>\n${escapeTags(end)}\n</transcript>`,
+        user: `<transcript>\n${escapeTags(end)}\n</transcript>${before}`,
         maxOutputTokens: 600,
         signal: AbortSignal.any([signal, AbortSignal.timeout(3 * 60_000)]),
         queue: { priority: 'urgent', timeoutMs: 90_000, owner: session.id },
@@ -4238,6 +4233,26 @@ const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'Read', 'Glob', 'Grep', 'LS',
   'artifact', 'ArtifactState', 'inline_visual', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
+/**
+ * What the check of an ended turn judges it by: what the person wrote last and the message before it, which often holds
+ * the task itself, with the reply they answered in between ("yeah, do it" says nothing without the proposal). And what
+ * earlier checks of the same turn sent the model back for, so one that did it isn't sent on to something new.
+ */
+export function finishRequest(history: readonly Message[]): { asked: string; sentBack: string[] } {
+  const wrote = history.flatMap((m, i) => (m.role === 'user' && m.kind === 'normal' && messageText(m.parts) ? [i] : []));
+  const last = wrote.at(-1) ?? -1;
+  const earlier = wrote.at(-2);
+  const answered = history.slice(0, Math.max(0, last)).findLast((m) => m.role === 'assistant' && messageText(m.parts));
+  const asked = [
+    earlier === undefined ? '' : messageText(history[earlier]!.parts).slice(0, 3000),
+    // A reply says at its end what it proposes.
+    answered ? `[the assistant's reply they answered]\n${messageText(answered.parts).slice(-3000)}\n\n[the person's answer]` : '',
+    last < 0 ? '' : messageText(history[last]!.parts).slice(0, 3000),
+  ];
+  const sentBack = history.slice(last + 1).flatMap((m) => m.parts.flatMap((p) => (p.type === 'context' && p.notice?.kind === 'continued' && p.notice.reason ? [p.notice.reason] : [])));
+  return { asked: asked.filter(Boolean).join('\n\n'), sentBack };
+}
+
 /** Times a turn that ended with open items on its task list goes back to work. */
 const MAX_CONTINUE_ROUNDS = 4;
 /** Times a turn goes back to work for a goal (`/goal`) before it waits for the person. */
