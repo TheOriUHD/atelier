@@ -6,6 +6,9 @@ import { tempConfigDir } from './fixtures.ts';
 // The quick question: a small box of its own that becomes the chat, and opens it in Atelier's window. The keys that work
 // in every app aren't taken in a test run; the menu's command does the same.
 
+/** The bar, with room for its shadow around it; Linux draws it without (quick-box.ts). */
+const BAR = process.platform === 'linux' ? 56 : 100;
+
 let dir: string;
 let app: ElectronApplication;
 
@@ -36,22 +39,22 @@ test('asks from a small box, answers in it, and opens in Atelier', async () => {
   const box = quick.getByRole('textbox', { name: 'Message' });
   await expect(box).toBeVisible({ timeout: 15_000 });
   await expect(quick.getByRole('navigation', { name: 'Sidebar' })).toHaveCount(0);
-  expect(await height(quick)).toBe(100);
+  expect(await height(quick)).toBe(BAR);
   if (process.env.ATELIER_SHOTS) await quick.screenshot({ path: `${process.env.ATELIER_SHOTS}/quick.png` });
-  // Room for the list over the box.
-  await box.pressSequentially('/');
+  // Room for a menu over the box.
+  await quick.getByRole('button', { name: 'Where it goes' }).click();
   await expect.poll(() => height(quick)).toBeGreaterThan(400);
-  await box.fill('');
-  await expect.poll(() => height(quick)).toBe(100);
+  await quick.keyboard.press('Escape');
+  await expect.poll(() => height(quick)).toBe(BAR);
 
   // A box dragged over the screen is attached. No test run looks at the screen of the computer it runs on: a picture stands in.
   await (await app.browserWindow(quick)).evaluate((w) => w.webContents.send('quick:shot', { png: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
   await expect(quick.getByRole('button', { name: 'Open Screenshot.png' })).toBeVisible();
-  await expect.poll(() => height(quick)).toBeGreaterThan(200);
+  await expect.poll(() => height(quick)).toBeGreaterThan(BAR + 100);
   if (process.env.ATELIER_SHOTS) await quick.screenshot({ path: `${process.env.ATELIER_SHOTS}/quick-shot.png`, omitBackground: true });
   await quick.getByRole('button', { name: 'Open Screenshot.png' }).hover();
   await quick.getByRole('button', { name: 'Remove Screenshot.png' }).click();
-  await expect.poll(() => height(quick)).toBe(100);
+  await expect.poll(() => height(quick)).toBe(BAR);
   // Where it goes.
   await quick.getByRole('button', { name: 'Where it goes' }).click();
   await expect(quick.getByRole('menuitem', { name: 'New chat' })).toBeVisible();

@@ -56,6 +56,7 @@ test('a reminder comes back to its chat at its time', async ({ page }) => {
 });
 
 test('a pushed notification shows with no window in front, and not with Atelier in front', async ({ page, context }) => {
+  test.skip(!!process.env.CI, 'Playwright’s Chromium shows no notifications; Chrome, used outside CI, does.');
   await context.grantPermissions(['notifications']);
   await page.goto('/');
   const cdp = await context.newCDPSession(page);

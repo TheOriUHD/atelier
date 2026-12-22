@@ -176,13 +176,13 @@ test('the side panel chats about the person’s tab and works in it', async () =
     await expect(panel.locator('header')).toContainText('Atelier test form');
     await expect(panel.getByRole('button', { name: 'Recent sessions' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'New session' })).toBeVisible();
-    await expect(panel.getByRole('button', { name: /^Permission mode: / })).toBeVisible();
+    // Chats run in Auto mode only: nothing to pick.
+    await expect(panel.getByRole('button', { name: /^Permission mode: / })).toHaveCount(0);
     if (shots) {
       await panel.screenshot({ path: join(shots, 'panel-new.png') });
       // The composer's menus, at a side panel's width.
       for (const [name, button] of [
         ['plus', panel.getByRole('button', { name: 'Add files and more' })],
-        ['mode', panel.getByRole('button', { name: /^Permission mode: / })],
         ['model', panel.getByRole('button', { name: /fake-chat/ }).first()],
       ] as const) {
         await button.click();

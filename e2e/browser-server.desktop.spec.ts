@@ -150,8 +150,8 @@ test('the extension signs in to a server by itself, and the server’s sessions 
     await send(panel, call('Browser', { action: 'read', tab: mineId }));
     await expect(panel.getByText(/\[\d+\] textbox "Name"/).first()).toBeAttached({ timeout: 30_000 });
     // Minimal: a step is a line that doesn't open, and a reply shows no speed.
-    await expect(panel.getByText(/^Used Browser/).first()).toBeVisible();
-    await expect(panel.getByRole('button', { name: /^Used Browser/ })).toHaveCount(0);
+    await expect(panel.getByText(/^Read a page/).first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: /^Read a page/ })).toHaveCount(0);
     await expect(panel.getByText(/tok\/s/)).toHaveCount(0);
     // While it works: what it is doing, without time, tokens or context.
     const box = panel.getByRole('textbox', { name: 'Message', exact: true });

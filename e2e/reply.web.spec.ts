@@ -8,6 +8,8 @@ test('selecting text offers Reply, which quotes it in the next message', async (
   const answer = page.getByText('You said: Name a fruit', { exact: true });
   await expect(answer).toBeVisible();
 
+  // The reply is drawn once more as it ends, which drops a selection made just before.
+  await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
   // A triple click selects the paragraph, and the pill appears over it.
   await answer.click({ clickCount: 3 });
   const pill = page.getByRole('button', { name: 'Reply to the selected text' });
@@ -54,6 +56,8 @@ test('the Reply pill keeps its solid background when hovered, so the text under 
   await box.press('Enter');
   const answer = page.getByText('You said: Name a tree', { exact: true });
   await expect(answer).toBeVisible();
+  // The reply is drawn once more as it ends, which drops a selection made just before.
+  await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
   await answer.click({ clickCount: 3 });
   const pill = page.getByRole('button', { name: 'Reply to the selected text' });
   await expect(pill).toBeVisible();
