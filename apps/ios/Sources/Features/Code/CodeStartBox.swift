@@ -102,7 +102,7 @@ struct CodeStartBox<Chips: View>: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if !matches.isEmpty { ChatSlashMenu(commands: matches, pick: pick).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if !matches.isEmpty { ChatSlashMenu(commands: matches, shrinks: true, pick: pick).transition(.move(edge: .bottom).combined(with: .opacity)) }
             if let mention { FileMentionList(store: store, query: mention, folder: folder) { draft.text = ChatSlash.replacingMention(in: draft.text, with: $0) } }
             box
         }
@@ -110,8 +110,8 @@ struct CodeStartBox<Chips: View>: View {
         .environment(\.chatServer, store.address)
         .task(id: folder) {
             folderSlash = nil
-            guard let folder else { return }
-            folderSlash = (try? await store.rpc.call("slash.list", ["workspaceId": .string(folder)]))?.array
+            // With no folder: the person's own skills and commands, as on the computer.
+            folderSlash = (try? await store.rpc.call("slash.list", folder.map { ["workspaceId": .string($0)] } ?? [:]))?.array
         }
     }
 

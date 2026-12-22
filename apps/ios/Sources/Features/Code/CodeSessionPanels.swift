@@ -899,7 +899,12 @@ struct CodeFolderPanel: View {
                 }
             }
         }
-        .task { await folders.load(devices: true) }
+        .task {
+            await folders.load(devices: true)
+            #if DEBUG
+            if Launch.value("--code-view") == "ask" { asking = targets.first }
+            #endif
+        }
         .confirmationDialog(runningTasks == 1 ? "Move while a background task runs?" : "Move while \(runningTasks) background tasks run?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { target in
             Button("Move") { move(to: target, files: false) }
         } message: { target in Text("Commands keep running in the old folder, and sub-agents finish their work there. The conversation goes on in \(target.label).") }

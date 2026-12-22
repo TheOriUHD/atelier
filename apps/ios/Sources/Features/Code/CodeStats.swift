@@ -106,6 +106,9 @@ struct CodeStatsCard: View {
             }
         }
         .task(id: period) { await load() }
+        #if DEBUG
+        .onAppear { if Launch.value("--code-view") == "models" { models = true } }
+        #endif
     }
 
     private func load() async {

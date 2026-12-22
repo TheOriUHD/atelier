@@ -235,17 +235,7 @@ enum CodeDemo {
         return [["id": "plan1", "role": "assistant", "kind": "normal", "parts": [["type": "tool_call", "id": "pc1", "name": "ExitPlanMode", "input": ["plan": .string(plan)]]], "error": nil]]
     }
 
-    // MARK: Stats and pages
-
-    private static var stats: JSON {
-        if state == "empty" { return ["sessions": 0, "messages": 0, "tokens": 0, "activeDays": 0, "peakHour": nil, "favoriteModel": nil, "days": [], "models": []] }
-        let days: [JSON] = (0..<170).filter { ($0 * 7) % 5 < 3 }.map { back in
-            let date = Calendar(identifier: .gregorian).date(byAdding: .day, value: -back, to: .now) ?? .now
-            return ["day": .string(CodeStats.key(date, calendar: Calendar(identifier: .gregorian))), "sessions": .number(Double(back % 4 + 1)), "messages": .number(Double((back * 13) % 37 + 2))]
-        }
-        return ["sessions": 214, "messages": 3820, "tokens": 9_240_000, "activeDays": 102, "peakHour": 15, "favoriteModel": "anthropic/opus", "days": .array(days),
-                "models": [["ref": "anthropic/opus", "tokens": 6_100_000, "requests": 2100], ["ref": "anthropic/sonnet", "tokens": 2_440_000, "requests": 1200], ["ref": "ollama/qwen3", "tokens": 700_000, "requests": 420]]]
-    }
+    // MARK: Pages and the bars over the box
 
     /// A page of the demo's PDF, drawn.
     private static func page(_ number: Int) -> String {
@@ -257,6 +247,17 @@ enum CodeDemo {
         }.base64EncodedString()
     }
 
+    /// The Code panels show Code's own folders and co-op tracks, whichever demo the conversation behind them came from.
+    @MainActor static func takeOver(_ store: AppStore) {
+        let other = store.rpc.stub
+        store.rpc.stub = { method, params in
+            if ["workspaces.list", "workspaces.files", "coop.tracks", "coop.trackDiff"].contains(method) || params["id"]?.string == "agent1", let own = try respond(method, params) { return own }
+            return try other?(method, params)
+        }
+        guard let index = store.sessions.firstIndex(where: { $0.id == store.selected }) else { return }
+        store.sessions[index] = Conversation(raw: store.sessions[index].raw.setting("workspaceId", "w1"))
+    }
+
     /// What a session looks like with a goal, just moved, or with files in no folder (`--open code/strip-…`).
     @MainActor static func strip(_ kind: String, store: AppStore) {
         guard let id = store.selected, let index = store.sessions.firstIndex(where: { $0.id == id }) else { return }
@@ -264,6 +265,13 @@ enum CodeDemo {
         switch kind {
         case "goal": raw = raw.setting("goal", "the health test passes 50 times in a row, on this machine and in CI")
         case "keep": raw = raw.setting("workspaceId", "w5")
+        case "tracks":
+            raw = raw.setting("coop", ["role": "host", "participants": 2])
+            let other = store.rpc.stub
+            let room: JSON = ["role": "host", "participants": [["id": "p1", "name": "Maya", "role": "host", "online": true], ["id": "p2", "name": "Ben", "role": "editor", "online": true]]]
+            store.rpc.stub = { method, params in method == "coop.state" ? room : try other?(method, params) }
+            ChatHub.of(store).coop[id] = room
+            Task { try? await Task.sleep(for: .seconds(1)); CodePresenter.present(ChatCoopSheet(store: store)) }
         case "moved": CodeMoves.shared.arrived = .init(session: id, from: "w1", to: "atelier-docs", files: true)
         case "computer":
             store.transcript.snapshot = store.transcript.snapshot.setting("pending", ["id": "i9", "kind": "permission", "payload": ["toolName": "ComputerAction", "reason": "", "suggestedRule": "", "input": ["actions": [["action": "left_click", "summary": "Click the Export button"], ["action": "type", "text": "Quarterly report", "summary": "Name the file"], ["action": "key", "text": "return"], ["action": "screenshot"]]]]])
@@ -410,7 +418,6 @@ enum CodeDemo {
             return .object(raw)
         case "sessions.move": return ["pending": .bool(state == "waiting")]
         case "chat.goal": return ["ok": true]
-        case "stats.summary": return stats
         case "coop.tracks": return [["id": "t1", "title": "Port the settings page", "participantId": "p2", "branch": "coop/settings", "status": "working", "createdAt": .number(ago(400))], ["id": "t2", "title": "Fix the health test", "participantId": "p1", "branch": "coop/health", "status": "done", "createdAt": .number(ago(900))]]
         case "coop.trackDiff": return ["diff": .string(diff("head")), "truncated": false, "base": "main"]
         case "workspaces.pdfPages":
