@@ -123,11 +123,13 @@ struct PersonalModelsSettings: View {
     let store: AppStore
     @State private var model: PersonalProvidersModel
     @State private var route: PersonalProviderRoute?
+    @State private var plan: ClaudePlanFlow
 
     init(store: AppStore) {
         self.store = store
         let imageOffered = store.offers("imageGeneration") && (store.info["deviceLink"]["services"].array.contains(.string("ws")) || store.info["deviceLink"] == .null)
         _model = State(initialValue: PersonalProvidersModel(call: store.personalCall, imageOffered: imageOffered))
+        _plan = State(initialValue: ClaudePlanFlow(store: store))
         #if DEBUG
         if let sub = Launch.value("--sub") { _route = State(initialValue: PersonalProviderRoute(id: sub, image: sub.hasPrefix("u-img"))) }
         #endif
@@ -135,7 +137,7 @@ struct PersonalModelsSettings: View {
 
     var body: some View {
         PersonalPage(title: "Your models") {
-            ClaudePlanPersonalSection(store: store)
+            ClaudePlanPersonalSection(store: store, flow: plan)
             switch (model.providers.state, model.images.state) {
             case (.failed(let message), _):
                 InlineError(message: message) { Task { await model.reload() } }.personalPlainRow()
@@ -157,6 +159,7 @@ struct PersonalModelsSettings: View {
                 } header: { Text("Add a server") }
             }
         }
+        .follows(plan)
         .task { await model.reload() }
         .refreshable { await model.reload() }
         .navigationDestination(item: $route) { route in PersonalProviderPage(store: store, model: model, id: route.id, kind: route.image ? .image : .text) }

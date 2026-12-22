@@ -209,7 +209,7 @@ struct AMModelRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(model.displayName).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                    if model.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.warning).accessibilityLabel("Favorite") }
+                    if model.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.ink).accessibilityLabel("Favorite") }
                 }
                 if model.displayName != model.modelID { Text(model.modelID).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
                 Text(model.summary).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2)

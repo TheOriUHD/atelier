@@ -19,6 +19,7 @@ struct SettingsPage<Content: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.clay)
+            .personalLook()
     }
 }
 

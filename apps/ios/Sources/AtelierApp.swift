@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     @ViewBuilder private var content: some View {
         #if DEBUG
-        if demo { DemoRoot(store: store) } else { RootView(store: store).whatsNewOnUpdate(store) }
+        if demo, Launch.value("--state") == "news" { DemoRoot(store: store).whatsNewOnUpdate(store) } else if demo { DemoRoot(store: store) } else { RootView(store: store).whatsNewOnUpdate(store) }
         #else
         RootView(store: store).whatsNewOnUpdate(store)
         #endif

@@ -15,7 +15,7 @@ struct WhatsNewVersion: Identifiable, Equatable {
 enum WhatsNew {
     /// Newest first. A version without an entry updates silently.
     static let versions: [WhatsNewVersion] = [
-        WhatsNewVersion(version: "1.1", intro: "Atelier on iPhone and iPad now reaches you when it is closed, and does what the desktop app does.", highlights: [
+        WhatsNewVersion(version: "1.1", intro: "Atelier on iPhone and iPad now reaches you when it is closed, and does much more of what the desktop app does.", highlights: [
             WhatsNewItem(symbol: "bell.badge", title: "Notifications with the app closed", body: "When a reply is done, or Atelier needs you. Allow or deny a permission right from the notification. What it says is encrypted: only this device can read it."),
             WhatsNewItem(symbol: "lock.iphone", title: "Progress on the lock screen", body: "Leave the app while a reply is running and watch it from the lock screen."),
             WhatsNewItem(symbol: "square.and.arrow.up", title: "Share from any app", body: "Send text, links, pictures and files to Atelier from the share menu."),
@@ -57,10 +57,16 @@ enum WhatsNew {
         looked = true
         let usedBefore = ["server", "userID", "installID"].contains { !(defaults.string(forKey: $0) ?? "").isEmpty }
         pending = WhatsNew.unseen(seen: defaults.string(forKey: WhatsNew.seenKey), current: current, usedBefore: usedBefore)
+        #if DEBUG
+        if Launch.value("--demo") != nil { pending = Launch.value("--state") == "news" ? WhatsNew.versions : []; return }
+        #endif
         if pending.isEmpty { defaults.set(current, forKey: WhatsNew.seenKey) }
     }
     func shown(defaults: UserDefaults = .standard, current: String = PersonalApp.version) {
         pending = []
+        #if DEBUG
+        if Launch.value("--demo") != nil { return }
+        #endif
         defaults.set(current, forKey: WhatsNew.seenKey)
     }
 }
@@ -124,7 +130,7 @@ private struct WhatsNewOnUpdate: ViewModifier {
             .task(id: store.signedIn) {
                 guard store.signedIn, !WhatsNewState.shared.pending.isEmpty else { return }
                 try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, store.wanted == nil, store.selected == nil else { return }
+                guard !Task.isCancelled, store.wanted == nil, store.selected == nil || Launch.value("--demo") != nil else { return }
                 sheet = Shown(versions: WhatsNewState.shared.pending)
                 WhatsNewState.shared.shown()
             }

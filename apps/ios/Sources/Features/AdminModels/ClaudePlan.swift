@@ -166,10 +166,10 @@ struct ClaudePlanSetup: View {
                 .font(.mono(.body)).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.continue).onSubmit { Task { await flow.submit() } }
                 .accessibilityLabel("Code from the sign-in page")
-            AMButtonRow {
-                Button("Continue") { Task { await flow.submit() } }.buttonStyle(ClayButtonStyle(busy: flow.busy))
-                    .disabled(flow.busy || flow.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+            // In the card: a full-width button right under the field would cut the card's lower edge off.
+            Button("Continue") { Task { await flow.submit() } }.buttonStyle(ClayButtonStyle(busy: flow.busy))
+                .disabled(flow.busy || flow.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .padding(.vertical, 6)
         } else {
             HStack(spacing: 10) { ProgressView(); Text("Starting the sign-in…").font(.subheadline).foregroundStyle(Theme.inkSecondary) }
         }
@@ -230,30 +230,26 @@ struct ClaudePlanSignInView: View {
 /// Your models: signing in to one's own plan, on a server whose admin added Claude Plan. Nothing where it doesn't apply.
 struct ClaudePlanPersonalSection: View {
     let store: AppStore
-    @State private var flow: ClaudePlanFlow
+    /// The page's own, which it follows: a section with nothing in it would never ask.
+    let flow: ClaudePlanFlow
     @State private var signingOut = false
 
-    init(store: AppStore) {
-        self.store = store
-        _flow = State(initialValue: ClaudePlanFlow(store: store))
-    }
-
-    private var shown: Bool { flow.status?.perPerson == true && flow.status?.installed == true }
-
     var body: some View {
-        Section {
-            if shown, let status = flow.status {
+        if let status = flow.status, status.perPerson, status.installed {
+            Section {
                 if status.signedIn {
-                    ValueRow(title: "Account", value: status.account.isEmpty ? "Signed in" : status.account)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Account").foregroundStyle(Theme.ink)
+                        Text(status.account.isEmpty ? "Signed in" : status.account).font(.subheadline).foregroundStyle(Theme.inkMuted).textSelection(.enabled)
+                    }.accessibilityElement(children: .combine)
                     ActionRow(title: "Sign out", symbol: "rectangle.portrait.and.arrow.right", busy: signingOut) {
                         signingOut = true
                         Task { await store.attempt { try await flow.signOut() }; signingOut = false }
                     }
                 } else { ClaudePlanSetup(flow: flow) }
+            } header: { Text("Claude plan") } footer: {
+                Text("This server offers the models of a Claude plan. Sign in to yours to use them: your plan's limits apply to what you ask, and nobody else uses your sign-in.")
             }
-        } header: { if shown { Text("Claude plan") } } footer: {
-            if shown { Text("This server offers the models of a Claude plan. Sign in to yours to use them: your plan's limits apply to what you ask, and nobody else uses your sign-in.") }
         }
-        .follows(flow)
     }
 }

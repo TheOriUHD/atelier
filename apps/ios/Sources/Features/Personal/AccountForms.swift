@@ -171,7 +171,7 @@ struct PersonalApproveSignInPage: View {
         }.listRowBackground(Theme.waiting.opacity(0.14))
         Section {
             ValueRow(title: "Code", value: request["code"].string, mono: true)
-            ValueRow(title: "Device", value: [request["deviceName"].string, PersonalClientName.platform(request["platform"].string)].filter { !$0.isEmpty }.joined(separator: " · "))
+            ValueRow(title: "Device", value: [request["deviceName"].string, request["platform"].string.hasSuffix("-extension") ? "" : PersonalClientName.platform(request["platform"].string)].filter { !$0.isEmpty }.joined(separator: " · "))
             ValueRow(title: "From", value: request["ip"].string.isEmpty ? "Unknown address" : request["ip"].string, mono: true)
             ValueRow(title: "Asked", value: request["createdAt"].date.map { PersonalTerminalCode.ago($0) } ?? "")
         }
