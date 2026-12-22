@@ -52,7 +52,7 @@ import SwiftUI
     func testScheduledItems() {
         XCTAssertEqual(ScheduledHub.id(in: "Scheduled: abc-1 · reminder \"Dentist\" · once"), "abc-1")
         XCTAssertNil(ScheduledHub.id(in: "Nothing is scheduled."))
-        XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"weekly","days":[1,2,3,4,5],"time":"07:00"}}"#)), "Weekdays at 07:00")
+        XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"weekly","days":[1,2,3,4,5],"time":"07:00"}}"#)), "Weekdays at \(ScheduledText.date(nil, "07:00")!.formatted(date: .omitted, time: .shortened))")
         XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"interval","minutes":120}}"#)), "Every 2 hours")
         let now = Date(timeIntervalSince1970: 1000)
         let items = [#"{"id":"a","kind":"reminder","status":"active","notify":true,"nextAt":3000000}"#, #"{"id":"b","kind":"reminder","status":"active","notify":true,"nextAt":2000000}"#, #"{"id":"past","kind":"reminder","status":"active","notify":true,"nextAt":900000}"#, #"{"id":"task","kind":"task","status":"active","notify":true,"nextAt":3000000}"#, #"{"id":"off","kind":"reminder","status":"paused","notify":true,"nextAt":3000000}"#].map(json)

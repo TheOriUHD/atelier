@@ -141,6 +141,10 @@ struct RootView: View {
             .tint(Theme.clay)
             .environment(\.chatServer, store.address)
             .onReceive(NotificationCenter.default.publisher(for: .atelierNewConversation)) { _ in compose() }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierShowPage)) { note in
+                guard let page = note.userInfo?["route"] as? ChatRoute else { return }
+                route = page; openProject = note.userInfo?["project"] as? String; showDetail()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .atelierNextSession)) { _ in
                 if let next = Following.next(store.sessions, current: seen == nil ? nil : store.selected) { open(next.id) } else { store.notify("No chat needs you") }
             }
@@ -185,6 +189,7 @@ struct RootView: View {
                 case "projects": route = .projects; showDetail()
                 case "project": route = .projects; openProject = store.projects.first?["id"].string; showDetail()
                 case "artifacts": route = .artifacts; showDetail()
+                case "scheduled": route = .scheduled; showDetail()
                 case "images": route = .images; showDetail()
                 case "archived": route = .archived; showDetail()
                 case "conversation": showDetail()
@@ -216,6 +221,7 @@ struct RootView: View {
         case .conversation: EmptyView()
         case .projects: ChatProjectsPage(store: store, initial: openProject, open: { open($0) }, startIn: { startIn(project: $0) })
         case .artifacts: NavigationStack { ArtifactsPage(store: store, openConversation: { open($0) }) }
+        case .scheduled: NavigationStack { ScheduledPage(store: store, open: { open($0) }) }
         case .images: NavigationStack { GalleryPage(store: store, open: { open($0) }) }
         case .archived: NavigationStack { ChatArchivedPage(store: store, open: { open($0) }) }
         case .newCode: NewCodeSessionPage(store: store) { open($0) }
