@@ -160,7 +160,7 @@ final class CustomizeLogicTests: XCTestCase {
         let sso = CustomizePresetEntry.signIn(try XCTUnwrap(CustomizePreset.named("linear")))
         XCTAssertEqual(sso["auth"].string, "oauth")
         XCTAssertEqual(sso["url"].string, "https://mcp.linear.app/mcp")
-        XCTAssertEqual(CustomizePreset.all.map(\.id), ["cloudflare", "github", "notion", "linear", "brave-search", "home-assistant"])
+        XCTAssertEqual(CustomizePreset.all.map(\.id), ["cloudflare", "github", "notion", "linear", "brave-search", "home-assistant", "roblox-studio"])
     }
 
     func testPresetFormErrors() throws {

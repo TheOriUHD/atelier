@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The sheet that adds a connector: a ready-made one or a custom one (admin), a custom one (your own), or an import from Claude Code.
+/// The sheet that adds a connector, for everyone (admin) or your own: a ready-made one, a custom one, or an import from Claude Code.
 struct ConnectorAddFlow: View {
     let model: CustomizeConnectorsModel
     /// Called with the new connector's id once it is saved, after the sheet closed.
@@ -15,9 +15,7 @@ struct ConnectorAddFlow: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if model.admin { catalog } else { CustomizeConnectorEditor(model: model, existing: nil, onFinish: finish) }
-            }
+            catalog
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .tint(Theme.clay)
@@ -25,14 +23,17 @@ struct ConnectorAddFlow: View {
     }
 
     private var catalog: some View {
-        SettingsPage(title: "Add connector") {
+        SettingsPage(title: model.admin ? "Add connector" : "Add your connector") {
+            if !model.admin {
+                Section { Text("Connect a service, or any MCP server, with your own keys.").font(.subheadline).foregroundStyle(Theme.inkSecondary).listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)) }
+            }
             Section {
                 ForEach(CustomizePreset.all) { preset in
-                    let unavailable = preset.desktopOnly && !model.runsPrograms && preset.oauthURL == nil
+                    let unavailable = preset.unavailable(runsPrograms: model.runsPrograms, platform: model.platform)
                     NavigationLink { ConnectorPresetForm(model: model, preset: preset, onFinish: finish) } label: {
-                        CustomizeItemRow(symbol: preset.symbol, title: preset.name, subtitle: unavailable ? "Only in the desktop app: it runs a program on your computer." : preset.description)
+                        CustomizeItemRow(symbol: preset.symbol, title: preset.name, subtitle: unavailable ?? preset.description)
                     }
-                    .disabled(unavailable).opacity(unavailable ? 0.6 : 1)
+                    .disabled(unavailable != nil).opacity(unavailable != nil ? 0.6 : 1)
                 }
             } header: { Text("Ready-made") } footer: { Text("A ready-made entry asks for a token, or lets you sign in to the service.") }
             Section {
@@ -40,7 +41,7 @@ struct ConnectorAddFlow: View {
                     CustomizeItemRow(symbol: "square.grid.2x2", title: "Custom", subtitle: "Any MCP server, by its URL or the command that starts it.")
                 }
             } header: { Text("Anything else") }
-            if model.runsPrograms {
+            if model.runsPrograms, model.admin {
                 Section {
                     NavigationLink { ConnectorImportView(model: model, onFinish: { dismiss() }) } label: {
                         CustomizeItemRow(symbol: "square.and.arrow.down", title: "Import from Claude Code", subtitle: "The connectors Claude Code already has on this computer.")
@@ -106,15 +107,19 @@ struct ConnectorPresetForm: View {
             }
             if oauth {
                 Section {
-                    Text("Once it is added, \(preset.name) opens in a sign-in sheet for you to sign in and allow access. Atelier keeps what it gets encrypted and uses it for everyone's conversations.")
+                    Text("Once it is added, \(preset.name) opens in a sign-in sheet for you to sign in and allow access. Atelier keeps what it gets encrypted and uses it for \(model.admin ? "everyone's conversations" : "your sessions only").")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 }
+            } else if !preset.needsToken {
+                Section {
+                    if let setup = preset.setup { Label(setup, systemImage: "checklist").font(.subheadline).foregroundStyle(Theme.inkSecondary) }
+                } header: { Text("Before you add it") } footer: { if let note = preset.note { Text(note) } }
             } else {
                 Section {
                     FieldRow(placeholder: "Paste it here", text: $token, secure: true)
                     if let url = URL(string: preset.tokenURL) { Link(destination: url) { Label("Create one", systemImage: "arrow.up.right.square") }.foregroundStyle(Theme.clay) }
                 } header: { Text(preset.tokenLabel) } footer: {
-                    CustomizeFooter(text: [preset.tokenHelp, "Stored encrypted by Atelier, never in settings files.", preset.note].compactMap { $0 }.joined(separator: " "), error: touched.contains("token") ? valueErrors.token : nil)
+                    CustomizeFooter(text: [preset.tokenHelp, model.admin ? "Stored encrypted by Atelier, never in settings files." : "Kept encrypted on the server, for you only.", preset.note].compactMap { $0 }.joined(separator: " "), error: touched.contains("token") ? valueErrors.token : nil)
                 }
                 ForEach(preset.fields, id: \.id) { field in
                     Section {
