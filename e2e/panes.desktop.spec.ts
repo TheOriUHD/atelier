@@ -56,9 +56,25 @@ test('desktop Code panes: toggles, tiling, splitters, maximize, files from the t
     const transcript = page.locator('[id^="code-transcript"]');
     const fullWidth = (await box(transcript)).width;
 
+    // The message box reaches past the text that goes behind it, also beside a pane.
+    const covers = async () => {
+      const past = await page.evaluate(() => {
+        const turns = document.querySelector<HTMLElement>('[data-transcript-turns]')!;
+        const style = getComputedStyle(turns);
+        const text = turns.getBoundingClientRect();
+        const around = document.querySelector('.composer-dock .rounded-composer')!.getBoundingClientRect();
+        return [text.left + parseFloat(style.paddingLeft) - around.left, around.right - (text.right - parseFloat(style.paddingRight))];
+      });
+      for (const side of past) expect(side).toBeGreaterThanOrEqual(4);
+    };
+    await covers();
+
     // One pane: a column of its own, the transcript narrower.
     await toggle('Terminal').click();
     await expect(toggle('Terminal')).toHaveAttribute('aria-pressed', 'true');
+    await box(transcript);
+    await covers();
+    if (process.env.ATELIER_SHOTS) await page.screenshot({ path: `${process.env.ATELIER_SHOTS}/composer-pane.png` });
     const terminal = pane('Terminal');
     await expect(terminal.getByRole('group', { name: 'Terminal' }).locator('.xterm-rows')).toHaveText(/\S/);
     const one = await box(terminal);

@@ -29,7 +29,7 @@ export function CoopTyping({ live, coop, className }: { live: Pick<LiveSessionSt
  */
 export function CoopBanner({ coop, live, className }: { coop: CoopView; live?: Pick<LiveSessionState, 'coopNotice'>; className?: string }) {
   if (!coop.shared || coop.ended) return null;
-  const frame = cn('mx-auto mb-2 flex w-full items-center gap-2 rounded-lg bg-fill-ghost-hover py-1 pr-1 pl-2.5 text-footnote text-fg-secondary', className ?? 'max-w-(--at-transcript-max)');
+  const frame = cn('mx-auto mb-2 flex w-full items-center gap-2 rounded-lg bg-fill-ghost-hover py-1 pr-1 pl-2.5 text-footnote text-fg-secondary', className ?? 'composer-column');
   return (
     <>
       {coop.hostAway && (

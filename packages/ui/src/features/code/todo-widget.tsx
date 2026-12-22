@@ -41,7 +41,7 @@ export function TodoWidget({ todos, running = true }: { todos: Todo[]; running?:
   if (done === todos.length) return null;
   const current = todos.find((t) => t.status === 'in_progress');
   return (
-    <div className="mx-auto mb-2 w-full max-w-(--at-transcript-max) rounded-xl bg-fill-ghost-hover px-3 py-1">
+    <div className="mx-auto mb-2 w-full composer-column rounded-xl bg-fill-ghost-hover px-3 py-1">
       <button
         type="button"
         aria-expanded={open}

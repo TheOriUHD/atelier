@@ -425,7 +425,7 @@ export function Composer({
 
   if (readOnly)
     return (
-      <div className="relative mx-auto flex w-full max-w-(--at-transcript-max) flex-col gap-2">
+      <div className="relative mx-auto flex w-full composer-column flex-col gap-2">
         {above && <div className="pointer-events-none absolute inset-x-0 bottom-full px-3 pb-1.5">{above}</div>}
         {/* What the run waits on stays in sight for someone who watches: whose it is to answer. */}
         {dock && <div className="max-h-[60vh] overflow-y-auto rounded-composer bg-raised shadow-composer">{dock}</div>}
@@ -436,7 +436,7 @@ export function Composer({
     );
 
   return (
-    <div className={cn('relative mx-auto w-full', variant === 'new' ? 'max-w-(--at-layout-composer-width-new-chat)' : 'max-w-(--at-transcript-max)')}>
+    <div className={cn('relative mx-auto w-full', variant === 'new' ? 'max-w-(--at-layout-composer-width-new-chat)' : 'composer-column')}>
       {above && <div className="pointer-events-none absolute inset-x-0 bottom-full px-3 pb-1.5">{above}</div>}
       {dictation.gettingReady ? <GettingReadyNotice ready={dictation.gettingReady} /> : dictation.problem && <DictationNotice problem={dictation.problem} onClose={dictation.clearProblem} />}
       {menu.menu}

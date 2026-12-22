@@ -83,6 +83,28 @@ test('coming back to a chat at work, the New line stands between its steps', asy
   await shot(page, 'new-line-working');
 });
 
+test('the message box covers the text that goes behind it, at every width', async ({ page }) => {
+  await page.goto('/');
+  await ask(page, 'markdown please');
+  await expect(page).toHaveTitle('Sorting algorithms compared — Atelier');
+  // How far the box reaches past the text on either side, also with a scrollbar that takes room (Windows, a mouse on a Mac).
+  const past = (scrollbar: number) =>
+    page.evaluate((bar) => {
+      const turns = document.querySelector<HTMLElement>('[data-transcript-turns]')!;
+      const scroller = turns.closest<HTMLElement>('.overflow-y-auto')!;
+      scroller.style.paddingRight = `${bar}px`;
+      const style = getComputedStyle(turns);
+      const text = turns.getBoundingClientRect();
+      const box = document.querySelector('.composer-dock .rounded-composer')!.getBoundingClientRect();
+      return [text.left + parseFloat(style.paddingLeft) - box.left, box.right - (text.right - parseFloat(style.paddingRight))];
+    }, scrollbar);
+  for (const width of [1600, 1280, 1000, 800, 600, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const bar of [0, 15]) for (const side of await past(bar)) expect(side, `${width}px, scrollbar ${bar}px`).toBeGreaterThanOrEqual(4);
+    if (process.env.ATELIER_SHOTS && [1280, 800, 390].includes(width)) await page.screenshot({ path: `${process.env.ATELIER_SHOTS}/composer-${width}.png` });
+  }
+});
+
 test('the browser tab is called like the chat', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('Atelier');
