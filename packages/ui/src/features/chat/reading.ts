@@ -1,6 +1,7 @@
 /**
  * Where the person stopped reading, on any of their devices: a conversation with something new opens there, under a "New"
- * line, instead of at its end. Read means: the end of it was on screen.
+ * line, instead of at its end; a reply still at work, too, between the steps already seen and the ones since. The same for
+ * one that stayed open while its window was out of sight. Read means: the end of it was on screen.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Message } from '@atelier/protocol';
@@ -43,7 +44,6 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
 
   const ready = live.status === 'ready' && readTo !== undefined;
   const { messages } = live;
-  const running = live.session?.status === 'running';
   if (ready && !placed.current) {
     placed.current = true;
     const from = firstUnread(messages, readTo);
@@ -56,8 +56,8 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
     const line = ref.current?.querySelector<HTMLElement>('[data-new-line]');
     if (!line) return;
     shown.current = true;
-    // While it is still working, the end is where things happen.
-    if (!running) showAt(line, ABOVE_PX);
+    // Where all of it fits, this is the end, and it goes on being followed.
+    showAt(line, ABOVE_PX);
   });
 
   // The person answered: what came before is no longer new.
@@ -71,6 +71,27 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
 
   // Still being written, the last message isn't read yet.
   const end = messages.findLast((m) => m.id !== live.streamingMessageId)?.id;
+  // Coming back to a window that was hidden or covered: what came meanwhile is new, if the end was on screen before.
+  const now = useRef({ messages, end, atBottom: follow.atBottom });
+  now.current = { messages, end, atBottom: follow.atBottom };
+  useEffect(() => {
+    if (!enabled || !ready) return;
+    let left: string | null = null;
+    const changed = () => {
+      if (document.visibilityState !== 'visible') {
+        left = now.current.atBottom ? (now.current.end ?? null) : null;
+        return;
+      }
+      const from = firstUnread(now.current.messages, left);
+      left = null;
+      if (!from) return;
+      shown.current = false;
+      setNewFrom(from);
+    };
+    document.addEventListener('visibilitychange', changed);
+    return () => document.removeEventListener('visibilitychange', changed);
+  }, [enabled, ready, sessionId]);
+
   const saved = useRef<string | null>(null);
   useEffect(() => {
     if (!enabled || !ready || !follow.atBottom || !end) return;

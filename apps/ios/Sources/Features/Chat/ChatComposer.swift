@@ -57,7 +57,7 @@ extension ChatHub {
         let extras = (folder ?? hub.slash).filter { !names.contains($0["name"].string) }.map {
             ChatSlashCommand(name: $0["name"].string, detail: $0["description"].string, hint: $0["argumentHint"].string, kind: $0["kind"].string == "skill" ? .skill : .command)
         }
-        return builtIn + extras
+        return builtIn + hub.savedPrompts.map { ChatSlashCommand(name: $0["name"].string, detail: $0["text"].string, kind: .prompt, text: $0["text"].string) } + extras
     }
 
     struct Hooks {
@@ -185,6 +185,7 @@ struct ChatComposer: View {
     private var uploading: Bool { !hub.uploading.isEmpty }
     /// Something to send now, or files on their way that a message can wait for.
     private var canSend: Bool { !empty || uploading }
+    @State private var slashHeight: CGFloat = 280
     private var slashQuery: String? { ChatSlash.menuQuery(store.draft) }
     private var mention: String? { mode == "code" && session != nil ? ChatSlash.mention(in: store.draft) : nil }
     private var commandMatches: [ChatSlashCommand] {
@@ -590,7 +591,7 @@ struct ChatComposer: View {
                         HStack(spacing: 12) {
                             Image(systemName: command.symbol).font(.system(size: 14)).foregroundStyle(Theme.inkSecondary).frame(width: 22)
                             VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 6) { Text("/\(command.name)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink); if !command.hint.isEmpty { Text(command.hint).font(.footnote).foregroundStyle(Theme.inkMuted) } }
+                                HStack(spacing: 6) { Text(command.kind == .prompt ? command.name : "/\(command.name)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink); if !command.hint.isEmpty { Text(command.hint).font(.footnote).foregroundStyle(Theme.inkMuted) } }
                                 if !command.detail.isEmpty { Text(command.detail).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(2).multilineTextAlignment(.leading) }
                             }
                             Spacer(minLength: 0)
@@ -599,14 +600,18 @@ struct ChatComposer: View {
                     if index < min(commandMatches.count, 40) - 1 { Divider().overlay(Theme.hairline).padding(.leading, 48) }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { slashHeight = $0 }
         }
-        .frame(maxHeight: 280)
+        .scrollBounceBehavior(.basedOnSize)
+        // As tall as what is in it.
+        .frame(height: min(280, slashHeight))
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
         .accessibilityLabel("Commands")
     }
 
     private func pick(_ command: ChatSlashCommand) {
+        if command.kind == .prompt { store.draft = command.text; focused = true; return }
         if command.kind == .builtIn, command.hint.isEmpty {
             store.draft = "/\(command.name)"
             submit()

@@ -36,6 +36,13 @@ import UniformTypeIdentifiers
         toastTask = Task { try? await Task.sleep(for: .seconds(2.2)); if !Task.isCancelled { toast = nil } }
     }
     let rpc = Connection()
+    let drafts = DraftSync()
+    /// The first message the person hasn't read, where the "New" line stands; the page opens there. `opened` changes with every
+    /// conversation opened, so the page places itself once for each.
+    var newFrom: String?
+    private(set) var opened = 0
+    /// A conversation asked for from outside the app (a notification, the lock screen): opened as soon as there is a connection.
+    var wanted: String?
     private var loading = false
     private var buffered: [JSON] = []
     private var reconnectTask: Task<Void, Never>?
@@ -59,7 +66,15 @@ import UniformTypeIdentifiers
             // Drafts are kept per person and server: written before the connection is made, they must land where they will be read.
             userID = UserDefaults.standard.string(forKey: "userID") ?? ""
         }
+        Connection.observe = { DeveloperOptions.shared.record($0, since: $1, error: $2) }
         rpc.event = { [weak self] method, value in self?.receive(method, value) }
+        drafts.call = { [weak self] method, params in
+            guard let self else { throw CancellationError() }
+            return try await self.rpc.call(method, params)
+        }
+        drafts.stored = { [weak self] in self?.storedDrafts() ?? [:] }
+        drafts.show = { [weak self] key, content in self?.showDraft(key, content) }
+        drafts.pushed = { [weak self] key in self?.markDraftPushed(key) }
         rpc.disconnected = { [weak self] in
             guard let self else { return }
             // A socket the system closed while the app was away is not news: the app looks when it comes back.
@@ -125,6 +140,8 @@ import UniformTypeIdentifiers
     private struct PairingExpired: Error {}
     /// This phone stops being signed in here, without telling the server (the sign-in stays valid where it was made).
     private func leaveAccount() {
+        Push.shared.leave(server: address, credential: CredentialStore.read(address))
+        CredentialStore.setCurrent(nil)
         rpc.close()
         signedIn = false; connected = false
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
@@ -152,6 +169,7 @@ import UniformTypeIdentifiers
         info = offered ?? .null
         signedIn = true; connected = true
         needsCheck = false
+        if CredentialStore.read(url.absoluteString) != nil { CredentialStore.setCurrent(url.absoluteString) }
         DeveloperOptions.shared.noteAttempt(reset: true)
         startPolling()
         try await refresh()
@@ -183,6 +201,7 @@ import UniformTypeIdentifiers
         // Reminders and "tomorrow" go by the clock of the device in use. An older server does not know the call.
         _ = try? await rpc.call("account.clock", ["timeZone": .string(TimeZone.current.identifier)])
         await ScheduledHub.shared.load(self)
+        await drafts.start()
     }
 
     /// Whether the server says the conversation is not there (any more).
@@ -231,7 +250,10 @@ import UniformTypeIdentifiers
         }
     }
     func refresh() async throws {
-        sessions = try await rpc.call("sessions.list", ["limit": .number(200), "archived": .string("active")]).array.map(Conversation.init)
+        let active = try await rpc.call("sessions.list", ["limit": .number(200), "archived": .string("active")]).array.map(Conversation.init)
+        // The ones put away until later wait under "Coming back".
+        let away = (try? await rpc.call("sessions.list", ["limit": .number(200), "archived": .string("archived")]))?.array.map(Conversation.init).filter { $0.remindAt != nil } ?? []
+        sessions = active + away
         models = try await rpc.call("models.list").array
         projects = try await rpc.call("projects.list").array
         if selectedModel.isEmpty { selectedModel = models.first?["ref"].string ?? "" }
@@ -243,9 +265,14 @@ import UniformTypeIdentifiers
         let sameSession = selected == id
         selected = id; loading = true; buffered = []
         defer { loading = false }
+        if !sameSession { newFrom = nil }
+        // A server from before this knows nothing: the end, as ever.
+        async let read = sameSession ? nil : (try? rpc.call("reading.get", ["conversation": .string(id)]))?["messageId"].stringOrNil
         let snapshot = try await rpc.call("sessions.subscribe", ["id": .string(id)])
+        let readTo = await read
         guard selected == id else { return }
         transcript = Transcript(snapshot: snapshot)
+        if !sameSession { newFrom = Following.firstUnread(transcript.messages, readTo: readTo); opened += 1 }
         selectedModel = snapshot["session"]["model"].string
         selectedEffort = snapshot["session"]["effort"].string
         for event in buffered where event["seq"].int > transcript.seq {
@@ -258,7 +285,7 @@ import UniformTypeIdentifiers
     func newConversation() {
         saveDraft()
         if let selected { perform { _ = try await self.rpc.call("sessions.unsubscribe", ["id": .string(selected)]) } }
-        selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; draft = loadDraft()
+        selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; newFrom = nil; draft = loadDraft()
         ChatHub.of(self).endedNote = nil
     }
     func send() async throws {
@@ -288,6 +315,8 @@ import UniformTypeIdentifiers
             saveDraft()
             _ = try await rpc.call(transcript.status == "running" ? "chat.queue" : "chat.send", params)
             pendingSend = nil; draft = ""; attachments = []; saveDraft()
+            // The person answered: what came before is no longer new.
+            newFrom = nil
         } catch {
             if Self.isGone(error) { conversationEnded(); saveDraft(); return }
             // The server was installing an update and refused the message before taking it: nothing reached it, so
@@ -328,6 +357,7 @@ import UniformTypeIdentifiers
         // A file goes in one piece, so the wait grows with its size: at least a minute, and room for a slow mobile connection.
         let patience = min(300, max(60, Double(data.count) / 60_000))
         let file = try await rpc.call("files.upload", ["name": .string(name), "mime": .string(mime), "dataBase64": .string(data.base64EncodedString())], timeout: patience)
+        drafts.uploaded(file)
         return .object(["type": .string(mime.hasPrefix("image/") ? "image" : "document"), "blob": file["blob"], "mime": .string(mime), "name": .string(name)])
     }
 
@@ -343,6 +373,7 @@ import UniformTypeIdentifiers
     func lifecycle(active: Bool) {
         self.active = active
         saveDraft()
+        if !active, leftAt == nil, let selected, readMark.hasPrefix("\(selected) ") { leftAt = (selected, String(readMark.dropFirst(selected.count + 1))) }
         if active {
             Task { await resumed() }
             startPolling()
@@ -354,10 +385,17 @@ import UniformTypeIdentifiers
     }
 
     private func resumed() async {
-        guard signedIn else { return }
-        if connected, !needsCheck, !DeveloperOptions.shared.checkOnForeground { return }
-        await checkConnection(reason: "foreground")
+        guard signedIn else { leftAt = nil; return }
+        if !connected || needsCheck || DeveloperOptions.shared.checkOnForeground { await checkConnection(reason: "foreground") }
+        guard active, let left = leftAt else { return }
+        // An answer comes after everything the server sent meanwhile: then it is here.
+        if connected { _ = try? await rpc.call("app.info", timeout: 4) }
+        leftAt = nil
+        guard selected == left.session, let from = Following.firstUnread(transcript.messages, readTo: left.message) else { return }
+        newFrom = from; opened += 1
     }
+    /// The open conversation and the last message read in it when the app was left: what came since is new.
+    @ObservationIgnored private var leftAt: (session: String, message: String)?
 
     /// Asks the server whether it is there, with a short wait. A server that answers changes nothing on screen; one that
     /// does not starts connecting again (the list says so only if that takes a while).
@@ -408,6 +446,7 @@ import UniformTypeIdentifiers
     }
     func logout() async throws {
         _ = try await rpc.call("auth.logout")
+        PhoneKey.forget(); CredentialStore.setCurrent(nil)
         CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false; ScheduledHub.shared.clear()
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
     }
@@ -425,6 +464,8 @@ import UniformTypeIdentifiers
         } else if method == "sessions.changed" {
             let session = Conversation(raw: value)
             if let i = sessions.firstIndex(where: { $0.id == session.id }) { sessions[i] = session } else { sessions.insert(session, at: 0) }
+        } else if method == "drafts.changed" {
+            drafts.received(value)
         } else if method == "scheduled.changed" {
             Task { await ScheduledHub.shared.load(self) }
         } else if method == "sessions.removed" {
@@ -450,17 +491,104 @@ import UniformTypeIdentifiers
             }
         }
     }
-    private var draftURL: URL? {
+    // MARK: drafts
+
+    /// The box on screen, by the name it has on every device: `new` or `session:<id>`. Nil in a temporary chat, which keeps nothing.
+    private var draftKey: String? {
         guard transcript.snapshot["session"]["temporary"] == .null else { return nil }
-        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let identity = Data((address + "|" + userID + "|" + (selected ?? "new")).utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
-        return root.appending(path: "Drafts").appending(path: identity)
+        return selected.map { "session:\($0)" } ?? "new"
     }
+    private var draftURL: URL? { draftKey.map(draftURL(for:)) }
+    private static var draftFolder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appending(path: "Drafts") }
+    private var draftOwner: String { address + "|" + userID + "|" }
+    private func draftURL(for key: String) -> URL {
+        let id = key.hasPrefix("session:") ? String(key.dropFirst(8)) : key
+        return Self.draftFolder.appending(path: Data((draftOwner + id).utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_"))
+    }
+    /// What each box held when it was last saved, shown or loaded: only a change by the person is news for the other devices.
+    @ObservationIgnored private var draftSeen: [String: DraftSync.Content] = [:]
+    @ObservationIgnored private var draftDirty: Set<String> = []
+
+    /// A box that isn't a conversation's own (the page that starts a Code session).
+    func text(ofDraft key: String) -> String {
+        let record = (try? Data(contentsOf: draftURL(for: key))).flatMap { try? JSONDecoder().decode(JSON.self, from: $0) } ?? .null
+        let content = DraftSync.Content(text: record["text"].string, attachments: record["attachments"].array)
+        draftSeen[key] = content
+        return content.text
+    }
+    func saveDraft(_ text: String, key: String) {
+        guard signedIn, draftSeen[key]?.text ?? "" != text else { return }
+        let content = DraftSync.Content(text: text, attachments: draftSeen[key]?.attachments ?? [])
+        draftSeen[key] = content; draftDirty.insert(key)
+        writeDraft(key, content)
+        drafts.changed(key, content)
+    }
+    private func writeDraft(_ key: String, _ content: DraftSync.Content) {
+        try? FileManager.default.createDirectory(at: Self.draftFolder, withIntermediateDirectories: true)
+        let record: [String: JSON] = ["text": .string(content.text), "attachments": .array(content.attachments), "uncertain": .bool(false), "dirty": .bool(draftDirty.contains(key))]
+        try? JSONEncoder().encode(JSON.object(record)).write(to: draftURL(for: key), options: [.atomic, .completeFileProtection])
+    }
+
+    /// Every draft kept on this device for this person, with whether the server has it.
+    private func storedDrafts() -> [String: DraftSync.Record] {
+        var found: [String: DraftSync.Record] = [:]
+        for file in (try? FileManager.default.contentsOfDirectory(at: Self.draftFolder, includingPropertiesForKeys: nil)) ?? [] {
+            guard let name = Data(base64Encoded: file.lastPathComponent.replacingOccurrences(of: "_", with: "/")).map({ String(decoding: $0, as: UTF8.self) }), name.hasPrefix(draftOwner),
+                  let data = try? Data(contentsOf: file), let record = try? JSONDecoder().decode(JSON.self, from: data) else { continue }
+            let id = String(name.dropFirst(draftOwner.count)), key = id == "new" || id.contains(":") ? id : "session:\(id)"
+            // One on its way to the server is that message, not a draft.
+            guard record["pending"] == .null, !record["uncertain"].bool else { continue }
+            let content = DraftSync.Content(text: record["text"].string, attachments: record["attachments"].array)
+            // Kept by an earlier version of the app, which told nobody.
+            found[key] = DraftSync.Record(content: content, dirty: record["dirty"] == .null ? !content.isEmpty : record["dirty"].bool)
+        }
+        return found
+    }
+    /// Typed or sent on another device.
+    private func showDraft(_ key: String, _ content: DraftSync.Content) {
+        guard !draftDirty.contains(key) else { return }
+        guard key == draftKey else {
+            draftSeen[key] = content
+            writeDraft(key, content)
+            NotificationCenter.default.post(name: .atelierDraftChanged, object: key)
+            return
+        }
+        guard pendingSend == nil, !uncertainDelivery, !busy else { return }
+        // A passage quoted here stays: it isn't kept elsewhere.
+        let quotes = attachments.filter { $0["type"].string == "context" }
+        let next = DraftSync.Content(text: content.text, attachments: content.attachments + quotes)
+        draftSeen[key] = next
+        if attachments != next.attachments { attachments = next.attachments }
+        if draft != next.text { draft = next.text }
+        saveDraft()
+    }
+    private func markDraftPushed(_ key: String) {
+        guard draftDirty.remove(key) != nil else { return }
+        if key == draftKey { saveDraft() } else if let content = draftSeen[key] { writeDraft(key, content) }
+    }
+
+    /// The end of the conversation was on screen: every device opens it from here on.
+    func markRead() async {
+        guard let selected, connected, transcript.snapshot["session"]["id"].string == selected else { return }
+        let streaming = transcript.snapshot["streamingMessageId"].string
+        // Still being written, the last message isn't read yet.
+        guard let last = transcript.messages.last(where: { $0["id"].string != streaming })?["id"], readMark != "\(selected) \(last.string)" else { return }
+        readMark = "\(selected) \(last.string)"
+        _ = try? await rpc.call("reading.set", ["conversation": .string(selected), "messageId": last])
+    }
+    @ObservationIgnored private var readMark = ""
+
     func saveDraft() {
-        guard signedIn, let url = draftURL else { return }
+        guard signedIn, let key = draftKey, let url = draftURL else { return }
+        let content = DraftSync.Content(text: draft, attachments: attachments)
+        if draftSeen[key] ?? .init() != content {
+            draftSeen[key] = content
+            // A temporary chat about to start is nobody else's business.
+            if selected != nil || !ChatHub.of(self).newOptions.temporary { draftDirty.insert(key); drafts.changed(key, content) }
+        }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            var record: [String: JSON] = ["text": .string(draft), "attachments": .array(attachments), "uncertain": .bool(uncertainDelivery)]
+            var record: [String: JSON] = ["text": .string(draft), "attachments": .array(attachments), "uncertain": .bool(uncertainDelivery), "dirty": .bool(draftDirty.contains(key))]
             if let pendingSend, pendingSend.session == selected {
                 record["pending"] = .object(["session": .string(pendingSend.session), "parts": .array(pendingSend.parts), "mutation": .string(pendingSend.mutation)])
             }
@@ -471,9 +599,12 @@ import UniformTypeIdentifiers
     }
     private func loadDraft() -> String {
         attachments = []; pendingSend = nil; uncertainDelivery = false
-        guard let url = draftURL, let data = try? Data(contentsOf: url) else { return "" }
+        guard let key = draftKey, let url = draftURL, let data = try? Data(contentsOf: url) else { return "" }
         guard let record = try? JSONDecoder().decode(JSON.self, from: data) else { return String(data: data, encoding: .utf8) ?? "" }
-        attachments = record["attachments"].array; uncertainDelivery = record["uncertain"].bool
+        attachments = record["attachments"].array
+        draftSeen[key] = DraftSync.Content(text: record["text"].string, attachments: attachments)
+        if record["dirty"].bool { draftDirty.insert(key) }
+        uncertainDelivery = record["uncertain"].bool
         let pending = record["pending"]
         if pending["session"].string == selected, UUID(uuidString: pending["mutation"].string) != nil {
             pendingSend = (pending["session"].string, pending["parts"].array, pending["mutation"].string)
@@ -482,8 +613,14 @@ import UniformTypeIdentifiers
         return record["text"].string
     }
     func clearDrafts() {
-        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appending(path: "Drafts")
+        draftSeen = [:]; draftDirty = []
+        let root = Self.draftFolder
         do { if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) } }
         catch { self.error = error.localizedDescription }
     }
+}
+
+extension Notification.Name {
+    /// A draft that isn't the open conversation's changed on another device (`object`: its key).
+    static let atelierDraftChanged = Notification.Name("atelier.draftChanged")
 }

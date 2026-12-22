@@ -7,7 +7,8 @@ import { contract, createMemoryTransportPair, createRpcClient, type AppContract,
 import { createBackend } from '../backend/backend.ts';
 import { Attention } from './attention.ts';
 import { answerableAway, pendingLine } from './pending-line.ts';
-import { seal } from './phone-push.ts';
+import { LiveProgress } from './live-progress.ts';
+import { cut, seal } from './phone-push.ts';
 
 const key = randomBytes(32).toString('base64');
 const open = (sealed: string): PhoneNotice => {
@@ -94,7 +95,7 @@ describe('what follows a person between devices', () => {
     expect(await mac.call('sessions.list', { limit: 10 })).toEqual([]);
     await vi.waitFor(async () => expect(await phone.call('sessions.list', { limit: 10 })).toMatchObject([{ id: chat.id, remindAt: null, archivedAt: null, finishedUnseen: true, finishedAsking: true }]), 4000);
     await vi.waitFor(() => expect(pushed).toHaveLength(1));
-    expect(pushed[0]).toMatchObject({ url: 'https://push.test/v1/push', body: { token: 'ab'.repeat(32), sandbox: true, badge: 1, kind: 'alert', thread: chat.id } });
+    expect(pushed[0]).toMatchObject({ url: 'https://push.test/v1/push', body: { token: 'ab'.repeat(32), sandbox: true, badge: 1, kind: 'alert', thread: chat.id, about: 'reminder' } });
     expect(JSON.stringify(pushed[0]!.body)).not.toContain('Tax return');
     expect(open(pushed[0]!.body.sealed as string)).toMatchObject({ title: 'Tax return', sessionId: chat.id });
   });
@@ -168,5 +169,68 @@ describe('answering from a notification', () => {
     expect(answerableAway(ask('Bash', { command: 'rm -rf build' }, { warning: 'Deletes files' }))).toBe(false);
     expect(answerableAway(ask('Edit', { file_path: '/a' }))).toBe(false);
     expect(answerableAway(ask('ExitPlanMode', { plan: 'x' }))).toBe(false);
+    expect(pendingLine(ask('WebFetch', { url: 'https://example.com/', prompt: 'x' }))).toBe('Open https://example.com/');
+    // An address or a command isn't all of what these do.
+    for (const other of [ask('AddConnector', { name: 'x', url: 'https://example.com/mcp' }), ask('mcp__shop__order', { url: 'https://example.com/', command: 'buy' })]) {
+      expect(answerableAway(other)).toBe(false);
+      expect(pendingLine(other)).toMatch(/^It wants to use /);
+    }
+  });
+});
+
+it('cuts what a phone is told by its size, not through a letter', () => {
+  expect(cut('kurz', 10)).toBe('kurz');
+  const long = cut('🎉'.repeat(400), 1000);
+  expect(Buffer.byteLength(long)).toBeLessThanOrEqual(1000);
+  expect(long.endsWith('🎉…')).toBe(true);
+  // What Apple takes, whatever it is made of.
+  expect(seal(key, { title: cut('ü'.repeat(500), 200), body: cut('🎉'.repeat(900), 1000), sessionId: 'x'.repeat(40), mode: 'chat', permission: 'y'.repeat(40) }).length).toBeLessThan(3400);
+});
+
+describe('progress on the lock screen', () => {
+  const phone = { token: 'ab'.repeat(32), sandbox: false };
+  const start = { phase: 'working', done: 0, total: 0, doing: null } as const;
+  const make = (result: 'sent' | 'gone' | 'failed' = 'sent') => {
+    const sent: string[] = [];
+    const live = new LiveProgress({ everyMs: 1000, send: async (_phone, state, end) => (sent.push(`${state.phase} ${state.done}/${state.total} ${state.doing}${end ? ' end' : ''}`), result) });
+    return { live, sent };
+  };
+  const tool = (name: string) => ({ type: 'part', messageId: 'm', index: 0, part: { type: 'tool_call', id: 'c', name, input: { command: 'cat diary.txt' } } }) as const;
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('tells small steps now and then, and at once when it waits or is done', () => {
+    const { live, sent } = make();
+    live.event('s', { type: 'status', status: 'waiting' });
+    void live.follow('s', phone, start);
+    expect(sent.splice(0)).toEqual(['working 0/0 null']);
+    live.event('s', tool('Read'));
+    live.event('s', { type: 'todos', todos: [{ content: 'My secret', status: 'completed' }, { content: 'b', status: 'pending' }] });
+    live.event('s', tool('Bash'));
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual(['working 1/2 run']);
+    live.event('s', { type: 'status', status: 'waiting' });
+    live.event('s', { type: 'status', status: 'running' });
+    live.event('s', { type: 'status', status: 'idle' });
+    expect(sent.slice(1)).toEqual(['waiting 1/2 run', 'working 1/2 run', 'done 1/2 null end']);
+    live.event('s', { type: 'status', status: 'running' });
+    expect(sent).toHaveLength(4);
+  });
+
+  it('stops for a phone that shows it no more', async () => {
+    for (const result of ['gone', 'failed'] as const) {
+      const { live, sent } = make(result);
+      expect(await live.follow('s', phone, start)).toBe(false);
+      live.event('s', { type: 'status', status: 'waiting' });
+      expect(sent).toHaveLength(1);
+    }
+  });
+
+  it('ends at once what was over before the phone had asked', async () => {
+    const { live, sent } = make();
+    expect(await live.follow('s', phone, { ...start, phase: 'done' })).toBe(true);
+    live.event('s', { type: 'status', status: 'running' });
+    expect(sent).toEqual(['done 0/0 null end']);
   });
 });

@@ -2,22 +2,18 @@
 import { PermissionRequest, QuestionRequest } from '@atelier/protocol';
 
 const LINE_MAX = 300;
-/** These need more than yes or no: a plan to read, a folder or apps to choose. */
-const NEEDS_THE_APP = /^(?:ExitPlanMode|ChangeDirectory|OpenApp|Computer|FullControl)/;
-
 interface Pending {
   kind: string;
   payload: unknown;
 }
 
-/** The whole of what would happen, or null when the call has no such one line. */
+/** The whole of what would happen, or null when the call has no such one line. Only tools known by name: another one with an address or a command can do more than open or run it. */
 function whole(request: PermissionRequest): string | null {
   const input = (request.input ?? {}) as Record<string, unknown>;
   const text = (key: string) => (typeof input[key] === 'string' && input[key] ? (input[key] as string) : null);
-  const command = text('command');
-  if (command) return `Run: ${command}`;
-  const url = text('url');
-  return url ? `Open ${url}` : null;
+  if (request.toolName === 'Bash' && text('command')) return `Run: ${text('command')}`;
+  if (request.toolName === 'WebFetch' && text('url')) return `Open ${text('url')}`;
+  return null;
 }
 
 export function pendingLine(pending: Pending): string {
@@ -36,7 +32,7 @@ export function pendingLine(pending: Pending): string {
 export function answerableAway(pending: Pending): boolean {
   if (pending.kind !== 'permission') return false;
   const request = PermissionRequest.safeParse(pending.payload);
-  if (!request.success || request.data.warning || NEEDS_THE_APP.test(request.data.toolName)) return false;
+  if (!request.success || request.data.warning) return false;
   const line = whole(request.data);
   return !!line && line.length <= LINE_MAX && !/[\n\r]/.test(line);
 }

@@ -5,7 +5,8 @@ import type { Message, RunPhase } from '@atelier/protocol';
 import { TooltipProvider } from '../../components/ui/index.ts';
 import type { LiveSessionState } from '../../lib/live-session.ts';
 import { backend, callsTo, model, resetBackend, snapshot } from '../settings/test-backend.ts';
-import { Transcript } from './transcript.tsx';
+import { newPlace, Transcript } from './transcript.tsx';
+import { groupTurns } from './turns.ts';
 
 vi.mock('../../lib/rpc.ts', async (importOriginal) => {
   const { fakeRpc } = await import('../settings/test-backend.ts');
@@ -324,5 +325,19 @@ describe('Transcript', () => {
     fireEvent.click(screen.getByRole('button', { name: /A background agent finished/ }));
     expect(screen.getByText(/^Background agent finished ·/).textContent).toBe('Background agent finished · Survey the repo');
     expect(screen.queryByText(/has finished…/)).toBeNull();
+  });
+});
+
+describe('where the New line goes', () => {
+  const call = (id: string) => message(id, 'assistant', { parts: [{ type: 'tool_call', id: `c-${id}`, name: 'Bash', input: { command: 'ls' } }] as Message['parts'] });
+  const result = (id: string) => message(`r-${id}`, 'tool', { parts: [{ type: 'tool_result', callId: `c-${id}`, content: [{ type: 'text', text: 'ok' }], isError: false }] as Message['parts'] });
+  const turns = groupTurns([message('u1', 'user'), call('a'), result('a'), call('b'), result('b'), message('u2', 'user'), call('d')]);
+  it('between the steps of a reply, above a whole one, or after one of which nothing is new', () => {
+    expect(newPlace(turns, null)).toBeNull();
+    expect(newPlace(turns, 'r-a')).toEqual({ turn: 1, message: 'r-a' });
+    expect(newPlace(turns, 'b')).toEqual({ turn: 1, message: 'b' });
+    expect(newPlace(turns, 'a')).toEqual({ turn: 1, message: null });
+    expect(newPlace(turns, 'r-b')).toEqual({ turn: 2, message: null });
+    expect(newPlace(turns, 'u2')).toEqual({ turn: 2, message: null });
   });
 });

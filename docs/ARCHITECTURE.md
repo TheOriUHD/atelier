@@ -1421,6 +1421,15 @@ tool, a person on the Scheduled page (`features/scheduled/`).
   Browsers with Atelier closed get Web Push, encrypted to the browser (RFC 8291) and signed with a key kept in the secret
   store; `sw.js` shows it and does nothing else. A push address goes with the sign-in that gave it, and one that leads
   into a private network is never called.
+- **Closed iPhones and iPads** (`personal/phone-push.ts`, `live-progress.ts`, `attention.ts`): only the app's maker can hand
+  messages to Apple, so a server sends to the relay in `deploy/push`. Title and text are sealed with a key the phone made
+  (AES-256-GCM) and opened by the app's notification extension; the relay learns only the kind (`permission`, `question`,
+  `finished`, `reminder`), which picks the words shown if that fails. A chat is told about after 5 seconds in which nobody
+  looked, and taken back once someone does. **Allow** is offered only for `Bash` and `WebFetch` calls whose one line is the
+  whole effect (`pending-line.ts`).
+- **The quick question** (`apps/desktop/src/quick-box.ts`, `snip.ts`): a frameless, see-through window at the bottom of the
+  display with the pointer, and under it a full-screen one per display that takes a drag as a screenshot. It is out of the
+  picture while it is taken. X11 shows a still of the screen and cuts the window's shape; Wayland has no drag.
 - **Live values.** A watch's run calls `Schedule` with `report` (value, note, finished); the last 60 are kept on the
   item (`scheduled_items.live`) and drawn on its card wherever that shows. Only a watch may run every five minutes.
 - **Practice** (`practice.ts`): questions missed in a quiz card, in a table of their own, spaced 1 to 80 days apart. No

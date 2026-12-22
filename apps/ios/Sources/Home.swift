@@ -118,6 +118,8 @@ struct RootView: View {
         return "\(id) \(store.transcript.status)"
     }
 
+    /// Whether a conversation is in front of the person: on a phone the list may cover it.
+    private var visible: Bool { phase == .active && route == .conversation && (sizeClass == .regular || compactColumn == .detail) }
     private var hub: ChatHub { ChatHub.of(store) }
     private var needsNewPassword: Bool { store.authStatus["user"]["mustChangePassword"].bool }
 
@@ -134,11 +136,23 @@ struct RootView: View {
             .tint(Theme.clay)
             .environment(\.chatServer, store.address)
             .onReceive(NotificationCenter.default.publisher(for: .atelierNewConversation)) { _ in compose() }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierNextSession)) { _ in
+                if let next = Following.next(store.sessions, current: seen == nil ? nil : store.selected) { open(next.id) } else { store.notify("No chat needs you") }
+            }
+            .onChange(of: Following.needingYou(store.sessions), initial: true) { _, count in PhoneNotices.badge(count) }
             .onReceive(NotificationCenter.default.publisher(for: .atelierSettings)) { _ in settings = SettingsRequest() }
             .sheet(item: $settings) { SettingsView(store: store, start: $0.page) }
             .onReceive(NotificationCenter.default.publisher(for: .atelierOpenSettings)) { note in
                 settings = SettingsRequest(page: (note.userInfo?["page"] as? String).flatMap(SettingsPageID.init(rawValue:)))
             }
+            .task(id: store.connected) { if store.connected { await Push.shared.refresh() } }
+            .task(id: "\(store.wanted ?? "") \(store.connected)") {
+                guard store.connected, let id = store.wanted else { return }
+                store.wanted = nil
+                settings = nil
+                open(id)
+            }
+            .onChange(of: visible ? store.selected : nil, initial: true) { _, id in Push.shared.watching = id }
             .task(id: store.connected) { if store.connected { await hub.reloadAll() } }
             .onChange(of: seen, initial: true) { _, now in
                 guard now != nil, let id = store.selected else { return }
@@ -149,7 +163,7 @@ struct RootView: View {
             // `--open settings/<page>` opens Settings on launch, with a demo or after `--autologin`.
             .onAppear { if let page = Launch.route("settings").flatMap(SettingsPageID.init(rawValue:)) { settings = SettingsRequest(page: page) } }
             #endif
-            .onChange(of: store.signedIn) { _, signedIn in if !signedIn { hub.clearCaches() } }
+            .onChange(of: store.signedIn) { _, signedIn in if !signedIn { hub.clearCaches(); PhoneNotices.badge(0) } }
             .onAppear {
                 #if DEBUG
                 if Demo.requested == "conversation-root" || Demo.requested == "preview-chat" { showDetail() }
@@ -189,7 +203,7 @@ struct RootView: View {
 
     @ViewBuilder private var detail: some View {
         // A conversation makes its own room for the keyboard; the other pages do it the same way, for their own fields only.
-        if route == .conversation { ConversationView(store: store) } else { page.roomForItsKeyboard() }
+        if route == .conversation { ConversationView(store: store, visible: visible) } else { page.roomForItsKeyboard() }
     }
 
     @ViewBuilder private var page: some View {
@@ -244,5 +258,6 @@ struct SettingsRequest: Identifiable {
 
 extension Notification.Name {
     static let atelierNewConversation = Notification.Name("atelier.newConversation")
+    static let atelierNextSession = Notification.Name("atelier.nextSession")
     static let atelierSettings = Notification.Name("atelier.settings")
 }

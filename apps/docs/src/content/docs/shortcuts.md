@@ -31,6 +31,9 @@ close windows and tabs) may not reach Atelier. The keys marked *desktop* exist o
 | New chat or Code session | ⌘N | Ctrl+N | Starts a new one in the mode you are in. |
 | New temporary chat | ⇧⌘N | Ctrl+Shift+N | Opens a temporary chat from any page (from Code it switches to Chat). See [Temporary chats](/chat/#temporary-chats). |
 | Search | ⌘K | Ctrl+K | The [search palette](/sessions/#search). |
+| Go to the next chat that needs you | ⌘J | Ctrl+J | The one that waits for you first, then finished ones you haven't seen. |
+| Find in this chat | ⌘F | Ctrl+F | Searches the open conversation. Enter and ⇧Enter step through the matches, Esc closes it. |
+| Quick question, from any app | ⌥⇧Space | Alt+Shift+Space | *Desktop*. Opens [a small bar](/chat/#quick-question) over whatever you are doing; again, or Esc, puts it away. |
 | Settings | ⌘, | Ctrl+, | |
 | Show or hide the sidebar | ⌘B | Ctrl+B | |
 | Report an issue, with a screenshot | F1 | F1 | Opens [the report](/reporting-issues/) with a picture of the window as it was when pressed (desktop only; in a browser it opens without one). Also **Help › Report an Issue…**. |
@@ -87,6 +90,8 @@ puts `/name ` in the box.
 An interval is at least 1 minute (shorter ones are rounded up) and at most a day. The other limits are on [Loops](/loops/#limits).
 
 ### Skills and custom commands
+
+Your **saved prompts** are in the list too: picking one puts its text in the box.
 
 After the built-ins the list shows every **skill** you may start and every **custom command** (a Markdown prompt in a
 `commands` folder of `.atelier` or, with Claude Code compatibility on, `.claude`, or one that comes with a plugin; a
@@ -182,6 +187,7 @@ The desktop app has a menu bar. Its own items, with their default keys (the menu
 | Atelier (macOS) | **Settings…** | ⌘, | |
 | File | **New Chat** | ⌘N | Ctrl+N |
 | File | **New Temporary Chat** | ⇧⌘N | Ctrl+Shift+N |
+| File | **Quick Question** | ⌥⇧Space | Alt+Shift+Space |
 | File | **Join a Co-op Session…** (paste an invite link) | | |
 | File | **Lock Atelier** (only on "Run on this computer") | ⇧⌘L | Ctrl+Shift+L |
 | File (Windows / Linux) | **Settings…** | | Ctrl+, |

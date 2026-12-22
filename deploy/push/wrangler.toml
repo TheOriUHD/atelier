@@ -1,0 +1,27 @@
+# Atelier's push relay: hands notifications from Atelier servers to Apple for the iPhone and iPad app (README.md).
+#   cd deploy/push && npx wrangler login && npx wrangler deploy
+name = "atelier-push"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+# Only on its own domain.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "push.atelierhq.dev", custom_domain = true }]
+
+# No logs: request logs would hold servers' addresses, which the relay doesn't need.
+[observability]
+enabled = false
+
+# Per phone and per address, in each Cloudflare location (approximate). The namespace ids must be unique in the account
+# (co-op uses 4201 and 4202, the reports 7301 and 7302).
+[[ratelimits]]
+name = "PHONE_LIMITER"
+namespace_id = "5101"
+simple = { limit = 40, period = 60 }
+
+[[ratelimits]]
+name = "ADDRESS_LIMITER"
+namespace_id = "5102"
+simple = { limit = 300, period = 60 }
+
+# Secrets (not here): APNS_KEY (the .p8 file's text), APNS_KEY_ID, APPLE_TEAM_ID.

@@ -458,20 +458,24 @@ enum ChatModels {
 // MARK: - Slash commands
 
 struct ChatSlashCommand: Identifiable, Equatable {
-    enum Kind: Equatable { case builtIn, skill, command }
+    enum Kind: Equatable { case builtIn, skill, command, prompt }
     let name: String
     let detail: String
     var hint = ""
     var kind: Kind = .builtIn
-    var id: String { name }
+    /// A saved prompt's words, which take the place of what was typed.
+    var text = ""
+    var id: String { "\(kind) \(name)" }
     var symbol: String {
-        switch name {
-        case "compact": "arrow.down.right.and.arrow.up.left"
-        case "clear": "square.and.pencil"
-        case "model": "cpu"
-        case "btw": "bubble.left.and.text.bubble.right"
-        case "loop": "repeat"
-        default: kind == .skill ? "text.book.closed" : "slash.circle"
+        switch (kind, name) {
+        case (.prompt, _): "bookmark"
+        case (_, "compact"): "arrow.down.right.and.arrow.up.left"
+        case (_, "clear"): "square.and.pencil"
+        case (_, "model"): "cpu"
+        case (_, "btw"): "bubble.left.and.text.bubble.right"
+        case (_, "loop"): "repeat"
+        case (.skill, _): "text.book.closed"
+        default: "slash.circle"
         }
     }
 }

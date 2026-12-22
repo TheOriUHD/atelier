@@ -8,6 +8,7 @@ import type { DeviceNotice, PracticeCard, PracticeDraft } from '@atelier/protoco
 import type { Db } from '../store/db.ts';
 import { practiceCards, users } from '../store/schema.ts';
 import { newId } from '../util/ids.ts';
+import type { PhoneAbout } from '../personal/phone-push.ts';
 
 const DAY_MS = 86_400_000;
 /** Days until it comes back, by how often in a row it was right. */
@@ -20,7 +21,7 @@ const EARLY_MS = 8 * 3_600_000;
 
 export interface PracticeDeps {
   db: Db;
-  notify(userId: string, notice: DeviceNotice): Promise<void>;
+  notify(userId: string, notice: DeviceNotice, about: PhoneAbout): Promise<void>;
   changed(userId: string): void;
   warn(message: string, error?: unknown): void;
   now?(): number;
@@ -98,7 +99,7 @@ export class PracticeService {
       if (hour < 9 || hour >= 21 || cards.some((c) => c.card.toldAt && now - c.card.toldAt < 20 * 3_600_000)) continue;
       await this.deps.db.update(practiceCards).set({ toldAt: now }).where(and(eq(practiceCards.userId, userId), lte(practiceCards.dueAt, now)));
       const n = cards.length;
-      await this.deps.notify(userId, { id: newId(), title: n === 1 ? 'A question to practise' : `${n} questions to practise`, body: cards[0]!.card.question, sessionId: null, mode: null });
+      await this.deps.notify(userId, { id: newId(), title: n === 1 ? 'A question to practise' : `${n} questions to practise`, body: cards[0]!.card.question, sessionId: null, mode: null }, 'reminder');
     }
   }
 

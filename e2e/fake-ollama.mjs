@@ -12,7 +12,7 @@
  *   "long"     → ~2,400 characters over ~8s (live token counts)
  *   "shellblock" → a short reply with one bash code block (`echo from-the-block`)
  *   "request?" → the `think` value it was sent and what the notes in front of the message say about Ultracode (yes: on, off, no: nothing)
- *   lines "call <Tool> <json>" → those tool calls, one per step in order (Code view tests), then the last result;
+ *   lines "call <Tool> <json>" → those tool calls, one per step in order, each after a "pace <ms>" line's wait (Code view tests), then the last result;
  *     the "artifact" keyword doesn't apply to such a script, so it can call `artifact` with a `file_path`
  *   only a note that a background sub-agent ended → "Heard back from <task>: <its first words>."
  *   anything else → a short echo
@@ -223,6 +223,8 @@ async function chat(req, res) {
     const step = before + messages.slice(lastUserIndex + 1).filter((m) => m.role === 'assistant').length;
     const next = scripted[step];
     if (next && body.tools?.some((t) => t.function.name === next[1])) {
+      const pace = /^pace (\d+)$/m.exec(lastUser);
+      if (pace) await sleep(Number(pace[1]));
       send({ tool_calls: [{ function: { name: next[1], arguments: JSON.parse(next[2]) } }] });
       return done(20);
     }

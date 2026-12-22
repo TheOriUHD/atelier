@@ -170,10 +170,12 @@ struct KeyboardProbe: UIViewRepresentable {
             // that strip is a safe area the page keeps, so only the rest is room to make.
             let reach = bounds.height - marker.frame.minY
             var height = reach > 0 ? max(0, (reach - (window?.safeAreaInsets.bottom ?? 0)).rounded()) : 0
-            if height > 0, !servesPage() { height = 0 }
+            let up = height > 0
+            if up, !servesPage() { height = 0 }
             // Whatever the keyboard is doing, it is looked at once more a moment later: a page that missed the last step of a
-            // keyboard that came and went quickly must not stay lifted for a keyboard that is no longer there.
-            if height > 0 || last > 0 { settleSoon() }
+            // keyboard that came and went quickly must not stay lifted for a keyboard that is no longer there. Also when the
+            // field isn't in the page: a bar sliding in (Find in chat) has the keyboard before it has arrived.
+            if up || last > 0 { settleSoon() }
             guard abs(height - last) >= 0.5 else { return }
             last = height
             // The keyboard's own motion is a spring of this shape; while it is moving the page follows it, and while a finger

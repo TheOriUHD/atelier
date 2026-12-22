@@ -52,15 +52,17 @@ import Security
     /// Return nil for a method it doesn't know; throw to show an error state.
     var stub: ((String, [String: JSON]) throws -> JSON?)?
     #endif
+    /// The developer request log, in the app.
+    static var observe: ((String, ContinuousClock.Instant, Error?) -> Void)?
     /// One call to the server, timed for the developer request log.
     func call(_ method: String, _ params: [String: JSON] = [:], timeout: Double = 30) async throws -> JSON {
         let started = ContinuousClock.now
         do {
             let result = try await perform(method, params, timeout: timeout)
-            DeveloperOptions.shared.record(method, since: started, error: nil)
+            Self.observe?(method, started, nil)
             return result
         } catch {
-            DeveloperOptions.shared.record(method, since: started, error: error)
+            Self.observe?(method, started, error)
             throw error
         }
     }
@@ -116,6 +118,13 @@ enum CredentialStore {
         guard status == errSecSuccess else { throw MobileError.message("Could not securely store this sign-in (Keychain \(status)).") }
     }
     static func remove(_ server: String) { SecItemDelete(base(server) as CFDictionary) }
+    /// The server the app is signed in to, for the parts that run without the app: the share sheet, an answer from a notification.
+    static func current() -> (server: String, token: String)? {
+        guard let server = read(currentServer), let token = read(server) else { return nil }
+        return (server, token)
+    }
+    static func setCurrent(_ server: String?) { if let server { try? save(server, server: currentServer) } else { remove(currentServer) } }
+    private static let currentServer = "current server"
     private static func base(_ server: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.atelier.mobile", kSecAttrAccount as String: server]
     }

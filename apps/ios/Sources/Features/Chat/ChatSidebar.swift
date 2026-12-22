@@ -35,6 +35,7 @@ struct ChatSidebar: View {
     @State private var results = ChatSearchModel()
     /// The computers linked to this server (Code mode shows them above the sessions).
     @State private var devices: [JSON] = []
+    @State private var showsAway = false
     /// How far the list is pulled down past its top, and whether that is far enough to open search on letting go.
     @State private var pull: CGFloat = 0
     @State private var pullArmed = false
@@ -56,6 +57,8 @@ struct ChatSidebar: View {
     }
     private var pinnedProjects: [JSON] { mode == .chat ? store.projects.filter { $0["pinnedAt"] != .null } : [] }
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Put away until later, the next to come back first.
+    private var away: [Conversation] { store.sessions.filter { $0.remindAt != nil && ($0.mode == "code") == (mode == .code) }.sorted { ($0.remindAt ?? .now) < ($1.remindAt ?? .now) } }
     private var loading: Bool { !hub.listLoaded && store.sessions.isEmpty }
 
     var body: some View {
@@ -248,6 +251,17 @@ struct ChatSidebar: View {
                     ForEach(arranged.pinned) { session in row(session) }
                 } header: { header("Pinned") }
             }
+            if !away.isEmpty {
+                Section { if showsAway { ForEach(away) { session in row(session) } } } header: {
+                    Button { withAnimation(.snappy) { showsAway.toggle() } } label: {
+                        HStack(spacing: 6) {
+                            Text("Coming back · \(away.count)").font(.footnote.weight(.semibold))
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(showsAway ? 90 : 0))
+                            Spacer()
+                        }.foregroundStyle(Theme.inkMuted).padding(.top, 12).padding(.leading, 1.7).contentShape(Rectangle())
+                    }.buttonStyle(.plain).textCase(nil).accessibilityValue(showsAway ? "Expanded" : "Collapsed")
+                }
+            }
             ForEach(arranged.groups) { group in
                 Section {
                     if !group.collapsed { ForEach(group.sessions) { session in row(session) } }
@@ -374,7 +388,7 @@ struct ChatSidebar: View {
             case .loaded where results.items.isEmpty: ContentUnavailableView.search(text: search)
             default: EmptyView()
             }
-        } else if !loading, visible.isEmpty, pinnedProjects.isEmpty {
+        } else if !loading, visible.isEmpty, away.isEmpty, pinnedProjects.isEmpty {
             if mode == .code { ContentUnavailableView("No Code sessions", systemImage: "chevron.left.forwardslash.chevron.right", description: Text("Start one with the button below.")) }
             else { ContentUnavailableView("No conversations yet", systemImage: "bubble.left", description: Text("Start one with the button below.")) }
         }
@@ -434,12 +448,13 @@ struct ChatSessionRow: View {
                     HStack(spacing: 6) {
                         if session.isShared { Image(systemName: "person.2").font(.system(size: 11)).accessibilityLabel(session.isGuest ? "Co-op with \(session.coopHost)" : "Co-op") }
                         if session.madeSomething { Image(systemName: "doc.text").font(.system(size: 11)).accessibilityLabel("Made an artifact") }
-                        if showsArchived, session.archived { Text("Archived") }
+                        if let back = session.remindAt { Label("Back \(RemindTime.back(back))", systemImage: "alarm").labelStyle(.titleAndIcon).lineLimit(1) }
+                        else if showsArchived, session.archived { Text("Archived") }
                         else if session.mode == "code" { Text(codeLine).lineLimit(1) }
                         else if !model.isEmpty { Text(model).lineLimit(1) }
                         if session.isGuest, !session.coopHost.isEmpty { Text("· \(session.coopHost)").lineLimit(1) }
                         // When it last moved belongs to the second line, so the right edge is left to the dot.
-                        Text("· \(session.updated, format: .relative(presentation: .numeric, unitsStyle: .narrow))").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1)
+                        if session.remindAt == nil { Text("· \(min(session.updated, .now.addingTimeInterval(-1)), format: .relative(presentation: .numeric, unitsStyle: .narrow))").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1) }
                     }.font(.footnote).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer(minLength: 8)

@@ -43,4 +43,19 @@ Customize. Admins also get the providers, models, users and server pages.
 - **On-device models.** **Settings › On-device models** downloads small models from Hugging Face onto the device. See
   [Models on your iPhone or iPad](/local-models/#models-on-your-iphone-or-ipad).
 
+- **Share to Atelier.** In another app's share sheet, pick **Atelier**: the photo, file, link or text goes into a new chat
+  with your question, without opening the app.
+
+## Notifications
+
+Turn them on in **Settings › General › Notifications**. The app then tells you, also when it is closed, when a chat asks
+for your OK, has a question for you or has finished. This needs a server on version 0.10.19 or later that can reach the internet.
+
+- **Allow and Deny.** Hold the notification to answer a permission from there. It is offered only when the notification
+  shows all that would happen, such as one command, and never for something risky. The phone has to be unlocked.
+- **Progress on the lock screen.** When you leave the app while a chat is at work, its progress stays on the lock screen and
+  in the Dynamic Island until it is done.
+- **Privacy.** Apple delivers them, through Atelier's relay at `push.atelierhq.dev`. The words are encrypted on your server
+  and only your phone can read them. See [Privacy](/privacy/).
+
 There is no Android app.

@@ -198,6 +198,9 @@ struct NewCodeSessionPage: View {
     private var box: some View {
         VStack(alignment: .leading, spacing: 4) {
             TextField("Describe a task or ask a question…", text: $prompt, axis: .vertical)
+                .onAppear { if prompt.isEmpty { prompt = store.text(ofDraft: "new:code") } }
+                .onChange(of: prompt) { _, text in store.saveDraft(text, key: "new:code") }
+                .onReceive(NotificationCenter.default.publisher(for: .atelierDraftChanged)) { if $0.object as? String == "new:code" { prompt = store.text(ofDraft: "new:code") } }
                 .lineLimit(1...8).focused($focused).font(.body)
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
             HStack(spacing: 8) {
@@ -366,6 +369,8 @@ struct NewCodeSessionPage: View {
                 store.draft = first
                 try await store.send()
             }
+            prompt = ""
+            store.saveDraft("", key: "new:code")
             onCreated(id)
         } catch is CancellationError { return } catch { problem = error.localizedDescription }
     }

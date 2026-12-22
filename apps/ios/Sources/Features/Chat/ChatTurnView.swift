@@ -12,6 +12,8 @@ struct TurnView: View {
     var onOpenArtifact: ((JSON) -> Void)?
     var onViewEdit: ((ToolStep) -> Void)?
     @State private var editing = false
+    @State private var savingPrompt = false
+    @Environment(\.chatFind) private var find
     @State private var reacting = false
     @State private var areaItem: JSON?
     private var hub: ChatHub { ChatHub.of(store) }
@@ -71,9 +73,9 @@ struct TurnView: View {
             ForEach(turn.blocks) { block in
                 switch block {
                 case .file(_, let part): AttachmentView(part: part, store: store, onReference: reference, alignment: .trailing)
-                case .text(_, let text):
+                case .text(let blockID, let text):
                     Group {
-                        if turn.notice?["kind"].string == "command" { Text(ChatCommandText.attributed(text)) } else { Text(text) }
+                        if turn.notice?["kind"].string == "command" { Text(ChatCommandText.attributed(text)) } else { Text(find?.light(AttributedString(text), block: blockID, line: 0) ?? AttributedString(text)) }
                     }
                     .font(.system(.body)).foregroundStyle(Theme.ink).textSelection(.enabled)
                     .padding(.horizontal, 16).padding(.vertical, 11)
@@ -90,6 +92,7 @@ struct TurnView: View {
         .padding(.leading, 44)
         .contextMenu { userMenu }
         .sheet(isPresented: $editing) { ChatEditSheet(store: store, turn: turn) }
+        .sheet(isPresented: $savingPrompt) { SavedPromptSheet(store: store, text: turn.plainText) }
         .accessibilityElement(children: .contain)
     }
 
@@ -114,6 +117,7 @@ struct TurnView: View {
         if mayEdit, !busy, !turn.plainText.isEmpty, turn.notice == nil {
             Button("Edit message", systemImage: "pencil") { startEditing() }
         }
+        if !turn.plainText.isEmpty, turn.notice == nil { Button("Save as prompt", systemImage: "bookmark") { savingPrompt = true } }
         if mayEdit, !busy { Button("Try again", systemImage: "arrow.clockwise") { retry(turn.id) } }
         if shared { reactMenu(messageID: turn.id) }
     }
@@ -141,7 +145,7 @@ struct TurnView: View {
 
     @ViewBuilder private func blockView(_ block: TurnBlock, last: Bool) -> some View {
         switch block {
-        case .text(_, let text): MarkdownView(text: text)
+        case .text(let id, let text): MarkdownView(text: text, findID: id)
         case .thinking(_, let text): ThinkingView(text: text, active: last)
         case .tools(_, let steps): ToolGroupView(steps: steps, live: last, output: snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string }, onViewEdit: onViewEdit)
         case .file(_, let part): AttachmentView(part: part, store: store, onReference: reference)
@@ -156,6 +160,7 @@ struct TurnView: View {
         case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)
         case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !busy ? { areaItem = $0 } : nil)
         case .notice(_, let notice): NoticeLine(notice: notice)
+        case .new: ChatNewLine().id(ChatNewLine.place)
         }
     }
 

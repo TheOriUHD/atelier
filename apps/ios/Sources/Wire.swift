@@ -24,6 +24,7 @@ indirect enum JSON: Codable, Sendable, Equatable {
     }
     subscript(_ key: String) -> JSON { if case .object(let o) = self { o[key] ?? .null } else { .null } }
     var string: String { if case .string(let s) = self { s } else { "" } }
+    var stringOrNil: String? { if case .string(let s) = self { s } else { nil } }
     var array: [JSON] { if case .array(let a) = self { a } else { [] } }
     var int: Int { if case .number(let n) = self { Int(n) } else { 0 } }
     var bool: Bool { self == .bool(true) }
@@ -34,6 +35,16 @@ indirect enum JSON: Codable, Sendable, Equatable {
         return .object(o)
     }
     static func text(_ value: String) -> JSON { .object(["type": .string("text"), "text": .string(value)]) }
+}
+// Literals, so a canned answer or a request reads like the JSON it is: `["name": "Opus", "limit": 200000, "on": true]`.
+extension JSON: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, ExpressibleByBooleanLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral, ExpressibleByNilLiteral {
+    init(stringLiteral value: String) { self = .string(value) }
+    init(integerLiteral value: Int) { self = .number(Double(value)) }
+    init(floatLiteral value: Double) { self = .number(value) }
+    init(booleanLiteral value: Bool) { self = .bool(value) }
+    init(arrayLiteral elements: JSON...) { self = .array(elements) }
+    init(dictionaryLiteral elements: (String, JSON)...) { self = .object(Dictionary(elements, uniquingKeysWith: { _, last in last })) }
+    init(nilLiteral: ()) { self = .null }
 }
 private extension JSONEncoder {
     static var pretty: JSONEncoder { let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return e }
@@ -88,7 +99,13 @@ struct Transcript: Sendable {
         case "done":
             guard let i = messages.firstIndex(where: { $0["id"] == event["messageId"] }) else { return false }
             messages[i] = messages[i].setting("error", event["error"]).setting("usage", event["usage"])
-        case "status": snapshot = snapshot.setting("session", snapshot["session"].setting("status", event["status"]))
+        case "status":
+            let atWork = ["running", "waiting"].contains(event["status"].string)
+            // A server from before 0.10.19 doesn't say when it began: one that begins now began now.
+            if !atWork { snapshot = snapshot.setting("runStartedAt", .null) }
+            else if event["runStartedAt"] != .null { snapshot = snapshot.setting("runStartedAt", event["runStartedAt"]) }
+            else if !["running", "waiting"].contains(status) { snapshot = snapshot.setting("runStartedAt", .number(Date.now.timeIntervalSince1970 * 1000)) }
+            snapshot = snapshot.setting("session", snapshot["session"].setting("status", event["status"]))
         case "title": snapshot = snapshot.setting("session", snapshot["session"].setting("title", event["title"]))
         case "pending": snapshot = snapshot.setting("pending", event["pending"])
         case "todos": snapshot = snapshot.setting("todos", event["todos"])
@@ -127,6 +144,31 @@ enum MobileError: LocalizedError {
     var fix: String? { if case .rpc(_, _, _, let fix) = self { fix } else { nil } }
     /// The server doesn't know the procedure (an older server).
     var isUnsupported: Bool { rpcCode == -32601 }
+}
+
+/// Which addresses are "your own network": the only places the app talks to without HTTPS, because a desktop that shares
+/// itself on the network serves plain HTTP there (`http://192.168.1.20:7340`). Anything on the internet needs HTTPS.
+enum LocalAddress {
+    static func isPrivateIPv4(_ octets: [UInt8]) -> Bool {
+        guard octets.count == 4 else { return false }
+        return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) || (octets[0] == 192 && octets[1] == 168)
+    }
+
+    /// A private or loopback IPv4 address, `localhost`, or a `.local` name.
+    static func isPrivateHost(_ host: String) -> Bool {
+        let name = host.lowercased()
+        if name == "localhost" || name.hasSuffix(".local") { return true }
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        guard parts.count == 4, !parts.contains(nil) else { return false }
+        let octets = parts.compactMap { $0 }
+        return octets[0] == 127 || isPrivateIPv4(octets)
+    }
+
+    /// Whether the app may talk to this server address: HTTPS anywhere, HTTP only on the person's own network.
+    static func allows(_ url: URL) -> Bool {
+        guard let host = url.host else { return false }
+        return url.scheme == "https" || (url.scheme == "http" && isPrivateHost(host))
+    }
 }
 
 func serverURL(_ input: String) throws -> URL {

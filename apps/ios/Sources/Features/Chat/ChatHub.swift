@@ -36,6 +36,7 @@ import UniformTypeIdentifiers
     var imageModels: [JSON] = []
     var workspaces: [JSON] = []
     var slash: [JSON] = []
+    var savedPrompts: [JSON] = []
     var shellLoaded = false
 
     /// Why the person is looking at the sign-in screen again, when the server ended their sign-in.
@@ -78,6 +79,7 @@ import UniformTypeIdentifiers
         case "prefs.changed": prefs = value
         case "settings.changed": settings = value["effective"]
         case "mcp.changed": mcp = value.array
+        case "savedPrompts.changed": savedPrompts = value.array
         case "imageModels.changed": imageModels = value.array
         case "workspaces.changed": workspaces = value.array
         case "models.changed": store?.models = value.array
@@ -133,7 +135,12 @@ import UniformTypeIdentifiers
         if let value = try? await store.rpc.call("workspaces.list") { workspaces = value.array }
         if let value = try? await store.rpc.call("slash.list", [:]) { slash = value.array }
         if let value = try? await store.rpc.call("dictation.status"), value != .null { dictationOn = value["enabled"].bool }
+        await loadSavedPrompts()
         shellLoaded = true
+    }
+
+    func loadSavedPrompts() async {
+        if let value = try? await store?.rpc.call("savedPrompts.list") { savedPrompts = value.array }
     }
 
     /// The conversation list again: the one pull to refresh, a retry and the first load use.
@@ -254,7 +261,7 @@ import UniformTypeIdentifiers
         thumbnails = [:]
         ChatBlobs.shared.clear()
         presence = [:]; typing = [:]; reactions = [:]; suggestion = [:]; limitWarning = [:]; toolInputs = [:]; stopReasons = [:]
-        groups = []; listLoaded = false; listError = nil; shellLoaded = false
+        groups = []; savedPrompts = []; listLoaded = false; listError = nil; shellLoaded = false
     }
 }
 

@@ -40,7 +40,7 @@ import type { Reaction } from '../coop/coop-reactions.tsx';
 import { reportError, turnOwner, useCoopView, type CoopView } from '../coop/coop.ts';
 import { SecondOpinion, answerWithName } from '../coop/coop-models.tsx';
 import { ReactButton, ReactionPills } from '../coop/coop-reactions.tsx';
-import { groupTurns, isStreaming, stepView, toolResults, turnItems, type ActivityStepView, type PartRef, type TurnItem } from './turns.ts';
+import { groupTurns, isStreaming, stepView, toolResults, turnItems, type ActivityStepView, type PartRef, type Turn, type TurnItem } from './turns.ts';
 import { partialField } from '../../lib/partial-json.ts';
 
 /** How a run of tool calls (and the thinking between them) is shown: Chat summarizes it, Code shows a card per call. */
@@ -87,7 +87,7 @@ export function Transcript({
   const running = live.session?.status === 'running' && !settled;
   const busy = running || live.session?.status === 'waiting';
   const last = turns.at(-1);
-  const newTurn = newFrom ? turns.findIndex((t) => (t.kind === 'assistant' ? t.messages.some((m) => m.id === newFrom) : t.message.id === newFrom)) : -1;
+  const newAt = newPlace(turns, newFrom);
   // The running line counts the whole turn, from the person's message (or a retry's start) to the reply, not from the step it is in.
   const turnSince = busy ? turnStart(live) : undefined;
   // The person's message being edited; a reply's notice can open it too.
@@ -108,7 +108,7 @@ export function Transcript({
     <div ref={column} data-transcript-turns className={cn('mx-auto flex w-full max-w-[calc(var(--at-transcript-max)+48px)] flex-col px-6 pt-9 pb-10 max-md:px-4', ROW_GAPS)}>
       {turns.map((turn, i) => (
         <Fragment key={(turn.kind === 'assistant' ? turn.messages[0]! : turn.message).id}>
-        {i === newTurn && <NewLine />}
+        {i === newAt?.turn && !newAt.message && <NewLine />}
         {turn.kind === 'user' ? (
           <UserMessage
             sessionId={sessionId}
@@ -128,6 +128,7 @@ export function Transcript({
             onEditing={setEditing}
             sessionId={sessionId}
             messages={turn.messages}
+            newFrom={i === newAt?.turn ? newAt.message : null}
             status={settled && live.session?.status === 'running' ? 'idle' : live.session?.status}
             streamingMessageId={live.streamingMessageId}
             artifacts={live.artifacts}
@@ -196,6 +197,22 @@ function NewLine() {
       <span aria-hidden className="h-px flex-1 bg-interactive opacity-40" />
     </div>
   );
+}
+
+/** Where the "New" line goes: above a turn, or inside a reply, above the steps from `message` on. */
+export function newPlace(turns: readonly Turn[], newFrom: string | null): { turn: number; message: string | null } | null {
+  if (!newFrom) return null;
+  for (const [i, turn] of turns.entries()) {
+    if (turn.kind !== 'assistant') {
+      if (turn.message.id === newFrom) return { turn: i, message: null };
+      continue;
+    }
+    const at = turn.messages.findIndex((m) => m.id === newFrom);
+    if (at === 0) return { turn: i, message: null };
+    // Only results of calls already seen are left of this reply: what is new begins after it.
+    if (at > 0) return turnItems(turn.messages.slice(at)).length ? { turn: i, message: newFrom } : i + 1 < turns.length ? { turn: i + 1, message: null } : null;
+  }
+  return null;
 }
 
 const NONE: Record<string, string> = {};
@@ -490,6 +507,8 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel(): v
 interface AssistantTurnProps {
   sessionId: string;
   messages: Message[];
+  /** The "New" line stands above what this message and the ones after it did. */
+  newFrom: string | null;
   /** The person's message this turn answers, when they can edit it. */
   asked: string | undefined;
   onEditing(messageId: string): void;
@@ -527,6 +546,7 @@ const sameTurn = (a: AssistantTurnProps, b: AssistantTurnProps) =>
 const AssistantTurn = memo(function AssistantTurn({
   sessionId,
   messages,
+  newFrom,
   asked,
   onEditing,
   status,
@@ -560,10 +580,14 @@ const AssistantTurn = memo(function AssistantTurn({
   const model = models?.find((m) => m.ref === final.model);
   // An artifact the reply wrote and then edited (v1, v2, v3) is one card, where its last edit is: a card shows the
   // latest version anyway, so the earlier ones only repeated it.
-  const items = turnItems(messages).filter((item, i, all) => {
+  // Steps done before and after the person left are two groups: the line stands between them.
+  const seam = newFrom ? messages.findIndex((m) => m.id === newFrom) : -1;
+  const fresh = seam > 0 ? turnItems(messages.slice(seam)) : [];
+  const items = (seam > 0 ? [...turnItems(messages.slice(0, seam)), ...fresh] : turnItems(messages)).filter((item, i, all) => {
     const key = artifactKeyOf(item, toolInputs);
     return !key || !all.slice(i + 1).some((later) => artifactKeyOf(later, toolInputs) === key);
   });
+  const firstNew = items.find((item) => fresh.includes(item));
   const streaming = (ref: PartRef<unknown>) => isStreaming(ref, streamingMessageId);
   const run = { busy: running, streamingMessageId, toolOutput, toolProgress };
   // A reply that has shown nothing yet, while the status line below speaks for it: no empty row (the column's gap
@@ -647,10 +671,13 @@ const AssistantTurn = memo(function AssistantTurn({
         {/* Steps whose input is still coming in (a plan being written) read what has arrived. */}
         <StreamingInputs.Provider value={toolInputs}>
         {items.map((item) => (
-          // `empty:hidden`: a thinking block with nothing to show renders nothing, and must not leave its gap.
-          <div key={itemKey(item)} {...(isLine(item) ? { 'data-line': '' } : {})} className="empty:hidden">
-            {itemView(item)}
-          </div>
+          <Fragment key={itemKey(item)}>
+            {item === firstNew && <NewLine />}
+            {/* `empty:hidden`: a thinking block with nothing to show renders nothing, and must not leave its gap. */}
+            <div {...(isLine(item) ? { 'data-line': '' } : {})} className="empty:hidden">
+              {itemView(item)}
+            </div>
+          </Fragment>
         ))}
         </StreamingInputs.Provider>
         {placeholder && running && items.length === 0 && <Waiting label="Thinking" phase={phase} />}

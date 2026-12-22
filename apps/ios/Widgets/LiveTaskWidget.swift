@@ -1,0 +1,105 @@
+import ActivityKit
+import SwiftUI
+import WidgetKit
+
+@main struct AtelierWidgets: WidgetBundle {
+    var body: some Widget { LiveTaskWidget() }
+}
+
+/// A chat at work, on the lock screen and in the Dynamic Island.
+struct LiveTaskWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: LiveTask.self) { context in
+            LiveTaskCard(task: context.attributes, state: context.state, stale: context.isStale)
+                .activityBackgroundTint(Theme.background)
+                .widgetURL(context.attributes.link)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { AtelierMark(size: 26).padding(.leading, 4) }
+                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).padding(.trailing, 4) }
+                DynamicIslandExpandedRegion(.center) { Text(context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1) }
+                DynamicIslandExpandedRegion(.bottom) { LiveTaskProgress(state: context.state, stale: context.isStale).padding(.horizontal, 4) }
+            } compactLeading: {
+                AtelierMark(size: 20)
+            } compactTrailing: {
+                LiveTaskBadge(state: context.state)
+            } minimal: {
+                LiveTaskBadge(state: context.state)
+            }
+            .widgetURL(context.attributes.link)
+            .keylineTint(Theme.clay)
+        }
+    }
+}
+
+struct LiveTaskCard: View {
+    let task: LiveTask
+    let state: LiveTask.ContentState
+    let stale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AtelierMark(size: 28)
+                Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Spacer(minLength: 8)
+                LiveTaskTime(task: task, state: state, stale: stale).font(.footnote).foregroundStyle(Theme.inkMuted)
+            }
+            LiveTaskProgress(state: state, stale: stale)
+        }
+        .padding(16)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// What it does, and how much of its list is done.
+struct LiveTaskProgress: View {
+    let state: LiveTask.ContentState
+    let stale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if !stale, let symbol = state.symbol { Image(systemName: symbol).foregroundStyle(state.color) }
+                Text(stale && !state.isOver ? "Open Atelier to see how it stands" : state.line).lineLimit(1)
+                Spacer(minLength: 8)
+                if let steps = state.steps { Text(steps).monospacedDigit() }
+            }
+            .font(.footnote).foregroundStyle(Theme.inkSecondary)
+            if state.total > 1 { ProgressView(value: Double(min(state.done, state.total)), total: Double(state.total)).tint(state.phase == "working" ? Theme.clay : state.color) }
+        }
+    }
+}
+
+private struct LiveTaskTime: View {
+    let task: LiveTask
+    let state: LiveTask.ContentState
+    let stale: Bool
+    var body: some View {
+        // It counts by itself; once it ended there is nothing to count.
+        if !state.isOver, !stale { Text(timerInterval: task.started...task.started.addingTimeInterval(8 * 3600), countsDown: false).monospacedDigit().multilineTextAlignment(.trailing).frame(maxWidth: 64, alignment: .trailing) }
+    }
+}
+
+private struct LiveTaskBadge: View {
+    let state: LiveTask.ContentState
+    var body: some View {
+        if let symbol = state.symbol { Image(systemName: symbol).foregroundStyle(state.color) }
+        else if state.total > 1 { Text("\(min(state.done, state.total))/\(state.total)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.clayBright) }
+        else { Image(systemName: "ellipsis").foregroundStyle(Theme.clayBright) }
+    }
+}
+
+extension LiveTask.ContentState {
+    /// The colours of the dots in the list: yellow needs the person, blue is finished.
+    var color: Color { phase == "waiting" ? Theme.waiting : phase == "done" ? Theme.finished : phase == "failed" ? Theme.danger : Theme.clay }
+    var symbol: String? { phase == "waiting" ? "questionmark.circle.fill" : phase == "done" ? "checkmark.circle.fill" : phase == "failed" ? "exclamationmark.circle.fill" : nil }
+}
+
+#Preview("Lock screen", as: .content, using: LiveTask(session: "s", title: "Compare three heat pumps", started: .now)) {
+    LiveTaskWidget()
+} contentStates: {
+    LiveTask.ContentState(phase: "working", done: 2, total: 5, doing: "web")
+    LiveTask.ContentState(phase: "waiting", done: 3, total: 5, doing: "run")
+    LiveTask.ContentState(phase: "done", done: 5, total: 5, doing: nil)
+}

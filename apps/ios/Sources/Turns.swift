@@ -37,9 +37,11 @@ enum TurnBlock: Identifiable {
     case media(String, ToolStep)
     /// Another agent's word, or a background agent that ended: one quiet line among the steps.
     case notice(String, JSON)
+    /// Inside a reply, above the steps that came since the person last looked.
+    case new(String)
     var id: String {
         switch self {
-        case .text(let id, _), .thinking(let id, _), .tools(let id, _), .file(let id, _), .failure(let id, _), .refusal(let id), .artifact(let id, _), .visual(let id, _), .shown(let id, _), .scheduled(let id, _), .media(let id, _), .notice(let id, _): id
+        case .text(let id, _), .thinking(let id, _), .tools(let id, _), .file(let id, _), .failure(let id, _), .refusal(let id), .new(let id), .artifact(let id, _), .visual(let id, _), .shown(let id, _), .scheduled(let id, _), .media(let id, _), .notice(let id, _): id
         }
     }
 }
@@ -66,6 +68,8 @@ struct Turn: Identifiable {
     var createdAt: Double = 0
     var finalCreatedAt: Double = 0
     var messageIDs: [String] = []
+    /// The "New" line stands above it.
+    var isNew = false
 
     /// The finished text of the turn, for Copy.
     var plainText: String {
@@ -104,12 +108,17 @@ struct Turn: Identifiable {
         return nil
     }
 
-    static func build(_ messages: [JSON], streamingMessageID: String? = nil, stopReasons: [String: String] = [:]) -> [Turn] {
+    static func build(_ messages: [JSON], streamingMessageID: String? = nil, stopReasons: [String: String] = [:], newFrom: String? = nil) -> [Turn] {
         var results: [String: JSON] = [:]
         for message in messages { for part in message["parts"].array where part["type"].string == "tool_result" { results[part["callId"].string] = part } }
         var turns: [Turn] = []
+        // From the first new message on, until something of it shows.
+        var startsNew = false, before = 0
+        func markNew() { if startsNew, turns.count > before { turns[before].isNew = true; startsNew = false } }
         for message in messages {
             let id = message["id"].string
+            markNew()
+            if id == newFrom { startsNew = true; before = turns.count }
             let role = message["role"].string
             if message["kind"].string == "compaction_summary" {
                 turns.append(Turn(id: id, role: .note, blocks: [], source: message, lastMessageID: id, notice: message["parts"].array.first { $0["notice"]["kind"].string == "compaction" }?["notice"], createdAt: message["createdAt"].double, messageIDs: [id]))
@@ -210,6 +219,7 @@ struct Turn: Identifiable {
                 else if refused { blocks.append(.refusal("\(id)-refusal")) }
                 if var last = turns.last, last.role == .assistant {
                     // One reply, several messages: carry on in the same turn, and join a run of tools across the seam.
+                    if startsNew, !blocks.isEmpty { last.blocks.append(.new("\(id)-new")); startsNew = false }
                     for block in blocks {
                         if case .tools(_, let steps) = block, case .tools(let first, let before)? = last.blocks.last { last.blocks[last.blocks.count - 1] = .tools(first, before + steps) }
                         else { last.blocks.append(block) }
@@ -225,6 +235,7 @@ struct Turn: Identifiable {
             default: continue
             }
         }
+        markNew()
         return turns
     }
 }

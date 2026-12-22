@@ -143,8 +143,9 @@ struct GeneralSettings: View {
                 Section {
                     PrefToggleRow(prefs: prefs, path: ["notifications", "taskFinished"], title: "Notify me when a task finishes", subtitle: "A system notification when a chat's task ends while you're in another window or app.", defaultValue: true)
                     PrefToggleRow(prefs: prefs, path: ["notifications", "permissionNeeded"], title: "Notify me when a task needs me", subtitle: "A system notification when a chat's task waits for your answer or permission.", defaultValue: true)
+                    PhoneNoticeRows(store: store)
                 } header: { Text("Notifications") } footer: {
-                    Text("These apply on your computer and in the browser. Atelier on iPhone and iPad can't be notified while it is closed: server tasks keep running, and open the app to see where they got to.")
+                    Text("The first two are for all your devices. What a notification says is encrypted: only this device can read it.")
                 }
             }
         }

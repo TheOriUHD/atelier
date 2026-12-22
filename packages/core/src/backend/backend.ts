@@ -131,10 +131,11 @@ import { LoopLimitError } from '../agent/loops.ts';
 import { PracticeService } from '../scheduled/practice.ts';
 import { PushService } from '../scheduled/push.ts';
 import { Attention } from '../personal/attention.ts';
+import { LiveProgress, phaseOf } from '../personal/live-progress.ts';
 import { ChatReminders } from '../personal/chat-reminders.ts';
 import { answerableAway, pendingLine } from '../personal/pending-line.ts';
 import { PersonalRepo } from '../personal/personal-repo.ts';
-import { PhonePush, PUSH_RELAY } from '../personal/phone-push.ts';
+import { PhonePush, PUSH_RELAY, type PhoneAbout } from '../personal/phone-push.ts';
 import { ScheduledService, ScheduleError, short } from '../scheduled/service.ts';
 import { isTimeZone } from '../scheduled/when.ts';
 import { UsageLimits } from '../usage/limits.ts';
@@ -1535,9 +1536,9 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     platform.surface === 'web'
       ? new PushService({ db, secrets, fetch: (url, init) => httpFetch(url, init), warn: (message, data) => platform.logger.info(message, data) })
       : null;
-  const notify = async (userId: string, notice: DeviceNotice) => {
+  const notify = async (userId: string, notice: DeviceNotice, about: PhoneAbout, reminder?: string) => {
     emitToUser(userId, 'notice', notice);
-    await Promise.all([push?.send(userId, notice), phonePush.send(userId, notice)]);
+    await Promise.all([push?.send(userId, notice), phonePush.send(userId, { ...notice, ...(reminder ? { reminder } : {}) }, about)]);
   };
   const followed = new PersonalRepo(db);
   const phonePush = new PhonePush({
@@ -1547,6 +1548,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     badge: async (userId) => needingYou(await sessions.list({ userId, limit: 200 })),
     warn: (message, data) => platform.logger.info(message, data),
   });
+  const liveProgress = new LiveProgress({ send: (phone, state, end) => phonePush.progress(phone, state, end) });
   const attention = new Attention({
     now: async (userId, id) => {
       const summary = await sessions.get(id);
@@ -1556,8 +1558,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const wants = (await prefs.get(userId)).notifications;
       if (dot === 'waiting' ? !wants.permissionNeeded : !wants.taskFinished) return;
       const pending = dot === 'waiting' ? (await sessions.getRow(session.id))?.pending : null;
+      // A reply that ends on a question waits, too, with nothing pending.
+      const about = dot === 'finished' ? 'finished' : pending?.kind === 'permission' ? 'permission' : 'question';
+      const subtitle = about === 'permission' ? 'Waiting for your OK' : about === 'question' ? 'Has a question for you' : undefined;
       const notice = { title: session.title || 'New chat', body: pending ? pendingLine(pending) : short(await chat.lastReply(session.id)) || 'It’s done.', sessionId: session.id, mode: session.mode };
-      await Promise.all([push?.send(userId, { id: newId(), ...notice }), phonePush.send(userId, { ...notice, ...(pending && answerableAway(pending) ? { permission: pending.id } : {}) })]);
+      await Promise.all([push?.send(userId, { id: newId(), ...notice }), phonePush.send(userId, { ...notice, ...(subtitle ? { subtitle } : {}), ...(pending && answerableAway(pending) ? { permission: pending.id } : {}) }, about)]);
     },
     takeBack: (userId, id) => phonePush.clear(userId, id),
     quiet: (id) => scheduled.runsIn(id),
@@ -1569,7 +1574,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const summary = await sessions.get(sessionId);
       if (!summary) return;
       emitToUser(userId, 'sessions.changed', summary);
-      await notify(userId, { id: newId(), title: title || 'New chat', body: 'You asked to be reminded about this chat.', sessionId, mode: summary.mode });
+      await notify(userId, { id: newId(), title: title || 'New chat', body: 'You asked to be reminded about this chat.', sessionId, mode: summary.mode }, 'reminder');
     },
     warn: (message, error) => platform.logger.error(message, error),
   });
@@ -1654,6 +1659,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     sessionEvent: (sessionId, seq, event) => {
       for (const c of connections) if (c.subscriptions.has(sessionId)) c.rpc.emit('session.event', { sessionId, seq, event });
       coopHost?.forward(sessionId, seq, event);
+      liveProgress.event(sessionId, event);
     },
     sessionChanged: (summary) => {
       if (summary.status === 'waiting') scheduled.waiting(summary.id);
@@ -3765,6 +3771,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await phonePush.unregister(me(ctx).id, token);
       return { ok: true as const };
     },
+    'phones.follow': async ({ conversation, state, ...phone }, ctx) => {
+      // How it stands now, not when the phone asked.
+      const { status } = await sessionOrThrow(conversation, ctx);
+      return { following: await liveProgress.follow(conversation, phone, { ...state, phase: phaseOf(status) }) };
+    },
     'phones.test': async (_input, ctx) => ({ sent: await phonePush.send(me(ctx).id, { title: 'Atelier', body: 'Notifications work on this device.', sessionId: null, mode: null }) }),
     'drafts.list': async (_input, ctx) => followed.drafts(me(ctx).id),
     'drafts.save': async ({ origin, ...draft }, ctx) => {
@@ -4608,6 +4619,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       scheduled.dispose();
       reminders.dispose();
       attention.dispose();
+      liveProgress.dispose();
       practice.dispose();
       stopWatchingProviders();
       await stopSharing();

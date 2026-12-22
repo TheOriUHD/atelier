@@ -10,6 +10,7 @@ import type { Db } from '../store/db.ts';
 import { scheduledItems } from '../store/schema.ts';
 import { newId } from '../util/ids.ts';
 import { dateExists, isTimeZone, nextRun } from './when.ts';
+import type { PhoneAbout } from '../personal/phone-push.ts';
 
 const LATE_MS = 6 * 3_600_000;
 /** How often the clock is looked at, at least: a timer set for tomorrow doesn't count the hours a computer slept. */
@@ -38,7 +39,8 @@ export interface ScheduledDeps {
   run(item: ScheduledItem, userId: string, began: (sessionId: string) => Promise<void>): Promise<ScheduledRun>;
   /** Puts a reminder's line into the chat it was asked for in. */
   remind(item: ScheduledItem, sessionId: string): Promise<void>;
-  notify(userId: string, notice: DeviceNotice): Promise<void>;
+  /** `reminder`: its id, which a phone may have rung for by itself. */
+  notify(userId: string, notice: DeviceNotice, about: PhoneAbout, reminder?: string): Promise<void>;
   changed(userId: string): void;
   warn(message: string, error?: unknown): void;
   now?(): number;
@@ -151,7 +153,7 @@ export class ScheduledService {
   /** The chat a run works in began to wait for the person (a permission, a question). */
   waiting(sessionId: string): void {
     for (const r of this.running.values())
-      if (r.sessionId === sessionId) void this.deps.notify(r.userId, { id: newId(), title: r.title, body: 'It needs an answer from you to go on.', sessionId, mode: 'chat' }).catch(() => undefined);
+      if (r.sessionId === sessionId) void this.deps.notify(r.userId, { id: newId(), title: r.title, body: 'It needs an answer from you to go on.', sessionId, mode: 'chat' }, 'question').catch(() => undefined);
   }
 
   dispose(): void {
@@ -241,7 +243,7 @@ export class ScheduledService {
     if (row.kind === 'reminder') {
       await save({ runs: item.runs, lastAt: at, lastResult: 'done', lastError: null, ...over });
       if (row.sessionId) await this.deps.remind(item, row.sessionId).catch((e: unknown) => this.deps.warn('a reminder could not be put into its chat', e));
-      await this.deps.notify(row.userId, { id: newId(), title: row.title, body: row.prompt === row.title ? '' : short(row.prompt), sessionId: row.sessionId, mode: row.sessionId ? 'chat' : null });
+      await this.deps.notify(row.userId, { id: newId(), title: row.title, body: row.prompt === row.title ? '' : short(row.prompt), sessionId: row.sessionId, mode: row.sessionId ? 'chat' : null }, 'reminder', row.id);
       return;
     }
     await save({ runs: item.runs, lastAt: at, lastResult: 'running', lastError: null });
@@ -264,7 +266,7 @@ export class ScheduledService {
     // One failed look of a watch isn't news; it looks again soon.
     if (row.kind === 'watch' && result.outcome === 'failed' && !paused) return;
     const body = paused ? `Paused after ${failures} failed runs in a row. ${result.error ?? ''}` : result.outcome === 'failed' ? `It didn’t work: ${result.error ?? 'unknown error'}` : short(result.text);
-    await this.deps.notify(row.userId, { id: newId(), title: row.title, body: body.trim(), sessionId: result.sessionId || null, mode: result.sessionId ? 'chat' : null });
+    await this.deps.notify(row.userId, { id: newId(), title: row.title, body: body.trim(), sessionId: result.sessionId || null, mode: result.sessionId ? 'chat' : null }, 'finished');
   }
 }
 

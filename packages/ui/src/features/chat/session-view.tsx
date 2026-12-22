@@ -253,7 +253,9 @@ export function useFollowScroll(content: unknown, streaming = false) {
       following.current = false;
       box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - above;
       lastTop.current = box.scrollTop;
-      setAtBottom(box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX);
+      const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
+      following.current = atEnd;
+      setAtBottom(atEnd);
     },
     /** The page is moved by something else than the reader (Find): it stays where that puts it. */
     letGo: () => {
@@ -468,7 +470,7 @@ export function SessionHeader({
       className={cn(
         'app-drag titlebar-aligned flex h-(--at-layout-header-height) shrink-0 items-center gap-2 pl-4',
         !cell || cell.last ? 'pr-[calc(var(--at-window-controls)+1rem)]' : 'pr-4',
-        sidebarHidden && (!cell || cell.first) && (trafficLightInset ? 'pl-[112px]' : 'pl-11'),
+        sidebarHidden && (!cell || cell.first) && (trafficLightInset ? 'pl-[112px]' : !quickWindow && 'pl-11'),
       )}
     >
       {session && guest && (

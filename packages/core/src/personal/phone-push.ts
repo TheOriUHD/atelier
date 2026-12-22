@@ -1,18 +1,22 @@
 /**
  * Notifications on iPhones and iPads with the app closed. Only the app's maker can hand messages to Apple's push service,
- * so they go through Atelier's relay (apps/push). What they say is sealed for the phone: the relay and Apple see the
- * phone's address, the number on the icon and that something happened, never what.
+ * so they go through Atelier's relay (deploy/push). What they say is sealed for the phone: the relay and Apple see the
+ * phone's address, the number on the icon and which kind of news it is, never what it says.
  */
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import type { PhoneNotice, PhoneRegistration } from '@atelier/protocol';
+import type { LiveProgressState, PhoneNotice, PhoneRegistration } from '@atelier/protocol';
 import type { Db } from '../store/db.ts';
 import { phones } from '../store/schema.ts';
 
 export const PUSH_RELAY = 'https://push.atelierhq.dev';
 const MAX_PER_USER = 10;
-/** Apple takes 4 KB in all; sealing and base64 add a third. */
-const TEXT_MAX = 1_200;
+/** In bytes: Apple takes 4 KB in all, and sealing and base64 add a third. A phone shows a few lines. */
+const TITLE_MAX = 200;
+const BODY_MAX = 1_000;
+
+/** The one thing said openly (deploy/push/src/index.js): it picks the words a phone shows when it can't open the sealed ones. */
+export type PhoneAbout = 'permission' | 'question' | 'finished' | 'reminder';
 
 export interface PhonePushDeps {
   db: Db;
@@ -31,7 +35,18 @@ export function seal(key: string, notice: PhoneNotice): string {
   return Buffer.concat([nonce, cipher.update(JSON.stringify(notice), 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64');
 }
 
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+/** `text` in at most `max` bytes, never through the middle of a letter. */
+export function cut(text: string, max: number): string {
+  if (Buffer.byteLength(text) <= max) return text;
+  let out = '';
+  let size = 3;
+  for (const letter of text) {
+    size += Buffer.byteLength(letter);
+    if (size > max) break;
+    out += letter;
+  }
+  return `${out}…`;
+}
 
 export class PhonePush {
   constructor(private readonly deps: PhonePushDeps) {}
@@ -48,14 +63,21 @@ export class PhonePush {
   }
 
   /** Returns how many phones took it. */
-  async send(userId: string, notice: PhoneNotice): Promise<number> {
-    const short = { ...notice, title: cut(notice.title, 120), body: cut(notice.body, TEXT_MAX) };
-    return this.each(userId, (phone) => ({ kind: 'alert', sealed: seal(phone.key, short), ...(notice.sessionId ? { thread: notice.sessionId } : {}) }));
+  async send(userId: string, notice: PhoneNotice, about?: PhoneAbout): Promise<number> {
+    const short = { ...notice, title: cut(notice.title, TITLE_MAX), body: cut(notice.body, BODY_MAX) };
+    return this.each(userId, (phone) => ({ kind: 'alert', sealed: seal(phone.key, short), ...(notice.sessionId ? { thread: notice.sessionId } : {}), ...(about ? { about } : {}) }));
   }
 
   /** It was seen on another device: the notification leaves the phone, and the number is right again. */
   async clear(userId: string, sessionId: string): Promise<void> {
     await this.each(userId, () => ({ kind: 'clear', thread: sessionId }));
+  }
+
+  /** The lock screen's progress; `gone` when that phone doesn't show it any more. */
+  async progress(phone: { token: string; sandbox: boolean }, state: LiveProgressState, end: boolean): Promise<'sent' | 'gone' | 'failed'> {
+    const relay = this.deps.relayUrl();
+    if (!relay) return 'gone';
+    return this.post(relay, { token: phone.token, sandbox: phone.sandbox, kind: 'activity', state, ...(end ? { end } : {}) });
   }
 
   private async each(userId: string, message: (phone: typeof phones.$inferSelect) => object): Promise<number> {
@@ -65,25 +87,31 @@ export class PhonePush {
     const badge = await this.deps.badge(userId);
     const sent = await Promise.all(
       targets.map(async (phone) => {
-        try {
-          const res = await this.deps.fetch(`${relay.replace(/\/$/, '')}/v1/push`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token: phone.token, sandbox: phone.sandbox, badge, ...message(phone) }),
-            signal: AbortSignal.timeout(20_000),
-          });
-          await res.body?.cancel();
-          // The app was removed, or its address changed.
-          if (res.status === 410) await this.drop(phone.token);
-          else if (!res.ok) this.deps.warn('the push relay refused a notification', { status: res.status });
-          return res.ok;
-        } catch (e) {
-          this.deps.warn('a notification could not reach the push relay', { error: e instanceof Error ? e.message : String(e) });
-          return false;
-        }
+        const result = await this.post(relay, { token: phone.token, sandbox: phone.sandbox, badge, ...message(phone) });
+        // The app was removed, or its address changed.
+        if (result === 'gone') await this.drop(phone.token);
+        return result === 'sent';
       }),
     );
     return sent.filter(Boolean).length;
+  }
+
+  private async post(relay: string, message: object): Promise<'sent' | 'gone' | 'failed'> {
+    try {
+      const res = await this.deps.fetch(`${relay.replace(/\/$/, '')}/v1/push`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(message),
+        signal: AbortSignal.timeout(20_000),
+      });
+      await res.body?.cancel();
+      if (res.ok) return 'sent';
+      if (res.status === 410) return 'gone';
+      this.deps.warn('the push relay refused a notification', { status: res.status });
+    } catch (e) {
+      this.deps.warn('a notification could not reach the push relay', { error: e instanceof Error ? e.message : String(e) });
+    }
+    return 'failed';
   }
 
   private of(userId: string) {

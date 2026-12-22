@@ -7,6 +7,9 @@ settings:
   base:
     SWIFT_VERSION: '6.0'
     TARGETED_DEVICE_FAMILY: '1,2'
+    # The parts of the app must all have the same version.
+    MARKETING_VERSION: '1.0'
+    CURRENT_PROJECT_VERSION: '4'
 packages:
   # Models that run on the phone itself (MLX), with the downloader and tokenizer that fetch and read them.
   MLXSwiftLM:
@@ -22,8 +25,11 @@ targets:
   Atelier:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Shared]
     dependencies:
+      - target: AtelierNotifications
+      - target: AtelierShare
+      - target: AtelierWidgets
       - package: MLXSwiftLM
         product: MLXLLM
       - package: MLXSwiftLM
@@ -41,6 +47,9 @@ targets:
         # Only the system's own HTTPS/TLS: no export paperwork per upload.
         ITSAppUsesNonExemptEncryption: false
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The progress of a chat on the lock screen, and taking back a notification seen on another device.
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [remote-notification]
         # Looking for a server on the same Wi-Fi, and talking to one there without HTTPS (a desktop sharing itself).
         NSLocalNetworkUsageDescription: Find your Atelier server on this network.
         NSAppTransportSecurity:
@@ -66,18 +75,85 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Take a photo to attach to your conversation.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Dictate a message to your Atelier server.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Save pictures from your conversations to your photo library.
-        MARKETING_VERSION: '1.0'
-        CURRENT_PROJECT_VERSION: '4'
+  # Opens sealed notifications before they are shown.
+  AtelierNotifications:
+    type: app-extension
+    platform: iOS
+    sources: [NotificationService, Shared/PhoneKey.swift]
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Atelier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Extension.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: dev.atelierhq.mobile.notifications
+  # Atelier in the share sheet of other apps.
+  AtelierShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Share
+      - Sources/Wire.swift
+      - Sources/Connection.swift
+      - Sources/Theme.swift
+      - Sources/Features/Chat/ChatPhotoFile.swift
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Atelier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: Reach your Atelier server on this network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsFileWithMaxCount: 10
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Extension.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: dev.atelierhq.mobile.share
+  # A chat's progress on the lock screen and in the Dynamic Island.
+  AtelierWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared/LiveTask.swift, Sources/Theme.swift]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Atelier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.atelierhq.mobile.widgets
   AtelierTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: Tests
         excludes: [SmokeUITests.swift, integration-server.mjs]
+      # Extensions can't be loaded into a test: what one does is compiled in here.
+      - path: Share/ShareModel.swift
     dependencies:
       - target: Atelier
     settings:
       base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) ATELIER_TESTS'
         GENERATE_INFOPLIST_FILE: YES
   AtelierUITests:
     type: bundle.ui-testing

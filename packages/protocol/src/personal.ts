@@ -28,19 +28,35 @@ export const MAX_SAVED_PROMPTS = 200;
  * so they are sealed with `key` (AES-256-GCM, base64), which only the phone and this backend have.
  */
 export const PhoneRegistration = z.object({
-  token: z.string().regex(/^[0-9a-f]{32,200}$/i),
+  token: z.string().regex(/^[0-9a-f]{32,400}$/i),
   key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
   /** The app came from Xcode, not from the App Store: Apple has another service for those. */
   sandbox: z.boolean(),
 });
 export type PhoneRegistration = z.infer<typeof PhoneRegistration>;
 
+/**
+ * A running task as a phone's lock screen shows it. Apple carries it unsealed, so it says nothing of the chat: how it
+ * stands, how much of its list is done, and one of a few words for what it does.
+ */
+export const LiveProgressState = z.object({
+  phase: z.enum(['working', 'waiting', 'done', 'failed']),
+  done: z.number().int().min(0).max(9_999),
+  total: z.number().int().min(0).max(9_999),
+  doing: z.enum(['think', 'write', 'run', 'read', 'edit', 'search', 'web', 'agent', 'draw', 'work']).nullable(),
+});
+export type LiveProgressState = z.infer<typeof LiveProgressState>;
+
 /** What a sealed message holds once the phone opened it. */
 export interface PhoneNotice {
   title: string;
+  /** What it wants of the person, under the chat's name. */
+  subtitle?: string;
   body: string;
   sessionId: string | null;
   mode: 'chat' | 'work' | 'code' | null;
   /** A permission that can be answered from the notification. */
   permission?: string;
+  /** The reminder it is, which the phone may have rung for already. */
+  reminder?: string;
 }

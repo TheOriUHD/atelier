@@ -1,7 +1,16 @@
 import SwiftUI
 
-/// Takes the system's word that a model's background download finished while the app was away.
+/// What the system tells the app itself: a model's background download finished, notifications.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Push.shared.start()
+        return true
+    }
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) { Push.shared.registered(deviceToken) }
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await Push.shared.cleared(userInfo)
+        return .noData
+    }
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         Task { @MainActor in LocalModelStore.shared.handleBackgroundEvents(completionHandler) }
     }
@@ -67,6 +76,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
                 .task {
                     guard !demo else { return }
+                    Push.shared.store = store
+                    LiveTasks.back()
                     if let launch = Launch.autologin {
                         store.address = launch.address
                         store.perform { try await store.login(username: launch.user, password: launch.password) }
@@ -76,6 +87,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 }
                 .toasts(store)
                 .onOpenURL { url in
+                    if let chat = AtelierLink.chat(in: url) { store.wanted = chat; return }
                     // The Camera app scanning the QR code from the computer opens Atelier with it.
                     guard let link = PairingLink.parse(url.absoluteString) else { return }
                     store.perform { try await store.signIn(pairing: link) }
@@ -88,8 +100,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     await OnDeviceDebug.run(store)
                     #endif
                 }
-                .onChange(of: phase) { _, phase in
+                .onChange(of: phase) { old, phase in
                     guard !demo else { return }
+                    // Only while the app is still in front may it put something on the lock screen.
+                    if phase == .inactive, old == .active { LiveTasks.leaving(store) }
+                    if phase == .active { LiveTasks.back() }
                     if phase == .active { Task { await OnDeviceHub.shared.foreground(store) } }
                     if phase == .active { store.lifecycle(active: true) }
                     else if phase == .background { store.lifecycle(active: false) }
@@ -101,6 +116,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Conversation") { NotificationCenter.default.post(name: .atelierNewConversation, object: nil) }.keyboardShortcut("n", modifiers: .command)
+            }
+            CommandGroup(after: .newItem) {
+                Button("Next Chat That Needs You") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) }.keyboardShortcut("j", modifiers: .command)
             }
             CommandGroup(after: .appInfo) {
                 Button("Settings…") { NotificationCenter.default.post(name: .atelierSettings, object: nil) }.keyboardShortcut(",", modifiers: .command)

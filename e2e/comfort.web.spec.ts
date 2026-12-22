@@ -59,6 +59,30 @@ test('a chat opens where it was last read, on another device, under a New line',
   await other.context().close();
 });
 
+test('coming back to a chat at work, the New line stands between its steps', async ({ page }) => {
+  await page.goto('/');
+  await boxOf(page).fill(`pace 1500\n${['one', 'two', 'three', 'four', 'five', 'six'].map((q) => `call ChatSearch {"query":"${q}"}`).join('\n')}`);
+  await boxOf(page).press('Enter');
+  await expect(page).toHaveURL(/#\/chat\//);
+  const look = (state: 'hidden' | 'visible') =>
+    page.evaluate((s) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  const line = page.locator('[data-new-line]');
+  // Two steps are seen, then the window is covered while more come.
+  await page.waitForTimeout(3800);
+  await expect(line).toHaveCount(0);
+  await look('hidden');
+  await page.waitForTimeout(2200);
+  await look('visible');
+  await expect(line).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
+  // Inside the reply: something of it above the line, something below.
+  expect(await line.evaluate((el) => [!!el.previousElementSibling, !!el.nextElementSibling])).toEqual([true, true]);
+  await shot(page, 'new-line-working');
+});
+
 test('finds text in the chat and steps through it; Esc puts it away', async ({ page }) => {
   await page.goto('/');
   await ask(page, 'markdown please');

@@ -314,7 +314,6 @@ extension JSON {
     var date: Date? { int > 0 ? Date(timeIntervalSince1970: Double(int) / 1000) : nil }
     var intOrNil: Int? { if case .number(let n) = self { Int(n) } else { nil } }
     var boolOrNil: Bool? { if case .bool(let b) = self { b } else { nil } }
-    var stringOrNil: String? { if case .string(let s) = self { s } else { nil } }
     /// The values of an object, in key order.
     var entries: [(String, JSON)] { if case .object(let o) = self { o.sorted { $0.key < $1.key }.map { ($0.key, $0.value) } } else { [] } }
     static func obj(_ pairs: KeyValuePairs<String, JSON>) -> JSON { .object(Dictionary(pairs.map { ($0.0, $0.1) }, uniquingKeysWith: { _, last in last })) }
@@ -323,17 +322,6 @@ extension JSON {
 extension Date {
     /// "3 min ago", "yesterday".
     var relative: String { formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }
-}
-
-// Literals, so a canned answer or a request reads like the JSON it is: `["name": "Opus", "limit": 200000, "on": true]`.
-extension JSON: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, ExpressibleByBooleanLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral, ExpressibleByNilLiteral {
-    init(stringLiteral value: String) { self = .string(value) }
-    init(integerLiteral value: Int) { self = .number(Double(value)) }
-    init(floatLiteral value: Double) { self = .number(value) }
-    init(booleanLiteral value: Bool) { self = .bool(value) }
-    init(arrayLiteral elements: JSON...) { self = .array(elements) }
-    init(dictionaryLiteral elements: (String, JSON)...) { self = .object(Dictionary(elements, uniquingKeysWith: { _, last in last })) }
-    init(nilLiteral: ()) { self = .null }
 }
 
 // MARK: - Toasts

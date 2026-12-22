@@ -136,8 +136,20 @@ artifact panel to make room.
 
 Text you have typed and not sent stays in its box when you leave, even after a reload. Each conversation keeps its own
 draft, and the chat home keeps one for the next new chat. Drafts keep the text and the attachments that have finished
-uploading, are stored in this browser or app for your account only (they do not follow you to another device), and are
-dropped after 30 days, or when more than 50 boxes have drafts. A temporary chat keeps none.
+uploading, and are for your account only. They follow you: what you began to type on your computer is in the box on your
+phone, and the latest change wins. A temporary chat keeps none, on any device.
+
+### Quick question
+
+In the desktop app, **⌥⇧Space** (Alt+Shift+Space on Windows and Linux) opens a slim bar at the bottom of the screen, over
+any other app. Type a question and press Enter: the bar becomes the chat, and the chat is in your list like any other.
+
+- **Show it something.** While the bar is open, drag anywhere on the screen to take a picture of that part. It is attached
+  to your question. macOS asks once to let Atelier record the screen. On Linux this needs an X11 session; under Wayland the
+  bar works without it.
+- **Go on with another chat.** **New chat ▾** in the bar lists your latest chats.
+- Esc or the shortcut puts the bar away. Change the shortcut in **Settings › Keyboard shortcuts**. Atelier has to be
+  running.
 
 ## Attachments
 
@@ -401,6 +413,9 @@ default; two switches in **Settings › General › Notifications** control them
 
 - **Notify me when a reply finishes** (covers finished and failed)
 - **Notify me when Atelier needs me**
+
+With Atelier closed, browsers and the iPhone and iPad app are notified too: see [Scheduled](/scheduled/#notifications) and
+[iPhone and iPad app](/mobile/#notifications).
 
 The desktop app allows notifications itself (your operating system's settings still apply: on Windows, Focus assist or
 Do not disturb holds them back). A browser asks for permission the first time you start a chat in a folder, and if you

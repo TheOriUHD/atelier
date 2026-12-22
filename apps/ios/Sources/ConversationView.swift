@@ -8,6 +8,12 @@ enum ChatSheet: String, Identifiable {
 
 struct ConversationView: View {
     @Bindable var store: AppStore
+    /// Whether it is what the person sees now: on a phone the list may cover it.
+    var visible = true
+    @State private var find = ChatFind()
+    /// The conversation (`store.opened`) this page has already placed at what is new.
+    @State private var placed = 0
+    @State private var offer = false
     @State private var modelPicker = false
     @State private var showArtifacts = false
     @State private var sheet: ChatSheet?
@@ -49,6 +55,7 @@ struct ConversationView: View {
                 if let parent = hub.sideChatParent[store.selected ?? ""] { sideChatBar(parent) }
                 content
             }
+            .safeAreaInset(edge: .top, spacing: 0) { if find.open { ChatFindBar(find: find).transition(.move(edge: .top).combined(with: .opacity)) } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if !(isEmpty && wide) { bottom } }
             .padding(.bottom, keyboard)
         }
@@ -56,6 +63,7 @@ struct ConversationView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .environment(\.keyboardHeight, keyboard)
         .environment(\.chatServer, store.address)
+        .environment(\.chatFind, find)
         #if DEBUG
         .modifier(DebugMediaViewer())
         #endif
@@ -76,7 +84,13 @@ struct ConversationView: View {
         .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
         .sheet(item: $editing) { ChatEditSheet(store: store, turn: $0) }
         .sheet(item: Binding(get: { openingArtifact.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.preview, store: store) }
-        .onChange(of: store.selected) { _, _ in follow = true }
+        .onChange(of: store.selected) { _, _ in follow = true; find.close() }
+        .task(id: "\(store.opened) \(nearBottom && visible && !find.open) \(store.transcript.messages.last?["id"].string ?? "") \(store.transcript.status)") {
+            // Read means: the end of it was on screen for a moment.
+            guard nearBottom, visible, !find.open, store.newFrom == nil || placed == store.opened else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { await store.markRead() }
+        }
         .onChange(of: store.draft) { _, _ in ping() }
         .task(id: store.selected) { if let id = store.selected, session?.isShared == true { await hub.loadCoop(id) } }
         .onAppear {
@@ -101,10 +115,11 @@ struct ConversationView: View {
             #endif
         }
         .background {
+            if store.selected != nil, !isEmpty { Button("") { openFind() }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
             if running {
                 Button("") { Task { try? await ChatActions.stop(store) } }.keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
                 // Esc stops the reply, only while the box is empty.
-                if store.draft.isEmpty { Button("") { Task { try? await ChatActions.stop(store) } }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
+                if store.draft.isEmpty, !find.open { Button("") { Task { try? await ChatActions.stop(store) } }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
             }
         }
     }
@@ -142,6 +157,8 @@ struct ConversationView: View {
                         Divider()
                     }
                     Button("New conversation", systemImage: "square.and.pencil") { ChatNav.newConversation(store) }
+                    if Following.next(store.sessions, current: store.selected) != nil { Button("Next chat that needs you", systemImage: "arrow.right.circle") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) } }
+                    if !isEmpty { Button("Find in chat", systemImage: "magnifyingglass") { openFind() } }
                     if let session, !session.isTemporary, session.mode == "code" { Button("Session details", systemImage: "info.circle") { sheet = .details } }
                     Button("Context and usage", systemImage: "chart.pie") { sheet = .usage }
                     if !store.artifacts.isEmpty { Button("Artifacts (\(store.artifacts.count))", systemImage: "doc.on.doc") { showArtifacts = true } }
@@ -241,7 +258,7 @@ struct ConversationView: View {
 
     private var transcript: some View {
         let branch = Branching.resolve(messages: store.transcript.messages, siblings: store.transcript.snapshot["siblings"])
-        let turns = Turn.build(branch.messages, streamingMessageID: store.transcript.snapshot["streamingMessageId"].stringOrNil, stopReasons: hub.stopReasons)
+        let turns = Turn.build(branch.messages, streamingMessageID: store.transcript.snapshot["streamingMessageId"].stringOrNil, stopReasons: hub.stopReasons, newFrom: store.newFrom)
         let snapshot = store.transcript.snapshot
         return ScrollViewReader { proxy in
             ScrollView {
@@ -251,9 +268,11 @@ struct ConversationView: View {
                         ChatRunLine(snapshot: .null, lastIsAssistant: false, activity: nil)
                     }
                     ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
+                        if turn.isNew { ChatNewLine().padding(.top, 14).id(ChatNewLine.place) }
                         TurnView(turn: turn, store: store, isLast: index == turns.count - 1, running: running, onEdit: { editing = $0 }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, siblings: branch.siblings).id(turn.id)
                     }
-                    if running { ChatRunLine(snapshot: snapshot, lastIsAssistant: turns.last?.role == .assistant, activity: activity(of: turns.last)).transition(.opacity) }
+                    if running { ChatRunLine(snapshot: snapshot, lastIsAssistant: turns.last.map { $0.role == .assistant && !$0.blocks.isEmpty } ?? false, activity: activity(of: turns.last)).transition(.opacity) }
+                    if running, offer { NotifyOffer { offer = false }.transition(.opacity) }
                     if store.transcript.pending != .null { InteractionView(store: store, pending: store.transcript.pending).id(store.transcript.pending["id"].string) }
                     ForEach(snapshot["outbox"].array, id: \.self) { item in ChatOutboxRow(store: store, item: item, coop: coop) }
                     if store.transcript.status == "interrupted" {
@@ -288,6 +307,35 @@ struct ConversationView: View {
                 if atEnd, !scrolling { follow = true }
             }
             .onChange(of: store.transcript.seq) { _, _ in if follow { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .task(id: store.opened) {
+                guard placed != store.opened else { return }
+                defer { placed = store.opened }
+                guard store.newFrom != nil else { return }
+                follow = false
+                // In a long conversation the reply with the line in it has to be laid out first.
+                if let turn = turns.last(where: { $0.isNew || $0.blocks.contains { if case .new = $0 { true } else { false } } }) { proxy.scrollTo(turn.id, anchor: .top) }
+                proxy.scrollTo(ChatNewLine.place, anchor: .top)
+                // Once more when the texts above have their real heights.
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !scrolling else { return }
+                proxy.scrollTo(ChatNewLine.place, anchor: .top)
+                // Where all of it fits, this is the end, and it goes on being followed.
+                try? await Task.sleep(for: .milliseconds(120))
+                if !scrolling, nearBottom { follow = true }
+            }
+            .task(id: "\(store.opened) \(running)") {
+                offer = false
+                if running, await NotifyOffer.due(store) { withAnimation { offer = true } }
+            }
+            .onChange(of: find.open) { _, open in if open { find.read(turns) } }
+            .onChange(of: turns.last?.lastMessageID) { _, _ in if find.open { find.read(turns) } }
+            .onChange(of: find.current) { _, spot in
+                guard let spot else { return }
+                follow = false
+                // A turn far away isn't laid out yet: first to it, then to the line.
+                proxy.scrollTo(spot.turn, anchor: .center)
+                Task { withAnimation(.snappy) { proxy.scrollTo(turns.first { $0.id == spot.turn }?.role == .user ? spot.turn : ChatFind.anchor(spot.block, spot.line), anchor: .center) } }
+            }
             .overlay(alignment: .bottom) {
                 // Only when the page is really away from the end: touching or pulling it at the end does not call for it.
                 if !follow, !nearBottom {
@@ -440,6 +488,8 @@ struct ConversationView: View {
 
     // MARK: actions
 
+    private func openFind() { withAnimation(.snappy) { find.open = true } }
+
     /// Deletes the temporary chat that is open, now, and leaves it for a new conversation.
     private func deleteTemporaryNow() {
         guard let id = store.selected else { return }
@@ -517,11 +567,29 @@ struct NewConversation: View {
     private var offersProject: Bool { !temporary }
 
     var body: some View {
+        Group {
+            // With the keyboard and the "/" list open there may be no room: less of it then, never under the title.
+            if inline { page() } else { ViewThatFits(in: .vertical) { page(); page(mark: false); Color.clear } }
+        }
+        .animation(.smooth(duration: 0.4), value: temporary)
+        .alert("New project", isPresented: $naming) {
+            TextField("Name", text: $projectName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") {
+                let name = projectName
+                Task { do { let project = try await ChatActions.createProject(store, name: name, description: ""); store.project = project["id"].string } catch { store.error = ChatError.text(error) } }
+            }
+        }
+    }
+
+    private func page(mark: Bool = true) -> some View {
         VStack(spacing: 18) {
-            if !inline { Spacer() }
-            ZStack {
-                AtelierMark(size: 54).opacity(temporary ? 0 : 1).scaleEffect(temporary ? 0.8 : 1)
-                Image(systemName: "circle.dashed").font(.system(size: 46, weight: .light)).foregroundStyle(Theme.inkSecondary).opacity(temporary ? 1 : 0).scaleEffect(temporary ? 1 : 1.2)
+            if !inline { Spacer(minLength: 0) }
+            if mark {
+                ZStack {
+                    AtelierMark(size: 54).opacity(temporary ? 0 : 1).scaleEffect(temporary ? 0.8 : 1)
+                    Image(systemName: "circle.dashed").font(.system(size: 46, weight: .light)).foregroundStyle(Theme.inkSecondary).opacity(temporary ? 1 : 0).scaleEffect(temporary ? 1 : 1.2)
+                }
             }
             Text(temporary ? "You're in a temporary chat" : greeting).font(.system(.title, design: .serif, weight: .medium)).multilineTextAlignment(.center).foregroundStyle(Theme.ink).minimumScaleFactor(0.8)
                 .contentTransition(.opacity)
@@ -532,18 +600,9 @@ struct NewConversation: View {
             }
             if offersProject { projectChip.transition(.opacity) }
             if !temporary, fewChats { starters.transition(.opacity) }
-            if !inline { Spacer(); Spacer() }
+            if !inline { Spacer(minLength: 0); Spacer(minLength: 0) }
         }
-        .animation(.smooth(duration: 0.4), value: temporary)
-        .padding(inline ? 0 : 24).frame(maxWidth: .infinity)
-        .alert("New project", isPresented: $naming) {
-            TextField("Name", text: $projectName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                let name = projectName
-                Task { do { let project = try await ChatActions.createProject(store, name: name, description: ""); store.project = project["id"].string } catch { store.error = ChatError.text(error) } }
-            }
-        }
+        .padding(.horizontal, inline ? 0 : 24).padding(.vertical, inline ? 0 : 8).frame(maxWidth: .infinity)
     }
 
     private var projectChip: some View {

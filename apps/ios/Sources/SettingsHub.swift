@@ -4,7 +4,7 @@ import SwiftUI
 /// offers them (the desktop app's own pages for this computer have no counterpart on a phone).
 enum SettingsPageID: String, CaseIterable, Identifiable, Hashable {
     // Settings
-    case general, account, privacy, memory, usage, code, folders, cloud, yourModels, onDevice, personalConnectors, skills, plugins, shortcuts, help
+    case general, account, privacy, memory, usage, code, folders, cloud, yourModels, onDevice, personalConnectors, skills, prompts, plugins, shortcuts, help
     // Admin
     case providers, media, models, capabilities, adminCode, connectors, secrets, users, limits, server, activity
     // Switched on by tapping the version ten times
@@ -31,6 +31,7 @@ enum SettingsPageID: String, CaseIterable, Identifiable, Hashable {
         case .onDevice: "On-device models"
         case .personalConnectors: "Your connectors"
         case .skills: "Skills"
+        case .prompts: "Saved prompts"
         case .shortcuts: "Shortcuts"
         case .help: "Help and feedback"
         case .providers: "Providers"
@@ -62,6 +63,7 @@ enum SettingsPageID: String, CaseIterable, Identifiable, Hashable {
         case .onDevice: "iphone.gen3"
         case .personalConnectors: "powerplug"
         case .skills: "text.book.closed"
+        case .prompts: "bookmark"
         case .shortcuts: "keyboard"
         case .help: "lifepreserver"
         case .providers: "bolt.horizontal"
@@ -176,6 +178,7 @@ struct SettingsView: View {
         case .onDevice: OnDeviceModelsSettings(store: store)
         case .personalConnectors: ConnectorsSettings(store: store, admin: false)
         case .skills: SkillsSettings(store: store)
+        case .prompts: SavedPromptsSettings(store: store)
         case .shortcuts: ShortcutsSettings(store: store)
         case .help: HelpSettings(store: store)
         case .providers: ProvidersSettings(store: store)

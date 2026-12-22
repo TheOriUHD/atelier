@@ -9,12 +9,18 @@ struct MarkdownView: View {
     var serif = true
     /// Offers "Quote in reply" on a block when set.
     var onQuote: ((String) -> Void)?
+    /// The text's name for "Find in chat", which lights up its matches.
+    var findID = ""
+    @Environment(\.chatFind) private var find
     private var blocks: [MarkdownBlock] { MarkdownBlock.parse(text) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                view(for: block)
+            let blocks = blocks
+            // Where each block's first line stands in the whole text, as `ChatFind` counts them.
+            let starts = finding ? blocks.reduce(into: [0]) { $0.append($0.last! + $1.shownLines.count) } : []
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(for: block, line: finding ? starts[index] : 0)
             }
         }
         .textSelection(.enabled)
@@ -22,35 +28,39 @@ struct MarkdownView: View {
         .environment(\.openURL, OpenURLAction { url in MarkdownLinks.handle(url) })
     }
 
-    @ViewBuilder private func view(for block: MarkdownBlock) -> some View {
+    private var finding: Bool { find?.open == true && !findID.isEmpty }
+    private func anchor(_ line: Int) -> String { ChatFind.anchor(findID, line) }
+
+    @ViewBuilder private func view(for block: MarkdownBlock, line: Int) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(inline(text)).font(heading(level)).padding(.top, level <= 2 ? 6 : 2).direction(text)
-                .frame(maxWidth: .infinity, alignment: .leading).quotable(text, onQuote)
+            Text(inline(text, line)).font(heading(level)).padding(.top, level <= 2 ? 6 : 2).direction(text)
+                .frame(maxWidth: .infinity, alignment: .leading).quotable(text, onQuote).findable(finding, anchor(line))
         case .paragraph(let text):
-            Text(inline(text)).font(bodyFont).lineSpacing(5).direction(text).frame(maxWidth: .infinity, alignment: .leading).quotable(text, onQuote)
+            Text(inline(text, line)).font(bodyFont).lineSpacing(5).direction(text).frame(maxWidth: .infinity, alignment: .leading).quotable(text, onQuote).findable(finding, anchor(line))
         case .list(let items):
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         marker(item)
-                        Text(inline(item.text)).font(bodyFont).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(inline(item.text, line + index)).font(bodyFont).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.leading, CGFloat(item.depth) * 18)
                     .direction(item.text)
+                    .findable(finding, anchor(line + index))
                 }
             }
             .quotable(items.map(\.text).joined(separator: "\n"), onQuote)
         case .quote(let text):
             HStack(alignment: .top, spacing: 12) {
                 Capsule().fill(Theme.fillStrong).frame(width: 3)
-                Text(inline(text)).font(bodyFont).italic().foregroundStyle(Theme.inkSecondary).lineSpacing(5).direction(text).frame(maxWidth: .infinity, alignment: .leading)
+                Text(inline(text, line)).font(bodyFont).italic().foregroundStyle(Theme.inkSecondary).lineSpacing(5).direction(text).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .quotable(text, onQuote)
+            .quotable(text, onQuote).findable(finding, anchor(line))
         case .code(let language, let code):
-            CodeBlock(language: language, code: code).quotable(code, onQuote)
+            CodeBlock(language: language, code: code, light: finding ? { find?.light(AttributedString($0), block: findID, line: line) ?? AttributedString($0) } : nil).quotable(code, onQuote).findable(finding, anchor(line))
         case .table(let header, let rows):
-            MarkdownTable(header: header, rows: rows, inline: inline).quotable(([header] + rows).map { $0.joined(separator: " | ") }.joined(separator: "\n"), onQuote)
+            MarkdownTable(header: header, rows: rows, inline: { inline($0, -1) }).quotable(([header] + rows).map { $0.joined(separator: " | ") }.joined(separator: "\n"), onQuote).findable(finding, anchor(line))
         case .math(let source):
             MathBlock(source: source)
         case .rule:
@@ -76,10 +86,16 @@ struct MarkdownView: View {
     }
 
     /// Bold, italics, `code`, links, bare addresses, strikethrough and inline math inside a line.
-    private func inline(_ source: String) -> AttributedString { MarkdownInline.attributed(source) }
+    private func inline(_ source: String, _ line: Int) -> AttributedString {
+        let text = MarkdownInline.attributed(source)
+        return finding ? find?.light(text, block: findID, line: line) ?? text : text
+    }
 }
 
 private extension View {
+    /// A place "Find in chat" can scroll to; without it the view keeps its own identity.
+    @ViewBuilder func findable(_ on: Bool, _ id: String) -> some View { if on { self.id(id) } else { self } }
+
     /// Only where quoting is offered: a menu on every block would take the long press from text selection.
     @ViewBuilder func quotable(_ text: String, _ onQuote: ((String) -> Void)?) -> some View {
         if let onQuote {
@@ -293,6 +309,8 @@ enum MarkdownBlock {
 struct CodeBlock: View {
     let language: String
     let code: String
+    /// "Find in chat" is open: the whole code shows, with its matches lit up.
+    var light: ((String) -> AttributedString)?
     @State private var copied = false
     @State private var expanded = false
     private let collapsedLines = 24
@@ -315,10 +333,10 @@ struct CodeBlock: View {
             .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
             Divider().overlay(Theme.hairline)
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(visible).font(.system(size: 13.5, design: .monospaced)).lineSpacing(3).fixedSize(horizontal: true, vertical: false).padding(14)
+                Text(light?(code) ?? AttributedString(visible)).font(.system(size: 13.5, design: .monospaced)).lineSpacing(3).fixedSize(horizontal: true, vertical: false).padding(14)
                     .environment(\.layoutDirection, .leftToRight)
             }
-            if long {
+            if long, light == nil {
                 Divider().overlay(Theme.hairline)
                 Button { withAnimation(.snappy) { expanded.toggle() } } label: {
                     Text(expanded ? "Show less" : "Show all \(lines) lines").font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity).padding(.vertical, 9).contentShape(Rectangle())

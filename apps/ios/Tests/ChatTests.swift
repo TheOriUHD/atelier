@@ -330,6 +330,19 @@ import SwiftUI
         XCTAssertEqual(turns[2].notice?["kind"].string, "command")
     }
 
+    func testTheNewLineStandsBetweenTheStepsOfAReply() {
+        let step = { (id: String) in self.json("{\"id\":\"\(id)\",\"role\":\"assistant\",\"kind\":\"normal\",\"parts\":[{\"type\":\"tool_call\",\"id\":\"c-\(id)\",\"name\":\"Read\",\"input\":{}}]}") }
+        let other = { (id: String, role: String) in self.json("{\"id\":\"\(id)\",\"role\":\"\(role)\",\"kind\":\"normal\",\"parts\":[{\"type\":\"text\",\"text\":\"x\"}]}") }
+        let messages = [other("u1", "user"), step("a"), other("ra", "tool"), step("b"), other("rb", "tool"), other("u2", "user"), step("d")]
+        func inside(_ from: String?) -> Int? { Turn.build(messages, newFrom: from)[1].blocks.firstIndex { if case .new = $0 { true } else { false } } }
+        func above(_ from: String?) -> Int? { Turn.build(messages, newFrom: from).firstIndex(where: \.isNew) }
+        XCTAssertEqual(Turn.build(messages)[1].blocks.count, 1)
+        for from in ["ra", "b"] { XCTAssertEqual(inside(from), 1); XCTAssertNil(above(from)); XCTAssertEqual(Turn.build(messages, newFrom: from)[1].blocks.count, 3) }
+        XCTAssertNil(inside("a")); XCTAssertEqual(above("a"), 1)
+        XCTAssertNil(inside("rb")); XCTAssertEqual(above("rb"), 2)
+        XCTAssertNil(inside(nil)); XCTAssertNil(above(nil))
+    }
+
     func testAHooksNoteIsShownMutedAndACompactionSummaryDivides() {
         let turns = Turn.build([
             json(#"{"id":"c","role":"user","kind":"context","parts":[{"type":"context","text":"Hook feedback"}]}"#),

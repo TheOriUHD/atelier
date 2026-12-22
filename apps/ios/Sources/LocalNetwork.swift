@@ -2,31 +2,6 @@ import Foundation
 import Observation
 import Darwin
 
-/// Which addresses are "your own network": the only places the app talks to without HTTPS, because a desktop that shares
-/// itself on the network serves plain HTTP there (`http://192.168.1.20:7340`). Anything on the internet needs HTTPS.
-enum LocalAddress {
-    static func isPrivateIPv4(_ octets: [UInt8]) -> Bool {
-        guard octets.count == 4 else { return false }
-        return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) || (octets[0] == 192 && octets[1] == 168)
-    }
-
-    /// A private or loopback IPv4 address, `localhost`, or a `.local` name.
-    static func isPrivateHost(_ host: String) -> Bool {
-        let name = host.lowercased()
-        if name == "localhost" || name.hasSuffix(".local") { return true }
-        let parts = name.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
-        guard parts.count == 4, !parts.contains(nil) else { return false }
-        let octets = parts.compactMap { $0 }
-        return octets[0] == 127 || isPrivateIPv4(octets)
-    }
-
-    /// Whether the app may talk to this server address: HTTPS anywhere, HTTP only on the person's own network.
-    static func allows(_ url: URL) -> Bool {
-        guard let host = url.host else { return false }
-        return url.scheme == "https" || (url.scheme == "http" && isPrivateHost(host))
-    }
-}
-
 /// An Atelier server that answered on this network.
 struct FoundServer: Identifiable, Equatable {
     let host: String

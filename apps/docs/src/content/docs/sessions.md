@@ -47,6 +47,12 @@ sidebar.
 Filing in a group, archiving and marking unread are housekeeping: they do not count as activity and do not move a session
 in "last activity" order. Pinning, renaming and changing a session's model do count and move it.
 
+## Coming back to a chat later
+
+**Remind me** in a chat's menu puts it away until a time you choose. Until then it is under **Coming back**; at its time it
+is back at the top of the list, marked as waiting for you, and your devices are notified. Opening the menu again brings it
+back early.
+
 ## Groups
 
 A **group** is a named folder of Code sessions that you make yourself. **Move to group › New group…**
@@ -160,8 +166,12 @@ The **Open in ›** submenu is where a session can go besides where it is:
 - **The tab you left.** Atelier opens in the tab you were last in: quit in Code and it starts on Code's home, otherwise on
   Chat, remembered per window or browser. A link to a chat, an invite or Settings opens
   as it was.
-- **Drafts.** Unsent text stays in its box when you leave and come back, per conversation, for 30 days
-  and at most 50 boxes. See [Chat](/chat/#drafts).
+- **Drafts.** Unsent text stays in its box when you leave and come back, per conversation, also on your other devices. See
+  [Chat](/chat/#drafts).
+- **Where you were.** A conversation opens at the first message you haven't read, under a **New** line, whichever device
+  you read the rest on. In a reply still at work the line stands between the steps you have seen and the ones since, also
+  when the chat stayed open while its window was covered or your phone was away.
+- **The number on the app's icon** counts the chats that wait for you (desktop app, iPhone and iPad).
 - **Narrow windows** (under 768 px): the sidebar slides in over the page and closes when you pick something, press Esc,
   or swipe left.
 - **Windows (desktop).** Only one copy of Atelier runs: opening it again brings the first window forward. On Windows and Linux, closing the last window quits Atelier; on macOS the app keeps

@@ -1,13 +1,15 @@
 import SwiftUI
 import UserNotifications
 
-/// Notifications this phone makes itself. The server can't reach a phone whose app is closed, but a reminder's time and
-/// words are known beforehand, and so is a timer's end.
+/// Notifications this phone makes itself, also without a network: a reminder's time and words are known beforehand, and so is
+/// a timer's end. What only the server knows comes through `Push`.
 @MainActor enum PhoneNotices {
     private static var center: UNUserNotificationCenter { .current() }
     static func allowed() async -> Bool { [.authorized, .provisional, .ephemeral].contains(await center.notificationSettings().authorizationStatus) }
     static func undecided() async -> Bool { await center.notificationSettings().authorizationStatus == .notDetermined }
-    static func ask() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false }
+    static func ask() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
+    /// How many chats need the person, on the app's icon (iOS shows it once notifications are allowed).
+    static func badge(_ count: Int) { Task { try? await center.setBadgeCount(count) } }
 
     static func ring(id: String, title: String, in seconds: TimeInterval) {
         guard seconds >= 1 else { return }
@@ -30,8 +32,9 @@ import UserNotifications
             content.title = item["title"].string
             if item["prompt"].string != item["title"].string { content.body = item["prompt"].string }
             content.sound = .default
+            if let session = item["sessionId"].stringOrNil { content.userInfo = ["sessionId": session]; content.threadIdentifier = session }
             let left = item["nextAt"].double / 1000 - now.timeIntervalSince1970
-            try? await center.add(UNNotificationRequest(identifier: "reminder:\(item["id"].string)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
+            try? await center.add(UNNotificationRequest(identifier: PhoneNotice.local(reminder: item["id"].string), content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
         }
     }
     /// iOS keeps 64 pending ones for an app; timers need some.

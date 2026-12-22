@@ -45,6 +45,7 @@ import SwiftUI
     var delete: Conversation?
     var leave: Conversation?
     var newGroup: Conversation?
+    var remind: Conversation?
     var name = ""
 }
 
@@ -68,6 +69,7 @@ struct ChatSessionActions: View {
         if !session.isGuest {
             Button("Fork", systemImage: "arrow.triangle.branch") { Task { do { let id = try await ChatActions.fork(store, session.id); try await store.refresh(); onForked(id) } catch { store.error = ChatError.text(error) } } }
         }
+        if !session.isGuest, !session.isTemporary { RemindMenu(store: store, session: session, prompt: prompt) }
         Divider()
         groupMenu
         if session.mode == "chat", !session.isGuest { projectMenu }
@@ -157,6 +159,7 @@ struct ChatSessionPrompts: ViewModifier {
                     Task { do { try await ChatActions.leaveCoop(store, session.id); onGone(session.id) } catch { store.error = ChatError.text(error) } }
                 }
             } message: { Text("You need a new invite to come back.") }
+            .sheet(item: $prompt.remind) { RemindSheet(store: store, session: $0) }
     }
 
     private var deleteTitle: String {
