@@ -142,6 +142,9 @@ struct NewCodeSessionPage: View {
         return ChatEffort.name(shown, model: chosenModel)
     }
 
+    /// `/` or `@` is being typed, so a list is open over the box and the greeting makes room for it.
+    private var listing: Bool { ChatSlash.menuQuery(draft.text) != nil || (selectedFolder != nil && ChatSlash.mention(in: draft.text) != nil) }
+
     /// The greeting, where the session will work, and the box to say what it is for. The box sits at the bottom of the page, as
     /// the message box of any chat does, on a phone and on an iPad (a new conversation's page is the one with its box in the middle);
     /// with the keyboard up it rides on top of it, and the greeting gives way before it would run under the bar.
@@ -149,7 +152,7 @@ struct NewCodeSessionPage: View {
         GeometryReader { page in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                if page.size.height > 330 {
+                if page.size.height > (listing ? 640 : 330) {
                     VStack(spacing: 18) {
                         // The mark goes first when the page is short (an iPad's keyboard in landscape).
                         if page.size.height > 520 { AtelierMark(size: 46) }
@@ -175,9 +178,10 @@ struct NewCodeSessionPage: View {
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 10)
+                .layoutPriority(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(.smooth(duration: 0.25), value: page.size.height > 330)
+            .animation(.smooth(duration: 0.25), value: page.size.height > (listing ? 640 : 330))
         }
         .paperBehind()
         .overlay(alignment: .top) {
@@ -523,11 +527,14 @@ enum CodeLaunch {
         Task {
             try? await Task.sleep(for: .milliseconds(900))
             let path = Launch.value("--code-path") ?? "src/server.ts"
+            CodeDemo.takeOver(store)
             switch route {
             case let strip where strip.hasPrefix("strip-"): CodeDemo.strip(String(strip.dropFirst(6)), store: store)
             case "stats": CodePresenter.present(CodeStatsSheet(store: store))
             case "rewind": CodeRewind.open(store, message: "u1")
-            case "new": CodePresenter.present(NavigationStack { NewCodeSessionPage(store: store) { _ in } })
+            case "new":
+                if let words = Launch.value("--code-words") { store.saveDraft(words, key: "new:code") }
+                CodePresenter.present(NavigationStack { NewCodeSessionPage(store: store) { _ in } })
             case "viewer": CodePresenter.present(CodeDebugViewer(store: store, path: path, line: Launch.value("--code-line").flatMap(Int.init)))
             case "task": CodePresenter.present(CodePanelFrame(title: "Background tasks", store: store) { CodeTaskDetail(store: store, taskId: Launch.value("--code-task") ?? "k1") })
             case "newloop": CodePresenter.present(CodeNewLoopSheet(store: store))

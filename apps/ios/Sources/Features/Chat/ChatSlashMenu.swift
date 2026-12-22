@@ -3,6 +3,8 @@ import SwiftUI
 /// What `/` offers, over a message box: as tall as what is in it, and scrolling once that is a lot.
 struct ChatSlashMenu: View {
     let commands: [ChatSlashCommand]
+    /// Gives way when the page has little room, instead of pushing the box under the keyboard.
+    var shrinks = false
     let pick: (ChatSlashCommand) -> Void
     @State private var height: CGFloat = 280
 
@@ -26,7 +28,7 @@ struct ChatSlashMenu: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(280, height))
+        .frame(minHeight: shrinks ? min(60, height) : min(280, height), maxHeight: min(280, height))
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
         .accessibilityLabel("Commands")

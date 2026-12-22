@@ -385,7 +385,8 @@ struct FileMentionList: View {
                     rows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(max(rowsHeight, 1), 240))
+                // On the page of a new session it gives way when there is little room, instead of pushing the box under the keyboard.
+                .frame(minHeight: min(max(rowsHeight, 1), folder == nil ? 240 : 60), maxHeight: min(max(rowsHeight, 1), 240))
                 .card(radius: 16)
             }
         }
