@@ -217,6 +217,19 @@ enum AMForm {
         return id.unicodeScalars.allSatisfy { ($0.value >= 97 && $0.value <= 122) || ($0.value >= 48 && $0.value <= 57) || $0 == "-" }
     }
 
+    /// An address on this computer or in someone's own network, as the desktop tells them apart.
+    static func isLocalAddress(_ text: String) -> Bool {
+        guard let host = URL(string: text)?.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased(), !host.isEmpty else { return false }
+        if host.contains(":") { return host == "::1" || host.hasPrefix("fc") || host.hasPrefix("fd") }
+        if host.hasSuffix(".local") || host.hasSuffix(".localhost") || !host.contains(".") { return true }
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return false }
+        switch (parts[0], parts[1]) {
+        case (127, _), (10, _), (192, 168), (172, 16...31), (169, 254), (100, 64...127): return true
+        default: return false
+        }
+    }
+
     static func isHTTPURL(_ text: String) -> Bool {
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
         return !(url.host ?? "").isEmpty
@@ -334,7 +347,7 @@ struct AMOutcome: View {
         switch kind { case .good: "checkmark.circle"; case .bad: "exclamationmark.circle"; case .warn: "exclamationmark.triangle"; case .info: "info.circle" }
     }
     private var color: Color {
-        switch kind { case .good: Theme.success; case .bad: Theme.danger; case .warn: Color(hex: 0xB77800); case .info: Theme.inkMuted }
+        switch kind { case .good: Theme.success; case .bad: Theme.danger; case .warn: Theme.warning; case .info: Theme.inkMuted }
     }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {

@@ -9,6 +9,12 @@ struct AMProvidersSnapshot {
     /// `chatgpt.status` and `copilot.status`, read only when such a provider exists.
     var chatgpt: JSON = .null
     var copilot: JSON = .null
+    /// Whether this person is signed in to their own Claude plan, when such a provider exists.
+    var claude: ClaudePlanStatus?
+    /// What the providers others shared with this Atelier allow, by provider id (`shares.received`).
+    var received: [String: JSON] = [:]
+    /// Providers shared with others; nil on a server that can't share.
+    var shares: [AMShare]?
 }
 
 @MainActor @Observable final class AMProvidersModel {
@@ -42,6 +48,9 @@ struct AMProvidersSnapshot {
         )
         if configs.contains(where: { $0.typeID == "chatgpt" }) { snapshot.chatgpt = await api.optional("chatgpt.status") ?? .null }
         if configs.contains(where: { $0.typeID == "copilot" }) { snapshot.copilot = await api.optional("copilot.status") ?? .null }
+        if configs.contains(where: { $0.typeID == "claude-code" }) { snapshot.claude = await api.optional("claudeCode.status").map(ClaudePlanStatus.init) }
+        for provider in configs where provider.typeID == "shared" { snapshot.received[provider.id] = await api.optional("shares.received", ["providerId": .string(provider.id)]) }
+        snapshot.shares = await api.optional("shares.list")?.array.map(AMShare.init)
         return snapshot
     }
 
@@ -107,6 +116,7 @@ struct ProvidersSettings: View {
         AMResourcePage(title: "Providers", resource: model.resource) { snapshot in
             detectedSection(snapshot)
             providersSection(snapshot)
+            if let shares = snapshot.shares, !shares.isEmpty { AMSharesSection(store: store, shares: shares, reload: { await model.resource.reload() }) }
         }
         .task { await model.rescan() }
         .task { await openLaunchRoute() }
@@ -218,7 +228,7 @@ struct AMProviderRow: View {
                 Text(provider.name).font(.body.weight(.medium)).foregroundStyle(provider.enabled ? Theme.ink : Theme.inkMuted).lineLimit(2)
                 statusLine
                 if provider.enabled, let error = status?.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).lineLimit(4) }
-                else if provider.enabled, let warning = status?.warnings.first { Text(warning).font(.footnote).foregroundStyle(Color(hex: 0xB77800)).lineLimit(4) }
+                else if provider.enabled, let warning = status?.warnings.first { Text(warning).font(.footnote).foregroundStyle(Theme.warning).lineLimit(4) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -248,6 +258,7 @@ struct AMProviderDetail: View {
     @State private var confirmRemove = false
     @State private var removing = false
     @State private var usage: JSON?
+    @State private var sharing = false
 
     private var snapshot: AMProvidersSnapshot? { model.resource.value }
     private var provider: AMProvider? { snapshot?.providers.first { $0.id == providerID } }
@@ -262,7 +273,10 @@ struct AMProviderDetail: View {
             }
         }
         .task(id: providerID) { await loadUsage() }
-        .task { if AMLaunch.has("remove") { confirmRemove = true } }
+        .task { if AMLaunch.has("remove") { confirmRemove = true }; if AMLaunch.has("share") { sharing = true } }
+        .sheet(isPresented: $sharing) {
+            if let provider { AMShareSheet(store: store, provider: provider) { Task { await model.resource.reload() } } }
+        }
         .confirmationDialog("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 guard let provider else { return }
@@ -272,7 +286,7 @@ struct AMProviderDetail: View {
                     removing = false
                 }
             }
-        } message: { Text(provider.map(removeWarning) ?? "") }
+        } message: { Text(provider?.removeWarning ?? "") }
     }
 
     @ViewBuilder private func content(_ provider: AMProvider, _ snapshot: AMProvidersSnapshot) -> some View {
@@ -327,7 +341,7 @@ struct AMProviderDetail: View {
         planUsage(provider)
 
         Section {
-            ValueRow(title: "Address", value: AMFormat.address(provider.baseURL), mono: true, copyable: true)
+            if AMForm.isHTTPURL(provider.baseURL) { ValueRow(title: "Address", value: AMFormat.address(provider.baseURL), mono: true, copyable: true) }
             if let key = AMForm.keyHint(provider.apiKey, secrets: snapshot.secrets) { ValueRow(title: "API key", value: key, mono: true) }
             ValueRow(title: "Short name", value: provider.id, subtitle: "Models are referenced as \(provider.id)/model-name.", mono: true)
             if !provider.headers.isEmpty { ValueRow(title: "Custom headers", value: AMFormat.plural(provider.headers.count, "header")) }
@@ -337,19 +351,14 @@ struct AMProviderDetail: View {
         } header: { Text("Details") }
 
         Section {
+            if provider.canShare, snapshot.shares != nil {
+                Button { sharing = true } label: { Label("Share…", systemImage: "square.and.arrow.up").foregroundStyle(provider.enabled ? Theme.clay : Theme.inkMuted) }.disabled(!provider.enabled)
+            }
             if provider.editable { Button { onEdit(provider) } label: { Label("Edit", systemImage: "pencil").foregroundStyle(Theme.clay) } }
-            else { AMNote(text: "Signed in with your account, so there is nothing to edit. Remove it and add it again to sign in as someone else.") }
+            else if let note = provider.fixedNote { AMNote(text: note) }
             ActionRow(title: "Remove provider", symbol: "trash", destructive: true, busy: removing) { confirmRemove = true }
         }
 
-    }
-
-    private func removeWarning(_ provider: AMProvider) -> String {
-        switch provider.typeID {
-        case "chatgpt": "You are signed out of ChatGPT and its models leave the model picker. Chats that used it stay in your history."
-        case "copilot": "You are signed out of GitHub Copilot and its models leave the model picker. Chats that used it stay in your history."
-        default: "Its models leave the model picker and its stored API key is deleted. Chats that used it stay in your history."
-        }
     }
 
     // MARK: Account and plan
@@ -370,6 +379,18 @@ struct AMProviderDetail: View {
                 if let login = snapshot.copilot["login"].stringOrNil { ValueRow(title: "GitHub account", value: login) }
                 if !snapshot.copilot["signedIn"].bool { AMOutcome(kind: .warn, text: snapshot.copilot["error"].stringOrNil ?? "Not signed in. Remove the provider and add it again.") }
             } header: { Text("GitHub account") }
+        } else if provider.typeID == "claude-code", let claude = snapshot.claude {
+            Section {
+                ValueRow(title: "Your account", value: claude.signedIn ? (claude.account.isEmpty ? "Signed in" : claude.account) : "Not signed in")
+            } header: { Text("Claude plan") } footer: {
+                Text(claude.perPerson ? "Each person signs in to their own plan, under Your models." : "Your plan's own limits apply.")
+            }
+        } else if provider.typeID == "shared", let received = snapshot.received[provider.id], received != .null {
+            Section {
+                if let ended = received["ended"].stringOrNil { AMOutcome(kind: .warn, text: "Ended: \(ended)") }
+                ValueRow(title: "From", value: received["terms"]["sharer"].string)
+                Text(AMShareTerms(json: received["terms"]).usageLine).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            } header: { Text("Shared with you") } footer: { Text("Its models run on their Atelier, with their key, within the limits they set.") }
         }
     }
 
