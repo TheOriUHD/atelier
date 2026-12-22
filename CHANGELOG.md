@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-22
+
 - **Quick question from anywhere.** In the desktop app, ⌥⇧Space (Alt+Shift+Space) opens a slim bar at the bottom of the screen, over any app. Type and press Enter; the answer grows above it. Drag anywhere on the screen to attach a picture of that part (macOS, Windows, and Linux with X11).
 - **Your unsent message follows you.** A message you started on one device waits in the same chat on the others, until it is sent. Temporary chats keep none.
 - **Pick up where you left off.** A chat opens where you last read, on any device, with a **New** line above what came since. The line also stands between the steps of a reply still at work when you come back to it.
