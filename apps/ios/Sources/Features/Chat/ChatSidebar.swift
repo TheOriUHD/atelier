@@ -65,7 +65,9 @@ struct ChatSidebar: View {
         List {
             if !store.connected {
                 // A server that answered and refused is known at once; otherwise the line waits its turn.
-                if store.connectionNote != nil || hub.linkStage >= 2 {
+                if let updating = store.updating {
+                    banner(updating.words, symbol: "arrow.down.circle", action: "Retry", soft: true) { store.perform { try await store.restore() } }
+                } else if store.connectionNote != nil || hub.linkStage >= 2 {
                     banner(store.connectionNote ?? (hub.hasConnected ? "Reconnecting. Your draft stays on this device." : "Can't reach your server. Your draft stays on this device."), symbol: "wifi.slash", action: "Retry") { store.perform { try await store.restore() } }
                 } else if hub.linkStage == 1 {
                     banner("Still connecting…", symbol: "arrow.triangle.2.circlepath", action: "Retry", soft: true) { store.perform { try await store.restore() } }

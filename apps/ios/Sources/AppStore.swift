@@ -7,6 +7,9 @@ import UniformTypeIdentifiers
     var signedIn = false
     /// Why the server could not be reached, when it answered but refused (an old server); nil while it is just not there.
     var connectionNote: String?
+    /// The server said it is restarting into a new version: until it is back, being away is an update and not a failure.
+    private(set) var updating: ServerUpdating?
+    @ObservationIgnored private var updatingEnds: Task<Void, Never>?
     var connected = false
     var busy = false
     var error: String?
@@ -162,6 +165,7 @@ import UniformTypeIdentifiers
         userName = status["user"]["name"].string
         UserDefaults.standard.set(userName, forKey: "userName")
         connectionNote = nil
+        noteUpdating(nil)
         authStatus = status
         // What the server offers decides what the app shows: asked twice, since one lost answer would hide features until the next sign-in.
         var offered = try? await rpc.call("app.info")
@@ -256,7 +260,7 @@ import UniformTypeIdentifiers
         sessions = active + away
         models = try await rpc.call("models.list").array
         projects = try await rpc.call("projects.list").array
-        if selectedModel.isEmpty { selectedModel = models.first?["ref"].string ?? "" }
+        if selectedModel.isEmpty { selectedModel = ChatModels.starting(models) }
     }
     func open(_ id: String) async throws {
         saveDraft()
@@ -450,7 +454,24 @@ import UniformTypeIdentifiers
         CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false; ScheduledHub.shared.clear()
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
     }
+    /// A server that is updating is away for a moment; after its time is up, being away is news again.
+    func noteUpdating(_ notice: ServerUpdating?) {
+        updatingEnds?.cancel(); updatingEnds = nil
+        if notice == nil && updating != nil { toast = nil }
+        updating = notice
+        guard notice != nil else { return }
+        updatingEnds = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ServerUpdating.window))
+            if !Task.isCancelled { self?.updating = nil }
+        }
+    }
     private func receive(_ method: String, _ value: JSON) {
+        ServerEvents.post(method, value)
+        if method == "server.updating" {
+            noteUpdating(ServerUpdating(value))
+            if let updating { notify(updating.words) }
+            return
+        }
         if method == "auth.signedOut" { signedIn = false; connected = false; return }
         if method == "session.event", value["sessionId"].string == selected {
             if loading { buffered.append(value) }

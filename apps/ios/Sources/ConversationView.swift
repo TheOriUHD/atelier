@@ -51,7 +51,7 @@ struct ConversationView: View {
         ZStack {
             Theme.background.ignoresSafeArea(.all)
             VStack(spacing: 0) {
-                if !store.connected, hub.linkStage >= 2 || store.connectionNote != nil { offline }
+                if !store.connected, hub.linkStage >= 2 || store.connectionNote != nil || store.updating != nil { offline }
                 if let parent = hub.sideChatParent[store.selected ?? ""] { sideChatBar(parent) }
                 content
             }
@@ -180,13 +180,13 @@ struct ConversationView: View {
 
     private var offline: some View {
         HStack(spacing: 10) {
-            Image(systemName: "wifi.slash")
-            Text("Reconnecting. Your draft stays on this device.").font(.footnote)
+            Image(systemName: store.updating == nil ? "wifi.slash" : "arrow.down.circle")
+            Text(store.updating?.words ?? "Reconnecting. Your draft stays on this device.").font(.footnote)
             Spacer()
             Button("Retry") { store.perform { try await store.restore() } }.font(.footnote.weight(.semibold)).tint(Theme.clay)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(Theme.waiting.opacity(0.16))
+        .background(store.updating == nil ? Theme.waiting.opacity(0.16) : Theme.fill)
         .foregroundStyle(Theme.ink)
         .accessibilityElement(children: .combine)
     }
