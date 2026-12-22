@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PaneAnswer, PaneAsk } from '@atelier/protocol';
-import { createPanesTool, type PanesInput } from './panes.ts';
+import { createPanesTool, sinceCommand, withTerminal, type PanesInput } from './panes.ts';
 
 const ctx = { sessionId: 's', messageId: 'm', callId: 'c', signal: new AbortController().signal, emit: () => {} };
 const run = async (input: PanesInput, answer: PaneAnswer) => {
@@ -37,4 +37,40 @@ describe('Panes', () => {
     const failed = await run({ action: 'read' }, { ok: false, error: 'No Atelier window shows this conversation.' });
     expect(failed.out.isError).toBe(true);
   });
+});
+
+describe('Bash with `terminal`', () => {
+  const setup = (state: 'finished' | 'password') => {
+    const own = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'own shell' }] }));
+    const ran: string[][] = [];
+    const bash = { name: 'Bash', description: 'Runs.', inputSchema: { type: 'object', properties: { command: { type: 'string' } } }, readOnly: false, run: own };
+    const tool = withTerminal(bash as never, async (session, command, terminal) => {
+      ran.push([session, command, terminal]);
+      return { pane: 'terminal/k3f9', title: 'Deck', state, text: 'Password:' };
+    });
+    const call = async (input: unknown) => (await tool.run(input as never, ctx as never)).content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+    return { own, ran, call };
+  };
+
+  it('runs in the terminal only when asked to, and says how to hand over a password prompt', async () => {
+    const { own, ran, call } = setup('password');
+    expect(await call({ command: 'ls' })).toBe('own shell');
+    expect(own).toHaveBeenCalledOnce();
+    const text = await call({ command: 'sudo true\n', terminal: 'Deck' });
+    expect(ran).toEqual([['s', 'sudo true', 'Deck']]);
+    expect(text).toContain('[Deck](#pane/terminal/k3f9)');
+    expect(text).toContain('only the person can type');
+  });
+
+  it('refuses more than one line: the second would answer whatever the first one asks', async () => {
+    const { ran, call } = setup('finished');
+    expect(await call({ command: 'sudo true\nrm x', terminal: 'Deck' })).toContain('one line');
+    expect(await call({ command: 'echo \x03', terminal: 'Deck' })).toContain('one line');
+    expect(ran).toEqual([]);
+  });
+});
+
+it('leaves out what a terminal showed before the command', () => {
+  expect(sinceCommand('Welcome\n$ ls\na\n$ sudo ls\nPassword:', 'sudo ls')).toBe('$ sudo ls\nPassword:');
+  expect(sinceCommand('cleared', 'sudo ls')).toBe('cleared');
 });

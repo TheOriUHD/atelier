@@ -397,6 +397,19 @@ export interface PtyResizeParams {
   rows: number;
 }
 
+export interface PtyStatusParams {
+  ptyId: string;
+}
+
+/** What a terminal is doing; `known` is false where the system can't tell. Runners older than it don't have the method. */
+export interface PtyStatusResult {
+  known: boolean;
+  /** A program runs in the foreground, rather than the shell waiting at its prompt. */
+  busy: boolean;
+  /** What runs reads a line without showing it, as a password prompt does. */
+  secret: boolean;
+}
+
 export interface PtyCloseParams {
   ptyId: string;
 }
@@ -442,6 +455,7 @@ export interface RunnerMethods {
   'pty.open': { params: PtyOpenParams; result: PtyOpenResult };
   'pty.write': { params: PtyWriteParams; result: null };
   'pty.resize': { params: PtyResizeParams; result: null };
+  'pty.status': { params: PtyStatusParams; result: PtyStatusResult };
   'pty.close': { params: PtyCloseParams; result: null };
 }
 

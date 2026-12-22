@@ -55,7 +55,7 @@ prompts or replies.
 | [`code.full.decide`](/prompts/assembled/code.full.decide.txt) | Code with a decision model: the Decide tool. | 58 KB |
 | [`code.compact.computer`](/prompts/assembled/code.compact.computer.txt) | Code, compact tier, with computer use on. | 26 KB |
 | [`code.compact.browser`](/prompts/assembled/code.compact.browser.txt) | Code, compact tier, with computer use on and Atelier for Chrome connected. | 31 KB |
-| [`code.full.desktop`](/prompts/assembled/code.full.desktop.txt) | Code, full tier, written from the desktop app: Preview opens web pages in its Browser pane, and Panes reads what is open beside the conversation. | 59 KB |
+| [`code.full.desktop`](/prompts/assembled/code.full.desktop.txt) | Code, full tier, written from the desktop app: Preview opens web pages in its Browser pane, and Panes reads what is open beside the conversation. | 60 KB |
 | [`code.compact.desktop`](/prompts/assembled/code.compact.desktop.txt) | Code, compact tier, written from the desktop app (Preview, Panes). | 23 KB |
 | [`code.full.terminal`](/prompts/assembled/code.full.terminal.txt) | Code, full tier, written from the terminal app: no artifact pane, and the note saying where the person is. | 53 KB |
 | [`code.full`](/prompts/assembled/code.full.txt) | Code, full tier: the baseline. | 55 KB |

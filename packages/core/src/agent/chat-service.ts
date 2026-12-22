@@ -92,7 +92,7 @@ import { createSaveAudioTool } from '../tools/save-audio.ts';
 import type { BlobStore } from '../store/blobs.ts';
 import { createArtifactStateTool, createArtifactTool, renderArtifactState } from '../tools/artifact.ts';
 import { createPreviewTool } from '../tools/preview.ts';
-import { createPanesTool } from '../tools/panes.ts';
+import { createPanesTool, TERMINAL_STATES, terminalLink, withTerminal, type TerminalOutcome } from '../tools/panes.ts';
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
 import { createAskUserTool } from '../tools/ask-user.ts';
@@ -294,7 +294,12 @@ export interface ChatServiceDeps {
   /** Atelier for Chrome on the person's computer (ARCHITECTURE §22): web pages in tabs of its own; offered while connected. */
   browser?: { call: BrowserSessionCall; browsers?: BrowserChoices };
   /** The panes beside a session, asked of the window that shows it (tools/panes.ts); offered once one that can has shown it. */
-  panes?: { offered(sessionId: string): boolean; ask(sessionId: string, ask: PaneAsk): Promise<PaneAnswer> };
+  panes?: {
+    offered(sessionId: string): boolean;
+    ask(sessionId: string, ask: PaneAsk): Promise<PaneAnswer>;
+    /** Runs a command in a terminal there: a new one by title, or the one named `terminal/<key>`. */
+    run(sessionId: string, command: string, terminal: string): Promise<TerminalOutcome>;
+  };
   /** Image generation (ARCHITECTURE §23): the tools a session gets when it has an image model, and what it's told about them. */
   images?: {
     generate: GenerateImageDeps['generate'];
@@ -2620,6 +2625,31 @@ export class ChatService {
   }
 
   /**
+   * News of a command in a terminal beside the session (workspaces/terminals.ts): its assistant hears it at its next
+   * model request, and an idle one starts a turn for it, except when the terminal was just closed.
+   */
+  noteTerminal(sessionId: string, news: TerminalOutcome & { command: string; by: 'assistant' | 'person' }): void {
+    if (this.closing || this.discarding.has(sessionId)) return;
+    const text = renderNote(
+      'notes/terminal',
+      {
+        link: terminalLink(news.pane, news.title),
+        by: news.by === 'person' ? 'the person' : 'you',
+        person: news.by === 'person' ? 'yes' : '',
+        command: escapeTags(news.command),
+        state: TERMINAL_STATES[news.state],
+        output: escapeTags(news.text.trim() || '(nothing)'),
+      },
+      this.deps.promptOverrides(),
+    );
+    const { pane, title, state } = news;
+    const pending = this.notices.get(sessionId) ?? [];
+    pending.push({ part: { type: 'context', text, notice: { kind: 'terminal', pane, title, command: news.command.slice(0, 500), state } }, wake: state !== 'closed' });
+    this.notices.set(sessionId, pending);
+    this.wake(sessionId);
+  }
+
+  /**
    * SendMessage (ARCHITECTURE §8, "Messages between sessions"): a note for another of the person's top-level Code or
    * Cowork sessions, for one of the sender's running sub-agents, or from a sub-agent for its parent. A running receiver
    * reads it before its next step; an idle top-level one starts a turn for it, as for a background sub-agent's end,
@@ -2974,6 +3004,7 @@ export class ChatService {
     // Web pages as a browser shows them, in the desktop app's Browser pane (not a co-op session's: the pane is the host's).
     const preview = session.mode === 'code' && workspace && !shared && this.apps.get(session.id) === 'desktop' ? [createPreviewTool(workspace)] : [];
     const panes = session.mode === 'code' && workspace && !shared && !terminal && this.deps.panes?.offered(session.id) ? [createPanesTool({ ask: this.deps.panes.ask, blobs: this.deps.blobs })] : [];
+    if (panes.length) code = code.map((t) => (t.name === 'Bash' ? withTerminal(t, this.deps.panes!.run) : t));
     // Background sub-agents (and commands, where they run) can be stopped in every top-level conversation that has them.
     const stopTasks = [this.taskStop];
     // Folders on this computer or an SSH host only: a codespace is one repository, a lent folder belongs to its computer.

@@ -368,6 +368,19 @@ type PtyResizeParams struct {
 	Rows  int    `json:"rows"`
 }
 
+type PtyStatusParams struct {
+	PtyID string `json:"ptyId"`
+}
+
+// PtyStatusResult says what a terminal is doing. Known is false where the system can't tell.
+type PtyStatusResult struct {
+	Known bool `json:"known"`
+	// Busy: a program runs in the foreground, rather than the shell waiting at its prompt.
+	Busy bool `json:"busy"`
+	// Secret: what runs reads a line without showing it, as a password prompt does.
+	Secret bool `json:"secret"`
+}
+
 type PtyCloseParams struct {
 	PtyID string `json:"ptyId"`
 }

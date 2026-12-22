@@ -302,7 +302,11 @@ The assistant opens pages here too, with its **Preview** tool, when you write fr
 
 ### What the assistant sees in the panes
 
-While the session is open in a window, the assistant can look at what you have open beside it with its **Panes** tool. Say "read the terminal" or "what does this page say?" and it reads your terminal's last lines, or the page in the Browser pane (its text, or in the desktop app a picture of it), without taking control of your screen. It can also open a new terminal for you, for a command only you can run. It never types into your terminals.
+While the session is open in a window, the assistant can look at what you have open beside it with its **Panes** tool. Say "read the terminal" or "what does this page say?" and it reads your terminal's last lines, or the page in the Browser pane (its text, or in the desktop app a picture of it), without taking control of your screen.
+
+It can also run a command in a terminal you see, instead of in its own shell. It does that for what needs you: `sudo`, a passphrase, a sign-in, a program that asks questions. The same [permissions](/permissions/) apply as to any other command. When the command asks for a password, the assistant leaves the prompt open, links you to that terminal and stops. You type the password there; terminals don't show it, so the assistant doesn't see it either. It never types into a program that is running.
+
+The assistant is told when such a command ends, or when it prints something and goes quiet, and carries on by itself. The same goes for a command you start with the Play button on a code block. What you type into your terminals yourself isn't reported to it, but it can read what they show when it needs to.
 
 When a reply points at a terminal or a page, it links to it with a small icon: click the link and that tab comes to the front. A link to a terminal you closed says so. People you share the session with in co-op don't lend their panes, and the assistant can't look at yours while the session is shared.
 

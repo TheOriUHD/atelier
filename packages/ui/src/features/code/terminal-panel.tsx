@@ -80,12 +80,15 @@ const SETTLE_MS = 1500;
 export default function TerminalPanel({
   workspaceId,
   dir,
+  pane,
   label = 'Terminal',
   ref,
 }: {
   workspaceId: string;
   /** The folder the shell starts in, relative to the workspace root; the root when absent. */
   dir?: string;
+  /** The session it shows beside and its tab's key, so the assistant can run commands here and hears how the person's went. */
+  pane?: { sessionId: string; key: string };
   label?: string;
   ref?: Ref<TerminalHandle>;
 }) {
@@ -99,8 +102,12 @@ export default function TerminalPanel({
 
   // Where typed input goes: the shell, or this queue until a shell is open (the handle is there before the effect runs).
   const waiting = useRef<string[]>([]);
-  const send = useRef<(data: string) => void>((data) => void waiting.current.push(data));
-  useImperativeHandle(ref, () => ({ clear: () => terminal.current?.clear(), focus: () => terminal.current?.focus(), run: (command) => send.current(keystrokes(command)), read: (lines) => (terminal.current ? terminalText(terminal.current, lines) : '') }), []);
+  const send = useRef<(command: string) => void>((command) => void waiting.current.push(command));
+  const about = useRef({ label, sessionId: pane?.sessionId, key: pane?.key });
+  useEffect(() => {
+    about.current = { label, sessionId: pane?.sessionId, key: pane?.key };
+  });
+  useImperativeHandle(ref, () => ({ clear: () => terminal.current?.clear(), focus: () => terminal.current?.focus(), run: (command) => send.current(command), read: (lines) => (terminal.current ? terminalText(terminal.current, lines) : '') }), []);
 
   useEffect(() => {
     const fontFamily = getComputedStyle(document.documentElement).getPropertyValue('--at-font-code').trim();
@@ -133,9 +140,14 @@ export default function TerminalPanel({
     let id: string | null = null;
     let opened = false;
     let closed = false;
-    send.current = (data) => {
-      if (id) void rpc().call('terminals.write', { terminalId: id, data }).catch(() => {});
-      else waiting.current.push(data);
+    const run = async (terminalId: string, command: string) => {
+      // First, so the assistant hears of all it prints; a server older than this doesn't tell it.
+      if (about.current.sessionId) await rpc().call('terminals.watch', { terminalId, command, title: about.current.label }).catch(() => {});
+      await rpc().call('terminals.write', { terminalId, data: keystrokes(command) }).catch(() => {});
+    };
+    send.current = (command) => {
+      if (id) void run(id, command);
+      else waiting.current.push(command);
     };
     /** Characters shown so far: where catching up after a reconnect starts. */
     let received = 0;
@@ -186,13 +198,16 @@ export default function TerminalPanel({
     observer.observe(host.current!);
 
     rpc()
-      .call('terminals.open', { workspaceId, cols: term.cols, rows: term.rows, ...(dir ? { dir } : {}) })
+      .call('terminals.open', { workspaceId, cols: term.cols, rows: term.rows, ...(dir ? { dir } : {}), ...(about.current.sessionId && about.current.key ? { pane: { sessionId: about.current.sessionId, key: about.current.key } } : {}) })
       .then(({ terminalId }) => {
         if (closed) return void rpc().call('terminals.close', { terminalId }).catch(() => {});
         id = terminalId;
         opened = true;
         for (const e of early.splice(0)) if (e.terminalId === id) show(e.data);
-        for (const data of waiting.current.splice(0)) void rpc().call('terminals.write', { terminalId, data }).catch(() => {});
+        const commands = waiting.current.splice(0);
+        void (async () => {
+          for (const command of commands) await run(terminalId, command);
+        })();
       })
       .catch((e: unknown) => setEnded(describeError(e).message));
 

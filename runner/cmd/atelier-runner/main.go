@@ -167,6 +167,7 @@ func register(srv *rpc.Server, scope *fsops.Scope, shells *shell.Manager, ptys *
 		"pty.open":   rpc.Method(ptys.Open),
 		"pty.write":  rpc.Method(ptys.Write),
 		"pty.resize": rpc.Method(ptys.Resize),
+		"pty.status": rpc.Method(ptys.Status),
 		"pty.close":  rpc.Method(ptys.Close),
 	}
 	for name, h := range m {

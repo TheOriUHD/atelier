@@ -30,7 +30,7 @@ import { ReadAloudButton } from './read-aloud.tsx';
 import { modelSubtitle, useModelGroups } from './models.ts';
 import { MessageTime } from './message-time.tsx';
 import { ReplyStatsButton } from './reply-stats.tsx';
-import { AgentNotice, MessageNotice, MovedNotice, StreamingInputs, noticeRow } from '../code/tool-cards.tsx';
+import { AgentNotice, MessageNotice, MovedNotice, StreamingInputs, TerminalNotice, noticeRow } from '../code/tool-cards.tsx';
 import { noticePhrases } from '../code/activity-summary.ts';
 import { AuthorLabel, Outbox, PendingSends, type OutboxActions } from './outbox.tsx';
 import type { Reaction } from '../coop/coop-reactions.tsx';
@@ -318,6 +318,7 @@ const UserMessage = memo(function UserMessage({
   // Only hidden context: a background sub-agent's end as one row, a few quiet lines of Atelier's own, otherwise nothing.
   if (message.parts.every((p) => p.type === 'context')) {
     if (notice?.kind === 'agent') return <AgentNotice notice={notice} />;
+    if (notice?.kind === 'terminal') return <TerminalNotice notice={notice} />;
     if (notice?.kind === 'message') return <MessageNotice notice={notice} />;
     if (notice?.kind === 'moved') return <MovedNotice notice={notice} />;
     if (notice?.kind === 'nudge') return null;

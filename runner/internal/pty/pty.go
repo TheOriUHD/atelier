@@ -154,6 +154,15 @@ func (m *Manager) Resize(_ context.Context, p rpc.PtyResizeParams) (any, error) 
 	return nil, t.pty.Resize(p.Cols, p.Rows)
 }
 
+// Status says whether a program runs in the terminal's foreground, and whether it reads a password.
+func (m *Manager) Status(_ context.Context, p rpc.PtyStatusParams) (rpc.PtyStatusResult, error) {
+	t, err := m.get(p.PtyID)
+	if err != nil {
+		return rpc.PtyStatusResult{}, err
+	}
+	return status(t.pty, t.cmd), nil
+}
+
 // Close hangs up the terminal and kills what is left of its session after a grace period.
 // pty.exit follows once the shell is gone.
 func (m *Manager) Close(_ context.Context, p rpc.PtyCloseParams) (any, error) {

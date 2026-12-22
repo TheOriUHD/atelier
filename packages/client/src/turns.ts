@@ -16,17 +16,17 @@ export type Turn =
   | { kind: 'compaction'; message: Message };
 
 /**
- * A note that another agent's word reached the model (a message from a sub-agent, the parent or another session; a
+ * A note that another agent's word, or a terminal's news, reached the model (a message from a sub-agent, the parent or another session; a
  * background sub-agent that ended): part of the assistant's work, not something the person said. Its context part.
  */
 export function agentNote(
   m: Message,
-): (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | null {
+): (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' | 'terminal' }> }) | null {
   if (m.role !== 'user' || !m.parts.length || !m.parts.every((p) => p.type === 'context')) return null;
   const part = m.parts.find(
-    (p): p is ContextPart => p.type === 'context' && (p.notice?.kind === 'message' || p.notice?.kind === 'agent'),
+    (p): p is ContextPart => p.type === 'context' && (p.notice?.kind === 'message' || p.notice?.kind === 'agent' || p.notice?.kind === 'terminal'),
   );
-  return (part as (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' }> }) | undefined) ?? null;
+  return (part as (ContextPart & { notice: Extract<Notice, { kind: 'message' | 'agent' | 'terminal' }> }) | undefined) ?? null;
 }
 
 /** A note the person doesn't see that sent the model on within the same reply (`nudge`): the reply reads as one. */
@@ -80,7 +80,7 @@ export type ActivityStep = PartRef<ThinkingPart> | PartRef<ToolCallPart> | (Part
 export type ActivityStepView =
   | { kind: 'thinking'; key: string; text: string; active: boolean }
   /** A message from another agent, a background sub-agent that ended, or a check that sent the model back to work. */
-  | { kind: 'notice'; key: string; notice: Extract<Notice, { kind: 'message' | 'agent' | 'continued' }>; report?: string }
+  | { kind: 'notice'; key: string; notice: Extract<Notice, { kind: 'message' | 'agent' | 'terminal' | 'continued' }>; report?: string }
   | {
       kind: 'tool';
       key: string;
@@ -111,7 +111,7 @@ export function stepView(ref: ActivityStep, results: Map<string, ToolResultPart>
     return { kind: 'thinking', key: ref.key, text: ref.part.text, active: isStreaming(ref, run.streamingMessageId) };
   if (ref.part.type === 'context') {
     const report = 'report' in ref ? ref.report : undefined;
-    return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' | 'continued' }>, ...(report ? { report } : {}) };
+    return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' | 'terminal' | 'continued' }>, ...(report ? { report } : {}) };
   }
   const result = results.get(ref.part.id);
   return {

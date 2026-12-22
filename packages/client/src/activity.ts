@@ -35,6 +35,7 @@ export function activityLabel(steps: readonly ActivityStepView[], root: string |
   if (step.kind === 'thinking') return 'Thinking';
   if (step.kind === 'notice') {
     if (step.notice.kind === 'continued') return 'Not finished yet, carrying on';
+    if (step.notice.kind === 'terminal') return 'Reading the terminal';
     return step.notice.kind === 'agent' ? 'A background agent finished' : `Reading a message from ${MESSAGE_FROM[step.notice.from.relation]}`;
   }
   const args = input(step);
@@ -128,6 +129,8 @@ export function noticePhrases(steps: readonly ActivityStepView[]): string[] {
   }
   const ended = notices.filter((n) => n.notice.kind === 'agent').length;
   if (ended) phrases.push(ended === 1 ? 'a background agent finished' : `${ended} background agents finished`);
+  const terminal = notices.filter((n) => n.notice.kind === 'terminal').length;
+  if (terminal) phrases.push('heard from the terminal');
   const checked = notices.filter((n) => n.notice.kind === 'continued').length;
   if (checked) phrases.push(checked === 1 ? 'carried on after a check' : `carried on after ${checked} checks`);
   return phrases;

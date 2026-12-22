@@ -12,13 +12,13 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { AudioLines, Bot, ChevronRight, Compass, Film, FolderInput, ListChecks, Maximize2, MessageSquare, RotateCw } from 'lucide-react';
+import { AudioLines, Bot, ChevronRight, Compass, Film, FolderInput, ListChecks, Maximize2, MessageSquare, RotateCw, SquareTerminal } from 'lucide-react';
 import { PLAN_MODE_OFF, type BackgroundTask, type Notice, type Todo, type ToolResultPart } from '@atelier/protocol';
 import { Badge, DiffStat, Icon, IconButton, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { queuedLabel, useLiveSession, type LiveSessionState } from '../../lib/live-session.ts';
 import { blobUrl } from '../../lib/platform.ts';
 import { useWorkspaces } from '../../lib/queries.ts';
-import { Markdown, OpenFilePath } from '../chat/markdown.tsx';
+import { Markdown, OpenFilePath, PaneLinks } from '../chat/markdown.tsx';
 import {
   Chevron,
   MessageError,
@@ -201,6 +201,7 @@ export function runSummary(steps: readonly ActivityStepView[], root: string | nu
 /** A message from another agent, or a background agent that ended, as its row in the transcript. */
 export function noticeRow(step: Extract<ActivityStepView, { kind: 'notice' }>): ReactNode {
   if (step.notice.kind === 'continued') return <ContinuedNotice notice={step.notice} report={step.report} />;
+  if (step.notice.kind === 'terminal') return <TerminalNotice notice={step.notice} />;
   return step.notice.kind === 'agent' ? <AgentNotice notice={step.notice} /> : <MessageNotice notice={step.notice} />;
 }
 
@@ -1052,6 +1053,30 @@ export function AgentNotice({ notice }: { notice: Extract<Notice, { kind: 'agent
           className="shrink-0 rounded-xs text-interactive-text outline-none focus-ring hover:underline"
         >
           View transcript
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Where news of a command in a terminal beside the session reached the model: "Terminal finished · npm test", the terminal a click away. */
+export function TerminalNotice({ notice }: { notice: Extract<Notice, { kind: 'terminal' }> }) {
+  const panes = useContext(PaneLinks);
+  const news = { finished: 'finished', password: 'asks for a password', running: 'is still running', closed: 'was closed' }[notice.state];
+  return (
+    <div {...LINE} className="flex min-h-6 items-center gap-1.5 text-footnote text-fg-muted">
+      <Icon icon={SquareTerminal} className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">
+        {notice.title} {news} · <span className="font-mono text-fg-secondary">{notice.command}</span>
+      </span>
+      {panes && notice.state !== 'closed' && (
+        <button
+          type="button"
+          aria-label={`Show terminal: ${notice.title}`}
+          onClick={() => panes.open(notice.pane)}
+          className="shrink-0 rounded-xs text-interactive-text outline-none focus-ring hover:underline"
+        >
+          Show
         </button>
       )}
     </div>

@@ -346,7 +346,7 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
     case 'SaveAudio':
       return { verb: result === null ? 'Save' : 'Saved', target: displayPath(str(input.file_path), root) };
     case 'Bash':
-      return { verb: 'Ran', target: str(input.description) || str(input.command) };
+      return { verb: 'Ran', target: str(input.description) || str(input.command), ...(str(input.terminal) ? { meta: 'in a terminal' } : {}) };
     // A file shown as an artifact (Code, Cowork), or one the model writes itself (Chat).
     case 'artifact':
       return str(input.file_path)

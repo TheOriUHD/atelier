@@ -165,6 +165,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return getTransport().onReconnect(register);
   }, [screen.name, locked]);
 
+  // This app shows panes beside a session: its assistant gets to use them from the first message.
+  useEffect(() => {
+    if (screen.name !== 'app') return;
+    // A server older than this doesn't know the call.
+    const able = () => void rpc().call('panes.able', {}).catch(() => {});
+    able();
+    return getTransport().onReconnect(able);
+  }, [screen.name]);
+
   // Events the backend sent while the connection was down are lost (a device coming back online while the server
   // restarted left its folders marked Offline): everything shown is read again.
   useEffect(() => {

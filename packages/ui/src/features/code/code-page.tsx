@@ -420,7 +420,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
     switch (frame.pane) {
       case 'terminal':
         return (
-          <TerminalPane frame={frame} workspace={workspace} commands={terminalCommands} folders={terminalFolders} open={paneTabs} />
+          <TerminalPane frame={frame} workspace={workspace} commands={terminalCommands} folders={terminalFolders} open={paneTabs} {...(coop.shared ? {} : { sessionId })} />
         );
       case 'diff':
         // A guest reads the session's own changes through the host (any workspace id does on a guest's own computer).

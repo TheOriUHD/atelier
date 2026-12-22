@@ -81,12 +81,15 @@ export function TerminalPane({
   commands,
   folders,
   open,
+  sessionId,
 }: {
   frame: PaneFrameState;
   workspace: WorkspaceSummary | undefined;
   commands?: TerminalCommands;
   folders?: TerminalFolders;
   open?: OpenPaneTabs;
+  /** The session it shows beside; absent where its assistant has no part in it. */
+  sessionId?: string;
 }) {
   // Opened for a folder: its terminal is the first, rather than one in the root beside it.
   const [seed] = useState(() => [...(folders?.peek() ?? [])]);
@@ -215,7 +218,7 @@ export function TerminalPane({
         <PaneMessage>{workspace ? 'This folder’s computer is offline.' : 'This session has no folder.'}</PaneMessage>
       ) : (
         <>
-          {tabs.map(({ id: tab, dir }) => (
+          {tabs.map(({ id: tab, dir, key }) => (
             <div
               key={tab}
               // Hidden terminals keep running (and keep their size) behind the shown one.
@@ -225,6 +228,7 @@ export function TerminalPane({
                 <TerminalPanel
                   workspaceId={usable.id}
                   dir={dir}
+                  {...(sessionId ? { pane: { sessionId, key } } : {})}
                   label={name(tab)}
                   ref={(handle) => {
                     if (handle) {

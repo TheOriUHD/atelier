@@ -51,6 +51,7 @@ const METHODS: RunnerMethod[] = [
   'pty.open',
   'pty.write',
   'pty.resize',
+  'pty.status',
   'pty.close',
 ];
 

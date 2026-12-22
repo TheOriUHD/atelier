@@ -754,12 +754,17 @@ export const contract = {
       input: z.object({ workspaceId: z.string(), title: z.string().min(1).max(256), body: z.string().max(60_000), base: z.string().max(250).optional() }),
       output: z.object({ url: z.string() }),
     },
-    /** `dir`: the folder the shell starts in, relative to the workspace root (Files › Open in terminal); the root when absent. */
+    /**
+     * `dir`: the folder the shell starts in, relative to the workspace root (Files › Open in terminal); the root when
+     * absent. `pane`: the session beside which it shows, and the tab's key (panes.ts), so the assistant can work in it.
+     */
     'terminals.open': {
-      input: z.object({ workspaceId: z.string(), cols: TerminalSize, rows: TerminalSize, dir: z.string().min(1).max(4096).optional() }),
+      input: z.object({ workspaceId: z.string(), cols: TerminalSize, rows: TerminalSize, dir: z.string().min(1).max(4096).optional(), pane: z.object({ sessionId: z.string(), key: z.string().min(1).max(40) }).optional() }),
       output: z.object({ terminalId: z.string() }),
     },
     'terminals.write': { input: z.object({ terminalId: z.string(), data: z.string().max(65_536) }), output: Ok },
+    /** The person ran `command` here with a code block's Play button: the session's assistant hears how it went. Sent just before the command is. */
+    'terminals.watch': { input: z.object({ terminalId: z.string(), command: z.string().max(65_536), title: z.string().max(300) }), output: Ok },
     'terminals.resize': { input: z.object({ terminalId: z.string(), cols: TerminalSize, rows: TerminalSize }), output: Ok },
     'terminals.close': { input: z.object({ terminalId: z.string() }), output: Ok },
     /**
@@ -770,6 +775,8 @@ export const contract = {
       input: z.object({ terminalId: z.string(), since: z.number().int().nonnegative() }),
       output: z.object({ data: z.string(), truncated: z.boolean() }),
     },
+    /** This app can show panes and answer `panes.ask`: sessions written to from it get the Panes tool from their first message. */
+    'panes.able': { input: z.object({}), output: Ok },
     /** This window shows the session with its panes (`ready`), and answers `panes.ask` for it, or no longer does. */
     'panes.ready': { input: z.object({ sessionId: z.string(), ready: z.boolean() }), output: Ok },
     'panes.answer': { input: z.object({ askId: z.string(), answer: PaneAnswer }), output: Ok },

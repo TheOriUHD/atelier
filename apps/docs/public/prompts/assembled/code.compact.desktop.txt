@@ -82,7 +82,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 18, 12818 characters of JSON
+# Tools: 18, 13149 characters of JSON
 
 [
   {
@@ -258,7 +258,7 @@ Recent commit subjects:
   },
   {
     "name": "Bash",
-    "description": "Runs a command in the shell and returns what it printed.\n- The current folder persists between calls and relative paths follow it: prefer `(cd dir && cmd)` to a bare `cd`.\n- Use `run_in_background` for servers.\n- Don't use it to read or edit files, or to search the whole disk (`find /`).\n- Commit only when asked. Never force-push or throw away uncommitted changes unless asked.",
+    "description": "Runs a command in the shell and returns what it printed.\n- The current folder persists between calls and relative paths follow it: prefer `(cd dir && cmd)` to a bare `cd`.\n- Use `run_in_background` for servers.\n- Don't use it to read or edit files, or to search the whole disk (`find /`).\n- Commit only when asked. Never force-push or throw away uncommitted changes unless asked.\n- For a command that needs the person (sudo, a sign-in), or that they want to watch, set `terminal` to a short title: it runs in a terminal they see.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -278,6 +278,10 @@ Recent commit subjects:
         "description": {
           "type": "string",
           "description": "What the command achieves, in 5 to 10 words in the active voice, shown to the person (\"Run the unit tests\"). Don't repeat the command."
+        },
+        "terminal": {
+          "type": "string",
+          "description": "Run it in a terminal the person sees: a short title opens a new one, a name such as terminal/k3f9 uses that one. One line, no timeout."
         }
       },
       "required": [

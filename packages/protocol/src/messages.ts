@@ -131,6 +131,17 @@ export const Notice = z.discriminatedUnion('kind', [
     }),
     text: z.string(),
   }),
+  /**
+   * A command in a terminal beside the session (the assistant's, or the person's from a code block's Play button) ended,
+   * waits for a password, or said something and went quiet. `pane`: the tab, as links name it (`terminal/k3f9`).
+   */
+  z.object({
+    kind: z.literal('terminal'),
+    pane: z.string(),
+    title: z.string(),
+    command: z.string(),
+    state: z.enum(['finished', 'password', 'running', 'closed']),
+  }),
 ]);
 export type Notice = z.infer<typeof Notice>;
 

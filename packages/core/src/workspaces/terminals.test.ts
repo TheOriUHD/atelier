@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DETACHED_TTL_MS, KEPT_OUTPUT_CHARS, TerminalManager } from './terminals.ts';
+import { DETACHED_TTL_MS, KEPT_OUTPUT_CHARS, TerminalManager, type CommandNews } from './terminals.ts';
 import type { Workspace } from './workspace.ts';
 
 /** A workspace whose runner has PTYs that print what the test says, and remembers which were closed. */
 function fakeWorkspace() {
   const listeners = new Map<string, Set<(n: { ptyId: string; b64?: string; code?: number }) => void>>();
   const closed: string[] = [];
+  /** What the shell is doing; null as an older runner, without the method. */
+  const doing: { status: { known: boolean; busy: boolean; secret: boolean } | null } = { status: { known: true, busy: false, secret: false } };
   let next = 1;
   const runner = {
     call: vi.fn(async (method: string, params: { ptyId?: string }) => {
       if (method === 'pty.open') return { ptyId: `pty-${next++}`, shell: 'bash', pid: 1 };
+      if (method === 'pty.status') {
+        if (!doing.status) throw new Error('method not found');
+        return doing.status;
+      }
       if (method === 'pty.close') closed.push(params.ptyId!);
       return null;
     }),
@@ -24,6 +30,7 @@ function fakeWorkspace() {
   return {
     ws: { root: '/w', runner } as unknown as Workspace,
     closed,
+    doing,
     print: (ptyId: string, text: string) => emit('pty.data', { ptyId, b64: Buffer.from(text).toString('base64') }),
     exit: (ptyId: string, code: number) => emit('pty.exit', { ptyId, code }),
   };
@@ -110,5 +117,86 @@ describe('TerminalManager', () => {
     await terminals.open(a, 'ada', ws, { cols: 100, rows: 30 }, 'src/lib');
     expect(ws.runner.call).toHaveBeenCalledWith('pty.open', { cwd: '/w', cols: 80, rows: 24 });
     expect(ws.runner.call).toHaveBeenCalledWith('pty.open', { cwd: 'src/lib', cols: 100, rows: 30 });
+  });
+});
+
+describe('commands in a terminal beside a session', () => {
+  const PLACE = { sessionId: 's1', key: 'k3f9' };
+  const busy = { known: true, busy: true, secret: false };
+  const idle = { known: true, busy: false, secret: false };
+  const password = { known: true, busy: true, secret: true };
+  const setup = async () => {
+    const news: CommandNews[] = [];
+    const fake = fakeWorkspace();
+    const terminals = new TerminalManager<Conn>({ data: vi.fn(), exit: vi.fn(), news: (n) => void news.push(n) });
+    const id = await terminals.open(a, 'ada', fake.ws, { cols: 80, rows: 24 }, undefined, PLACE);
+    fake.print('pty-1', '$ ');
+    return { ...fake, terminals, id, news };
+  };
+  const typed = (ws: Workspace) => vi.mocked(ws.runner.call).mock.calls.filter(([m]) => m === 'pty.write').map(([, p]) => (p as { data: string }).data);
+
+  it('stops at a password prompt, and tells when the command ends after the person typed it', async () => {
+    const { ws, terminals, id, doing, print, news } = await setup();
+    expect(terminals.at(PLACE)).toBe(id);
+    const first = terminals.run(id, 'sudo true', 'Deck', true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(typed(ws)).toEqual(['sudo true\r']);
+    doing.status = password;
+    print('pty-1', 'sudo true\r\nPassword:');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await first).toMatchObject({ ...PLACE, state: 'password', output: 'sudo true\r\nPassword:', by: 'assistant' });
+    // Mistyped: it asks again, which the person sees for themselves.
+    print('pty-1', '\r\nSorry, try again.\r\nPassword:');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(news).toEqual([]);
+    doing.status = idle;
+    print('pty-1', '\r\ndone\r\n$ ');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(news).toHaveLength(1);
+    expect(news[0]).toMatchObject({ state: 'finished', command: 'sudo true' });
+    // What the person does there afterwards is theirs.
+    print('pty-1', 'ls\r\n$ ');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(news).toHaveLength(1);
+  });
+
+  it('never types into a running program or a password prompt, nor where it can’t tell in a terminal that isn’t new', async () => {
+    const { ws, terminals, id, doing } = await setup();
+    doing.status = busy;
+    await expect(terminals.run(id, 'ls', 'T', false)).rejects.toThrow('still running');
+    doing.status = { known: true, busy: false, secret: true };
+    await expect(terminals.run(id, 'ls', 'T', false)).rejects.toThrow('still running');
+    doing.status = null;
+    await expect(terminals.run(id, 'ls', 'T', false)).rejects.toThrow('can’t be told');
+    expect(typed(ws)).toEqual([]);
+  });
+
+  it('tells of a server that is up, but not of every line it logs', async () => {
+    const { terminals, id, doing, print, news } = await setup();
+    await vi.advanceTimersByTimeAsync(5000);
+    terminals.watch(a, id, 'npm run dev', 'Terminal');
+    doing.status = busy;
+    for (let i = 0; i < 6; i++) {
+      print('pty-1', `line ${i}\r\n`);
+      await vi.advanceTimersByTimeAsync(6000);
+    }
+    expect(news.map((n) => n.state)).toEqual(['running']);
+    expect(() => terminals.watch(b, id, 'x', 'T')).toThrow('closed');
+    await terminals.close(a, id);
+    expect(news.map((n) => n.state)).toEqual(['running', 'closed']);
+  });
+
+  it('doesn’t take a shell that is still starting for a command that ended', async () => {
+    const { terminals, id, doing, print, news } = await setup();
+    terminals.watch(a, id, 'make', 'Terminal');
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(news).toEqual([]);
+    doing.status = busy;
+    print('pty-1', 'make\r\n');
+    await vi.advanceTimersByTimeAsync(3000);
+    doing.status = idle;
+    print('pty-1', 'built\r\n$ ');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(news.map((n) => n.state)).toEqual(['finished']);
   });
 });

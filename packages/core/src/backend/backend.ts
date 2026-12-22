@@ -99,7 +99,8 @@ import { codeContext } from '../workspaces/code-context.ts';
 import { projectHooks, projectRules, rememberProjectRule, type ProjectSettings } from '../workspaces/project-rules.ts';
 import { isTrusted, onThisMachine, type Workspace } from '../workspaces/workspace.ts';
 import { WorkspaceError, WorkspaceManager } from '../workspaces/workspace-manager.ts';
-import { TerminalManager } from '../workspaces/terminals.ts';
+import { TerminalManager, type CommandNews } from '../workspaces/terminals.ts';
+import { sinceCommand, type TerminalOutcome } from '../tools/panes.ts';
 import { sandboxShell } from '../workspaces/sandbox.ts';
 import { SshError, sshConfigHosts } from '../workspaces/ssh.ts';
 import { SshAccess, sshSecretId } from '../workspaces/ssh-access.ts';
@@ -291,6 +292,17 @@ export interface Backend {
   dispose(options?: { exiting?: boolean }): Promise<void>;
 }
 
+/** A terminal's lines the assistant is told with news of a command. */
+const NEWS_LINES = 60;
+/** What a shell sent, without its colours and cursor moves; a line written over keeps what came last. */
+const plainOutput = (raw: string): string =>
+  raw
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-Z\\-_=>])/g, '')
+    .split(/\r*\n/)
+    .map((line) => line.split('\r').findLast((l) => l.trim()) ?? '')
+    .join('\n');
+
 /** How long a window has to say what its panes show. */
 const PANE_ASK_MS = 12_000;
 
@@ -306,6 +318,8 @@ interface Connection {
   origin: string | undefined;
   /** Set by `app.launch`: which install of a phone app this is and which start of it (see `phoneHeld`). */
   launch?: { key: string; id: string };
+  /** Set by `panes.able`: this app shows panes and answers for them. */
+  panes?: boolean;
 }
 
 /** What co-op refuses a person, said to them as it is (agent/coop-turns.ts answerWithProblem, chat-service.ts). */
@@ -460,8 +474,9 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     return c.direct ? name : `Browser on ${name}`;
   };
   /** A message or action from a window: which app it came from, and on a server which of the person's computers. */
-  const heard = (sessionId: string, from: Pick<Connection, 'client' | 'auth' | 'deviceId'>) => {
+  const heard = (sessionId: string, from: Pick<Connection, 'client' | 'auth' | 'deviceId' | 'panes'>) => {
     chat.heardFrom(sessionId, from.client.clientKind);
+    if (from.panes) panesSeen.add(sessionId);
     // A desktop app's windows reach a server over /api/ws like the web app: its sign-in says it is a desktop's, and the
     // device it registered (`devices.register`) which computer; the extension says both when it connects.
     const kind = from.auth?.clientKind ?? from.client.clientKind;
@@ -504,7 +519,42 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const terminals = new TerminalManager<Connection>({
     data: (owner, terminalId, data) => owner.rpc.emit('terminals.data', { terminalId, data }),
     exit: (owner, terminalId, code) => owner.rpc.emit('terminals.exit', { terminalId, code }),
+    news: (news) =>
+      void (async () => {
+        const text = await terminalText(news);
+        chat.noteTerminal(news.sessionId, { pane: `terminal/${news.key}`, title: news.title, command: news.command, by: news.by, state: news.state, text });
+      })().catch(() => undefined),
   });
+  /** A terminal's last lines as its window draws them; without one, what the shell sent, roughly as text. */
+  const terminalText = async (news: CommandNews): Promise<string> => {
+    const shown = news.state !== 'closed' && paneWindows.has(news.sessionId) ? await askPanes(news.sessionId, { op: 'read', pane: `terminal/${news.key}`, lines: NEWS_LINES }) : null;
+    return sinceCommand(shown?.ok ? (shown.text ?? '') : plainOutput(news.output).split('\n').slice(-NEWS_LINES).join('\n'), news.command);
+  };
+  /** Bash with `terminal` (tools/panes.ts): in the tab named, or a new one with that title. */
+  const runInPane = async (sessionId: string, command: string, terminal: string): Promise<TerminalOutcome> => {
+    const named = /^terminal\/(\w+)$/.exec(terminal)?.[1];
+    let title = terminal.slice(0, 60);
+    let key = named;
+    if (named) {
+      const open = await askPanes(sessionId, { op: 'list' });
+      title = (open.ok && open.panes?.find((p) => p.pane === terminal)?.title) || 'Terminal';
+    } else {
+      const opened = await askPanes(sessionId, { op: 'terminal', title });
+      if (!opened.ok) throw new Error(opened.error);
+      key = opened.panes?.[0]?.pane.split('/')[1];
+    }
+    if (!key) throw new Error('No terminal opened.');
+    let id = terminals.at({ sessionId, key });
+    // The tab is there before its shell.
+    for (let i = 0; !named && !id && i < 50; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      id = terminals.at({ sessionId, key });
+    }
+    if (!id) throw new Error(named ? `${terminal} is closed. Give a short title instead to open a new terminal.` : 'The terminal opened, but its shell didn’t start.');
+    if (!named && !(await terminals.prompt(id))) throw new Error('The terminal opened, but its shell didn’t get to a prompt, so nothing was typed there.');
+    const news = await terminals.run(id, command, title, !named);
+    return { pane: `terminal/${key}`, title, state: news.state, text: await terminalText(news) };
+  };
   const prefs = new PrefsRepo(db);
   // Questions an SSH connection puts to the person (a new host's key, a password): shown in their windows, answered by id.
   const sshWaiting = new Map<string, { userId: string; resolve(answer: SshAnswer): void; reject(error: Error): void }>();
@@ -545,9 +595,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const paneWindows = new Map<string, Connection>();
   const panesSeen = new Set<string>();
   const paneAsks = new Map<string, { connection: Connection; resolve(answer: PaneAnswer): void }>();
-  const askPanes = (sessionId: string, ask: PaneAsk): Promise<PaneAnswer> => {
+  const askPanes = async (sessionId: string, ask: PaneAsk): Promise<PaneAnswer> => {
+    // A session's first message is answered while its window still opens.
+    for (let i = 0; i < 20 && !paneWindows.has(sessionId); i++) await new Promise((r) => setTimeout(r, 250));
     const connection = paneWindows.get(sessionId);
-    if (!connection) return Promise.resolve({ ok: false, error: 'No Atelier window shows this conversation right now, so its panes can’t be read. Ask the person to open it.' });
+    if (!connection) return { ok: false, error: 'No Atelier window shows this conversation right now, so its panes can’t be read. Ask the person to open it.' };
     const askId = newId();
     return new Promise((resolve) => {
       const timer = setTimeout(() => done({ ok: false, error: 'The Atelier window didn’t answer. It may be asleep or loading: try once more.' }), PANE_ASK_MS);
@@ -1509,7 +1561,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     // Co-op guests' own models run on their computers (coop/peer-model.ts).
     models: withPeerModels(registry, (keyId) => coopHost?.peerOf(keyId) ?? null, (keyId) => coopHost?.peerName(keyId) ?? null),
     promptOverrides: () => promptOverrides,
-    panes: { offered: (sessionId) => panesSeen.has(sessionId), ask: askPanes },
+    panes: { offered: (sessionId) => panesSeen.has(sessionId), ask: askPanes, run: runInPane },
     finishCheck: platform.env.ATELIER_FINISH_CHECK !== 'off',
     // Whether a connection may follow a conversation was settled when it subscribed, and `syncRemoteAccess` ends the
     // subscriptions of those who lose it. A check here would cost a database read for every streamed token.
@@ -3946,9 +3998,14 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'git.push': ({ workspaceId }, ctx) => gitOp(ctx, workspaceId, async (ws) => (await git.push(ws), { ok: true as const })),
     'git.pullRequest': ({ workspaceId, title, body, base }, ctx) =>
       gitOp(ctx, workspaceId, async (ws) => ({ url: await git.createPullRequest(ws, { title, body, ...(base ? { base } : {}) }) })),
-    'terminals.open': async ({ workspaceId, cols, rows, dir }, ctx) => ({
-      terminalId: await terminals.open(ctx.connection(), me(ctx).id, await openWorkspace(ctx, workspaceId), { cols, rows }, dir),
-    }),
+    'terminals.open': async ({ workspaceId, cols, rows, dir, pane }, ctx) => {
+      if (pane) await sessionOrThrow(pane.sessionId, ctx);
+      return { terminalId: await terminals.open(ctx.connection(), me(ctx).id, await openWorkspace(ctx, workspaceId), { cols, rows }, dir, pane) };
+    },
+    'terminals.watch': ({ terminalId, command, title }, ctx) => {
+      terminals.watch(ctx.connection(), terminalId, command, title);
+      return { ok: true as const };
+    },
     'terminals.attach': ({ terminalId, since }, ctx) => {
       try {
         return terminals.attach(ctx.connection(), me(ctx).id, terminalId, since);
@@ -3962,6 +4019,10 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
     'terminals.resize': async ({ terminalId, cols, rows }, ctx) => {
       await terminals.resize(ctx.connection(), terminalId, cols, rows);
+      return { ok: true as const };
+    },
+    'panes.able': (_input, ctx) => {
+      ctx.connection().panes = true;
       return { ok: true as const };
     },
     'panes.ready': async ({ sessionId, ready }, ctx) => {

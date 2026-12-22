@@ -120,3 +120,45 @@ func TestCloseEndsSession(t *testing.T) {
 		t.Error("pty.open outside the workspace accepted")
 	}
 }
+
+func TestStatus(t *testing.T) {
+	m, _, _ := setup(t)
+	ctx := context.Background()
+	res, err := m.Open(ctx, rpc.PtyOpenParams{Shell: "/bin/bash"})
+	if err != nil {
+		t.Skip("no bash here")
+	}
+	until := func(what string, ok func(rpc.PtyStatusResult) bool) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			st, err := m.Status(ctx, rpc.PtyStatusParams{PtyID: res.PtyID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Known && ok(st) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: last status %+v", what, st)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	write := func(s string) {
+		t.Helper()
+		if _, err := m.Write(ctx, rpc.PtyWriteParams{PtyID: res.PtyID, Data: s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle := func(s rpc.PtyStatusResult) bool { return !s.Busy && !s.Secret }
+	until("prompt", idle)
+	write("sleep 1\r")
+	until("running", func(s rpc.PtyStatusResult) bool { return s.Busy && !s.Secret })
+	until("done", idle)
+	// As sudo does: a line read with echo off.
+	write("sh -c 'stty -echo; read x; stty echo'\r")
+	until("password", func(s rpc.PtyStatusResult) bool { return s.Secret })
+	write("hunter2\r")
+	until("after the password", idle)
+}
