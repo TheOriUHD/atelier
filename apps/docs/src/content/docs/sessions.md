@@ -101,7 +101,7 @@ Code rows start with a dot that tells you where to look, and chats show the same
 | **Blue** dot ("Finished") | A turn finished while you were in another session, and you have not opened it since. |
 
 The tab you are not in, **Chat** or **Code**, carries the most urgent dot of its list: yellow first, then blue, then
-grey. There a finished turn counts for a day; in the list its dot stays.
+grey.
 
 Opening the session clears the blue dot. A turn you stopped, or one that ended in an
 error, does not turn it blue. The marks are kept by the backend, so they survive a restart and show on every device.

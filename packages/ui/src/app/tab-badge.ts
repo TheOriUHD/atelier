@@ -5,11 +5,9 @@
 import type { SessionSummary } from '@atelier/protocol';
 import { glyphOf, type Glyph } from './session-rows.tsx';
 
-/** A finished turn nobody opened stays marked in its list for good; on the tab it is news for a day. */
-const NEWS_MS = 24 * 3_600_000;
 const URGENCY: readonly Glyph[] = ['waiting', 'finished', 'running'];
 
-export function tabBadge(sessions: readonly SessionSummary[], now = Date.now()): Glyph | null {
-  const shown = new Set(sessions.map((s) => (s.status === 'idle' && s.finishedUnseen && now - s.updatedAt > NEWS_MS ? null : glyphOf(s))));
+export function tabBadge(sessions: readonly SessionSummary[]): Glyph | null {
+  const shown = new Set(sessions.map((s) => glyphOf(s)));
   return URGENCY.find((g) => shown.has(g)) ?? null;
 }

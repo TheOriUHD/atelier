@@ -157,7 +157,7 @@ describe('Sidebar', () => {
     expect(within(row('Seen already')).queryByRole('img')).toBeNull();
   });
 
-  it('shows the other tab’s most urgent dot on that tab, both ways, and none for old news', async () => {
+  it('shows the other tab’s most urgent dot on that tab, both ways, however old, and none when there is nothing', async () => {
     const lists = { chat: [] as SessionSummary[], work: [] as SessionSummary[], code: [] as SessionSummary[] };
     const use = async (url: string, next: Partial<typeof lists>) => {
       cleanup();
@@ -177,7 +177,8 @@ describe('Sidebar', () => {
     tabs = await use('/code', { work: [done('work')] });
     expect(await tabs.findByRole('radio', { name: 'Chat, Finished' })).toBeTruthy();
     tabs = await use('/', { code: [done('code', { updatedAt: today - 3 * 86_400_000 })] });
-    await screen.findByRole('navigation', { name: 'Sidebar' });
+    expect(await tabs.findByRole('radio', { name: 'Code, Finished' })).toBeTruthy();
+    tabs = await use('/', { code: [session('Read', 'code')] });
     await waitFor(() => expect(callsTo('sessions.list').length).toBeGreaterThanOrEqual(3));
     expect(tabs.getByRole('radio', { name: 'Code' })).toBeTruthy();
   });
