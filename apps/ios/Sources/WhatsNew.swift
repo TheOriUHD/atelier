@@ -130,7 +130,7 @@ private struct WhatsNewOnUpdate: ViewModifier {
             .task(id: store.signedIn) {
                 guard store.signedIn, !WhatsNewState.shared.pending.isEmpty else { return }
                 try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, store.wanted == nil, store.selected == nil else { return }
+                guard !Task.isCancelled, store.wanted == nil, store.selected == nil || Launch.value("--demo") != nil else { return }
                 sheet = Shown(versions: WhatsNewState.shared.pending)
                 WhatsNewState.shared.shown()
             }
