@@ -23,12 +23,13 @@ enum Demo {
         store.userName = "Maya Lindqvist"
         store.address = "https://atelier.example.com"
         store.authStatus = .obj(["user": .obj(["id": "u1", "name": "Maya Lindqvist", "username": "maya", "role": .string(Launch.role)]), "local": .bool(false), "setupRequired": .bool(false)])
-        store.info = .obj(["name": "Atelier", "version": "0.10.1", "surface": "web", "imageGeneration": .bool(true), "videoGeneration": .bool(true), "audioGeneration": .bool(true), "auditLog": .bool(true), "usageLimits": .bool(true), "unifiedChat": .bool(true), "planAuto": .bool(true), "terminalSignIn": .bool(true)])
+        store.info = .obj(["name": "Atelier", "version": "0.11.0", "surface": "web", "imageGeneration": .bool(true), "videoGeneration": .bool(true), "audioGeneration": .bool(true), "auditLog": .bool(true), "usageLimits": .bool(true), "unifiedChat": .bool(true), "planAuto": .bool(true), "terminalSignIn": .bool(true)])
         store.rpc.stub = { method, params in
             let responders: [(String, [String: JSON]) throws -> JSON?] = [ChatExtrasDemo.respond, ChatDemo.respond, PersonalDemo.respond, CustomizeDemo.respond, CodeDemo.respond, AdminModelsDemo.respond, AdminServerDemo.respond]
             for respond in responders { if let result = try respond(method, params) { return result } }
             return nil
         }
+        if Launch.value("--state") == "updating" { store.connected = false; store.noteUpdating(ServerUpdating(version: "0.11.1")) }
         store.models = [
             json(#"{"ref":"anthropic/opus","displayName":"Opus 5.5","providerId":"anthropic","providerName":"Anthropic","effortLevels":["low","medium","high","max"]}"#),
             json(#"{"ref":"anthropic/sonnet","displayName":"Sonnet 5.5","providerId":"anthropic","providerName":"Anthropic","effortLevels":["low","medium","high"]}"#),

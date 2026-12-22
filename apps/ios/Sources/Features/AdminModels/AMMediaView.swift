@@ -167,7 +167,7 @@ struct AMMediaProviderRow: View {
                 Text(provider.name).font(.body.weight(.medium)).foregroundStyle(provider.enabled ? Theme.ink : Theme.inkMuted).lineLimit(2)
                 line
                 if provider.enabled, let error = status?.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).lineLimit(4) }
-                else if provider.enabled, let warning = status?.warnings.first { Text(warning).font(.footnote).foregroundStyle(Color(hex: 0xB77800)).lineLimit(4) }
+                else if provider.enabled, let warning = status?.warnings.first { Text(warning).font(.footnote).foregroundStyle(Theme.warning).lineLimit(4) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -312,7 +312,7 @@ struct AMMediaModelsPage: View {
                         ForEach(shown.filter { $0.providerID == providerID }) { item in
                             NavigationLink { AMMediaModelDetail(store: store, model: model, ref: item.ref) } label: { AMMediaModelRow(item: item, defaults: defaultKinds(item)) }
                                 .swipeActions(edge: .leading) {
-                                    Button { Task { await model.setFlag(item.ref, key: "favorite", on: !item.favorite) } } label: { Label(item.favorite ? "Unfavorite" : "Favorite", systemImage: item.favorite ? "star.slash" : "star") }.tint(Color(hex: 0xB77800))
+                                    Button { Task { await model.setFlag(item.ref, key: "favorite", on: !item.favorite) } } label: { Label(item.favorite ? "Unfavorite" : "Favorite", systemImage: item.favorite ? "star.slash" : "star") }.tint(Theme.warning)
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button { Task { await model.setFlag(item.ref, key: "hidden", on: !item.hidden) } } label: { Label(item.hidden ? "Show" : "Hide", systemImage: item.hidden ? "eye" : "eye.slash") }.tint(Theme.inkMuted)
@@ -342,7 +342,7 @@ struct AMMediaModelRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(item.displayName).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                    if item.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color(hex: 0xB77800)).accessibilityLabel("Favorite") }
+                    if item.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.warning).accessibilityLabel("Favorite") }
                 }
                 if item.displayName != item.modelID { Text(item.modelID).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
                 Text(item.summary).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2)

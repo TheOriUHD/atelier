@@ -56,7 +56,7 @@ struct PersonalModelChoicePage: View {
             ForEach(PersonalModelOption.grouped(options), id: \.provider) { group in
                 Section(group.provider) {
                     ForEach(group.models) { model in
-                        row(model.name, subtitle: model.available ? nil : "Not connected right now", selected: selection == model.ref, offline: !model.available) { choose(model.ref) }
+                        row(model.name, subtitle: model.available ? nil : model.device == nil ? "Its provider can't be reached right now" : "\(model.device ?? "Its computer") isn't connected", selected: selection == model.ref, offline: !model.available) { choose(model.ref) }
                     }
                 }
             }

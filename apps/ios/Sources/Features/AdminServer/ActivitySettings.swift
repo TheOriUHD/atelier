@@ -259,7 +259,7 @@ struct AdminEventRow: View {
     private var tint: Color {
         switch event.tone {
         case .danger: Theme.danger
-        case .warning: Color(hex: 0xB77800)
+        case .warning: Theme.warning
         case .normal: Theme.inkSecondary
         }
     }

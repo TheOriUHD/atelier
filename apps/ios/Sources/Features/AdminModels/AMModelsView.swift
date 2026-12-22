@@ -24,10 +24,12 @@ struct ModelsSettings: View {
                 defaultsSection
                 scopeSection
                 listSections(snapshot)
+                awaySections(snapshot)
             }
         }
         .searchable(text: $filter.search, prompt: "Search models")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
+        .onServerEvent("providers.changed") { _ in Task { await model.resource.reload() } }
         .sheet(isPresented: $adding) { AMAddModelSheet(model: model) }
         .navigationDestination(item: $launched) { ref in
             if ref == "aliases" { AMAliasesPage(model: model) }
@@ -76,7 +78,7 @@ struct ModelsSettings: View {
                         calculating = false
                     }
                 }
-                .disabled(calculating)
+                .disabled(calculating || (model.resource.value.map { snapshot in snapshot.providerOrder.allSatisfy(snapshot.isAway) } ?? false))
             }
         } label: {
             Image(systemName: filter.active ? "line.3.horizontal.decrease.circle.fill" : "ellipsis.circle")
@@ -117,8 +119,8 @@ struct ModelsSettings: View {
     }
 
     @ViewBuilder private func listSections(_ snapshot: AMModelsSnapshot) -> some View {
-        let groups = grouped(snapshot)
-        if groups.allSatisfy({ $0.models.isEmpty }) {
+        let groups = grouped(snapshot).filter { !snapshot.isAway($0.id) }
+        if groups.allSatisfy({ $0.models.isEmpty }), !(groups.isEmpty && !snapshot.providerOrder.isEmpty && snapshot.providerOrder.contains(where: snapshot.isAway)) {
             Section {
                 if snapshot.models.isEmpty { AMNote(text: "Your providers list no models yet. Turn one on in Providers, or add a model by its name from the menu above.") }
                 else { AMNote(text: "No models match. Change the search or the filters.") }
@@ -130,7 +132,7 @@ struct ModelsSettings: View {
                     ForEach(group.models) { item in
                         NavigationLink { AMModelDetail(model: model, ref: item.ref) } label: { AMModelRow(model: item) }
                             .swipeActions(edge: .leading) {
-                                Button { Task { await model.setFlag(item.ref, key: "favorite", on: !item.favorite) } } label: { Label(item.favorite ? "Unfavorite" : "Favorite", systemImage: item.favorite ? "star.slash" : "star") }.tint(Color(hex: 0xB77800))
+                                Button { Task { await model.setFlag(item.ref, key: "favorite", on: !item.favorite) } } label: { Label(item.favorite ? "Unfavorite" : "Favorite", systemImage: item.favorite ? "star.slash" : "star") }.tint(Theme.warning)
                             }
                             .swipeActions(edge: .trailing) {
                                 Button { Task { await model.setFlag(item.ref, key: "hidden", on: !item.hidden) } } label: { Label(item.hidden ? "Show" : "Hide", systemImage: item.hidden ? "eye" : "eye.slash") }.tint(Theme.inkMuted)
@@ -147,6 +149,17 @@ struct ModelsSettings: View {
         }
     }
 
+    /// Providers that can't be reached now: one line each that says why, with their models folded away until someone asks for them.
+    @ViewBuilder private func awaySections(_ snapshot: AMModelsSnapshot) -> some View {
+        let away = grouped(snapshot).filter { snapshot.isAway($0.id) }
+        if !away.isEmpty {
+            Section { ForEach(away, id: \.id) { group in AMAwayProvider(model: model, id: group.id, name: group.name, models: group.models, error: snapshot.status(of: group.id)?.error) } }
+                header: { Text("Unavailable") } footer: {
+                    Text("Atelier can't reach \(away.count == 1 ? "this provider" : "these providers") right now, so nobody is offered \(away.count == 1 ? "its" : "their") models. It keeps trying, and they are back by themselves within seconds of the provider answering again.")
+                }
+        }
+    }
+
     private struct AMModelGroup { let id: String; let name: String; let models: [AMModel]; let all: Int }
 
     private func grouped(_ snapshot: AMModelsSnapshot) -> [AMModelGroup] {
@@ -160,6 +173,33 @@ struct ModelsSettings: View {
     }
 }
 
+private struct AMAwayProvider: View {
+    let model: AMModelsModel
+    let id: String
+    let name: String
+    let models: [AMModel]
+    let error: String?
+    @State private var open = false
+    @State private var checking = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
+                StatusBadge(text: "Unreachable", tone: .warn)
+            }
+            Text(error ?? "It didn't answer the last check.").font(.footnote).foregroundStyle(Theme.inkMuted)
+        }.padding(.vertical, 2).accessibilityElement(children: .combine)
+        ActionRow(title: "Check now", symbol: "arrow.clockwise", busy: checking) {
+            checking = true
+            Task { await model.checkAgain(id, name: name); checking = false }
+        }
+        if !models.isEmpty {
+            ActionRow(title: open ? "Hide models" : models.count == 1 ? "Show its model" : "Show its \(models.count) models", symbol: open ? "chevron.up" : "chevron.down", tint: Theme.inkSecondary) { withAnimation { open.toggle() } }
+            if open { ForEach(models) { item in NavigationLink { AMModelDetail(model: model, ref: item.ref) } label: { AMModelRow(model: item) } } }
+        }
+    }
+}
+
 // MARK: - A row
 
 struct AMModelRow: View {
@@ -169,7 +209,7 @@ struct AMModelRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(model.displayName).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                    if model.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color(hex: 0xB77800)).accessibilityLabel("Favorite") }
+                    if model.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.warning).accessibilityLabel("Favorite") }
                 }
                 if model.displayName != model.modelID { Text(model.modelID).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
                 Text(model.summary).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2)
@@ -196,7 +236,8 @@ struct AMModelChoicePage: View {
     var body: some View {
         let snapshot = model.resource.value
         let current = model.choice(path)
-        let visible = (snapshot?.models ?? []).filter { !$0.hidden }
+        // One whose provider is away is left out, unless it is the one chosen.
+        let visible = (snapshot?.models ?? []).filter { !$0.hidden && (!$0.away || $0.ref == current.ref) }
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         let shown = visible.filter { query.isEmpty || "\($0.displayName) \($0.modelID)".lowercased().contains(query) }
         SettingsPage(title: title) {
@@ -366,6 +407,8 @@ struct AMModelDetail: View {
 
     private var errors: [AMOverrideForm.Field: String] { form.errors() }
     private var dirty: Bool { form != loadedForm }
+    /// A server before 0.10.12 doesn't know a model's own prompt and would refuse it.
+    private var takesPrompt: Bool { !loadedForm.systemPrompt.isEmpty || AdminVersion.compare(model.store.info["version"].stringOrNil ?? "0", "0.10.12") >= 0 }
 
     @ViewBuilder private func content(_ item: AMModel) -> some View {
         Section {
@@ -428,6 +471,13 @@ struct AMModelDetail: View {
             } else {
                 Text("Prompted tool calling describes the tools in the prompt, for models without native support. The compact prompt suits smaller local models.")
             }
+        }
+
+        if takesPrompt {
+            Section {
+                TextField("For example: Answer in British English.", text: $form.systemPrompt, axis: .vertical).lineLimit(4...14).accessibilityLabel("System prompt")
+                AMFieldError(text: errors[.systemPrompt])
+            } header: { Text("System prompt") } footer: { Text("Added after Atelier's own prompt whenever this model is used, in every mode. Only admins can see it.") }
         }
 
         AMButtonRow {

@@ -22,6 +22,8 @@ struct AMModel: Identifiable, Equatable, Sendable {
     let recommended: [String: String]
     let temperature: Double?
     let personal: Bool
+    /// Its provider can't be reached: listed, but nobody is offered it until the provider answers again.
+    let away: Bool
     /// Where the memory budget's calculation of its context stands: "calculated", "too-large", "unsupported", "unknown-size",
     /// "not-applicable" or "pending". Nil when its provider has no budget, or the server is older than the calculation.
     let calculation: String?
@@ -55,6 +57,7 @@ struct AMModel: Identifiable, Equatable, Sendable {
         self.recommended = recommended
         temperature = json["temperature"].doubleOrNil
         personal = json["personal"] != .null
+        away = json["available"].boolOrNil == false
         calculation = json["calculation"]["state"].stringOrNil
         calculationDetail = json["calculation"]["detail"].stringOrNil
         unsizedArchitecture = json["contextUnsized"]["architecture"].stringOrNil
@@ -102,6 +105,18 @@ struct AMModelsSnapshot {
     var providerNames: [String: String]
     /// Providers that are on but list no model, so a model can be added to them by name.
     var providerOrder: [String]
+    var providerTypes: [String: AMProviderType] = [:]
+    var statuses: [AMProviderStatus] = []
+
+    /// Whether a provider can't be reached now. The server marks its models; one that lists none is judged by its last check,
+    /// and a plan by its models alone (its check says whether someone signed in, not whether it is there).
+    func isAway(_ id: String) -> Bool {
+        let discovered = models.filter { $0.providerID == id && !$0.manual }
+        if !discovered.isEmpty { return discovered.allSatisfy(\.away) }
+        guard let status = status(of: id), status.checkedAt > 0, !status.ok else { return false }
+        return providerTypes[id].map { ![.chatgpt, .copilot, .claudeCode].contains($0) } ?? true
+    }
+    func status(of id: String) -> AMProviderStatus? { statuses.first { $0.providerID == id } }
 }
 
 enum AMModelScope: String, CaseIterable, Identifiable {
@@ -148,7 +163,10 @@ struct AMOverrideForm: Equatable {
     /// The older two-way choice ("full" or "compact"), the only one a server before prompt sizes takes.
     var promptTier = "auto"
     var promptSize = "auto"
+    /// Added after Atelier's own prompt whenever this model is used.
+    var systemPrompt = ""
 
+    static let longestPrompt = 20_000
     static let sizes = ["light", "standard", "max"]
     static func sizeLabel(_ size: String) -> String { size == "light" ? "Light" : size == "max" ? "Max" : "Standard" }
     /// One plain line for the chosen size.
@@ -167,7 +185,7 @@ struct AMOverrideForm: Equatable {
         return tier == "compact" ? "light" : "standard"
     }
 
-    enum Field: Hashable { case name, context, output, temperature }
+    enum Field: Hashable { case name, context, output, temperature, systemPrompt }
 
     init() {}
     init(overrides: JSON) {
@@ -179,6 +197,7 @@ struct AMOverrideForm: Equatable {
         vision = overrides["vision"].boolOrNil.map { $0 ? "yes" : "no" } ?? "auto"
         promptTier = overrides["promptTier"].stringOrNil ?? "auto"
         promptSize = Self.size(of: overrides)
+        systemPrompt = overrides["systemPrompt"].string
     }
 
     func errors() -> [Field: String] {
@@ -187,12 +206,14 @@ struct AMOverrideForm: Equatable {
         if !maxOutput.trimmingCharacters(in: .whitespaces).isEmpty, (Int(maxOutput.trimmingCharacters(in: .whitespaces)) ?? 0) < 1 { errors[.output] = "Enter a whole number of tokens." }
         let text = temperature.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         if !text.isEmpty { if let value = Double(text), (0...2).contains(value) {} else { errors[.temperature] = "Enter a number from 0 to 2." } }
+        if systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.longestPrompt { errors[.systemPrompt] = "Keep it under 20,000 characters." }
         return errors
     }
 
     /// The value for each override key, nil where the field is empty (so the detected value applies).
     func values() -> [String: JSON?] {
         let temperatureText = temperature.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        let prompt = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         return [
             "displayName": displayName.trimmingCharacters(in: .whitespaces).isEmpty ? nil : .string(displayName.trimmingCharacters(in: .whitespaces)),
             "contextLength": Int(contextLength.trimmingCharacters(in: .whitespaces)).map { .number(Double($0)) },
@@ -202,6 +223,7 @@ struct AMOverrideForm: Equatable {
             "vision": vision == "auto" ? nil : .bool(vision == "yes"),
             "promptTier": promptTier == "auto" ? nil : .string(promptTier),
             "promptSize": promptSize == "auto" ? nil : .string(promptSize),
+            "systemPrompt": prompt.isEmpty ? nil : .string(prompt),
         ]
     }
 
@@ -242,11 +264,14 @@ struct AMOverrideForm: Equatable {
         let models = try await list.array.map(AMModel.init).filter { !$0.personal }
         var names: [String: String] = [:]
         var order: [String] = []
+        var types: [String: AMProviderType] = [:]
         for provider in settings.value(["providers"]).array where provider["enabled"].boolOrNil ?? true {
+            types[provider["id"].string] = AMProviderType(rawValue: provider["type"].string)
             names[provider["id"].string] = provider["name"].string
             order.append(provider["id"].string)
         }
-        return AMModelsSnapshot(models: models, providerNames: names, providerOrder: order)
+        let statuses = (await api.optional("providers.status"))?.array.map(AMProviderStatus.init) ?? []
+        return AMModelsSnapshot(models: models, providerNames: names, providerOrder: order, providerTypes: types, statuses: statuses)
     }
 
     func overrides(_ ref: String) -> JSON { settings.value(["models", "overrides", .string(ref)]) }
@@ -308,8 +333,18 @@ struct AMOverrideForm: Equatable {
             await resource.reload()
             await refreshAppModels()
             let down = statuses.filter { !$0.ok }.count
-            return AMModelsModel.calculationSummary(resource.value?.models ?? [], unreachable: down)
+            return AMModelsModel.calculationSummary((resource.value?.models ?? []).filter { !$0.away }, unreachable: down)
         } catch is CancellationError { return nil } catch { store.error = AMFailure.from(error).localizedDescription; return nil }
+    }
+
+    /// Asks a provider that is away again, and says what came of it.
+    func checkAgain(_ id: String, name: String) async {
+        do {
+            let status = try await api.call("providers.refresh", ["id": .string(id)]).array.map(AMProviderStatus.init).first { $0.providerID == id }
+            await resource.reload()
+            await refreshAppModels()
+            store.notify(status?.ok == true ? "\(name) is back" : "\(name) still can't be reached")
+        } catch is CancellationError {} catch { store.error = AMFailure.from(error).localizedDescription }
     }
 
     /// What "Recalculate all" tells: how many models have a calculated context and why the others don't, not that it ran.

@@ -81,9 +81,41 @@ enum PersonalTerminalCode {
     }
 }
 
+/// What is asking to be signed in, in words: a terminal, a browser with the extension, or this app on another phone or iPad.
+struct PersonalRequester: Equatable {
+    let named: String
+    let thing: String
+    let work: String
+
+    init(platform: String, deviceName: String) {
+        let device = deviceName.trimmingCharacters(in: .whitespaces)
+        switch platform {
+        case "chrome-extension", "firefox-extension":
+            let app = platform == "firefox-extension" ? "Atelier for Firefox" : "Atelier for Chrome"
+            named = device.isEmpty ? app : "\(app) (\(device))"
+            thing = "browser"
+            work = "It will work as you: your chats and models in its side panel, and your sessions on other devices can do web tasks in that browser."
+        case "iOS":
+            named = device.isEmpty ? "Atelier on iPhone or iPad" : device
+            thing = "device"
+            work = "It will work as you: your chats, your models and your settings in the Atelier app there."
+        default:
+            named = device.isEmpty ? "Atelier CLI" : "Atelier CLI on \(device)"
+            thing = "terminal"
+            work = "It will work as you: your sessions, your models and the folders you open in it."
+        }
+    }
+    init(_ request: JSON) { self.init(platform: request["platform"].string, deviceName: request["deviceName"].string) }
+
+    var question: String { "Sign in \(named)?" }
+    var done: String { "Your \(thing) is signed in" }
+    var warning: String { "Only approve a \(thing) you just started signing in yourself, showing this same code. Someone who sends you a code is asking for your account." }
+    var denied: String { "That \(thing) is not signed in. If it was yours, start the sign-in there again." }
+}
+
 struct PersonalApproveSignInPage: View {
     let store: AppStore
-    private enum Step: Equatable { case code, looking, ask(JSON), deciding(JSON, Bool), approved(JSON), denied }
+    private enum Step: Equatable { case code, looking, ask(JSON), deciding(JSON, Bool), approved(JSON), denied(JSON) }
     @State private var step: Step = .code
     @State private var code = ""
     @State private var failure: String?
@@ -96,8 +128,8 @@ struct PersonalApproveSignInPage: View {
             case .code, .looking: codeSection
             case .ask(let request): askSections(request, deciding: nil)
             case .deciding(let request, let approve): askSections(request, deciding: approve)
-            case .approved(let request): resultSection(symbol: "checkmark.circle", tint: Theme.success, title: "\(request["deviceName"].string) is signed in", text: "It is signed in as you. It shows under Account › Active sessions, where you can sign it out.")
-            case .denied: resultSection(symbol: "xmark.circle", tint: Theme.inkSecondary, title: "Sign-in denied", text: "That device is not signed in. If it was yours, start the sign-in there again.")
+            case .approved(let request): resultSection(symbol: "checkmark.circle", tint: Theme.success, title: PersonalRequester(request).done, text: "\(PersonalRequester(request).named) is signed in as you. It shows under Account › Active sessions, where you can sign it out.")
+            case .denied(let request): resultSection(symbol: "xmark.circle", tint: Theme.inkSecondary, title: "Sign-in denied", text: PersonalRequester(request).denied)
             }
         }
         #if DEBUG
@@ -117,7 +149,7 @@ struct PersonalApproveSignInPage: View {
                     if let text = strings.first { code = text; lookUp() }
                 }.labelStyle(.titleAndIcon).tint(Theme.clay)
             } header: { Text("Code") } footer: {
-                Text("Enter the code a terminal shows after `atelier login`, or another Atelier app that asks to be signed in as you.")
+                Text("Enter the code a terminal shows after `atelier login`, or the one Atelier for Chrome or Firefox, or another Atelier app, shows when it asks to be signed in as you.")
             }
             Section {
                 Button("Continue") { lookUp() }.buttonStyle(ClayButtonStyle(busy: step == .looking)).disabled(step == .looking || code.trimmingCharacters(in: .whitespaces).isEmpty).personalButtonRow()
@@ -126,18 +158,23 @@ struct PersonalApproveSignInPage: View {
     }
 
     @ViewBuilder private func askSections(_ request: JSON, deciding: Bool?) -> some View {
+        let who = PersonalRequester(request)
         Section {
-            ValueRow(title: "Code", value: request["code"].string, mono: true)
-            ValueRow(title: "Device", value: [request["deviceName"].string, request["platform"].string].filter { !$0.isEmpty }.joined(separator: " · "))
-            ValueRow(title: "From", value: request["ip"].string.isEmpty ? "Unknown address" : request["ip"].string, mono: true)
-            ValueRow(title: "Asked", value: request["createdAt"].date.map { PersonalTerminalCode.ago($0) } ?? "")
-        } header: { Text("Sign in “\(request["deviceName"].string)”?") } footer: {
-            Text("It will work as you: your sessions, your models and the folders you open in it.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text(who.question).font(.system(.title3, weight: .medium)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(who.work).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            }.padding(.vertical, 4)
         }
         Section {
-            Label { Text("Only approve a device you just started yourself, showing this same code. Someone who sends you a code is asking for your account.").font(.subheadline).foregroundStyle(Theme.ink) }
-                icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.waiting) }
+            Label { Text(who.warning).font(.subheadline).foregroundStyle(Theme.ink) }
+                icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
         }.listRowBackground(Theme.waiting.opacity(0.14))
+        Section {
+            ValueRow(title: "Code", value: request["code"].string, mono: true)
+            ValueRow(title: "Device", value: [request["deviceName"].string, PersonalClientName.platform(request["platform"].string)].filter { !$0.isEmpty }.joined(separator: " · "))
+            ValueRow(title: "From", value: request["ip"].string.isEmpty ? "Unknown address" : request["ip"].string, mono: true)
+            ValueRow(title: "Asked", value: request["createdAt"].date.map { PersonalTerminalCode.ago($0) } ?? "")
+        }
         if let failure { Section { Text(failure).font(.footnote).foregroundStyle(Theme.danger) } }
         Section {
             Button("Approve") { decide(request, approve: true) }.buttonStyle(ClayButtonStyle(busy: deciding == true)).disabled(deciding != nil).personalButtonRow()
@@ -174,7 +211,7 @@ struct PersonalApproveSignInPage: View {
         Task {
             do {
                 _ = try await store.rpc.call("auth.terminalDecide", ["code": request["code"], "approve": .bool(approve)])
-                step = approve ? .approved(request) : .denied
+                step = approve ? .approved(request) : .denied(request)
             } catch is CancellationError { step = .ask(request) } catch { step = .ask(request); failure = PersonalFailure.text(error) }
         }
     }

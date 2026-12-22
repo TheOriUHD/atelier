@@ -510,7 +510,7 @@ struct AdminDangerButtonStyle: ButtonStyle {
         .font(.system(.body, weight: .semibold))
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, minHeight: 50)
-        .background(Color(hex: 0xC22F2F).opacity(enabled ? 1 : 0.38), in: Capsule())
+        .background(Theme.dangerFill.opacity(enabled ? 1 : 0.38), in: Capsule())
         .scaleEffect(configuration.isPressed ? 0.985 : 1)
         .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }

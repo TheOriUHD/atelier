@@ -143,7 +143,7 @@ struct DeveloperSettings: View {
     private var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "" }
 
     var body: some View {
-        SettingsPage(title: "Developer") {
+        SettingsPage(title: "Developer options") {
             SettingsSection(title: "Connection now", footer: "The app checks the connection when it needs to: when it comes back to the front, when you pull to refresh, and when something it sends fails. It keeps no timer running unless you switch one on below.") {
                 ValueRow(title: "State", value: store.connected ? "Connected" : "Not connected")
                 ValueRow(title: "Last check", value: options.lastCheck.map { $0.formatted(date: .omitted, time: .standard) } ?? "None yet", subtitle: options.lastLatency.map { "Answered in \($0) ms" } ?? options.lastProblem)

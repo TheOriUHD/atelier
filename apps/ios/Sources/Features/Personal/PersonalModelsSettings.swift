@@ -40,7 +40,7 @@ enum PersonalHealth: Equatable {
     var color: Color {
         switch self {
         case .connected: Theme.success
-        case .unreachable: Theme.danger
+        case .unreachable: Theme.dangerFill
         default: Theme.inkMuted.opacity(0.6)
         }
     }
@@ -135,6 +135,7 @@ struct PersonalModelsSettings: View {
 
     var body: some View {
         PersonalPage(title: "Your models") {
+            ClaudePlanPersonalSection(store: store)
             switch (model.providers.state, model.images.state) {
             case (.failed(let message), _):
                 InlineError(message: message) { Task { await model.reload() } }.personalPlainRow()

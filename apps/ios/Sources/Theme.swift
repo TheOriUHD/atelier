@@ -1,30 +1,39 @@
 import SwiftUI
 
 /// Atelier's look on iPhone and iPad: the same warm paper, ink and clay as the desktop app (design/tokens), with the
-/// system's own type (SF for the interface, New York for what the assistant writes) and iOS 26's glass for controls.
+/// system's own type (SF, and New York where a person chose it or a greeting stands) and iOS 26's glass for controls.
 enum Theme {
     static let clay = Color(hex: 0xC6613F)
     static let clayBright = Color(hex: 0xD97757)
     static let background = Color.adaptive(light: 0xFCFCFB, dark: 0x151515)
-    /// The list beside the page on an iPad: clearly its own surface, a step darker than the page.
-    static let sidebar = Color.adaptive(light: 0xEFEEEA, dark: 0x0C0C0C)
+    /// The list beside the page on an iPad.
+    static let sidebar = Color.adaptive(light: 0xFAFAF8, dark: 0x111111)
     /// Behind lists and sidebars: a step away from the page.
-    static let sunken = Color.adaptive(light: 0xF5F4F1, dark: 0x101010)
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x20201F)
+    static let sunken = Color.adaptive(light: 0xF9F9F7, dark: 0x0B0B0B)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1A19)
+    /// What floats over the page: the message box, panels and popovers.
+    static let raised = Color.adaptive(light: 0xFFFFFF, dark: 0x20201F)
     static let ink = Color.adaptive(light: 0x0B0B0B, dark: 0xF0EFEC)
     static let inkSecondary = Color.adaptive(light: 0x52514E, dark: 0xC3C2B7)
     static let inkMuted = Color.adaptive(light: 0x686762, dark: 0x9C9A94)
-    static let hairline = Color.adaptive(light: 0x0B0B0B, lightAlpha: 0.09, dark: 0xFFFFFF, darkAlpha: 0.10)
+    static let hairline = Color.adaptive(light: 0x0B0B0B, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.10)
     /// A person's own message, and quiet fills.
-    static let fill = Color.adaptive(light: 0x0B0B0B, lightAlpha: 0.055, dark: 0xFFFFFF, darkAlpha: 0.08)
+    static let fill = Color.adaptive(light: 0x0B0B0B, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.05)
+    /// A quiet button: a little stronger than `fill` in the dark, where 5% can't be told from the page.
+    static let fillButton = Color.adaptive(light: 0x0B0B0B, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.10)
     static let fillStrong = Color.adaptive(light: 0x0B0B0B, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.15)
-    static let danger = Color.adaptive(light: 0xC22F2F, dark: 0xEC7E7E)
-    static let success = Color.adaptive(light: 0x1E7A1E, dark: 0x4FBF4F)
-    static let added = Color.adaptive(light: 0x1E7A1E, lightAlpha: 0.10, dark: 0x4FBF4F, darkAlpha: 0.14)
-    static let removed = Color.adaptive(light: 0xC22F2F, lightAlpha: 0.10, dark: 0xEC7E7E, darkAlpha: 0.14)
-    static let waiting = Color(hex: 0xE0A21B)
+    /// Words and symbols that say something failed, worked, or needs care. `dangerFill` is what stands behind white words.
+    static let danger = Color.adaptive(light: 0x8E2626, dark: 0xEC7E7E)
+    static let dangerFill = Color(hex: 0xD03B3B)
+    static let success = Color.adaptive(light: 0x006300, dark: 0x0CA30C)
+    static let warning = Color.adaptive(light: 0x734500, dark: 0xDB9300)
+    /// Behind a diff's added and removed lines.
+    static let added = Color.adaptive(light: 0x1E9E3C, lightAlpha: 0.20, dark: 0x32D74B, darkAlpha: 0.20)
+    static let removed = Color.adaptive(light: 0xCD2054, lightAlpha: 0.20, dark: 0xFF2C56, darkAlpha: 0.20)
+    /// The yellow of a dot and of a warning's background: never words, which take `warning`.
+    static let waiting = Color(hex: 0xFAB219)
     /// A reply nobody has opened yet: the desktop's blue.
-    static let finished = Color.adaptive(light: 0x2A78D6, dark: 0x3987E5)
+    static let finished = Color(hex: 0x2A78D6)
 
     /// Debug builds launched with `--expand` open every fold, to look at what is inside.
     static var expandedForDemo: Bool {
@@ -60,10 +69,13 @@ extension Font {
     /// What the assistant writes, in the person's chat font (Settings › General). The logo, greetings and page titles
     /// are New York whatever it is, as on the computer.
     @MainActor static func reading(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font {
-        switch ChatFont.shared.choice {
-        case .sans, .system: .system(style, weight: weight)
-        case .serif: .system(style, design: .serif, weight: weight)
-        case .dyslexic: .custom("OpenDyslexic", size: UIFont.preferredFont(forTextStyle: style.uiKit, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize * 0.94, relativeTo: style).weight(weight == .regular ? .regular : .bold)
+        let scale = Theme.replyScale
+        // The size set in iOS, times the account's own.
+        let points = UIFont.preferredFont(forTextStyle: style.uiKit).pointSize * scale
+        return switch ChatFont.shared.choice {
+        case .sans, .system: scale == 1 ? .system(style, weight: weight) : .system(size: points, weight: weight)
+        case .serif: scale == 1 ? .system(style, design: .serif, weight: weight) : .system(size: points, weight: weight, design: .serif)
+        case .dyslexic: .custom("OpenDyslexic", size: UIFont.preferredFont(forTextStyle: style.uiKit, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize * 0.94 * scale, relativeTo: style).weight(weight == .regular ? .regular : .bold)
         }
     }
     static func mono(_ style: Font.TextStyle = .footnote) -> Font { .system(style, design: .monospaced) }
@@ -101,6 +113,31 @@ private extension Font.TextStyle {
         choice = next
         UserDefaults.standard.set(next.rawValue, forKey: Self.key)
     }
+}
+
+/// How large the conversation's text is: the account's `appearance.textSize`, kept on the device like the chat font. It comes on
+/// top of the text size set in iOS.
+@MainActor @Observable final class ReplySize {
+    enum Choice: String { case s, m, l
+        /// The computer's 14, 15 and 16 points, as a share of the middle one.
+        var scale: CGFloat { switch self { case .s: 14.0 / 15; case .m: 1; case .l: 16.0 / 15 } }
+    }
+    static let shared = ReplySize()
+    private static let key = "replySize"
+    private(set) var choice = Choice(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .m
+
+    func take(_ value: String) {
+        let next = Choice(rawValue: value) ?? .m
+        guard next != choice else { return }
+        choice = next
+        UserDefaults.standard.set(next.rawValue, forKey: Self.key)
+    }
+}
+
+extension Theme {
+    /// What a conversation's text sizes are multiplied by (Settings › General › Transcript text size). Reading it in a view's
+    /// body keeps the view up to date when the choice changes.
+    @MainActor static var replyScale: CGFloat { ReplySize.shared.choice.scale }
 }
 
 /// The clay rounded square with the palette mark: Atelier's icon.
@@ -180,7 +217,7 @@ struct QuietButtonStyle: ButtonStyle {
             .font(.system(.body, weight: .medium))
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Theme.fill, in: Capsule())
+            .background(Theme.fillButton, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
@@ -204,7 +241,7 @@ extension View {
     /// look from what is behind it, and over a moving conversation that showed as a flash of the other mode.
     func raisedBox(radius: CGFloat = 28) -> some View {
         self
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
     }

@@ -173,10 +173,9 @@ struct PersonalPriceEditor: View {
                     if let entry = draft.entry {
                         ValueRow(title: "Model", value: names[entry.ref] ?? entry.ref)
                     } else {
-                        Picker("Model", selection: $model) {
-                            Text("Choose a model").tag("")
-                            ForEach(choices, id: \.self) { Text($0["displayName"].string).tag($0["ref"].string) }
-                        }.pickerStyle(.menu).tint(Theme.inkSecondary)
+                        NavigationLink { PersonalPriceModelPage(models: choices, selection: $model) } label: {
+                            PersonalChoiceLabel(title: "Model", value: choices.first { $0["ref"].string == model }?["displayName"].string ?? "Choose a model")
+                        }
                     }
                 }
                 Section {
@@ -223,5 +222,34 @@ struct PersonalPriceEditor: View {
                 dismiss()
             } catch is CancellationError { return } catch { failure = PersonalFailure.text(error) }
         }
+    }
+}
+
+/// The models that have no price yet, to choose one from: there can be hundreds, so they are searched.
+private struct PersonalPriceModelPage: View {
+    let models: [JSON]
+    @Binding var selection: String
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let shown = needle.isEmpty ? models : models.filter { $0["displayName"].string.localizedCaseInsensitiveContains(needle) || $0["ref"].string.localizedCaseInsensitiveContains(needle) }
+        PersonalPage(title: "Model") {
+            if shown.isEmpty { Text(models.isEmpty ? "Every model has a price." : "No model matches \"\(needle)\".").foregroundStyle(Theme.inkMuted) }
+            ForEach(shown, id: \.self) { model in
+                let chosen = model["ref"].string == selection
+                Button { selection = model["ref"].string; dismiss() } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model["displayName"].string).foregroundStyle(Theme.ink)
+                            Text(model["ref"].string).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer(minLength: 8)
+                        if chosen { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Theme.clay).accessibilityHidden(true) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
     }
 }

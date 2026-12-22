@@ -22,7 +22,7 @@ struct ModelPicker: View {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.models, id: \.self) { model in row(model) }
-                    } header: { Text(group.offline ? "\(group.label), not connected" : group.label) }
+                    } header: { Text(group.offline ? "\(group.label), \(group.models.first?["personal"] == .null ? "can't be reached" : "not connected")" : group.label) }
                 }
                 if store.offers("deviceOnlyModels"), query.isEmpty {
                     let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
@@ -143,7 +143,7 @@ struct EffortPanel: View {
                     .animation(.smooth(duration: 0.25), value: level)
                 Spacer(minLength: 8)
                 if let warning {
-                    Label(warning, systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(Color(hex: 0xB77800))
+                    Label(warning, systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(Theme.warning)
                         .multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.85)
                 } else if level == recommended {
                     Text("Recommended").font(.caption.weight(.semibold)).foregroundStyle(Theme.clay).padding(.horizontal, 8).padding(.vertical, 3).background(Theme.clay.opacity(0.12), in: Capsule())

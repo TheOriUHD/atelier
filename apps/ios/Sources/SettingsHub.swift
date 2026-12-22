@@ -6,14 +6,14 @@ enum SettingsPageID: String, CaseIterable, Identifiable, Hashable {
     // Settings
     case general, account, privacy, memory, usage, code, folders, cloud, yourModels, onDevice, personalConnectors, skills, prompts, plugins, shortcuts, help
     // Admin
-    case providers, media, models, capabilities, adminCode, connectors, secrets, users, limits, server, activity
+    case providers, media, models, decisions, capabilities, adminCode, connectors, secrets, users, limits, server, activity, serverDeveloper
     // Switched on by tapping the version ten times
     case developer
 
     var id: String { rawValue }
     var isAdmin: Bool {
         switch self {
-        case .providers, .media, .models, .capabilities, .adminCode, .connectors, .secrets, .users, .limits, .server, .activity: true
+        case .providers, .media, .models, .decisions, .capabilities, .adminCode, .connectors, .secrets, .users, .limits, .server, .activity, .serverDeveloper: true
         default: false
         }
     }
@@ -46,7 +46,9 @@ enum SettingsPageID: String, CaseIterable, Identifiable, Hashable {
         case .limits: "Limits"
         case .server: "Server"
         case .activity: "Activity"
-        case .developer: "Developer"
+        case .serverDeveloper: "Developer"
+        case .decisions: "Decision models"
+        case .developer: "Developer options"
         }
     }
     var symbol: String {
@@ -78,6 +80,8 @@ enum SettingsPageID: String, CaseIterable, Identifiable, Hashable {
         case .limits: "gauge.with.dots.needle.50percent"
         case .server: "server.rack"
         case .activity: "clock.arrow.circlepath"
+        case .serverDeveloper: "ladybug"
+        case .decisions: "checklist"
         case .developer: "hammer"
         }
     }
@@ -103,6 +107,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [SettingsPageID] = []
     @State private var signOut = false
+    @State private var query = Launch.value("--query") ?? ""
 
     init(store: AppStore, start: SettingsPageID? = nil) {
         self.store = store
@@ -117,6 +122,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty { SettingsSearchResults(store: store, query: query) } else {
                 Section {
                     HStack(spacing: 14) {
                         Avatar(name: store.userName, size: 54)
@@ -146,7 +152,9 @@ struct SettingsView: View {
                     LabeledContent("Server", value: store.info["version"].string)
                 }
                 Section { Button("Sign out", role: .destructive) { signOut = true } }
+                }
             }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
             .scrollContentBackground(.hidden)
             .background(Theme.sunken)
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
@@ -193,6 +201,8 @@ struct SettingsView: View {
         case .limits: LimitsSettings(store: store)
         case .server: ServerSettings(store: store)
         case .activity: ActivitySettings(store: store)
+        case .serverDeveloper: ServerDeveloperSettings(store: store)
+        case .decisions: DecisionsSettings(store: store)
         case .developer: DeveloperSettings(store: store)
         }
     }

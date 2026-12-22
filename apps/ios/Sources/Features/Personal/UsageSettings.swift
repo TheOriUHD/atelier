@@ -415,7 +415,7 @@ struct PersonalMeter: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.fillStrong)
-                Capsule().fill(tone == .bad ? Theme.danger : tone == .warn ? Theme.waiting : Theme.clay).frame(width: max(8, proxy.size.width * min(1, max(0, fraction))))
+                Capsule().fill(tone == .bad ? Theme.dangerFill : tone == .warn ? Theme.waiting : Theme.clay).frame(width: max(8, proxy.size.width * min(1, max(0, fraction))))
             }
         }.frame(height: 8)
     }

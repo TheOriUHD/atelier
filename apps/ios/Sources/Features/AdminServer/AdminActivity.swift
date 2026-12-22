@@ -208,6 +208,7 @@ enum AdminAuditText {
         "settings.changed": "Setting changed", "settings.reset": "Setting reset", "settings.instructions": "Instructions changed",
         "provider.added": "Provider added", "provider.changed": "Provider changed", "provider.removed": "Provider removed",
         "provider.connected": "Provider connected", "provider.disconnected": "Provider disconnected",
+        "provider.shared": "Provider shared", "provider.share_ended": "Provider share ended",
         "secret.created": "Secret added", "secret.rotated": "Secret replaced", "secret.deleted": "Secret deleted",
         "connector.added": "Connector added", "connector.changed": "Connector changed", "connector.removed": "Connector removed",
         "connector.signed_in": "Connector signed in", "connector.signed_out": "Connector signed out",

@@ -156,7 +156,7 @@ struct UsageView: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.fillStrong)
-                Capsule().fill(fraction >= 0.9 ? Theme.danger : fraction >= 0.75 ? Theme.waiting : Theme.clay).frame(width: max(8, proxy.size.width * min(1, max(0, fraction))))
+                Capsule().fill(fraction >= 0.9 ? Theme.dangerFill : fraction >= 0.75 ? Theme.waiting : Theme.clay).frame(width: max(8, proxy.size.width * min(1, max(0, fraction))))
             }
         }.frame(height: 8)
     }

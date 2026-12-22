@@ -150,7 +150,7 @@ struct CodeStartBox<Chips: View>: View {
         }
         .onChange(of: focused) { _, value in if typing != value { typing = value } }
         .onChange(of: typing) { _, value in if focused != value { focused = value } }
-        .onChange(of: phase) { _, value in if value != .active { cancelDictation() } }
+        .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
         .onChange(of: dictation.heard) { _, words in if dictation.active { draft.heard(words) } }
         .onChange(of: draft.uploading.isEmpty) { _, none in
             guard none, waiting else { return }
@@ -159,9 +159,9 @@ struct CodeStartBox<Chips: View>: View {
         }
         .onAppear {
             typing = focused
-            dictation.onFailure = { message in draft.dropDictation(); store.error = message }
+            dictation.onEnded = { words, message in draft.heard(words); store.error = message }
         }
-        .onDisappear { dictation.cancel() }
+        .onDisappear { keepDictation() }
     }
 
     @ViewBuilder private var attachmentRow: some View {
@@ -234,12 +234,19 @@ struct CodeStartBox<Chips: View>: View {
     private func startDictation() {
         typing = false
         draft.beginDictation()
-        Task { do { try await dictation.start(rpc: store.rpc, hub: hub) } catch is CancellationError {} catch { store.error = ChatError.text(error) } }
+        Task { do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError {} catch { store.error = ChatError.text(error) } }
     }
     private func cancelDictation() {
         guard dictation.active else { return }
         dictation.cancel()
         draft.dropDictation()
+    }
+    /// The app went away while someone was speaking: what was heard so far stays.
+    private func keepDictation() {
+        guard dictation.active else { return }
+        let words = dictation.heard
+        dictation.cancel()
+        draft.heard(words)
     }
     private func finishDictation() {
         Task { do { draft.heard(try await dictation.finish()) } catch is CancellationError {} catch { store.error = ChatError.text(error) } }
