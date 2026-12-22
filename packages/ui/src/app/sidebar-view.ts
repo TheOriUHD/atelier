@@ -34,7 +34,7 @@ export interface Arranged {
 }
 
 const STATES = [
-  { key: 'waiting', label: 'Needs your attention', has: (s: SessionSummary) => s.status === 'waiting' },
+  { key: 'waiting', label: 'Needs your attention', has: (s: SessionSummary) => s.status === 'waiting' || (s.status !== 'running' && !!s.finishedUnseen && !!s.finishedAsking) },
   { key: 'running', label: 'Running', has: (s: SessionSummary) => s.status === 'running' },
   { key: 'unread', label: 'Finished', has: (s: SessionSummary) => !!s.finishedUnseen },
   { key: 'idle', label: 'Idle', has: () => true },

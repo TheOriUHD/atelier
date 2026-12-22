@@ -536,8 +536,18 @@ describe('ChatService', () => {
     await chat.send(s.id, [{ type: 'text', text: 'Hi' }]);
     await chat.settle(s.id);
     expect((await repo.get(s.id))?.finishedUnseen).toBe(true);
+    expect((await repo.get(s.id))?.finishedAsking).toBe(false);
     expect((await repo.markSeen(s.id))?.finishedUnseen).toBe(false);
     expect(await repo.markSeen(s.id)).toBeNull();
+
+    const asker = pausingAdapter(['Done. ', 'Shall I commit it?']);
+    const asking = service(undefined, asker.adapter);
+    const q = await repo.create({ mode: 'chat' });
+    await asking.send(q.id, [{ type: 'text', text: 'Hi' }]);
+    asker.resume();
+    await asking.settle(q.id);
+    expect(await repo.get(q.id)).toMatchObject({ finishedUnseen: true, finishedAsking: true });
+    expect((await repo.markSeen(q.id))?.finishedAsking).toBe(false);
 
     const { adapter } = pausingAdapter(['partial ']);
     const stopping = service(undefined, adapter);

@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `finished_asking` integer DEFAULT false NOT NULL;

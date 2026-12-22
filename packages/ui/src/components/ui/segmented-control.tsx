@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
@@ -11,6 +11,8 @@ export interface SegmentedControlItem<V extends string = string> {
   /** Visible text, or the accessible name and tooltip in the icon variant. */
   label: string;
   icon?: LucideIcon;
+  /** Icon variant: a small mark over the segment's top right corner (something new there), and what it says. */
+  badge?: { mark: ReactNode; label: string };
   disabled?: boolean;
 }
 
@@ -117,15 +119,16 @@ export function SegmentedControl<V extends string = string>({
       {items.map((item) => {
         if (variant === 'icon' && item.icon) {
           return (
-            <Tooltip key={item.value} content={item.label}>
+            <Tooltip key={item.value} content={item.badge ? `${item.label} · ${item.badge.label}` : item.label}>
               <Radio.Root
                 value={item.value}
                 disabled={item.disabled}
-                aria-label={item.label}
+                aria-label={item.badge ? `${item.label}, ${item.badge.label}` : item.label}
                 data-segment=""
                 className={cn(ITEM_CLASS, small ? 'h-[26px] w-8' : 'w-[30px]')}
               >
                 <Icon icon={item.icon} size={small ? 'sm' : 'md'} />
+                {item.badge && <span aria-hidden className="pointer-events-none absolute top-[3px] right-[3px] flex">{item.badge.mark}</span>}
               </Radio.Root>
             </Tooltip>
           );

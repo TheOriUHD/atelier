@@ -92,15 +92,35 @@ export function GroupHeader({ label, children }: { label: string; children?: Rea
   );
 }
 
+/** What a session's dot says: it needs the person, it works, or a turn finished while they were elsewhere. */
+export type Glyph = 'waiting' | 'running' | 'finished';
+const DOTS: Record<Glyph, { label: string; className: string }> = {
+  waiting: { label: 'Needs your attention', className: 'bg-warning' },
+  running: { label: 'Running', className: cn('bg-accent animate-pulse', reducedMotionClass) },
+  finished: { label: 'Finished', className: 'bg-interactive' },
+};
+
+/** A finished turn that ended on a question waits for the person too. Null for a session with nothing to say. */
+export function glyphOf(session: Pick<SessionSummary, 'status' | 'coop' | 'finishedUnseen' | 'finishedAsking'>, seen = false): Glyph | null {
+  const status = glyphStatus(session);
+  if (status === 'waiting' || status === 'running') return status;
+  return session.finishedUnseen && !seen ? (session.finishedAsking ? 'waiting' : 'finished') : null;
+}
+
+export const glyphLabel = (glyph: Glyph): string => DOTS[glyph].label;
+
+/** The dot itself, the same in the lists and on the Chat and Code tabs. */
+export function GlyphDot({ glyph, className }: { glyph: Glyph; className?: string }) {
+  return <span role="img" aria-label={DOTS[glyph].label} className={cn('size-2 rounded-full', DOTS[glyph].className, className)} />;
+}
+
 /**
  * Code and Cowork rows lead with the session's state: a hollow circle when idle, a pulsing clay dot while it runs, a
- * yellow one when it waits for you (a permission or a question) and a blue one when a turn finished while you were
- * elsewhere (`unseen`, until you open it).
+ * yellow one when it waits for you (a permission, a question, a reply that ends on one) and a blue one when a turn
+ * finished while you were elsewhere (until you open it). Chats show the same dot at the end of their row.
  */
-export function StatusGlyph({ status, unseen = false }: { status: SessionStatus; unseen?: boolean }) {
-  if (status === 'waiting') return <span role="img" aria-label="Needs your attention" className="size-2 rounded-full bg-warning" />;
-  if (status === 'running') return <span role="img" aria-label="Running" className={cn('size-2 rounded-full bg-accent animate-pulse', reducedMotionClass)} />;
-  if (unseen) return <span role="img" aria-label="Finished" className="size-2 rounded-full bg-interactive" />;
+function StatusGlyph({ glyph }: { glyph: Glyph | null }) {
+  if (glyph) return <GlyphDot glyph={glyph} />;
   return <span aria-hidden className="size-2 rounded-full border-[1.5px] border-fg-muted" />;
 }
 
@@ -118,12 +138,12 @@ export function glyphStatus(session: Pick<SessionSummary, 'status' | 'coop'>): S
 function SessionGlyph({ session }: { session: SessionSummary }) {
   const params = useParams({ strict: false });
   const { cells } = useCodeSplit();
-  return <StatusGlyph status={glyphStatus(session)} unseen={!!session.finishedUnseen && params.sessionId !== session.id && !cells.includes(session.id)} />;
+  return <StatusGlyph glyph={glyphOf(session, params.sessionId === session.id || cells.includes(session.id))} />;
 }
 
 /**
  * A session in a list: its leading icon or state, the title, a file glyph when it made an artifact or files, and
- * on hover its menu. Rows without a state glyph show a clay dot while the session runs.
+ * on hover its menu. Rows without a state glyph show their dot at the end.
  */
 export function SessionRow({
   session,
@@ -157,7 +177,7 @@ export function SessionRow({
   const { data: groups } = useGroups({ enabled: !chat });
   const { data: workspaces } = useWorkspaces();
   const [namingGroup, setNamingGroup] = useState(false);
-  const running = !showsStatus && (session.status === 'running' || session.status === 'waiting');
+  const dot = showsStatus ? null : glyphOf(session, active);
   const coop = coopLabel(session);
   // Someone else's session: the guest files it in their own sidebar (only they see that), and leaves instead of deleting.
   const guest = !!session.coop && session.coop.role !== 'host';
@@ -193,7 +213,7 @@ export function SessionRow({
         >
           <RowLead>{lead}</RowLead>
           <span className="min-w-0 flex-1 truncate">{sessionTitle(session)}</span>
-          {(session.produced || running || coop) && (
+          {(session.produced || dot || coop) && (
             <span
               className={cn(
                 'flex shrink-0 items-center gap-1.5 pr-1.5',
@@ -214,7 +234,7 @@ export function SessionRow({
                   className="size-3.5 text-fg-muted"
                 />
               )}
-              {running && <span role="img" aria-label="Running" className="size-1.5 rounded-full bg-accent" />}
+              {dot && <GlyphDot glyph={dot} />}
             </span>
           )}
           <Menu open={menuOpen} onOpenChange={setMenuOpen}>

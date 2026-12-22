@@ -1,6 +1,6 @@
 import { openReporter } from '../features/reports/open-report.ts';
 import { useUnifiedChat } from '../lib/unified-chat.ts';
-import { useEffect, useId, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { Drawer } from '@base-ui/react/drawer';
 import {
@@ -79,7 +79,8 @@ import { MODE_HOME, modeOf, useMode, useOpenSettings } from './navigation.ts';
 import { UpdateNotice } from './update-notice.tsx';
 import { VersionNotice } from './version-notice.tsx';
 import { useCodeSplit } from './split-nav.ts';
-import { FolderGroups, GroupHeader, RowLead, SessionRow, rowClass } from './session-rows.tsx';
+import { FolderGroups, GroupHeader, RowLead, SessionRow, rowClass, GlyphDot, glyphLabel } from './session-rows.tsx';
+import { tabBadge } from './tab-badge.ts';
 import { ShortcutsDialog } from './shortcuts-dialog.tsx';
 import { JoinLinkDialog } from '../features/coop/join-link-dialog.tsx';
 import { DecideDialog, useDecideOffered } from '../features/decisions/decide-dialog.tsx';
@@ -249,15 +250,23 @@ const TABS = [
   { value: 'code', label: 'Code', icon: CodeXml },
 ] as const;
 
-/** Two icon tabs at the header's right; each opens its home. Cowork lives in Chat. */
+/**
+ * Two icon tabs at the header's right; each opens its home. Cowork lives in Chat. The tab you aren't in carries the most
+ * urgent dot of its list, so nothing there finishes or asks unnoticed.
+ */
 function ModeTabs({ tab }: { tab: Tab }) {
   const navigate = useNavigate();
+  const { data: chats } = useSessions({ mode: 'chat' });
+  const { data: tasks } = useSessions({ mode: 'work' });
+  const { data: code } = useSessions({ mode: 'code' });
+  const there = tabBadge(tab === 'code' ? [...(chats ?? []), ...(tasks ?? [])] : (code ?? []));
+  const items = useMemo(() => TABS.map((t) => (there && t.value !== tab ? { ...t, badge: { mark: <GlyphDot glyph={there} className="size-1.5" />, label: glyphLabel(there) } } : t)), [there, tab]);
   return (
     <SegmentedControl
       variant="icon"
       size="sm"
       aria-label="Mode"
-      items={TABS}
+      items={items}
       value={tab}
       onValueChange={(next: Tab) => void navigate({ to: MODE_HOME[next] })}
       className="app-no-drag ml-auto shrink-0"

@@ -298,5 +298,11 @@ export const migrations: { name: string; statements: string[] }[] = [
       "ALTER TABLE `scheduled_items` ADD `live` text;",
       "CREATE INDEX `practice_cards_due` ON `practice_cards` (`user_id`,`due_at`);"
     ]
+  },
+  {
+    "name": "20261222160122_busy_supreme_intelligence",
+    "statements": [
+      "ALTER TABLE `sessions` ADD `finished_asking` integer DEFAULT false NOT NULL;"
+    ]
   }
 ];

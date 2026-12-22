@@ -40,6 +40,8 @@ export const SessionSummary = z.object({
   produced: z.boolean().optional(),
   /** A turn finished while the person was elsewhere, and they haven't opened the session since (the sidebar's blue dot). */
   finishedUnseen: z.boolean().optional(),
+  /** That turn ended on a question to the person: its dot is yellow, like one that waits for an answer (absent from older backends). */
+  finishedAsking: z.boolean().optional(),
   /** The person's sidebar group it is filed under. */
   groupId: z.string().nullable().optional(),
   /** When it was archived (put away), if it was. */

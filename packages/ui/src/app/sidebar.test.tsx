@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, defaultUserPrefs, type Mode, type Project, type SessionSummary, type SettingsPath, type WorkspaceSummary } from '@atelier/protocol';
 import { TooltipProvider } from '../components/ui/index.ts';
@@ -155,6 +155,45 @@ describe('Sidebar', () => {
     expect(within(row('Needs a decision')).getByRole('img', { name: 'Needs your attention' }).className).toContain('bg-warning');
     expect(within(row('All done')).getByRole('img', { name: 'Finished' }).className).toContain('bg-interactive');
     expect(within(row('Seen already')).queryByRole('img')).toBeNull();
+  });
+
+  it('shows the other tab’s most urgent dot on that tab, both ways, and none for old news', async () => {
+    const lists = { chat: [] as SessionSummary[], work: [] as SessionSummary[], code: [] as SessionSummary[] };
+    const use = async (url: string, next: Partial<typeof lists>) => {
+      cleanup();
+      resetBackend({ 'sessions.list': ({ mode }: { mode: Mode }) => ({ ...lists, ...next })[mode], 'projects.list': () => [], 'workspaces.list': () => [folder] });
+      renderSidebar(url);
+      return within(within(await nav()).getByRole('radiogroup', { name: 'Mode' }));
+    };
+    const done = (mode: Mode, extra: Partial<SessionSummary> = {}) => session(`Done ${JSON.stringify(extra)}`, mode, { finishedUnseen: true, ...extra });
+    let tabs = await use('/', { code: [done('code'), session('Busy', 'code', { status: 'running' })] });
+    expect(await tabs.findByRole('radio', { name: 'Code, Finished' })).toBeTruthy();
+    expect(tabs.getByRole('radio', { name: 'Chat' })).toBeTruthy();
+    tabs = await use('/', { code: [done('code'), done('code', { finishedAsking: true })] });
+    expect(await tabs.findByRole('radio', { name: 'Code, Needs your attention' })).toBeTruthy();
+    tabs = await use('/code', { chat: [session('Busy', 'chat', { status: 'running' })], code: [done('code')] });
+    expect(await tabs.findByRole('radio', { name: 'Chat, Running' })).toBeTruthy();
+    expect(tabs.getByRole('radio', { name: 'Code' })).toBeTruthy();
+    tabs = await use('/code', { work: [done('work')] });
+    expect(await tabs.findByRole('radio', { name: 'Chat, Finished' })).toBeTruthy();
+    tabs = await use('/', { code: [done('code', { updatedAt: today - 3 * 86_400_000 })] });
+    await screen.findByRole('navigation', { name: 'Sidebar' });
+    await waitFor(() => expect(callsTo('sessions.list').length).toBeGreaterThanOrEqual(3));
+    expect(tabs.getByRole('radio', { name: 'Code' })).toBeTruthy();
+  });
+
+  it('marks chats that finished or asked something while you were away', async () => {
+    resetBackend({
+      'sessions.list': ({ mode }: { mode: Mode }) => (mode === 'chat' ? [session('News', 'chat', { finishedUnseen: true }), session('Asks', 'chat', { finishedUnseen: true, finishedAsking: true }), session('Read', 'chat')] : []),
+      'projects.list': () => [],
+      'workspaces.list': () => [],
+    });
+    renderSidebar('/');
+    const sidebar = within(await nav());
+    const row = async (name: string) => within(await sidebar.findByRole('link', { name: new RegExp(name) }));
+    expect((await row('News')).getByRole('img', { name: 'Finished' })).toBeTruthy();
+    expect((await row('Asks')).getByRole('img', { name: 'Needs your attention' })).toBeTruthy();
+    expect((await row('Read')).queryByRole('img')).toBeNull();
   });
 
   it('offers a Code session’s menu: pin, unread, rename, fork, move to a group, archive, delete, each with its key', async () => {

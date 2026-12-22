@@ -75,6 +75,7 @@ import { fitCompactBudget, type Trim } from '../prompts/budget.ts';
 import { buildSystemPrompt, type ProjectContext, type PromptContext } from '../prompts/builder.ts';
 import { localDate, modelFacts } from '../prompts/env.ts';
 import { escapeAttr, escapeTags, unescapeAttr } from '../prompts/escape.ts';
+import { asksBack } from './asks-back.ts';
 import { placeAttachments } from './attachments.ts';
 import { safeguardsBlock } from '../prompts/safeguards.ts';
 import { render, renderNote, template } from '../prompts/templates.ts';
@@ -2481,7 +2482,6 @@ export class ChatService {
     return { approved: true, result };
   }
 
-  /** Whether the turn's last reply ends by asking the person something: then the turn waits for them. */
   /** Whether the last reply ends on a lead-in, a line ending in a colon, with nothing after it (no call, no block). */
   private async endsOnLeadIn(sessionId: string): Promise<boolean> {
     const { messages } = await this.deps.repo.branch(sessionId);
@@ -2493,11 +2493,16 @@ export class ChatService {
     return !messages.slice(asked + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && (p.name === 'inline_visual' || p.name === 'Show' || p.name === 'artifact')));
   }
 
-  private async endsAsking(sessionId: string): Promise<boolean> {
+  private async lastReply(sessionId: string): Promise<string> {
     const { messages } = await this.deps.repo.branch(sessionId);
     const last = messages.findLast((m) => m.role === 'assistant');
-    const text = last?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('').trim() ?? '';
-    const asks = /\?\s*(\*\*)?\s*$/.test(text);
+    return last?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('').trim() ?? '';
+  }
+
+  /** Whether the turn's last reply ends by asking the person something: then the turn waits for them. */
+  private async endsAsking(sessionId: string): Promise<boolean> {
+    const text = await this.lastReply(sessionId);
+    const asks = asksBack(text);
     const d = this.deps.decisions;
     // The decision model reads it as a person would: "Shall I go on with the migration, or stop here." asks too.
     if (text && d?.uses().helpers && d.service.ready) {
@@ -2907,7 +2912,7 @@ export class ChatService {
   }
 
   private async setStatus(sessionId: string, status: SessionSummary['status'], finished = false): Promise<void> {
-    await this.deps.repo.patchQuietly(sessionId, { status, seq: this.seqs.get(sessionId) ?? 0, ...(finished ? { finishedUnseenAt: Date.now() } : {}) });
+    await this.deps.repo.patchQuietly(sessionId, { status, seq: this.seqs.get(sessionId) ?? 0, ...(finished ? { finishedUnseenAt: Date.now(), finishedAsking: asksBack(await this.lastReply(sessionId)) } : {}) });
     const startedAt = status === 'running' || status === 'waiting' ? this.runs.get(sessionId)?.startedAt : undefined;
     this.emit(sessionId, { type: 'status', status, ...(startedAt !== undefined ? { runStartedAt: startedAt } : {}) });
     const summary = await this.deps.repo.get(sessionId);

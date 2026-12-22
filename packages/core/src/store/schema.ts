@@ -238,6 +238,8 @@ export const sessions = sqliteTable(
     pinnedAt: integer('pinned_at'),
     /** When a turn last finished without the person looking (null once they have opened the session since). */
     finishedUnseenAt: integer('finished_unseen_at'),
+    /** Whether that turn ended on a question to the person. */
+    finishedAsking: integer('finished_asking', { mode: 'boolean' }).notNull().default(false),
     /** The sidebar group it was filed under (its own group list), if any. */
     groupId: text('group_id').references(() => sessionGroups.id, { onDelete: 'set null' }),
     /** Put away: left out of the lists until someone asks for archived sessions. */

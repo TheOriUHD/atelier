@@ -3387,7 +3387,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       const quiet = {
         ...(groupId !== undefined ? { groupId } : {}),
         ...(archived !== undefined ? { archivedAt: archived ? Date.now() : null } : {}),
-        ...(unread !== undefined ? { finishedUnseenAt: unread ? Date.now() : null } : {}),
+        ...(unread !== undefined ? { finishedUnseenAt: unread ? Date.now() : null, finishedAsking: false } : {}),
       };
       if (Object.keys(quiet).length) await sessions.patchQuietly(id, quiet);
       const updated = Object.keys(loud).length ? await sessions.update(id, loud) : (await sessions.get(id))!;

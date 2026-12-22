@@ -44,7 +44,7 @@ extension Conversation {
         switch status {
         case "running": .running
         case "waiting": .waiting
-        default: unseen ? .unseen : nil
+        default: unseen ? (raw["finishedAsking"].bool ? .waiting : .unseen) : nil
         }
     }
 }
