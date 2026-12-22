@@ -137,8 +137,9 @@ struct CodeToolsMenu: View {
             Section {
                 Button(running > 0 ? "Background tasks (\(running) running)" : CodePanel.tasks.title, systemImage: CodePanel.tasks.symbol) { CodePanel.tasks.present(store: store) }
                 Button(CodePanel.plan.title, systemImage: CodePanel.plan.symbol) { CodePanel.plan.present(store: store) }
-                Button(CodePanel.checkpoints.title, systemImage: CodePanel.checkpoints.symbol) { CodePanel.checkpoints.present(store: store) }
+                if session.summary?.isGuest != true { Button("Rewind", systemImage: CodePanel.checkpoints.symbol) { CodeRewind.open(store) } }
                 Button("Move to another folder", systemImage: CodePanel.folder.symbol) { CodePanel.folder.present(store: store) }
+                TranscriptDetailMenu(store: store)
             }
         }
     }

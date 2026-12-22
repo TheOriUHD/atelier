@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Canned answers for the Code screens, in the real shapes, so `--demo` shows them without a server.
 /// `--state` picks a case: empty, error, long, offline, norepo, conflict, plan, disconnected, forbidden, unsupported.
@@ -74,7 +75,7 @@ enum CodeDemo {
         case "src": return [dirEntry("src/components"), file("src/server.ts", 1180), file("src/util.ts", 110), file("src/settings.ts", 2210)]
         case "src/components": return (state == "long" ? Array(1...60) : Array(1...3)).map { file("src/components/Panel\($0).tsx", 800 + $0 * 17) }
         case "test": return [file("test/server.test.ts", 940)]
-        case "docs": return [file("docs/getting-started.md", 3200)]
+        case "docs": return [file("docs/getting-started.md", 3200), file("docs/handbook.pdf", 412_000)]
         default: return []
         }
     }
@@ -234,6 +235,43 @@ enum CodeDemo {
         return [["id": "plan1", "role": "assistant", "kind": "normal", "parts": [["type": "tool_call", "id": "pc1", "name": "ExitPlanMode", "input": ["plan": .string(plan)]]], "error": nil]]
     }
 
+    // MARK: Stats and pages
+
+    private static var stats: JSON {
+        if state == "empty" { return ["sessions": 0, "messages": 0, "tokens": 0, "activeDays": 0, "peakHour": nil, "favoriteModel": nil, "days": [], "models": []] }
+        let days: [JSON] = (0..<170).filter { ($0 * 7) % 5 < 3 }.map { back in
+            let date = Calendar(identifier: .gregorian).date(byAdding: .day, value: -back, to: .now) ?? .now
+            return ["day": .string(CodeStats.key(date, calendar: Calendar(identifier: .gregorian))), "sessions": .number(Double(back % 4 + 1)), "messages": .number(Double((back * 13) % 37 + 2))]
+        }
+        return ["sessions": 214, "messages": 3820, "tokens": 9_240_000, "activeDays": 102, "peakHour": 15, "favoriteModel": "anthropic/opus", "days": .array(days),
+                "models": [["ref": "anthropic/opus", "tokens": 6_100_000, "requests": 2100], ["ref": "anthropic/sonnet", "tokens": 2_440_000, "requests": 1200], ["ref": "ollama/qwen3", "tokens": 700_000, "requests": 420]]]
+    }
+
+    /// A page of the demo's PDF, drawn.
+    private static func page(_ number: Int) -> String {
+        UIGraphicsImageRenderer(size: CGSize(width: 420, height: 594)).pngData { context in
+            UIColor.white.setFill(); context.fill(CGRect(x: 0, y: 0, width: 420, height: 594))
+            ("Handbook, page \(number)" as NSString).draw(at: CGPoint(x: 40, y: 48), withAttributes: [.font: UIFont.systemFont(ofSize: 24, weight: .semibold), .foregroundColor: UIColor.black])
+            UIColor(white: 0.85, alpha: 1).setFill()
+            for line in 0..<22 { context.fill(CGRect(x: 40, y: 108 + line * 20, width: line % 6 == 5 ? 190 : 340, height: 7)) }
+        }.base64EncodedString()
+    }
+
+    /// What a session looks like with a goal, just moved, or with files in no folder (`--open code/strip-…`).
+    @MainActor static func strip(_ kind: String, store: AppStore) {
+        guard let id = store.selected, let index = store.sessions.firstIndex(where: { $0.id == id }) else { return }
+        var raw = store.sessions[index].raw
+        switch kind {
+        case "goal": raw = raw.setting("goal", "the health test passes 50 times in a row, on this machine and in CI")
+        case "keep": raw = raw.setting("workspaceId", "w5")
+        case "moved": CodeMoves.shared.arrived = .init(session: id, from: "w1", to: "atelier-docs", files: true)
+        case "computer":
+            store.transcript.snapshot = store.transcript.snapshot.setting("pending", ["id": "i9", "kind": "permission", "payload": ["toolName": "ComputerAction", "reason": "", "suggestedRule": "", "input": ["actions": [["action": "left_click", "summary": "Click the Export button"], ["action": "type", "text": "Quarterly report", "summary": "Name the file"], ["action": "key", "text": "return"], ["action": "screenshot"]]]]])
+        default: break
+        }
+        store.sessions[index] = Conversation(raw: raw)
+    }
+
     // MARK: State that changes while the demo runs
 
     nonisolated(unsafe) private static var prefs: JSON = [
@@ -358,7 +396,7 @@ enum CodeDemo {
         case "sessions.subscribe" where params["id"]?.string == "agent1":
             return ["session": ["id": "agent1", "status": "running", "title": "Review the settings migration", "model": "anthropic/sonnet"], "seq": 4,
                     "messages": [["id": "m1", "role": "user", "kind": "normal", "parts": [["type": "text", "text": "Review the settings migration in packages/core for missing defaults and report what you find."]], "error": nil],
-                                 ["id": "m2", "role": "assistant", "kind": "normal", "parts": [["type": "text", "text": "I'll start with the schema and the migration itself."], ["type": "tool_call", "id": "ac1", "name": "Read", "input": ["file_path": "/repo/packages/core/src/store/schema.ts"]], ["type": "tool_call", "id": "ac2", "name": "Grep", "input": ["pattern": "migrateSettings"]], ["type": "text", "text": "Two settings had no default: `checkpoints.retentionDays` and `ultracode.enabled`."]], "error": nil]],
+                                 ["id": "m2", "role": "assistant", "kind": "normal", "parts": [["type": "text", "text": "I'll start with the schema and the migration itself."], ["type": "tool_call", "id": "ac1", "name": "Read", "input": ["file_path": "/repo/packages/core/src/store/schema.ts"]], ["type": "tool_call", "id": "ac2", "name": "Grep", "input": ["pattern": "migrateSettings"]], ["type": "thinking", "text": "The schema has two keys the migration never sets. Both are read without a fallback, so a fresh install would fail there."], ["type": "text", "text": "Two settings had no default: `checkpoints.retentionDays` and `ultracode.enabled`."]], "error": nil]],
                     "pending": nil, "todos": [], "tasks": [], "toolOutput": [:], "context": nil, "compacting": false, "queued": nil, "phase": nil, "outbox": []]
         case "sessions.unsubscribe": return ["ok": true]
 
@@ -370,7 +408,14 @@ enum CodeDemo {
             var raw: [String: JSON] = ["id": params["id"] ?? "s2", "mode": "code", "title": "Fix the flaky e2e test", "status": "running", "model": "anthropic/opus", "updatedAt": .number(ago(30)), "workspaceId": "w1"]
             if let mode = params["permissionMode"] { raw["permissionMode"] = mode }
             return .object(raw)
-        case "sessions.move": return ["pending": false]
+        case "sessions.move": return ["pending": .bool(state == "waiting")]
+        case "chat.goal": return ["ok": true]
+        case "stats.summary": return stats
+        case "coop.tracks": return [["id": "t1", "title": "Port the settings page", "participantId": "p2", "branch": "coop/settings", "status": "working", "createdAt": .number(ago(400))], ["id": "t2", "title": "Fix the health test", "participantId": "p1", "branch": "coop/health", "status": "done", "createdAt": .number(ago(900))]]
+        case "coop.trackDiff": return ["diff": .string(diff("head")), "truncated": false, "base": "main"]
+        case "workspaces.pdfPages":
+            let first = Int((params["pages"]?.string ?? "1").prefix { $0.isNumber }) ?? 1
+            return ["total": 23, "pages": .array((first...min(23, first + 9)).map { ["number": .number(Double($0)), "dataBase64": .string(page($0))] })]
 
         // Preferences and settings
         case "prefs.get": return prefs

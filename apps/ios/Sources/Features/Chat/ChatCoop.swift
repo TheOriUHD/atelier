@@ -71,6 +71,7 @@ struct ChatCoopSheet: View {
                     knockingSection
                     if isHost { inviteSection }
                     peopleSection
+                    CodeTracksSection(store: store, people: people)
                     answerSection
                     if isHost { settingsSection }
                     endSection

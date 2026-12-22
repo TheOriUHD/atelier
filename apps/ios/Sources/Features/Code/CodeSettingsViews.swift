@@ -36,7 +36,7 @@ struct CodeSettings: View {
                         Picker("Default transcript view", selection: choice(["code", "transcriptView"], default: "normal")) {
                             Text("Normal").tag("normal"); Text("Thinking").tag("thinking"); Text("Verbose").tag("verbose")
                         }.pickerStyle(.segmented)
-                        Text("How Code sessions open: tool calls as usual, with thinking expanded, or with every call's details expanded. Each session can switch in its header.")
+                        Text("How Code sessions open: tool calls as usual, with thinking expanded, or with every call's details expanded. Each session can switch in its … menu.")
                             .font(.footnote).foregroundStyle(Theme.inkMuted)
                     }.padding(.vertical, 4)
                     ToggleRow(title: "Suggested replies", subtitle: "After a reply, a short guess at your next message shows in the message box. Tap it to use it.", isOn: toggle(["code", "suggestions"], default: true))

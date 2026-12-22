@@ -28,13 +28,14 @@ struct NewCodeSessionPage: View {
     @State private var addSsh = false
     @State private var preferredModel: String?
     /// What the person wants done first; the session starts with it.
-    @State private var prompt = ""
+    @State private var draft = CodeStartDraft()
+    @State private var statsOpen = false
     @State private var options = false
     /// The line above the box, chosen when the page opens.
     @State private var greeting: String
     /// The effort panel is open: it covers the box until the person taps elsewhere.
     @State private var effortOpen = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -93,7 +94,8 @@ struct NewCodeSessionPage: View {
         Group {
             startPage
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { if sizeClass == .regular { ToolbarItem(placement: .principal) { HomeModePicker() } } }
+            .toolbar { if sizeClass == .regular { ToolbarItem(placement: .principal) { HomeModePicker() } } else { ToolbarItem(placement: .topBarTrailing) { Button("Your Code stats", systemImage: "chart.bar") { focused = false; statsOpen = true } } } }
+            .sheet(isPresented: $statsOpen) { CodeStatsSheet(store: store) }
             .task {
                 // On a phone the box takes the keyboard when the page opens; on an iPad it does not (the page is one choice
                 // among others there, and the keyboard covers more than half of the screen). The wait is part of this task, so
@@ -157,6 +159,8 @@ struct NewCodeSessionPage: View {
                     }
                     .transition(.opacity)
                 }
+                // An iPad has the room for the stats on the page itself; a phone has them behind the button above.
+                if sizeClass == .regular, page.size.height > 640 { CodeStatsCard(store: store).frame(maxWidth: 480).padding(.top, 36).padding(.horizontal, 16) }
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -196,41 +200,18 @@ struct NewCodeSessionPage: View {
     }
 
     private var box: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextField("Describe a task or ask a question…", text: $prompt, axis: .vertical)
-                .onAppear { if prompt.isEmpty { prompt = store.text(ofDraft: "new:code") } }
-                .onChange(of: prompt) { _, text in store.saveDraft(text, key: "new:code") }
-                .onReceive(NotificationCenter.default.publisher(for: .atelierDraftChanged)) { if $0.object as? String == "new:code" { prompt = store.text(ofDraft: "new:code") } }
-                .lineLimit(1...8).focused($focused).font(.body)
-                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
-            HStack(spacing: 8) {
-                Button { options = true } label: {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
-                }.buttonStyle(.plain).accessibilityLabel("Session options")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Menu {
-                            Picker("Model", selection: $model) { ForEach(store.models.filter { !$0["hidden"].bool }, id: \.self) { Text($0["displayName"].string).tag($0["ref"].string) } }
-                        } label: { chip(chosenModel?["displayName"].string ?? "Choose a model") }
-                        if let label = effortLabel { EffortChip(label: label) { focused = false; effortOpen = true } }
-                        Menu {
-                            Picker("Permission mode", selection: $mode) {
-                                Text("Default · \(system.defaultMode.short)").tag("")
-                                ForEach(modes) { Label($0.title, systemImage: $0.symbol).tag($0.rawValue) }
-                            }
-                        } label: { chip(effectiveMode.short, symbol: effectiveMode.symbol) }
-                    }
-                }.scrollBounceBehavior(.basedOnSize)
-                Spacer(minLength: 0)
-                Button { focused = false; Task { await create() } } label: {
-                    ZStack {
-                        Circle().fill(Theme.clay.opacity(ready ? 1 : 0.35))
-                        if busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white) }
-                    }.frame(width: 36, height: 36)
-                }.buttonStyle(.plain).disabled(!ready).accessibilityLabel("Start session")
-            }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
+        CodeStartBox(store: store, draft: draft, folder: selectedFolder?.id, ready: ready, busy: busy, focused: $focused, options: { options = true }, start: { Task { await create() } }) {
+            Menu {
+                Picker("Model", selection: $model) { ForEach(store.models.filter { !$0["hidden"].bool }, id: \.self) { Text($0["displayName"].string).tag($0["ref"].string) } }
+            } label: { chip(chosenModel?["displayName"].string ?? "Choose a model") }
+            if let label = effortLabel { EffortChip(label: label) { focused = false; effortOpen = true } }
+            Menu {
+                Picker("Permission mode", selection: $mode) {
+                    Text("Default · \(system.defaultMode.short)").tag("")
+                    ForEach(modes) { Label($0.title, systemImage: $0.symbol).tag($0.rawValue) }
+                }
+            } label: { chip(effectiveMode.short, symbol: effectiveMode.symbol) }
         }
-        .raisedBox()
     }
 
     private func chip(_ title: String, symbol: String? = nil) -> some View {
@@ -294,12 +275,12 @@ struct NewCodeSessionPage: View {
         return title
     }
 
-    /// Picks a place: it starts in the latest folder there that can be reached (the server with none starts with no folder).
+    /// Picks a place: the server starts with no folder, anywhere else with the latest folder that can be reached.
     private func choose(target id: String) {
         guard let place = targets.first(where: { $0.id == id }) else { return }
         targetID = id
         rememberedTarget = id
-        if let folder = place.firstUsable { chosen = folder.id; scratch = false }
+        if let folder = place.startsIn { chosen = folder.id; scratch = false }
         else { chosen = nil; scratch = place.kind == .server }
     }
 
@@ -363,13 +344,8 @@ struct NewCodeSessionPage: View {
             let session = try await codeCall(store, "sessions.create", params)
             try? await store.refresh()
             let id = session["id"].string
-            let first = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !first.isEmpty {
-                try await store.open(id)
-                store.draft = first
-                try await store.send()
-            }
-            prompt = ""
+            if !draft.isEmpty { try await CodeStart.send(draft.text.trimmingCharacters(in: .whitespacesAndNewlines), attachments: draft.attachments, session: id, store: store) }
+            draft.clear()
             store.saveDraft("", key: "new:code")
             onCreated(id)
         } catch is CancellationError { return } catch { problem = error.localizedDescription }
@@ -548,6 +524,9 @@ enum CodeLaunch {
             try? await Task.sleep(for: .milliseconds(900))
             let path = Launch.value("--code-path") ?? "src/server.ts"
             switch route {
+            case let strip where strip.hasPrefix("strip-"): CodeDemo.strip(String(strip.dropFirst(6)), store: store)
+            case "stats": CodePresenter.present(CodeStatsSheet(store: store))
+            case "rewind": CodeRewind.open(store, message: "u1")
             case "new": CodePresenter.present(NavigationStack { NewCodeSessionPage(store: store) { _ in } })
             case "viewer": CodePresenter.present(CodeDebugViewer(store: store, path: path, line: Launch.value("--code-line").flatMap(Int.init)))
             case "task": CodePresenter.present(CodePanelFrame(title: "Background tasks", store: store) { CodeTaskDetail(store: store, taskId: Launch.value("--code-task") ?? "k1") })

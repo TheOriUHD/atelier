@@ -650,10 +650,13 @@ final class CodeTargetTests: XCTestCase {
     func testWhereToStart() {
         let list = [folder("a", used: 1), folder("b", device: "d1", used: 9), folder("d", device: "d2", available: false, used: 20)]
         let targets = CodeTarget.targets(folders: list, devices: devices)
-        XCTAssertEqual(CodeTarget.initial(targets, remembered: nil)?.id, "device:d1", "the latest folder that can be reached decides")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: nil)?.id, "server", "nothing used yet: this server, with no folder")
         XCTAssertEqual(CodeTarget.initial(targets, remembered: "server")?.id, "server", "the place used last, while it can be used")
-        XCTAssertEqual(CodeTarget.initial(targets, remembered: "device:d2")?.id, "device:d1", "an offline place is not started in")
-        XCTAssertEqual(CodeTarget.initial(targets, remembered: "gone")?.id, "device:d1")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: "device:d1")?.id, "device:d1")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: "device:d2")?.id, "server", "an offline place is not started in")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: "gone")?.id, "server")
+        XCTAssertNil(targets[0].startsIn, "the server starts with no folder, even with one there")
+        XCTAssertEqual(targets[1].startsIn?.id, "b", "a computer starts in its latest folder")
         XCTAssertEqual(CodeTarget.initial(CodeTarget.targets(folders: [], devices: []), remembered: nil)?.id, "server")
     }
 }

@@ -64,6 +64,7 @@ struct ConversationView: View {
         .environment(\.keyboardHeight, keyboard)
         .environment(\.chatServer, store.address)
         .environment(\.chatFind, find)
+        .modifier(TranscriptDetailScope(store: store))
         #if DEBUG
         .modifier(DebugMediaViewer())
         #endif
@@ -433,6 +434,7 @@ struct ConversationView: View {
                     HStack(spacing: 8) { Image(systemName: "sparkle").font(.system(size: 12)); Text(suggestion).font(.footnote).lineLimit(1) }.foregroundStyle(Theme.inkSecondary).padding(.horizontal, 14).padding(.vertical, 8).background(Theme.fill, in: Capsule())
                 }.buttonStyle(.plain).accessibilityLabel("Suggested reply: \(suggestion)")
             }
+            CodeSessionStrip(store: store)
             composer
         }
         .frame(maxWidth: Theme.readingWidth + 40)

@@ -212,7 +212,7 @@ struct CodeFileViewer: View {
     let path: String
     var line: Int?
 
-    private enum Content { case loading, text([String], truncated: Bool, size: Int), image(UIImage), binary(Int), failed(String) }
+    private enum Content { case loading, text([String], truncated: Bool, size: Int), image(UIImage), pdf(Int, [CodePdfView.Page]), binary(Int), failed(String) }
     @State private var content = Content.loading
     @State private var highlighted: [AttributedString] = []
     @State private var wrap = true
@@ -241,6 +241,7 @@ struct CodeFileViewer: View {
             case .image(let image):
                 ScrollView([.vertical, .horizontal]) { Image(uiImage: image).resizable().scaledToFit().padding(16).frame(maxWidth: .infinity) }
                     .background(Theme.surface)
+            case .pdf(let total, let pages): CodePdfView(store: store, workspace: workspace, path: path, total: total, pages: pages)
             case .text(let lines, let truncated, _):
                 VStack(spacing: 0) {
                     CodeSourceView(lines: highlighted.isEmpty ? lines.map { AttributedString($0) } : highlighted, theme: theme, focus: line, wrap: wrap)
@@ -264,7 +265,10 @@ struct CodeFileViewer: View {
                         store.draft += (store.draft.isEmpty || store.draft.hasSuffix(" ") || store.draft.hasSuffix("\n") ? "" : " ") + "@\(path) "
                         store.notify("Added to your message")
                     }
-                    if case .image = content { Button("Share a copy…", systemImage: "square.and.arrow.up") { Task { await share() } } }
+                    switch content {
+                    case .image, .pdf: Button("Share a copy…", systemImage: "square.and.arrow.up") { Task { await share() } }
+                    default: EmptyView()
+                    }
                 } label: { Image(systemName: "ellipsis") }.accessibilityLabel("File actions")
             }
         }
@@ -278,6 +282,8 @@ struct CodeFileViewer: View {
                 let answer = try await codeCall(store, "workspaces.fileBytes", ["workspaceId": .string(workspace.id), "path": .string(path)])
                 if let data = Data(base64Encoded: answer["dataBase64"].string), let image = UIImage(data: data) { content = .image(image); return }
             }
+            // Nil from a server that can't show pages: then it is a binary file, with a copy to share.
+            if CodePath.ext(path) == "pdf", let first = try? await CodePdfView.load(store, workspace: workspace, path: path, range: 1...CodePdfPages.step) { content = .pdf(first.total, first.pages); return }
             let file = try await codeCall(store, "workspaces.readFile", ["workspaceId": .string(workspace.id), "path": .string(path)])
             guard let text = file["content"].stringOrNil else { content = .binary(file["size"].int); return }
             raw = text
@@ -351,20 +357,23 @@ struct CodeSourceView: View {
 struct FileMentionList: View {
     let store: AppStore
     let query: String
+    /// A folder to look in for a session that has not started yet; nil is the open session's.
+    let folder: String?
     var onPick: (String) -> Void
     @State private var paths: [String] = []
     @State private var failed = false
     @State private var demoFolderId: String?
     @State private var rowsHeight: CGFloat = 0
 
-    init(store: AppStore, query: String, onPick: @escaping (String) -> Void) {
+    init(store: AppStore, query: String, folder: String? = nil, onPick: @escaping (String) -> Void) {
         self.store = store
         self.query = query
+        self.folder = folder
         self.onPick = onPick
     }
 
     /// The session's folder; a screen shown from canned data (`--demo`) has none of its own, so the folders say.
-    private var workspaceId: String? { CodeSession(store: store).workspaceId ?? demoFolderId }
+    private var workspaceId: String? { folder ?? CodeSession(store: store).workspaceId ?? demoFolderId }
 
     var body: some View {
         // A stack, not a `Group`: a task on an empty `Group` never runs, and this list starts empty.
@@ -380,7 +389,7 @@ struct FileMentionList: View {
                 .card(radius: 16)
             }
         }
-        .task(id: query) { await load() }
+        .task(id: "\(folder ?? "") \(query)") { await load() }
     }
 
     private var rows: some View {
