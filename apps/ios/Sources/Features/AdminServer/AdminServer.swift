@@ -82,6 +82,12 @@ struct AdminServerUpdate: Equatable, Sendable {
     let updaterError: String?
     let job: Job?
     let auto: Auto?
+    /// "stable" or "beta"; nil on a server from before the choice.
+    let channel: String?
+    /// The updater is from before exact versions, so it can't install betas.
+    let updaterTooOld: Bool
+    /// The command that updates the updater itself.
+    let updaterUpdate: String
 
     /// Nil when the server says there is nothing to update here (a desktop app's own backend answers null).
     init?(_ json: JSON) {
@@ -97,6 +103,9 @@ struct AdminServerUpdate: Equatable, Sendable {
         }
         image = json["image"].stringOrNil
         updaterError = json["updaterError"].stringOrNil
+        channel = json["channel"].stringOrNil
+        updaterTooOld = json["exactVersions"].boolOrNil == false
+        updaterUpdate = json["updaterUpdate"].stringOrNil ?? Self.updaterCommand
         if json["auto"] == .null { auto = nil } else {
             let auto = json["auto"]
             self.auto = Auto(enabled: auto["enabled"].bool, state: Auto.State(rawValue: auto["state"].string) ?? .idle, version: auto["version"].stringOrNil, turns: auto["waitingFor"]["turns"].int, background: auto["waitingFor"]["background"].int, error: auto["error"].stringOrNil, retryAt: auto["retryAt"].date)
@@ -117,10 +126,19 @@ struct AdminServerUpdate: Equatable, Sendable {
     /// An update is being installed right now.
     var isRunning: Bool { job?.state == .pulling || job?.state == .restarting }
 
+    var isBeta: Bool { channel == "beta" }
+    var availableLine: String? { newerVersion.map { "Atelier \($0) is available\($0.contains("-") ? " (a beta)" : "")" } }
+    /// How this version stands to the newest one: a server on a beta is ahead of the newest release, which isn't its version.
+    var latestLine: String? {
+        guard let latestVersion else { return nil }
+        let newest = isBeta ? "the newest version, betas included" : "the newest release"
+        return AdminVersion.compare(version, latestVersion) > 0 ? "newer than \(newest), \(latestVersion)" : "\(latestVersion) is \(newest)"
+    }
+
     /// The line under the version.
     var versionDetail: String {
-        if let newerVersion { return "Atelier \(newerVersion) is available." }
-        if latestVersion != nil { return checkedAt.map { "Up to date. Checked \($0.relative)." } ?? "Up to date." }
+        if let availableLine { return "\(availableLine)." }
+        if let latestLine { return "Up to date: \(latestLine)." + (checkedAt.map { " Checked \($0.relative)." } ?? "") }
         return latestError ?? "Checking for a newer version…"
     }
 
@@ -164,6 +182,7 @@ struct AdminServerUpdate: Equatable, Sendable {
     /// Why the last update failed, without the sentence around it.
     var failureReason: String? { job?.state == .failed ? (job?.message ?? "No reason was given.") : nil }
 
+    static let updaterCommand = "docker compose pull updater && docker compose up -d updater"
     static let manualCommand = "docker compose pull && docker compose up -d"
 
     static func megabytes(_ bytes: Double) -> String {

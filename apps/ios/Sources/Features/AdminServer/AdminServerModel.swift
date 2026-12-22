@@ -13,6 +13,7 @@ import Observation
     private(set) var starting = false
     private(set) var savingSignup = false
     private(set) var savingAutoUpdate = false
+    private(set) var savingChannel = false
     /// The server stopped answering while it updates: it is restarting.
     private(set) var reconnecting = false
     private var watching: Task<Void, Never>?
@@ -126,6 +127,18 @@ import Observation
         do {
             _ = try await rpc.adminCall("settings.set", ["layer": "global", "path": .array([.string("server"), .string("autoUpdate")]), "value": .bool(on)])
             // The server looks at once: read what it says now.
+            let status = try await rpc.adminCall("server.updates")
+            mutate { $0.update = AdminServerUpdate(status) }
+            store.notify("Saved")
+        } catch is CancellationError { return } catch { failure = AdminFailure.message(for: error) }
+    }
+
+    /// Releases only, or betas too: the server then looks in both and takes the newer.
+    func setChannel(_ channel: String) async {
+        guard !savingChannel, snapshot?.update?.channel != channel else { return }
+        savingChannel = true; defer { savingChannel = false }
+        do {
+            _ = try await rpc.adminCall("settings.set", ["layer": "global", "path": .array([.string("server"), .string("updateChannel")]), "value": .string(channel)])
             let status = try await rpc.adminCall("server.updates")
             mutate { $0.update = AdminServerUpdate(status) }
             store.notify("Saved")

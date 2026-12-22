@@ -71,6 +71,17 @@ struct ServerSettings: View {
         } header: {
             Text("Version")
         }
+        if let update = snapshot.update, update.install == .updater, let channel = update.channel {
+            Section {
+                PickRow(title: "Update channel", selection: Binding(get: { channel }, set: { new in Task { await model.setChannel(new) } }), options: [("stable", "Stable"), ("beta", "Beta")] + (["stable", "beta"].contains(channel) ? [] : [(channel, channel.capitalized)]))
+                    .disabled(model.savingChannel)
+                if update.isBeta, update.updaterTooOld {
+                    Text("This server's updater is too old to install betas. Update it once: on the server's host, in the folder with compose.yaml, run").font(.subheadline).foregroundStyle(Theme.ink)
+                    AdminCodeBlock(text: update.updaterUpdate).padding(.vertical, 4)
+                    ActionRow(title: "Copy command", symbol: "doc.on.doc") { adminCopy(update.updaterUpdate, store: store, said: "Command copied") }
+                }
+            } footer: { Text("Stable installs releases. Beta also installs betas, which come before a release and may break things; a release newer than the last beta is installed too.") }
+        }
         if let update = snapshot.update, update.install == .updater, let auto = update.auto {
             Section {
                 Toggle("Update automatically", isOn: Binding(get: { auto.enabled }, set: { on in Task { await model.setAutoUpdate(on) } }))
@@ -202,9 +213,9 @@ struct AdminUpdateStatus: View {
     private var look: Look {
         if update.isRunning { return Look(symbol: "arrow.triangle.2.circlepath", tint: Theme.clay, title: update.job?.state == .restarting ? "Restarting the server" : "Updating the server") }
         if update.failure != nil { return Look(symbol: "exclamationmark.triangle", tint: Theme.danger, title: "The last update failed") }
-        if let newer = update.newerVersion { return Look(symbol: "arrow.down.circle", tint: Theme.clay, title: "Atelier \(newer) is available") }
+        if let newer = update.newerVersion { return Look(symbol: "arrow.down.circle", tint: Theme.clay, title: "Atelier \(newer) is available\(newer.contains("-") ? " (a beta)" : "")") }
         if update.latestVersion != nil { return Look(symbol: "checkmark.circle", tint: Theme.success, title: update.install == .source ? "Up to date, built from source" : "Up to date") }
-        if update.latestError != nil { return Look(symbol: "wifi.exclamationmark", tint: Color(hex: 0xB77800), title: "Cannot check for updates") }
+        if update.latestError != nil { return Look(symbol: "wifi.exclamationmark", tint: Theme.warning, title: "Cannot check for updates") }
         return Look(symbol: "clock", tint: Theme.inkMuted, title: "Checking for a newer version…")
     }
 
@@ -212,7 +223,9 @@ struct AdminUpdateStatus: View {
         if reconnecting && update.isRunning { return "Waiting for the server to come back. This takes a minute or so." }
         if let reason = update.failureReason { return reason }
         if update.latestVersion == nil, let error = update.latestError { return error }
-        let versionLine = update.newerVersion == nil && update.latestVersion != nil ? update.checkedAt.map { "Checked \($0.relative)." } : nil
+        let versionLine = update.newerVersion == nil ? update.latestLine.map { line in
+            line.prefix(1).uppercased() + line.dropFirst() + "." + (update.checkedAt.map { " Checked \($0.relative)." } ?? "")
+        } : nil
         return [update.updateDetail, versionLine].compactMap { $0 }.joined(separator: " ")
     }
 

@@ -254,6 +254,7 @@ final class AdminDemoState: @unchecked Sendable {
         var updaterError: JSON = .null
         var job: JSON = .null
         switch variant {
+        case "beta": latest = ["version": "0.11.1-beta.2", "checkedAt": Self.ms(120)]
         case "uptodate": latest = ["version": "0.10.1", "checkedAt": Self.ms(300)]
         case "manual": install = "manual"; updaterError = "The updater can’t be reached at http://updater:7341."
         case "source": install = "source"
@@ -278,7 +279,8 @@ final class AdminDemoState: @unchecked Sendable {
         }
         // Automatic updates, as a server that has them says it: waiting for a reply that is being written.
         let auto: JSON = ["enabled": .bool(autoUpdate), "state": autoUpdate && install == "updater" ? "waiting" : "idle", "version": autoUpdate ? "0.11.0" : .null, "waitingFor": autoUpdate ? ["turns": 1, "background": 0] : .null, "error": .null, "retryAt": .null, "downloadsAhead": true]
-        return .object(["auto": auto, "version": .string(version), "latest": latest, "latestError": latestError, "install": .string(install), "image": install == "updater" ? "ghcr.io/theoriuhd/atelier:latest" : .null, "updaterError": updaterError, "job": job])
+        return .object(["auto": auto, "version": .string(version), "latest": latest, "latestError": latestError, "install": .string(install), "image": install == "updater" ? "ghcr.io/theoriuhd/atelier:latest" : .null, "updaterError": updaterError, "job": job,
+                        "channel": variant == "beta" ? "beta" : "stable", "exactVersions": true])
     }
 
     private func startUpdate() throws -> JSON {
