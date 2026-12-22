@@ -7,7 +7,7 @@
  */
 import { CalendarDate, ClockTime, imageId, SHOW_KINDS, unescapeTags, type Shown, type ShownPhoto, type ShowKind } from '@atelier/protocol';
 import { audioFacts, checkAudio } from '../images/audio.ts';
-import { aboutOne, showsNamed, type PhotoHit } from '../shown/photos.ts';
+import { aboutOne, opensWithIt, showsNamed, type PhotoHit } from '../shown/photos.ts';
 import type { MapService } from '../shown/places.ts';
 import { folderFile, Misuse, pictureOf, type PictureDeps } from '../shown/picture-ref.ts';
 import { chapterFor, videoId, type Video } from '../shown/video.ts';
@@ -175,7 +175,7 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
     }
     // Image search refuses often; the maker's or a shop's own page nearly always opens with the right picture.
     const pages = (await deps.pages(name, ctx.signal).catch(orNone)) ?? [];
-    for (const { url: at } of pages.filter((p) => p.url !== url && aboutOne(name, p.title)).slice(0, 4)) {
+    for (const { url: at } of pages.filter((p) => p.url !== url && opensWithIt(p.url) && aboutOne(name, p.title)).slice(0, 4)) {
       const lead = await deps.pagePicture(at, ctx).catch(orNone);
       if (lead && (lead.title === null || aboutOne(name, lead.title))) return { blob: lead.blob, mime: lead.mime, url: at, site: siteOf(at) };
     }

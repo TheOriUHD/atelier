@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChangePreview, ElicitationRequest, PendingInteraction, PermissionRequest, QuestionRequest } from '@atelier/protocol';
 import { isMac, openExternal } from '../../lib/platform.ts';
@@ -146,7 +146,11 @@ describe('permission prompt', () => {
 
   it('says what the command is for in its title', () => {
     render(<InteractionCard sessionId="s" pending={permission({ input: { command: 'npm test', description: 'Run the unit tests' } })} />);
-    expect(screen.getByRole('region', { name: 'Allow Atelier to run Run the unit tests?' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Allow Atelier to run the unit tests?' })).toBeTruthy();
+    // One that isn't a sentence with a verb is what is run.
+    cleanup();
+    render(<InteractionCard sessionId="s" pending={permission({ input: { command: 'npm test', description: 'unit tests' } })} />);
+    expect(screen.getByRole('region', { name: 'Allow Atelier to run unit tests?' })).toBeTruthy();
   });
 
   it('always allows for the project from its own button', async () => {

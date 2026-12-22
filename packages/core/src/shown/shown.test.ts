@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bingImages, parseBingImages, parseCommonsPhotos, parseOpenverse, parseWikipedia, showsNamed, wikipediaPhoto } from './photos.ts';
+import { bingImages, opensWithIt, parseBingImages, parseCommonsPhotos, parseOpenverse, parseWikipedia, showsNamed, wikipediaPhoto } from './photos.ts';
 import { MapService } from './places.ts';
 import { parseForecast, skyOf } from './weather.ts';
 
@@ -25,6 +25,11 @@ describe('photos', () => {
     expect(showsNamed('Sony WH-CH720N', 'Sony WH-CH520 on-ear')).toBe(false);
     expect(showsNamed('Soundcore Space One', 'soundcore Space One, Upgraded')).toBe(true);
     expect(showsNamed('Soundcore Space One', 'JBL Tune')).toBe(false);
+    // A sibling model shares the maker and most words.
+    expect(showsNamed('Logitech MX Master 3S', 'Logitech MX Keys Mini Keyboard + MX Anywhere 3S')).toBe(false);
+    expect(showsNamed('Logitech MX Master 3S', 'MX Master 3S Wireless Mouse')).toBe(true);
+    expect(showsNamed('Bose QuietComfort Ultra', 'Bose QuietComfort 45')).toBe(false);
+    expect(['https://www.youtube.com/watch?v=x', 'https://www.logitech.com/x'].map(opensWithIt)).toEqual([false, true]);
   });
 });
 

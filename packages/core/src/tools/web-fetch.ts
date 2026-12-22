@@ -177,8 +177,33 @@ export async function readCapped(res: Response, max: number): Promise<Uint8Array
 
 export interface PageMeta {
   title?: string;
-  /** The page's lead picture (`og:image`, `twitter:image`), absolute and http(s). */
+  /** The page's lead picture (the product it sells, else `og:image`, `twitter:image`), absolute and http(s). */
   image?: string;
+}
+
+/** A picture a site puts on every page that has none of its own. */
+const SITE_WIDE = /(^|[-_.])(logo|logos|favicon|placeholder|no-?image|default|global)([-_.]|\d|$)/i;
+
+/** The photo of the one product a page sells, from its structured data (schema.org); shops often give their logo as `og:image`. */
+function productImage(document: ReturnType<typeof parseHTML>['document']): string | undefined {
+  type Node = Record<string, unknown>;
+  const nodes = (v: unknown): Node[] => (Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === 'object' ? [v as Node, ...nodes((v as Node)['@graph'])] : []);
+  const products = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((el) => {
+    try {
+      return nodes(JSON.parse(el.textContent ?? ''));
+    } catch {
+      return [];
+    }
+  }).filter((n) => [n['@type']].flat().some((t) => t === 'Product' || t === 'ProductGroup'));
+  // A list of products has no picture of its own; one product may be described twice.
+  const [first] = products;
+  if (!first || (products.length > 1 && !products.every((p) => p.name === first.name))) return undefined;
+  const source = (v: unknown): string | undefined => {
+    const one = Array.isArray(v) ? v[0] : v;
+    if (typeof one === 'string') return one.trim() || undefined;
+    return one && typeof one === 'object' ? source((one as Node).url ?? (one as Node).contentUrl) : undefined;
+  };
+  return source(first.image) ?? source(nodes(first.hasVariant)[0]?.image);
 }
 
 /** A page's title and lead picture from its head. */
@@ -186,8 +211,9 @@ export function pageMeta(html: string, url: string): PageMeta {
   const { document } = parseHTML(html);
   const content = (selector: string) => document.querySelector(selector)?.getAttribute('content')?.trim() || undefined;
   const title = (content('meta[property="og:title"]') ?? document.querySelector('title')?.textContent?.trim())?.replace(/\s+/g, ' ').slice(0, 200) || undefined;
-  const raw = content('meta[property="og:image"]') ?? content('meta[property="og:image:url"]') ?? content('meta[name="twitter:image"]');
-  const image = raw ? URL.parse(raw, url) : null;
+  const image = [productImage(document), content('meta[property="og:image"]'), content('meta[property="og:image:url"]'), content('meta[name="twitter:image"]')]
+    .map((raw) => (raw ? URL.parse(raw, url) : null))
+    .find((u) => u && !SITE_WIDE.test(u.pathname.split('/').at(-1)!));
   return { ...(title ? { title } : {}), ...(image && /^https?:$/.test(image.protocol) ? { image: image.href } : {}) };
 }
 

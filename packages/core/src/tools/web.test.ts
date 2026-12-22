@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockedAddress } from './address-guard.ts';
-import { createWebFetchTool, htmlToMarkdown } from './web-fetch.ts';
+import { createWebFetchTool, htmlToMarkdown, pageMeta } from './web-fetch.ts';
 import { createWebSearchTool } from './web-search.ts';
 import { SearchService, type SearchConfig } from '../search/service.ts';
 import type { Clock } from '../search/limiter.ts';
@@ -28,6 +28,18 @@ describe('WebFetch', () => {
     expect(md).toContain('(https://example.com/docs/sync)');
     expect(md).toContain('`npm i app@2.4`');
     expect(md).not.toContain('Pricing');
+  });
+
+  it('takes the photo of the product a page sells over the site’s own picture, and never a logo', () => {
+    const page = (data: unknown, og: string) => `<html><head><meta property="og:image" content="${og}"><script type="application/ld+json">${JSON.stringify(data)}</script></head><body></body></html>`;
+    const image = (data: unknown, og = '/dam/shop-global-og-image.png') => pageMeta(page(data, og), 'https://shop.example/p/1').image;
+    expect(image({ '@graph': [{ '@type': 'WebSite' }, { '@type': 'Product', name: 'Mouse', image: ['/mouse.jpg', '/back.jpg'] }] })).toBe('https://shop.example/mouse.jpg');
+    expect(image([{ '@type': 'ProductGroup', name: 'Mouse', hasVariant: [{ '@type': 'Product', image: { url: 'https://cdn.example/m.webp' } }] }])).toBe('https://cdn.example/m.webp');
+    // Several products are a list; its page's own picture stands, unless that is a logo.
+    const list = [{ '@type': 'Product', name: 'A', sku: '1', image: '/a.jpg' }, { '@type': 'Product', name: 'B', sku: '2', image: '/b.jpg' }];
+    expect(image(list, '/lead.jpg')).toBe('https://shop.example/lead.jpg');
+    expect(image(list)).toBeUndefined();
+    expect(image(list, '/img/logo.png')).toBeUndefined();
   });
 
   it('heads the result with the title and keeps the lead picture for the reply, never an SVG', async () => {

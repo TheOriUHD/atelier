@@ -197,7 +197,8 @@ export function customPhotos(config: CustomConfig): PhotoEngine {
 
 /**
  * Whether a photo's title is about the very thing named: every part with a digit in it (a model number), and at least
- * half of the rest. A product card with another model's picture is worse than one without.
+ * half of the rest. A short name without a telling number ("MX Master 3S", "QuietComfort Ultra") needs every word but the
+ * maker's, or a sibling model would pass. A product card with another model's picture is worse than one without.
  */
 export function showsNamed(name: string, title: string): boolean {
   const wanted = words(name).filter((w) => w.length > 1);
@@ -205,8 +206,14 @@ export function showsNamed(name: string, title: string): boolean {
   const has = (w: string) => flat.includes(w);
   const numbers = wanted.filter((w) => /\d/.test(w));
   const rest = wanted.filter((w) => !/\d/.test(w));
-  return wanted.length > 0 && numbers.every(has) && rest.filter(has).length * 2 >= rest.length;
+  if (!wanted.length || !numbers.every(has)) return false;
+  if (rest.length > 1 && rest.length < 4 && !numbers.some((w) => w.length > 2)) return rest.slice(1).every(has);
+  return rest.filter(has).length * 2 >= rest.length;
 }
+
+/** Sites whose pages open with a video's cover or somebody's collage, not with the thing itself. */
+const NOT_THE_THING = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|x\.com|pinterest\.[a-z.]+)$/;
+export const opensWithIt = (url: string): boolean => !NOT_THE_THING.test(URL.parse(url)?.hostname ?? '');
 
 /** As `showsNamed`, for a whole page: one that compares or ranks several things opens with a picture of any of them. */
 export function aboutOne(name: string, title: string): boolean {
