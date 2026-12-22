@@ -17,6 +17,7 @@ import { MessageError, NoticePhrases, NoticeRows, ProviderStopped, ThinkingBlock
 import { PhaseText, usePhaseText } from './run-phase.tsx';
 import { ArtifactCard, artifactVersionOf } from './artifact-card.tsx';
 import { InlineVisual } from './inline-visual.tsx';
+import { ShownCard } from './shown/shown-card.tsx';
 import { GeneratedImages } from './generated-images.tsx';
 import { AreaPreview } from '../images/area-preview.tsx';
 import { ChangeAreaProvider } from '../images/change-area.tsx';
@@ -547,6 +548,8 @@ const AssistantTurn = memo(function AssistantTurn({
           return <Activity key={item.key} steps={item.steps.map((ref) => stepView(ref, results, run))} live={running && item === items.at(-1)} turnSince={running ? turnSince : undefined} />;
         case 'visual':
           return <InlineVisual key={item.ref.key} call={item.ref.part} result={results.get(item.ref.part.id)} partialInput={toolInputs[item.ref.key]} running={running} />;
+        case 'shown':
+          return <ShownCard key={item.ref.key} call={item.ref.part} result={results.get(item.ref.part.id)} running={running} />;
         case 'image': {
           const step = stepView(item.ref, results, run);
           return step.kind === 'tool' ? <GeneratedImages key={item.ref.key} step={step} waiting={status === 'waiting'} /> : null;
@@ -595,7 +598,7 @@ const AssistantTurn = memo(function AssistantTurn({
   // Where the turn begins and ends, for the column's spacing: a turn of calls and thinking is one muted line; a reply
   // that can be copied or retried is followed by the row of its actions, which only exists then.
   const isLine = (item: (typeof items)[number]) => item.kind === 'activity' || item.kind === 'thinking';
-  const replied = items.some((item) => item.kind === 'text' || item.kind === 'artifact' || item.kind === 'visual' || item.kind === 'image' || item.kind === 'video' || item.kind === 'audio');
+  const replied = items.some((item) => item.kind === 'text' || item.kind === 'artifact' || item.kind === 'visual' || item.kind === 'shown' || item.kind === 'image' || item.kind === 'video' || item.kind === 'audio');
   const showActions = !running && replied;
   const rowFirst = items[0] && isLine(items[0]) ? 'line' : undefined;
   const rowLast = showActions ? 'actions' : items.at(-1) && isLine(items.at(-1)!) ? 'line' : undefined;

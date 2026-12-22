@@ -60,7 +60,7 @@ import {
   type Usage,
   type UserPrefs,
 } from '@atelier/protocol';
-import { appError, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith, parseLentToolName, REACTIONS, UPDATING_ERROR_CODE, type ClientKind, type CoopSettings, type ImageProgress } from '@atelier/protocol';
+import { appError, audioId, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith, parseLentToolName, REACTIONS, UPDATING_ERROR_CODE, type ClientKind, type CoopSettings, type ImageProgress, type ShowKind } from '@atelier/protocol';
 import type { Admission } from '../usage/limits.ts';
 import { createHash } from 'node:crypto';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
@@ -94,6 +94,9 @@ import { createArtifactStateTool, createArtifactTool, renderArtifactState } from
 import { createPreviewTool } from '../tools/preview.ts';
 import { createPanesTool, TERMINAL_STATES, terminalLink, withTerminal, type TerminalOutcome } from '../tools/panes.ts';
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
+import { createShowTool } from '../tools/show.ts';
+import { MapService } from '../shown/places.ts';
+import { forecast } from '../shown/weather.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
 import { createAskUserTool } from '../tools/ask-user.ts';
 import { createDecideTool } from '../tools/decide.ts';
@@ -128,10 +131,10 @@ import type { MemoryHooks } from '../memory/memory-service.ts';
 import type { Checkpoints } from '../checkpoints/checkpoints.ts';
 import { hooksFor, runHooks, type HookInput, type HookOutcome } from '../hooks/hooks.ts';
 import { deferConnectors, shouldDeferConnectors } from '../tools/deferred-connectors.ts';
-import { createWebFetchTool } from '../tools/web-fetch.ts';
+import { createWebFetchTool, fetchPicture } from '../tools/web-fetch.ts';
 import { createWebSearchTool } from '../tools/web-search.ts';
 import { resolveSearchConfig, SearchService } from '../search/service.ts';
-import { describeTool, orderTools, textOutput, type DescribedTool, type Tool, type ToolOutput } from '../tools/types.ts';
+import { describeTool, orderTools, textOutput, type DescribedTool, type Tool, type ToolContext, type ToolOutput } from '../tools/types.ts';
 import { newId } from '../util/ids.ts';
 import type { CodeContext } from '../workspaces/code-context.ts';
 import { isTrusted, type Workspace } from '../workspaces/workspace.ts';
@@ -374,6 +377,8 @@ export interface ChatServiceDeps {
   fetch(url: string, init: RequestInit): Promise<Response>;
   /** Web search (the backend shares one, with its rate limits and cache, with Settings); built from `fetch` when absent. */
   search?: SearchService;
+  /** Where places are, for `Show`; its own when absent. */
+  maps?: MapService;
   /** DNS for WebFetch's address check (tests inject one; the system resolver otherwise). */
   lookup?: Lookup;
   /** Resolves `${secret:…}` / `${ENV}` references in settings values. */
@@ -612,6 +617,8 @@ export class ChatService {
 
   private readonly webFetch: Tool;
   private readonly webSearch: Tool;
+  /** `Show`, with the web and (where the administrator turned web search off) without. */
+  private readonly show: Record<'all' | 'code', { online: Tool; offline: Tool }>;
   private readonly todoWrite: Tool;
   private readonly taskStop: Tool;
   private readonly time: Tool;
@@ -762,9 +769,25 @@ export class ChatService {
       }
       return this.loadSkill(session, catalog, skill, args);
     });
-    this.webSearch = createWebSearchTool({
-      service: deps.search ?? new SearchService({ fetch: deps.fetch, config: () => resolveSearchConfig(this.deps.settings().capabilities.webSearch, this.deps.resolveRefs) }),
-    });
+    const search = deps.search ?? new SearchService({ fetch: deps.fetch, config: () => resolveSearchConfig(this.deps.settings().capabilities.webSearch, this.deps.resolveRefs) });
+    this.webSearch = createWebSearchTool({ service: search });
+    const map = deps.maps ?? new MapService(deps.fetch);
+    const show = (online: boolean, kinds?: readonly ShowKind[]) =>
+      createShowTool({
+        online,
+        photos: (query, signal) => search.photos(query, signal),
+        vetted: (text) => search.vetted(text),
+        keepPhoto: (url, signal) =>
+          fetchPicture(url, { fetch: deps.fetch, allowPrivateNetworks: () => this.deps.settings().capabilities.webFetchPrivateNetworks, ...(deps.lookup ? { lookup: deps.lookup } : {}), keepPicture: async (bytes, mime) => (await this.deps.blobs.put(bytes, mime)).sha256 }, signal),
+        known: async (sessionId, id) => mediaById(await this.deps.repo.history(sessionId), id),
+        pagePicture: (url, ctx) => this.pagePicture(url, ctx),
+        read: (blob) => this.deps.blobs.read(blob),
+        keep: async (bytes, mime) => (await this.deps.blobs.put(bytes, mime)).sha256,
+        workspace: async (sessionId) => (await this.deps.workspace?.(await this.requireSession(sessionId))) ?? null,
+        map,
+        weather: (at, signal) => forecast(deps.fetch, at, signal),
+      }, kinds);
+    this.show = { all: { online: show(true), offline: show(false) }, code: { online: show(true, CODE_SHOWS), offline: show(false, CODE_SHOWS) } };
   }
 
   /** The top-level session a session belongs to (a sub-agent's parent, or itself). */
@@ -1708,7 +1731,7 @@ export class ChatService {
       }
       const offered = new Set(run.tools.map((t) => t.name));
       // Look-ups this turn, for the reminder of how an answer is shaped (answerShapeNote).
-      const looked = { count: 0, changed: false };
+      const looked: LookUps = { count: 0, changed: false, tools: [...offered] };
       const turn = () => runTurn({
         sessionId,
         ...(actor.shared && actor.participant ? { author: actor.participant.id } : {}),
@@ -2426,7 +2449,7 @@ export class ChatService {
     if (part?.type !== 'text' || !endsOnLeadIn(part.text)) return false;
     // A reply that already drew it this turn and then talks about it ("Here's how it looks") is done.
     const asked = messages.findLastIndex((m) => m.role === 'user' && m.kind !== 'context');
-    return !messages.slice(asked + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && (p.name === 'inline_visual' || p.name === 'artifact')));
+    return !messages.slice(asked + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && (p.name === 'inline_visual' || p.name === 'Show' || p.name === 'artifact')));
   }
 
   private async endsAsking(sessionId: string): Promise<boolean> {
@@ -2956,6 +2979,7 @@ export class ChatService {
     // What only an app window shows: nothing for a person in the terminal app.
     const terminal = this.apps.get(session.id) === 'cli';
     const inlineVisual = !session.parentSessionId && !terminal && (session.mode === 'chat' || session.mode === 'work') ? [createInlineVisualTool()] : [];
+    const show = !session.parentSessionId && !terminal ? [this.show[session.mode === 'code' ? 'code' : 'all'][webSearch.enabled ? 'online' : 'offline']] : [];
     // The clock for everyone; the usage figures only where the model's provider has limits or a cost, and not for sub-agents.
     const modelRef = session.parentSessionId || shared ? undefined : await this.modelRef(session);
     const usage = modelRef && this.deps.usage?.offered(modelRef) ? [this.usage] : [];
@@ -2967,7 +2991,7 @@ export class ChatService {
     const merged = this.unified(session);
     // A chat given a folder while Chat and Cowork were one (and since turned off) gets no sandbox tools there: they would
     // run in that folder without asking.
-    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]), ...inlineVisual, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
+    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]), ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
     const workspace = await this.deps.workspace?.(session);
     let code: Tool[] = [];
     // A merged chat with no folder yet: Cowork's file and command tools, on a sandbox made the first time one runs.
@@ -3019,7 +3043,22 @@ export class ChatService {
     const saveVideo = workspace && videos.length ? [createSaveVideoTool(workspace, { history: (id) => this.deps.repo.history(id), read: (sha) => this.deps.blobs.read(sha), ...(checkpoints ? { checkpoint: (ctx, path) => checkpoints.capture(workspace, ctx.sessionId, path) } : {}) })] : [];
     // And with sound: SaveAudio exists only where a session can make one.
     const saveAudio = workspace && sounds.length ? [createSaveAudioTool(workspace, { history: (id) => this.deps.repo.history(id), read: (sha) => this.deps.blobs.read(sha), ...(checkpoints ? { checkpoint: (ctx, path) => checkpoints.capture(workspace, ctx.sessionId, path) } : {}) })] : [];
-    return [...code, this.todoWrite, this.askUser, agent, ...between, this.time, ...usage, ...stopTasks, ...moveSession, ...skills, ...(session.mode === 'code' ? [this.exitPlanMode] : []), ...artifact, ...preview, ...panes, ...inlineVisual, ...images, ...videos, ...sounds, ...saveImage, ...saveVideo, ...saveAudio, ...web, ...decideTools, ...connect, ...computer, ...browser, ...memory, ...mcp];
+    return [...code, this.todoWrite, this.askUser, agent, ...between, this.time, ...usage, ...stopTasks, ...moveSession, ...skills, ...(session.mode === 'code' ? [this.exitPlanMode] : []), ...artifact, ...preview, ...panes, ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...saveImage, ...saveVideo, ...saveAudio, ...web, ...decideTools, ...connect, ...computer, ...browser, ...memory, ...mcp];
+  }
+
+  /**
+   * The lead picture of a page, with its title: the one WebFetch brought into this conversation, or read now, but only
+   * where the model could have fetched the page itself without anyone being asked.
+   */
+  private async pagePicture(url: string, ctx: ToolContext): Promise<{ blob: string; mime: string; title: string | null } | null> {
+    const known = pagePicture(await this.deps.repo.history(ctx.sessionId), url);
+    if (known) return { ...known, title: null };
+    const judge = this.deps.settings().capabilities.webFetch ? await this.deps.permissionContext?.(await this.requireSession(ctx.sessionId)) : null;
+    if (!judge || decide({ name: 'WebFetch', input: { url } }, judge).behavior !== 'allow') return null;
+    const read = await this.webFetch.run({ url }, ctx);
+    const picture = read.pictures?.[0];
+    const text = read.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
+    return picture ? { blob: picture.blob, mime: picture.mime, title: /^Title: (.+)$/m.exec(text)?.[1] ?? '' } : null;
   }
 
   /** What memory a session gets (memory/access.ts `memoryFor`); none without the memory service. */
@@ -4157,8 +4196,10 @@ const connectorOrNone = (name: string) => name.startsWith('mcp__');
 /** Tools that only look at files. */
 const LOOKS = new Set(['Read', 'Glob', 'Grep']);
 const REACH_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'SaveImage', 'SaveVideo', 'SaveAudio']);
+/** What `Show` offers in Code: what a project's own files give to compare; each kind costs every request its description. */
+const CODE_SHOWS: readonly ShowKind[] = ['pictures', 'sounds'];
 /** Tools compact-tier models don't get: their prompt and tools have to fit COMPACT_BUDGET_CHARS, and small models rarely need them. */
-const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState']);
+const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState', 'Show']);
 /** A chat with the file tools has artifacts as well: its pictures go there, and commands run in the foreground. */
 const COMPACT_MERGED_SKIPS = new Set([...COMPACT_SKIPS, 'inline_visual', 'BashOutput', 'KillShell']);
 /** One instruction file of a folder the session moved to, at most this long in the tool's result. */
@@ -4263,12 +4304,36 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
     clearTimeout(timer);
   }
 }
+/** The lead picture of `url`, when WebFetch read it in this conversation. */
+function pagePicture(messages: readonly Message[], url: string): { blob: string; mime: string } | null {
+  const plain = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/$/, '');
+  const parts = messages.flatMap((m) => m.parts);
+  const reads = new Set(parts.flatMap((p) => (p.type === 'tool_call' && p.name === 'WebFetch' && plain(String((p.input as { url?: unknown } | null)?.url ?? '')) === plain(url) ? [p.id] : [])));
+  const found = parts.flatMap((p) => (p.type === 'tool_result' && reads.has(p.callId) ? (p.pictures ?? []) : []))[0];
+  return found ? { blob: found.blob, mime: found.mime } : null;
+}
+
+/** A picture or sound of the conversation by the id the model knows it by; another conversation's can't be reached by guessing. */
+function mediaById(messages: readonly Message[], id: string): { blob: string; mime: string } | null {
+  for (const m of messages)
+    for (const p of m.parts) {
+      const found: { blob: string; mime: string }[] =
+        p.type === 'image'
+          ? [p]
+          : p.type === 'tool_result'
+            ? [...p.content.flatMap((c) => (c.type === 'image' ? [c] : [])), ...(p.generated ?? []), ...(p.pictures ?? []), ...(p.shown?.kind === 'pictures' ? p.shown.rows.flatMap((r) => r.photos) : p.shown?.kind === 'products' ? p.shown.items.flatMap((i) => (i.photo ? [i.photo] : [])) : [])]
+            : [];
+      const hit = found.find((f) => imageId(f.blob) === id || audioId(f.blob) === id);
+      if (hit) return { blob: hit.blob, mime: hit.mime };
+    }
+  return null;
+}
 /** Tools that only look things up or make something for the person to look at: a turn of these alone isn't checked. */
 const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
   // Reading files is looking things up too: reading an attachment and answering is done when it says so.
   'Read', 'Glob', 'Grep', 'LS', 'Panes',
-  'artifact', 'ArtifactState', 'inline_visual', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
+  'artifact', 'ArtifactState', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
 /**
  * What the check of an ended turn judges it by: what the person wrote last and the message before it, which often holds
@@ -4481,6 +4546,8 @@ const SHAPE_FIRST = 3;
 export interface LookUps {
   count: number;
   changed: boolean;
+  /** The names of the tools the model has: the reminder names one only when it is there. */
+  tools?: readonly string[];
 }
 
 /**
@@ -4493,5 +4560,5 @@ export function answerShapeNote(looked: LookUps, tool: string, overrides: Partia
   if (looked.changed || !LOOK_UPS.has(tool)) return null;
   looked.count++;
   // On every look-up from the third on: the answer follows the last one, and a note further back (before a long page) is ignored.
-  return looked.count >= SHAPE_FIRST ? renderNote('notes/answer-shape', {}, overrides) : null;
+  return looked.count >= SHAPE_FIRST ? renderNote('notes/answer-shape', {}, overrides, looked.tools ?? []) : null;
 }

@@ -161,6 +161,7 @@ import type { ProviderFetch } from '../providers/types.ts';
 import { isPersonalSecret, SecretStore, type Cipher } from '../secrets/secret-store.ts';
 import { createExcerptReader } from '../search/excerpt.ts';
 import { resolveSearchConfig, SearchService } from '../search/service.ts';
+import { MapService } from '../shown/places.ts';
 import { ChatGptAuth } from '../providers/chatgpt-auth.ts';
 import { CopilotAuth } from '../providers/copilot-auth.ts';
 import { ClaudeCode } from '../claude-code/service.ts';
@@ -1315,6 +1316,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const searchBase = platform.env.ATELIER_SEARCH_BASE?.replace(/\/$/, '');
   /** Whether Atelier's own small choices may ask the decision model (the admin's switch, and one being there). */
   const decisionHelpers = () => settings.effective.decisions.helpers && !!decisions.ready;
+  /** The map and place names of `Show`'s places card, shared by the tool and the windows that draw it. */
+  const maps = new MapService(httpFetch);
   const search = new SearchService({
     fetch: httpFetch,
     webFetch: platform.webFetch,
@@ -1548,6 +1551,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
     usage: usageSource,
     search,
+    maps,
     memory,
     // Test-only: end-to-end tests run loops faster than the minute everyone else gets.
     ...(Number(platform.env.ATELIER_LOOP_MIN_INTERVAL_MS) > 0 ? { loopMinIntervalMs: Number(platform.env.ATELIER_LOOP_MIN_INTERVAL_MS) } : {}),
@@ -4021,6 +4025,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await terminals.resize(ctx.connection(), terminalId, cols, rows);
       return { ok: true as const };
     },
+    'maps.tile': async ({ z, x, y }) => ({ dataBase64: await maps.tile(z, x, y) }),
     'panes.able': (_input, ctx) => {
       ctx.connection().panes = true;
       return { ok: true as const };

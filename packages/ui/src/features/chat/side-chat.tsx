@@ -4,7 +4,8 @@
  * that read the session's conversation and only read, so they come back after a reload. Code shows them in a pane
  * of its dock; Chat and Cowork in a panel on the right (`SideChatPanel`).
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { MessageBox } from './shown/message-box.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Maximize2, MessageCircleQuestion, Minimize2, Plus, X } from 'lucide-react';
 import { isCoopMirror, type SessionSummary } from '@atelier/protocol';
@@ -145,6 +146,7 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
   const { data: models } = useModels();
   const attachments = useAttachments();
   const composer = useRef<ComposerHandle>(null);
+  const toMessage = useCallback((text: string) => composer.current?.append(text), []);
   const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const session = live.session;
   const busy = session?.status === 'running' || session?.status === 'waiting';
@@ -172,7 +174,9 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
           ) : live.messages.length === 0 ? (
             <p className="px-6 pt-9 text-center text-body text-fg-muted">Ask anything about this session. It reads, and changes nothing.</p>
           ) : (
-            <Transcript sessionId={chatId} live={live} {...(activity ? { activity } : {})} status={<LiveStatus sessionId={chatId} plain />} outbox={sending.actions} />
+            <MessageBox.Provider value={toMessage}>
+<Transcript sessionId={chatId} live={live} {...(activity ? { activity } : {})} status={<LiveStatus sessionId={chatId} plain />} outbox={sending.actions} />
+</MessageBox.Provider>
           )}
         </div>
         {!atBottom && <ScrollToBottom onClick={followSmooth} working={session?.status === 'running'} />}

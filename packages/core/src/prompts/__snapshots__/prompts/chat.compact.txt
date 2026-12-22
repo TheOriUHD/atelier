@@ -67,7 +67,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 8, 7590 characters of JSON
+# Tools: 8, 7818 characters of JSON
 
 [
   {
@@ -380,7 +380,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
   },
   {
     "name": "inline_visual",
-    "description": "Shows a self-contained inline explainer or mini app in the conversation when seeing or interacting helps understanding; not for every answer.\nUse artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.\nWrite an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.\nBlend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.\nProvide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.",
+    "description": "Shows a self-contained inline explainer or mini app in the conversation when seeing or interacting helps understanding; not for every answer.\nUse artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.\nWrite an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.\nBlend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.\nA button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask(\"I’d take plan B\")` in its click handler. They send it themselves; say so on the button (\"Put in my message\").\nProvide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.",
     "inputSchema": {
       "type": "object",
       "properties": {

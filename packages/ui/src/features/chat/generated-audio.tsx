@@ -29,8 +29,15 @@ const KIND_ICONS: Record<AudioKind, LucideIcon> = { speech: Speech, music: Music
 /** The one sound playing on the page: starting another pauses it. */
 let playing: HTMLAudioElement | null = null;
 
+/** Plays `element` and pauses whatever else was playing. */
+export function playAlone(element: HTMLAudioElement): Promise<void> {
+  if (playing && playing !== element) playing.pause();
+  playing = element;
+  return element.play();
+}
+
 /** Bars across the card's width, as many as fit. */
-function useBarCount(): [(element: HTMLDivElement | null) => void, number] {
+export function useBarCount(): [(element: HTMLDivElement | null) => void, number] {
   const [bars, setBars] = useState(64);
   const observer = useRef<ResizeObserver | null>(null);
   const ref = useCallback((element: HTMLDivElement | null) => {
@@ -46,7 +53,7 @@ function useBarCount(): [(element: HTMLDivElement | null) => void, number] {
 }
 
 /** The bars, in one colour; the played part is a second copy over it, cut to the playhead, so seeking moves nothing else. */
-function Bars({ heights, className }: { heights: readonly number[]; className: string }) {
+export function Bars({ heights, className }: { heights: readonly number[]; className: string }) {
   return (
     <div aria-hidden="true" className="absolute inset-0 flex items-center gap-[1.5px]">
       {heights.map((h, i) => (
@@ -130,9 +137,7 @@ export function SoundPlayer({ sound, size = 'md', onDetails }: PlayerProps) {
     const el = audio.current;
     if (!el) return;
     if (el.paused) {
-      if (playing && playing !== el) playing.pause();
-      playing = el;
-      void el.play().catch((e: unknown) => {
+      void playAlone(el).catch((e: unknown) => {
         if ((e as DOMException).name !== 'AbortError') setBroken(true);
       });
     } else el.pause();

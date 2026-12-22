@@ -1401,7 +1401,7 @@ describe('auto-compaction', () => {
 
   it('in the middle of a reply, leaves out tool output it already read instead of stopping to summarize', async () => {
     const requests: ChatRequest[] = [];
-    const roomy = { ...small, contextLength: 16_000 };
+    const roomy = { ...small, contextLength: 18_000 };
     const chat = service({ resolve: async () => ({ adapter: agent(requests, 8), info: roomy }) }, undefined, { mcpTools: async () => [dump] });
     const s = await repo.create({ mode: 'work' });
     await chat.send(s.id, [{ type: 'text', text: TASK }]);

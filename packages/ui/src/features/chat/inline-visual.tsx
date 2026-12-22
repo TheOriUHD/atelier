@@ -9,6 +9,7 @@ import { downloadText } from '../artifacts/artifact-files.ts';
 import { MAX_TOTAL_CHARS } from '../artifacts/image-refs.ts';
 import { useInlinedImages } from '../artifacts/use-inlined-images.ts';
 import { useSessionImages } from '../images/session-images.tsx';
+import { useMessageBox } from './shown/message-box.ts';
 import { visualField } from './inline-visual-input.ts';
 
 export const InlineVisual = memo(function InlineVisual({ call, result, partialInput, running }: {
@@ -38,6 +39,7 @@ export const InlineVisual = memo(function InlineVisual({ call, result, partialIn
   const [expanded, setExpanded] = useState(false);
   const [generation, setGeneration] = useState(0);
   const exportPending = useRef(false);
+  const tell = useMessageBox();
   const latest = useRef({ html, final, theme, reducedMotion });
   latest.current = { html, final, theme, reducedMotion };
   const send = useCallback(() => frame.current?.contentWindow?.postMessage({ type: 'inline:render', ...latest.current }, '*'), []);
@@ -49,6 +51,8 @@ export const InlineVisual = memo(function InlineVisual({ call, result, partialIn
       if (data.type === 'inline:ready') { setReady(true); send(); }
       else if (data.type === 'inline:height' && typeof data.height === 'number' && Number.isFinite(data.height)) setHeight(Math.max(64, Math.min(1200, Math.ceil(data.height))));
       else if (data.type === 'inline:error') setError(typeof data.message === 'string' ? data.message.slice(0, 300) : 'The visual could not render.');
+      // `atelier.ask` on a click in the visual: its words go into the message box, for the person to send.
+      else if (data.type === 'inline:ask' && typeof data.text === 'string' && data.text.trim()) tell?.(data.text.trim().slice(0, 2000));
       else if (data.type === 'inline:export' && exportPending.current && typeof data.html === 'string' && data.html.length <= 200_000 + MAX_TOTAL_CHARS) {
         exportPending.current = false;
         downloadText(`${title.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'visual'}.html`, data.html);
@@ -56,7 +60,7 @@ export const InlineVisual = memo(function InlineVisual({ call, result, partialIn
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [title, generation, send]);
+  }, [title, generation, send, tell]);
 
   useEffect(() => {
     if (!ready) return;

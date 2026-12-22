@@ -110,12 +110,12 @@ test('desktop Code: a folder, approvals, live command output, a question, plan a
     await expect(page.getByText(/^Tool result:[\s\S]*"profile"/).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('region', { name: /Allow Atelier to use Read/ })).toHaveCount(0);
 
-    // Back on the Code home, the session shows in the stats card, and the folder stays chosen.
+    // Back on the Code home, the session shows in the stats card, and a new session starts without a folder.
     await page.evaluate(() => (location.hash = '#/code'));
     const stats = page.getByRole('region', { name: 'Your Code stats' });
     await expect(stats.getByRole('definition').first()).toHaveText('1');
     await expect(stats.getByRole('group', { name: 'Activity in the last 26 weeks' })).toBeVisible();
-    await expect(page.getByRole('button', { name: basename(repo), exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'No folder', exact: true })).toBeVisible();
   } finally {
     await app.close();
     await rm(configDir, { recursive: true, force: true });

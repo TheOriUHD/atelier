@@ -4,6 +4,7 @@
  * the dock of panes beside them (Terminal, Diff, Browser, Files, Background tasks, Plan, Artifact, Side chat).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { MessageBox } from '../chat/shown/message-box.ts';
 import { Navigate, useNavigate, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { GitBranch, Rows3 } from 'lucide-react';
@@ -183,6 +184,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const composer = useRef<ComposerHandle>(null);
+  const toMessage = useCallback((text: string) => composer.current?.append(text), []);
   const { data: models } = useModels();
   const { data: workspaces } = useWorkspaces();
   const attachments = useAttachments(draftKeys.session(sessionId), isCoopMirror(sessionId) ? sessionId : undefined);
@@ -575,7 +577,8 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                   <TranscriptDetail.Provider key={view} value={view}>
                                     <ComposerImages.Provider value={imageReference}>
                                       <PaneLinks.Provider value={paneLinks}>
-                                      <Transcript
+                                      <MessageBox.Provider value={toMessage}>
+<Transcript
                                         sessionId={sessionId}
                                         live={live}
                                         activity={CodeActivity}
@@ -595,6 +598,7 @@ function CodeSession({ sessionId }: { sessionId: string }) {
                                           )
                                         }
                                       />
+</MessageBox.Provider>
                                       </PaneLinks.Provider>
                                     </ComposerImages.Provider>
                                   </TranscriptDetail.Provider>

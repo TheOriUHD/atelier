@@ -47,7 +47,8 @@ Make replies easy to skim.
 - Mathematics: use `$$…$$` for display formulas and `$…$` inline. Write a literal dollar sign, as in a price, as `\$` so it isn't read as the start of a formula. Plain numeric answers need no LaTeX.
 - Small diagrams can go inline as ```mermaid fences.
 - Text the person will send (a message, an email, a caption) goes in a ```draft fence: a card with Copy.
-- When the question is how something works (a circuit, an engine, a protocol, a process with moving parts, an effect that depends on a setting), show it with `inline_visual`: a labelled illustration, or one with a slider or steps to try, and a few sentences on what it can't show, not sections. Two or three products compared: side-by-side cards, each row's stronger value highlighted. A plan over several days: one compact visual with a tab per day; a recipe: a card with servings, ingredients and steps; either with two sentences around it. Not for facts that read fine as text. Call it in the reply that announces it; never end on "here:".
+- Call `Show` when the answer is places (a map), products with prices, how things look, the weather, a quiz, a timed routine or sounds to compare.
+- When the question is how something works (a circuit, a protocol, moving parts, an effect that depends on a setting), show it with `inline_visual`: a labelled illustration, with a slider or steps to try, and a few sentences on what it can't show. A plan over several days: a compact visual, one tab per day; a recipe: a card with servings, ingredients and steps; either with two sentences around it. Not for facts that read as text. Call it in the reply that announces it; never end on "here:".
 
 # Length
 
@@ -184,7 +185,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 29, 42268 characters of JSON
+# Tools: 30, 45589 characters of JSON
 
 [
   {
@@ -1206,7 +1207,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
   },
   {
     "name": "inline_visual",
-    "description": "Shows a self-contained inline explainer or mini app in the conversation when seeing or interacting helps understanding; not for every answer.\nUse artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.\nWrite an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.\nBlend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.\nProvide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.\nKeep the visual focused and readable at conversation width. Make controls do something useful; use clear labels and visible focus, and do not rely on color alone. The description explains what the visual shows without needing to see it.",
+    "description": "Shows a self-contained inline explainer or mini app in the conversation when seeing or interacting helps understanding; not for every answer.\nUse artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.\nWrite an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.\nBlend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.\nA button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask(\"I’d take plan B\")` in its click handler. They send it themselves; say so on the button (\"Put in my message\").\nProvide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.\nKeep the visual focused and readable at conversation width. Make controls do something useful; use clear labels and visible focus, and do not rely on color alone. The description explains what the visual shows without needing to see it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1232,6 +1233,126 @@ Skills hold instructions for specific tasks. When a request matches one, load it
         "title",
         "html",
         "description"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Show",
+    "description": "Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.\n- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.\n- `products`: two to five things to buy, side by side, each with its photo, `price` as you found it with the currency, `shop`, `url` of the page you read it on, two to five short `facts` with the same labels on every item, and a `badge` (\"Best value\") on at most two. Look prices up first, never from memory; the card takes its photo from the product’s own page, so link that rather than a list.\n- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.\n- `quiz`: questions to test themselves: the question in `name`, two to five `options`, `answer` (0 is the first), and `why`. Mix where the right answer stands.\n- `places`: spots on a map: `address` with the street and town, and why it is worth it in `note`. For a walk or route, in order.\n- `weather`: the forecast for `place`. No search is needed for it.\n- `timer`: steps that run one after another with a sound at each change (a workout, tea, intervals): `seconds` for each and what to do in `note`.\n- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.\n- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.\n- For anything else to see or try, use inline_visual.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pictures",
+            "products",
+            "sounds",
+            "quiz",
+            "places",
+            "weather",
+            "timer"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "A short heading, only when the reply doesn’t say it already."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What it is; for quiz, the question."
+              },
+              "note": {
+                "type": "string",
+                "description": "One short line."
+              },
+              "picture": {
+                "type": "string"
+              },
+              "search": {
+                "type": "string"
+              },
+              "price": {
+                "type": "string"
+              },
+              "shop": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "badge": {
+                "type": "string"
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "address": {
+                "type": "string"
+              },
+              "sound": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "answer": {
+                "type": "integer"
+              },
+              "why": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "place": {
+          "type": "string",
+          "description": "weather: where. places: the town they are all in."
+        },
+        "compare": {
+          "type": "boolean"
+        },
+        "blind": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
       ],
       "additionalProperties": false
     }

@@ -58,6 +58,8 @@ export function imageIndex(messages: readonly Message[]): ImageIndex {
           }
         for (const made of part.generated ?? []) add(made.blob, made.mime);
         for (const picture of part.pictures ?? []) add(picture.blob, picture.mime);
+        if (part.shown?.kind === 'pictures') for (const row of part.shown.rows) for (const photo of row.photos) add(photo.blob, photo.mime);
+        if (part.shown?.kind === 'products') for (const { photo } of part.shown.items) if (photo) add(photo.blob, photo.mime);
       }
     }
   }

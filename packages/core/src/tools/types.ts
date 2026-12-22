@@ -1,4 +1,4 @@
-import type { EditPlace, GeneratedImageMeta, ImagePart, Mode, PromptTier, RunEvent, TextPart } from '@atelier/protocol';
+import type { EditPlace, GeneratedImageMeta, ImagePart, Mode, PromptTier, RunEvent, Shown, TextPart } from '@atelier/protocol';
 import type { JsonSchema } from '../providers/types.ts';
 
 export interface ToolContext {
@@ -21,6 +21,8 @@ export interface ToolOutput {
   edit?: EditPlace;
   /** Pictures a fetched page showed, for the reply to show; the model only gets their ids. */
   pictures?: { blob: string; mime: string; url: string }[];
+  /** The card Show made, for the transcript; the model gets `content`. */
+  shown?: Shown;
 }
 
 /** What a built-in tool's description depends on: it is a pure function of these, so the tools JSON stays byte-stable. */
@@ -58,7 +60,7 @@ export function describeTool(tool: Tool, ctx: DescribeContext): DescribedTool {
  * Built-in tools in the order every request lists them, so the tools array (the start of the provider's cache prefix)
  * is the same for every session with the same tool set. Connector tools follow, sorted by name.
  */
-export const BUILTIN_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'BashOutput', 'KillShell', 'TaskStop', 'ChangeDirectory', 'TodoWrite', 'AskUser', 'Agent', 'SendMessage', 'ListSessions', 'Time', 'Usage', 'Skill', 'ExitPlanMode', 'WebSearch', 'WebFetch', 'AddConnector', 'ComputerAccess', 'ComputerApps', 'OpenApp', 'Screenshot', 'FullControl', 'ComputerAction', 'Browser', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'artifact', 'ArtifactState', 'Preview', 'Panes', 'inline_visual', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Decide'] as const;
+export const BUILTIN_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'BashOutput', 'KillShell', 'TaskStop', 'ChangeDirectory', 'TodoWrite', 'AskUser', 'Agent', 'SendMessage', 'ListSessions', 'Time', 'Usage', 'Skill', 'ExitPlanMode', 'WebSearch', 'WebFetch', 'AddConnector', 'ComputerAccess', 'ComputerApps', 'OpenApp', 'Screenshot', 'FullControl', 'ComputerAction', 'Browser', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'artifact', 'ArtifactState', 'Preview', 'Panes', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Decide'] as const;
 
 export function orderTools<T extends Pick<Tool, 'name'>>(tools: T[]): T[] {
   const rank = (name: string) => {

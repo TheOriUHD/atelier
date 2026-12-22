@@ -253,11 +253,30 @@ What a reply can contain:
   end with a **Sources** list of the pages it used.
 - **Images.** Click any image to see it fitted to the
   window; arrow keys step through the others, Esc closes.
-- **Inline visuals and artifacts.** See below.
+- **Cards** such as a map or a quiz, **inline visuals** and **artifacts.** See below.
 
 Tool calls and thinking are folded into one line that opens to the details (for example **Used WebSearch** or **Used
 Bash, Write**), with each call and its result. Memory and past-chat lookups get lines of their own, such as **Saved a
 memory** and **Searched past chats**.
+
+## Cards
+
+When seeing, hearing or trying something beats reading about it, the model puts a card into its reply. You don't have to
+ask for one, but you can ("show me on a map").
+
+| Card | What it shows |
+| --- | --- |
+| Pictures | Photos from the web for each thing, with the site they are on; click one to see it large. Two of your own pictures can lie under one slider, for before and after |
+| Products | Two to six side by side: photo, price as the model found it, the facts that differ, and a button to the shop's page. A product without a matching photo is shown without one |
+| Places | A map you can drag and zoom (with the buttons, a double click, or ⌘ or Ctrl and the wheel), the places numbered as in the list beside it, and a link for directions |
+| Weather | Now, the days ahead, and the hours of the day you click. Click the temperature to switch between °C and °F |
+| Quiz | One question at a time, with the reason after each answer. **Put result in my message** writes your score into the message box |
+| Timer | Steps that run one after another, with a sound at each change and, if you turn it on, each step said aloud. It keeps running while you are in another chat, until you close or reload Atelier |
+| Sounds | Sound files from your folder or made in the chat. Switching from one to another goes on at the same moment. Compared blind, the names stay hidden until you pick one |
+
+Photos, places and the forecast need web search to be on, as they come from other services
+([Privacy](/privacy/)). In Code, the model has the pictures and sounds cards. Models that run with the light prompt
+don't get cards.
 
 ## Artifacts and inline visuals
 
@@ -267,6 +286,7 @@ versions. Artifacts are sandboxed: they cannot reach your account, your storage 
 
 An **inline visual** is a smaller explainer or interactive widget drawn in the conversation, for
 understanding rather than keeping. Hover it for **Reset visual**, **Download as HTML** and **Expand visual**.
+A button in a visual can write a line into your message box; it is never sent for you.
 The [Artifacts page](/artifacts/) describes both. Files a chat writes in its sandbox or folder are something else: they
 show as [file cards](#output-files-and-previews).
 
@@ -344,7 +364,7 @@ If the folder's computer is offline the preview says "This folder's computer is 
 | Clock and limits | **Time** (the date and time), **Usage** (plan limits or API cost, where the provider has them) |
 | Moving | **ChangeDirectory** asks to move the conversation to another folder on this computer or an SSH host; you correct the path or stay |
 | Knowledge | **Skill**, **WebSearch** and **WebFetch** (when an admin has them on), memory and past-chat search, tools of your [connectors](/connectors/), and **AddConnector** for an MCP server you give it |
-| Showing | **artifact** (see [Artifacts](/artifacts/)), **ArtifactState** (what you set in an artifact's page) and **inline_visual** (a small explainer in the conversation) |
+| Showing | **artifact** (see [Artifacts](/artifacts/)), **ArtifactState** (what you set in an artifact's page), **inline_visual** (a small explainer in the conversation) and **Show** (see [Cards](#cards)) |
 | Deciding | **Decide**, where a [decision model](/decision-models/) is set up and an admin left the tool on |
 | Making media | Image, video and audio generation where a model for it is set up: [images](/image-generation/), [video](/video-generation/), [audio](/audio-generation/) |
 | Your computer | **ComputerAccess**, **Screenshot**, **ComputerAction** and the rest of [computer use](/computer-use/), and the **Browser** tool ([Atelier for Chrome](/computer-use/#web-pages-atelier-for-chrome) or [Atelier for Firefox](/computer-use/#atelier-for-firefox)). Computer use needs a desktop app where you turned it on. The Browser tool needs a browser with the extension that is online for you: through that desktop app, or signed in to your server by itself |

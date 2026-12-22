@@ -129,7 +129,7 @@ export function createWebFetchTool(deps: WebFetchDeps): Tool<Input> {
 }
 
 /** A page's lead picture, kept in the blob store; null when it can't be had (any failure leaves the page's text alone). */
-async function fetchPicture(src: string, deps: WebFetchDeps, signal: AbortSignal): Promise<{ blob: string; mime: string; url: string } | null> {
+export async function fetchPicture(src: string, deps: Pick<WebFetchDeps, 'fetch' | 'allowPrivateNetworks' | 'lookup' | 'keepPicture'>, signal: AbortSignal): Promise<{ blob: string; mime: string; url: string } | null> {
   try {
     const url = new URL(src);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;

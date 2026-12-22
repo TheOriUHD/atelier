@@ -51,6 +51,7 @@ without asking are on [Permissions](/permissions/), and how descriptions are kep
 | [`Preview`](#preview) | Code (some setups) | Opens a web page in the browser pane beside the conversation, where the person sees it as a browser shows it. |
 | [`Panes`](#panes) | Code (some setups) | What the person has open in panes beside this conversation: their terminals, the pages in the browser pane, and which other panes are open. |
 | [`inline_visual`](#inline_visual) | Chat | Shows a self-contained inline explainer or mini app in the conversation when seeing or interacting helps understanding; not for every answer. |
+| [`Show`](#show) | Chat, Code | Shows a card in the conversation where seeing, hearing or trying says it better than text. |
 | [`GenerateImage`](#generateimage) | Chat (some setups), Code (some setups) | Makes images from a text description and shows them in the conversation. |
 | [`SaveImage`](#saveimage) | Code (some setups) | Saves an image from this conversation (generated or attached, by its `img_…` id) as a file in the folder. |
 | [`GenerateVideo`](#generatevideo) | Chat (some setups), Code (some setups) | Makes a short video clip from a text description and shows it in the conversation. |
@@ -1471,6 +1472,7 @@ Shows a self-contained inline explainer or mini app in the conversation when see
 Use artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.
 Write an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.
 Blend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.
+A button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask("I’d take plan B")` in its click handler. They send it themselves; say so on the button ("Put in my message").
 Provide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.
 Keep the visual focused and readable at conversation width. Make controls do something useful; use clear labels and visible focus, and do not rely on color alone. The description explains what the visual shows without needing to see it.
 ````
@@ -1488,6 +1490,7 @@ Use artifact for a standalone deliverable to keep or edit; inline_visual is for 
 Write an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.
 To show an image you made with GenerateImage, write its id in full as the source, like `<img src="atelier-image:img_ab12cd34">`: Atelier puts the picture in. Only images of this conversation work.
 Blend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.
+A button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask("I’d take plan B")` in its click handler. They send it themselves; say so on the button ("Put in my message").
 Provide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.
 Keep the visual focused and readable at conversation width. Make controls do something useful; use clear labels and visible focus, and do not rely on color alone. The description explains what the visual shows without needing to see it.
 ````
@@ -1499,6 +1502,7 @@ Shows a self-contained inline explainer or mini app in the conversation when see
 Use artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.
 Write an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.
 Blend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.
+A button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask("I’d take plan B")` in its click handler. They send it themselves; say so on the button ("Put in my message").
 Provide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.
 ````
 
@@ -1511,6 +1515,77 @@ Provide accessible, keyboard-operable controls and a plain-language description.
 | `title` | string | yes |  |
 | `html` | string | yes | Self-contained HTML fragment, with CSS and any script last. |
 | `description` | string | yes | Plain-language explanation, also available without the visual. |
+
+## Show
+
+**Available in:** Chat, Code
+
+### Description
+
+````text wrap
+Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
+- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
+- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
+- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
+- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+````
+
+<details>
+<summary>The description reads differently in 3 other setups</summary>
+
+A description depends on the prompt tier, the mode and which other tools the session has, so it only names tools that exist.
+
+**Chat, full tier; Chat, max tier**
+
+````text wrap
+Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
+- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
+- `products`: two to five things to buy, side by side, each with its photo, `price` as you found it with the currency, `shop`, `url` of the page you read it on, two to five short `facts` with the same labels on every item, and a `badge` ("Best value") on at most two. Look prices up first, never from memory; the card takes its photo from the product’s own page, so link that rather than a list.
+- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
+- `quiz`: questions to test themselves: the question in `name`, two to five `options`, `answer` (0 is the first), and `why`. Mix where the right answer stands.
+- `places`: spots on a map: `address` with the street and town, and why it is worth it in `note`. For a walk or route, in order.
+- `weather`: the forecast for `place`. No search is needed for it.
+- `timer`: steps that run one after another with a sound at each change (a workout, tea, intervals): `seconds` for each and what to do in `note`.
+- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
+- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- For anything else to see or try, use inline_visual.
+````
+
+**Code, full tier**
+
+````text wrap
+Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
+- `pictures`: what something looks like (breeds, styles, parts). One item each, with its `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
+- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
+- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
+- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+````
+
+**Chat, full tier**
+
+````text wrap
+Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
+- `pictures`: what something looks like (breeds, styles, parts). One item each, with its `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
+- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
+- `quiz`: questions to test themselves: the question in `name`, two to five `options`, `answer` (0 is the first), and `why`. Mix where the right answer stands.
+- `timer`: steps that run one after another with a sound at each change (a workout, tea, intervals): `seconds` for each and what to do in `note`.
+- `picture` is an `img_…` id of this conversation or the path of an image file in the folder.
+- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- For anything else to see or try, use inline_visual.
+````
+
+</details>
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `kind` | "pictures" \| "products" \| "sounds" \| "quiz" \| "places" \| "weather" \| "timer" | yes |  |
+| `title` | string | no | A short heading, only when the reply doesn’t say it already. |
+| `items` | array of object | no |  |
+| `place` | string | no | weather: where. places: the town they are all in. |
+| `compare` | boolean | no |  |
+| `blind` | boolean | no |  |
 
 ## GenerateImage
 

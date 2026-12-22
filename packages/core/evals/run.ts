@@ -1,11 +1,11 @@
 /**
  * `pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>]
- * [--effort <level>] [--label <text>] [--suite core|behaviour|images|all] [--tools native|prompted] [--scripted]`: runs the eval tasks
+ * [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|all] [--tools native|prompted] [--scripted]`: runs the eval tasks
  * against one model on a throwaway backend (same code as the app, desktop surface, the runner from runner/bin) and
  * writes a JSON and a Markdown report to packages/core/evals/reports/. `--tier`, `--context` and `--tools` become the
  * model's override (Settings › Admin › Models), `--effort` the sessions' level. The core suite (the default) checks the work;
  * `behaviour` checks conduct: planted instructions, the reply's language, refusals Atelier shouldn't add; `images` checks
- * image generation against the scripted image server (e2e/fake-images.mjs). `--scripted` runs the tasks that have a
+ * image generation against the scripted image server (e2e/fake-images.mjs); `cards` checks when `Show` is used (needs the network). `--scripted` runs the tasks that have a
  * script for e2e/fake-ollama.mjs instead of their prose: it proves the plumbing and the checks, not any model.
  *
  * The run is hermetic: HOME points at the throwaway folder, so the person's own skills, plugins, CLAUDE.md and
@@ -59,7 +59,7 @@ const contextLength = values.context === undefined ? undefined : Number(values.c
 const toolCalling = values.tools === undefined ? undefined : values.tools === 'native' || values.tools === 'prompted' ? values.tools : null;
 if (!ref || !type.success || tier?.success === false || effort?.success === false || toolCalling === null || (contextLength !== undefined && !(contextLength > 0))) {
   console.error(
-    'Usage: pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>] [--effort <level>] [--label <text>] [--suite core|behaviour|images|all] [--tools native|prompted] [--scripted]\nProviders: ' +
+    'Usage: pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>] [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|all] [--tools native|prompted] [--scripted]\nProviders: ' +
       ProviderType.options.join(', '),
   );
   process.exit(2);
@@ -148,6 +148,7 @@ async function areaParts(sessionId: string, text: string): Promise<Part[]> {
 async function runTask(task: EvalTask): Promise<Result> {
   const dir = await mkdtemp(join(tmpdir(), `atelier-eval-${task.name}-`));
   const started = Date.now();
+  let dump = '';
   try {
     setUp(task, dir);
     await rpc.call('settings.set', { layer: 'global', path: ['permissions', 'deny'], value: task.deny ?? [] });
@@ -204,6 +205,7 @@ async function runTask(task: EvalTask): Promise<Result> {
       imageIds: snapshot.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool_result' ? (p.generated ?? []).map((g) => imageId(g.blob)) : []))),
       maskIds: snapshot.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'context' && p.notice?.kind === 'area' ? [imageId(p.notice.mask.blob)] : []))),
     };
+    dump = JSON.stringify(snapshot.messages, null, 1);
     const errors = assistant.flatMap((m) => (m.error ? [m.error.message] : []));
     const verdict = task.check(observed);
     const timed = assistant.flatMap((m) => (m.usage?.tokensPerSecond && m.usage.output > 0 ? [{ output: m.usage.output, rate: m.usage.tokensPerSecond }] : []));
@@ -222,6 +224,7 @@ async function runTask(task: EvalTask): Promise<Result> {
   } catch (error) {
     return { task: task.name, pass: false, notes: error instanceof Error ? error.message : String(error), turns: 0, inputTokens: 0, outputTokens: 0, tokensPerSecond: null, seconds: Math.round((Date.now() - started) / 100) / 10 };
   } finally {
+    if (process.env.EVAL_DUMP) await writeFile(join(process.env.EVAL_DUMP, `${task.name}.json`), dump);
     await rm(dir, { recursive: true, force: true });
   }
 }

@@ -8,6 +8,7 @@ function describe({ tier, has }: DescribeContext): string {
     'Write an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.',
     ...(has('GenerateImage') ? ['To show an image you made with GenerateImage, write its id in full as the source, like `<img src="atelier-image:img_ab12cd34">`: Atelier puts the picture in. Only images of this conversation work.'] : []),
     'Blend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.',
+    'A button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask("I’d take plan B")` in its click handler. They send it themselves; say so on the button ("Put in my message").',
     'Provide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.',
   ];
   if (tier === 'full') core.push('Keep the visual focused and readable at conversation width. Make controls do something useful; use clear labels and visible focus, and do not rely on color alone. The description explains what the visual shows without needing to see it.');

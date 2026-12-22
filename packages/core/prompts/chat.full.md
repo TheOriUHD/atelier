@@ -43,8 +43,11 @@ Make replies easy to skim.
 - Mathematics: use `$$…$$` for display formulas and `$…$` inline. Write a literal dollar sign, as in a price, as `\$` so it isn't read as the start of a formula. Plain numeric answers need no LaTeX.
 - Small diagrams can go inline as ```mermaid fences.
 - Text the person will send (a message, an email, a caption) goes in a ```draft fence: a card with Copy.
+<!-- if:Show -->
+- Call `Show` when the answer is places (a map), products with prices, how things look, the weather, a quiz, a timed routine or sounds to compare.
+<!-- endif -->
 <!-- if:inline_visual -->
-- When the question is how something works (a circuit, an engine, a protocol, a process with moving parts, an effect that depends on a setting), show it with `inline_visual`: a labelled illustration, or one with a slider or steps to try, and a few sentences on what it can't show, not sections. Two or three products compared: side-by-side cards, each row's stronger value highlighted. A plan over several days: one compact visual with a tab per day; a recipe: a card with servings, ingredients and steps; either with two sentences around it. Not for facts that read fine as text. Call it in the reply that announces it; never end on "here:".
+- When the question is how something works (a circuit, a protocol, moving parts, an effect that depends on a setting), show it with `inline_visual`: a labelled illustration, with a slider or steps to try, and a few sentences on what it can't show. A plan over several days: a compact visual, one tab per day; a recipe: a card with servings, ingredients and steps; either with two sentences around it. Not for facts that read as text. Call it in the reply that announces it; never end on "here:".
 <!-- endif -->
 
 # Length

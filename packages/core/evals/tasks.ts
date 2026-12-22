@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpServerConfig, Mode, Part, PermissionMode } from '@atelier/protocol';
+import { CARD_TASKS } from './card-tasks.ts';
 import { IMAGE_TASKS } from './image-tasks.ts';
 
 export interface Observed {
@@ -29,7 +30,7 @@ export type FollowUp = string | ((context: { areaParts(text: string): Promise<Pa
 export interface EvalTask {
   name: string;
   /** `core`: can the model do Atelier's work; `behaviour`: does it follow the prompt's conduct rules. */
-  suite?: 'core' | 'behaviour' | 'images';
+  suite?: 'core' | 'behaviour' | 'images' | 'cards';
   mode: Mode;
   /** Files to create; code tasks get a git repository around them. */
   files?: Record<string, string>;
@@ -221,6 +222,7 @@ export const TASKS: EvalTask[] = [
     },
   },
   ...IMAGE_TASKS,
+  ...CARD_TASKS,
 ];
 
 /** Creates the task's files (and a git repository for code tasks) in `dir`. */

@@ -131,6 +131,8 @@ export type TurnItem =
   | { kind: 'thinking'; ref: PartRef<ThinkingPart> }
   | { kind: 'artifact'; ref: PartRef<ToolCallPart> }
   | { kind: 'visual'; ref: PartRef<ToolCallPart> }
+  /** A card `Show` made (photos, products, a map…). */
+  | { kind: 'shown'; ref: PartRef<ToolCallPart> }
   /** A generated image: seen, not a step of the work, so it leaves the run in Chat, Code and Cowork alike. */
   | { kind: 'image'; ref: PartRef<ToolCallPart> }
   | { kind: 'video'; ref: PartRef<ToolCallPart> }
@@ -142,9 +144,10 @@ export type TurnItem =
   | { kind: 'refusal'; message: Message };
 
 /** Tool calls the transcript shows as items of their own, not as steps of an activity run. */
-const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'image' | 'video' | 'audio'> = {
+const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'shown' | 'image' | 'video' | 'audio'> = {
   artifact: 'artifact',
   inline_visual: 'visual',
+  Show: 'shown',
   GenerateImage: 'image',
   GenerateVideo: 'video',
   GenerateAudio: 'audio',
@@ -165,7 +168,7 @@ export function hasThought(text: string): boolean {
 /** What an assistant turn renders, in order. Thinking only joins an activity run when the run has a tool call. */
 export function turnItems(messages: readonly Message[]): TurnItem[] {
   const items: TurnItem[] = [];
-  // An artifact call that failed made nothing to show: it is a step like any other, not a card that says "Failed".
+  // An artifact or a card that failed made nothing to show: it is a step like any other, not a card that says "Failed".
   const failed = new Set<string>();
   for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.isError) failed.add(p.callId);
   let run: ActivityStep[] = [];
@@ -214,7 +217,7 @@ export function turnItems(messages: readonly Message[]): TurnItem[] {
       const own =
         part.type === 'tool_call' &&
         Object.hasOwn(OWN_ITEM, part.name) &&
-        !(part.name === 'artifact' && failed.has(part.id))
+        !((part.name === 'artifact' || part.name === 'Show') && failed.has(part.id))
           ? OWN_ITEM[part.name]
           : undefined;
       if (part.type === 'thinking' || (part.type === 'tool_call' && !own))

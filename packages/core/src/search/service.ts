@@ -24,6 +24,7 @@ import { wikipedia } from './engines/wikipedia.ts';
 import { community, moreDev, moreNews, moreWeb, reference, science } from './engines/index.ts';
 import { worthReading, type ExcerptReader } from './excerpt.ts';
 import { checkQuery } from './guard.ts';
+import { customPhotos, ENOUGH_PHOTOS, PHOTO_ENGINES, type PhotoHit } from '../shown/photos.ts';
 import { Limiter, systemClock, type Clock } from './limiter.ts';
 import { diversify, fuse } from './merge.ts';
 import { aboutQuery, answersQuery, FRESHNESS_DAYS, frontPagesOnly, missesKeyTerm, onDomain, sharesNothing } from './text.ts';
@@ -125,6 +126,7 @@ export class SearchService {
   private readonly limiter: Limiter;
   private readonly breakers = new Breakers();
   private readonly cache = new TtlCache<SearchAnswer>();
+  private readonly photoCache = new TtlCache<PhotoHit[]>();
   private readonly web: Engine[];
   private readonly news: Engine[];
   private readonly dev: Engine[];
@@ -168,6 +170,47 @@ export class SearchService {
     const answer = own ? await this.ownProvider({ ...config, provider: own }, req, signal) : await this.read(await this.route(topic, lean, req, signal), req, signal);
     if (answer.results.length) this.cache.set(key, answer, req.freshness ? TTL_FRESH_MS : TTL_MS, this.clock.now());
     return answer;
+  }
+
+  /** `text` as it may leave this computer (no credentials in it); throws what is wrong with it otherwise. */
+  async vetted(text: string): Promise<string> {
+    const checked = checkQuery(text, (await this.deps.secretValues?.()) ?? []);
+    if (!checked.ok) throw new SearchUnavailable(checked.message, 'failed');
+    return checked.query;
+  }
+
+  /** Photos of what `query` names, best first: from the engines in turn until there are enough, or from the person's own provider alone. */
+  async photos(query: string, signal: AbortSignal): Promise<PhotoHit[]> {
+    const asked = await this.vetted(query);
+    const key = asked.toLowerCase();
+    const config = await this.deps.config();
+    const own = config.provider !== 'auto' ? { provider: config.provider, url: config.url, apiKey: config.apiKey } : null;
+    const configured = own && isConfigured(own) ? own : null;
+    const cacheKey = `${configured?.provider ?? 'auto'}|${key}`;
+    const hit = this.photoCache.get(cacheKey, this.clock.now());
+    if (hit) return hit;
+    const found = new Map<string, PhotoHit>();
+    for (const engine of configured ? [customPhotos(configured)] : PHOTO_ENGINES) {
+      if (found.size >= ENOUGH_PHOTOS) break;
+      if (!this.breakers.allow(engine.family, this.clock.now())) continue;
+      const fetch = engine.kind === 'web' ? (this.deps.webFetch ?? this.deps.fetch) : this.deps.fetch;
+      const attempt = await this.limiter.run(engine.family, engine.gapMs, signal, () => engine.search(asked, fetch, signal)).catch((error: unknown) => {
+        this.breakers.release(engine.family);
+        if (signal.aborted) throw error;
+        return { outcome: 'error' as const, reason: 'the request failed' };
+      });
+      const now = this.clock.now();
+      if (attempt.outcome === 'ok') {
+        this.breakers.success(engine.family, now);
+        for (const h of attempt.hits) if (!found.has(h.url)) found.set(h.url, h);
+      } else if (attempt.outcome === 'blocked') this.breakers.block(engine.family, now);
+      // Web engines answer a visitor they don't want with an empty page or another query's: after a few, they are left alone.
+      else if (attempt.outcome === 'empty' && engine.kind === 'web') this.breakers.strike(engine.family, now);
+      else this.breakers.release(engine.family);
+    }
+    const hits = [...found.values()];
+    if (hits.length) this.photoCache.set(cacheKey, hits, TTL_MS, this.clock.now());
+    return hits;
   }
 
   /** One real query, uncached and unfiltered: what Settings › Test search shows. */

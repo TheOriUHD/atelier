@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MessageBox } from './shown/message-box.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUnifiedChat } from '../../lib/unified-chat.ts';
 import { keys, useWorkspaces } from '../../lib/queries.ts';
@@ -134,6 +135,7 @@ export function ChatPage() {
   const update = (patch: { model?: string }) => void rpc().call('sessions.update', { id: sessionId, ...patch }).catch(fail);
 
   const composer = useRef<ComposerHandle>(null);
+  const toMessage = useCallback((text: string) => composer.current?.append(text), []);
   const sending = useSessionSend({ sessionId, busy: streaming, outbox: live.outbox, attachments, composer, follow: followSent, coop });
   const imageReference = useImageReference(attachments, composer);
 
@@ -179,7 +181,8 @@ export function ChatPage() {
                 <ComposerImages.Provider value={imageReference}>
                   <FileLinks.Provider value={fileLinks}>
                   <ReplyFiles.Provider value={replyFiles}>
-                    <Transcript
+                    <MessageBox.Provider value={toMessage}>
+<Transcript
                       sessionId={sessionId}
                       live={live}
                       status={<LiveStatus sessionId={sessionId} withActivity plain />}
@@ -192,6 +195,7 @@ export function ChatPage() {
                             : <CoworkOffer sessionId={sessionId} messages={live.messages} running={streaming || live.outbox.length > 0} />
                       }
                     />
+</MessageBox.Provider>
                   </ReplyFiles.Provider>
                   </FileLinks.Provider>
                 </ComposerImages.Provider>

@@ -10,6 +10,9 @@ type ToolView = Extract<ActivityStepView, { kind: 'tool' }>;
 /** Calls that keep their own card in the compact transcript: a plan to read, a sub-agent to follow, memory steps with their links. */
 export const OWN_CARD = new Set(['ExitPlanMode', 'Agent', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead']);
 
+/** What `Show` is getting ready, while it looks things up. */
+const SHOWING: Record<string, string> = { pictures: 'Finding pictures', products: 'Putting the products side by side', sounds: 'Getting the sounds ready', quiz: 'Making a quiz', places: 'Finding the places', weather: 'Getting the forecast', timer: 'Setting up the timer' };
+
 const input = (step: ToolView) => (step.call.input && typeof step.call.input === 'object' ? (step.call.input as Record<string, unknown>) : {});
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -63,6 +66,8 @@ export function activityLabel(steps: readonly ActivityStepView[], root: string |
       return `Fetching ${text(args.url)}`;
     case 'WebSearch':
       return 'Searching the web';
+    case 'Show':
+      return SHOWING[text(args.kind)] ?? 'Making a card';
     case 'TodoWrite':
       return 'Updating the task list';
     case 'Skill':

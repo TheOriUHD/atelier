@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { GeneratedImageMeta } from './images.ts';
 import { Mode } from './settings.ts';
+import { Shown } from './shown.ts';
 
 export const TextPart = z.object({ type: z.literal('text'), text: z.string() });
 export const ImagePart = z.object({ type: z.literal('image'), mime: z.string(), blob: z.string() });
@@ -69,6 +70,8 @@ export const ToolResultPart = z.object({
    * id). The model gets only their ids in `content`, never the pixels.
    */
   pictures: z.array(z.object({ blob: z.string(), mime: z.string(), url: z.string() })).max(4).optional(),
+  /** The card `Show` made (shown.ts). A card of a kind this app doesn't know yet is left out, and the text stands. */
+  shown: Shown.optional().catch(undefined),
 });
 /** A reply's quoted passage: at most this many characters, and this many passages to a message. */
 export const QUOTE_MAX_CHARS = 4_000;

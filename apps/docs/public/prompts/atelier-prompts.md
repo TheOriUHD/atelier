@@ -248,8 +248,11 @@ Make replies easy to skim.
 - Mathematics: use `$$…$$` for display formulas and `$…$` inline. Write a literal dollar sign, as in a price, as `\$` so it isn't read as the start of a formula. Plain numeric answers need no LaTeX.
 - Small diagrams can go inline as ```mermaid fences.
 - Text the person will send (a message, an email, a caption) goes in a ```draft fence: a card with Copy.
+<!-- if:Show -->
+- Call `Show` when the answer is places (a map), products with prices, how things look, the weather, a quiz, a timed routine or sounds to compare.
+<!-- endif -->
 <!-- if:inline_visual -->
-- When the question is how something works (a circuit, an engine, a protocol, a process with moving parts, an effect that depends on a setting), show it with `inline_visual`: a labelled illustration, or one with a slider or steps to try, and a few sentences on what it can't show, not sections. Two or three products compared: side-by-side cards, each row's stronger value highlighted. A plan over several days: one compact visual with a tab per day; a recipe: a card with servings, ingredients and steps; either with two sentences around it. Not for facts that read fine as text. Call it in the reply that announces it; never end on "here:".
+- When the question is how something works (a circuit, a protocol, moving parts, an effect that depends on a setting), show it with `inline_visual`: a labelled illustration, with a slider or steps to try, and a few sentences on what it can't show. A plan over several days: a compact visual, one tab per day; a recipe: a card with servings, ingredients and steps; either with two sentences around it. Not for facts that read as text. Call it in the reply that announces it; never end on "here:".
 <!-- endif -->
 
 # Length
@@ -1117,7 +1120,7 @@ Files read recently, whose text is no longer in view: {{files}}. The summary kee
 File: packages/core/prompts/notes/answer-shape.md
 
 ````text
-Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, under 300 words in all. No headings, no tables and no estimates nobody asked for; offer the details in one line instead. Ignore this if they asked for a full write-up or you are changing files.
+Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, under 300 words in all. No headings, no tables and no estimates nobody asked for; offer the details in one line instead. <!-- if:Show -->If the answer is places, products or how things look, call `Show` with them first.<!-- endif --> Ignore this if they asked for a full write-up or you are changing files.
 ````
 
 ---
@@ -3431,6 +3434,7 @@ Shows a self-contained inline explainer or mini app in the conversation when see
 Use artifact for a standalone deliverable to keep or edit; inline_visual is for understanding and quick prototypes.
 Write an HTML fragment with CSS and any script last, not an iframe or a full page. Use vanilla JS, CSS, SVG or Canvas; no external network, assets, libraries or storage.
 Blend into the conversation: no app chrome or repeated page heading unless useful. Use theme variables --text-primary, --text-secondary, --text-muted, --surface-1, --surface-2, --border, --border-strong and --text-accent.
+A button can put a line into the person’s message box, for a choice or a result worth telling you: `atelier.ask("I’d take plan B")` in its click handler. They send it themselves; say so on the button ("Put in my message").
 Provide accessible, keyboard-operable controls and a plain-language description. Animate with requestAnimationFrame and elapsed time, and respect prefers-reduced-motion.
 Keep the visual focused and readable at conversation width. Make controls do something useful; use clear labels and visible focus, and do not rely on color alone. The description explains what the visual shows without needing to see it.
 ````
@@ -3461,6 +3465,135 @@ Keep the visual focused and readable at conversation width. Make controls do som
     "title",
     "html",
     "description"
+  ],
+  "additionalProperties": false
+}
+````
+
+### Show
+
+````text
+Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
+- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
+- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
+- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
+- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+````
+
+````json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "pictures",
+        "products",
+        "sounds",
+        "quiz",
+        "places",
+        "weather",
+        "timer"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "description": "A short heading, only when the reply doesn’t say it already."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What it is; for quiz, the question."
+          },
+          "note": {
+            "type": "string",
+            "description": "One short line."
+          },
+          "picture": {
+            "type": "string"
+          },
+          "search": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "shop": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "badge": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "address": {
+            "type": "string"
+          },
+          "sound": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "answer": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "place": {
+      "type": "string",
+      "description": "weather: where. places: the town they are all in."
+    },
+    "compare": {
+      "type": "boolean"
+    },
+    "blind": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "kind"
   ],
   "additionalProperties": false
 }

@@ -4,7 +4,8 @@
  * background (sub-agents, loops) and the files it produced. A finished task ends with its files as cards; a file opens
  * in a preview panel.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MessageBox } from '../chat/shown/message-box.ts';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { isCoopMirror, type BackgroundTask, type Message, type Todo, type WorkspaceSummary } from '@atelier/protocol';
@@ -102,6 +103,7 @@ export function WorkPage() {
   };
 
   const composer = useRef<ComposerHandle>(null);
+  const toMessage = useCallback((text: string) => composer.current?.append(text), []);
   const sending = useSessionSend({ sessionId, busy, outbox: live.outbox, attachments, composer, follow: followSent, coop });
   const imageReference = useImageReference(attachments, composer);
 
@@ -149,7 +151,8 @@ export function WorkPage() {
                     ) : (
                       <>
                         <ComposerImages.Provider value={imageReference}>
-                          <Transcript
+                          <MessageBox.Provider value={toMessage}>
+<Transcript
                             sessionId={sessionId}
                             live={live}
                             activity={WorkActivity}
@@ -157,6 +160,7 @@ export function WorkPage() {
                             outbox={sending.actions}
                             footer={!live.pending && workspace && latestFiles.length > 0 && <OutputFiles files={latestFiles} workspace={workspace} onOpen={open} />}
                           />
+</MessageBox.Provider>
                         </ComposerImages.Provider>
                         {/* Narrow windows: the progress goes under the transcript instead of beside it. */}
                         {!preview && panel('mx-auto max-w-[calc(var(--at-transcript-max)+48px)] px-6 pb-10 @4xl:hidden max-md:px-4')}

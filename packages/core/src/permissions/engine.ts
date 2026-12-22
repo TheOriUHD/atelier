@@ -65,7 +65,7 @@ const PROTECTED_FILES =
 /** Allow rules that would let Auto mode run any code unreviewed: the whole shell, an interpreter, any sub-agent. */
 const BROAD_RULE = /^(Bash|PowerShell)(\((\*|:\*|(python3?|node|ruby|perl|php|bash|sh|zsh|deno|bun|npx|pnpx|bunx|uv run|(npm|pnpm|yarn|bun) run)[ :]?\*)\))?$|^(Agent|Task)$/;
 /** Tools that only touch the session itself (an artifact is the app's data, not the workspace's): allowed in plan mode too. */
-const PLAN_TOOLS = new Set(['ExitPlanMode', 'TodoWrite', 'AskUser', 'artifact', 'inline_visual']);
+const PLAN_TOOLS = new Set(['ExitPlanMode', 'TodoWrite', 'AskUser', 'artifact', 'inline_visual', 'Show']);
 /**
  * Tools that always ask the person themselves, with their own card: no second, generic prompt in front (a `path` that
  * is outside the workspace is ChangeDirectory's point; AddConnector adds to the person's setup).

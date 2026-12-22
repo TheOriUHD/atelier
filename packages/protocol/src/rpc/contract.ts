@@ -775,6 +775,8 @@ export const contract = {
       input: z.object({ terminalId: z.string(), since: z.number().int().nonnegative() }),
       output: z.object({ data: z.string(), truncated: z.boolean() }),
     },
+    /** One square of the map a places card shows (OpenStreetMap), fetched and kept by the backend. */
+    'maps.tile': { input: z.object({ z: z.number().int().min(1).max(19), x: z.number().int().nonnegative(), y: z.number().int().nonnegative() }), output: z.object({ dataBase64: z.string() }) },
     /** This app can show panes and answer `panes.ask`: sessions written to from it get the Panes tool from their first message. */
     'panes.able': { input: z.object({}), output: Ok },
     /** This window shows the session with its panes (`ready`), and answers `panes.ask` for it, or no longer does. */

@@ -166,7 +166,7 @@ Video models you can use with GenerateVideo, the person's choice first:
 - fal/kling/v4/text-to-video (Kling 4.0): 3 to 30 seconds, usually 5; 720p/1080p; 16:9 or 9:16 or 1:1; silent; can start from an image; prompt in plain sentences
 </context-update>
 
-# Tools: 24, 32076 characters of JSON
+# Tools: 25, 33861 characters of JSON
 
 [
   {
@@ -789,6 +789,96 @@ Video models you can use with GenerateVideo, the person's choice first:
       },
       "required": [
         "artifact"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Show",
+    "description": "Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.\n- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.\n- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.\n- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.\n- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pictures",
+            "sounds"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "A short heading, only when the reply doesn’t say it already."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What it is."
+              },
+              "note": {
+                "type": "string",
+                "description": "One short line."
+              },
+              "picture": {
+                "type": "string"
+              },
+              "search": {
+                "type": "string"
+              },
+              "price": {
+                "type": "string"
+              },
+              "shop": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "badge": {
+                "type": "string"
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "sound": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "compare": {
+          "type": "boolean"
+        },
+        "blind": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
       ],
       "additionalProperties": false
     }

@@ -33,6 +33,18 @@ let lastHeight = -1;
 const widgetStyles: HTMLStyleElement[] = [];
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+// What a visual may say to the conversation: a line for the message box, on the person's own click or key press and
+// once per press. The box only fills; sending stays theirs.
+let pressed = 0;
+for (const type of ['pointerup', 'keydown', 'click'] as const) window.addEventListener(type, (event) => { if (event.isTrusted) pressed = Date.now(); }, true);
+Object.defineProperty(window, 'atelier', { configurable: false, value: Object.freeze({
+  ask(text: unknown) {
+    if (Date.now() - pressed > 1000) return;
+    pressed = 0;
+    post({ type: 'inline:ask', text: String(text).slice(0, 2000) });
+  },
+}) });
+
 // document.write/open would replace the shell and its message listener. DOM-based widgets work
 // normally; document-replacing legacy widgets get an actionable error instead of a dead frame.
 for (const method of ['open', 'write', 'writeln', 'close'] as const) {
@@ -175,7 +187,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   } else if (data.type === 'inline:export' && finalized && lastHtml !== null) {
     const parsed = parse(lastHtml, true);
     // Export receives the same offline policy and Atelier defaults, not the app or bridge.
-    post({ type: 'inline:export', html: `<!doctype html><html data-theme="${document.documentElement.dataset.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${widgetCsp}"><style>${stylesheet.replace(/<\/style/gi, '<\\/style')}</style>${parsed.head.innerHTML}</head><body${Array.from(parsed.body.attributes).map((attribute) => ` ${attribute.name}="${attribute.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('')}>${parsed.body.innerHTML}</body></html>` });
+    post({ type: 'inline:export', html: `<!doctype html><html data-theme="${document.documentElement.dataset.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${widgetCsp}"><style>${stylesheet.replace(/<\/style/gi, '<\\/style')}</style><script>window.atelier={ask(){}}</script>${parsed.head.innerHTML}</head><body${Array.from(parsed.body.attributes).map((attribute) => ` ${attribute.name}="${attribute.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('')}>${parsed.body.innerHTML}</body></html>` });
   } else if (data.type === 'inline:render' && typeof data.html === 'string'
     && typeof data.final === 'boolean' && (data.theme === 'light' || data.theme === 'dark')
     && typeof data.reducedMotion === 'boolean') {

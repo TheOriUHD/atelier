@@ -157,7 +157,7 @@ Recent commit subjects:
 Plan mode is on. Until the person approves a plan, only investigate: reading and searching work, and so do sub-agents, while edits and shell commands are blocked. When you understand the task, present the plan with ExitPlanMode, and don't ask whether the plan is fine. Settle open questions with AskUser first.
 </context-update>
 
-# Tools: 22, 28897 characters of JSON
+# Tools: 23, 30682 characters of JSON
 
 [
   {
@@ -780,6 +780,96 @@ Plan mode is on. Until the person approves a plan, only investigate: reading and
       },
       "required": [
         "artifact"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Show",
+    "description": "Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.\n- `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.\n- `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.\n- `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.\n- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pictures",
+            "sounds"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "A short heading, only when the reply doesn’t say it already."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What it is."
+              },
+              "note": {
+                "type": "string",
+                "description": "One short line."
+              },
+              "picture": {
+                "type": "string"
+              },
+              "search": {
+                "type": "string"
+              },
+              "price": {
+                "type": "string"
+              },
+              "shop": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "badge": {
+                "type": "string"
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "sound": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "compare": {
+          "type": "boolean"
+        },
+        "blind": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
       ],
       "additionalProperties": false
     }

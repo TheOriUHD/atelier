@@ -13,6 +13,8 @@ export const asRecord = (input: unknown): Record<string, unknown> => (input && t
 export const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const SHOWN_WORDS: Record<string, string> = { pictures: 'pictures', products: 'products', sounds: 'sounds', quiz: 'a quiz', places: 'a map', weather: 'the weather', timer: 'a timer' };
+
 export function resultText(result: ToolResultPart | undefined): string {
   return result?.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n') ?? '';
 }
@@ -200,6 +202,8 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return plural(n, 'made an artifact', 'made # artifacts');
       case 'Preview':
         return plural(n, 'opened a page', 'opened # pages');
+      case 'Show':
+        return plural(n, 'made a card', 'made # cards');
       case 'Panes': {
         const opened = list.every((c) => str(asRecord(c.input).action) === 'open_terminal');
         return opened ? plural(n, 'opened a terminal', 'opened # terminals') : 'looked at the open panes';
@@ -357,6 +361,8 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
       const page = str(input.page);
       return { verb: result === null ? 'Opening' : 'Opened', target: pageAddress(page) ?? displayPath(page, root), meta: 'in the Browser pane' };
     }
+    case 'Show':
+      return { verb: 'Showed', target: SHOWN_WORDS[str(input.kind)] ?? 'a card' };
     case 'Panes': {
       const pane = str(input.pane).replace(/^#?pane\//, '');
       const what = pane.startsWith('browser') ? 'the page in the Browser pane' : 'the terminal';
