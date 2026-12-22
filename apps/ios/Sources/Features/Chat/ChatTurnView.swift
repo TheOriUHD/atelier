@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 
 /// One turn: a person's message as a soft bubble on the right, or the assistant's reply laid out as a page.
 struct TurnView: View {
@@ -461,40 +460,6 @@ struct ChatInlineVisual: View {
         }
     }
 }
-
-// MARK: - Read aloud
-
-@MainActor @Observable final class ChatSpeech: NSObject, AVSpeechSynthesizerDelegate {
-    static let shared = ChatSpeech()
-    var speaking: String?
-    private let synthesizer = AVSpeechSynthesizer()
-
-    override init() { super.init(); synthesizer.delegate = self }
-
-    func toggle(id: String, text: String) {
-        if speaking == id { synthesizer.stopSpeaking(at: .immediate); speaking = nil; return }
-        synthesizer.stopSpeaking(at: .immediate)
-        let plain = text.replacingOccurrences(of: "[`*#>_]", with: "", options: .regularExpression)
-        let utterance = AVSpeechUtterance(string: plain)
-        utterance.voice = AVSpeechSynthesisVoice(language: Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))
-        speaking = id
-        synthesizer.speak(utterance)
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in ChatSpeech.shared.speaking = nil } }
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { Task { @MainActor in ChatSpeech.shared.speaking = nil } }
-}
-
-struct ChatReadAloudButton: View {
-    let id: String
-    let text: String
-    var body: some View {
-        let speaking = ChatSpeech.shared.speaking == id
-        Button { ChatSpeech.shared.toggle(id: id, text: text) } label: { Image(systemName: speaking ? "speaker.slash" : "speaker.wave.2") }
-            .accessibilityLabel(speaking ? "Stop reading aloud" : "Read aloud")
-    }
-}
-
 
 /// Editing a person's message: it is sent again as a new version, with its pictures and quotes kept.
 struct ChatEditSheet: View {

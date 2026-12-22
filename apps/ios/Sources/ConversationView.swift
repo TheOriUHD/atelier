@@ -68,7 +68,7 @@ struct ConversationView: View {
         .modifier(DebugMediaViewer())
         #endif
         .navigationTitle(store.selected == nil ? "" : (session?.displayTitle ?? "Atelier"))
-        .navigationSubtitle(store.selected == nil ? "" : modelName)
+        .navigationSubtitle(ChatHeader.subtitle(store, model: modelName))
         .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         .chatSessionPrompts(store: store, prompt: prompt) { id in if id == store.selected { ChatNav.newConversation(store) } }
@@ -404,6 +404,7 @@ struct ConversationView: View {
             Spacer(minLength: 0)
             NewConversation(store: store, inline: true)
             bottom
+            ChatRecentArtifacts(store: store)
             Spacer(minLength: 0)
             Spacer(minLength: 0)
         }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where the detail column is: a conversation, or one of the pages the sidebar leads to.
 enum ChatRoute: Hashable {
-    case conversation, projects, artifacts, images, archived, newCode
+    case conversation, projects, artifacts, scheduled, images, archived, newCode
 }
 
 /// What the sidebar asks the screen around it to do.
@@ -36,6 +36,16 @@ struct ChatSidebar: View {
     /// The computers linked to this server (Code mode shows them above the sessions).
     @State private var devices: [JSON] = []
     @State private var showsAway = false
+    @State private var scheduled = ScheduledHub.shared
+    @State private var decide = DecideModel.shared
+    @State private var deciding = false
+    @State private var reporting: PersonalReportKind?
+    /// An artifact found by search: the one being fetched, then the one shown.
+    @State private var fetching: String?
+    @State private var artifact: JSON?
+    /// Archived Code sessions, when the view options show them.
+    @State private var archived: [Conversation] = []
+    @Environment(\.openURL) private var openURL
     /// How far the list is pulled down past its top, and whether that is far enough to open search on letting go.
     @State private var pull: CGFloat = 0
     @State private var pullArmed = false
@@ -44,7 +54,10 @@ struct ChatSidebar: View {
     private var hub: ChatHub { ChatHub.of(store) }
 
     private var visible: [Conversation] {
-        store.listed(mode)
+        guard mode == .code else { return store.listed(mode) }
+        let status = hub.sidebarStatus
+        let list = (status == "archived" ? [] : store.listed(mode)) + (status == "active" ? [] : archived)
+        return list.filter { ChatEnvironment.shows($0, workspaces: hub.workspaces, shown: hub.sidebarEnvironments) }
     }
     private var grouping: ChatGrouping {
         if mode == .code { return hub.sidebarGrouping }
@@ -56,6 +69,10 @@ struct ChatSidebar: View {
         ChatArrange.arrange(visible, grouping: grouping, sorting: sorting, groups: hub.groups, workspaces: hub.workspaces, showEmptyGroups: hub.showEmptyGroups)
     }
     private var pinnedProjects: [JSON] { mode == .chat ? store.projects.filter { $0["pinnedAt"] != .null } : [] }
+    /// Pinned projects and conversations in one list, the newest pin first.
+    private func pinnedRows(_ sessions: [Conversation]) -> [ChatPinned] {
+        (pinnedProjects.map(ChatPinned.project) + sessions.map(ChatPinned.session)).sorted { $0.at > $1.at }
+    }
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
     /// Put away until later, the next to come back first.
     private var away: [Conversation] { store.sessions.filter { $0.remindAt != nil && ($0.mode == "code") == (mode == .code) }.sorted { ($0.remindAt ?? .now) < ($1.remindAt ?? .now) } }
@@ -92,7 +109,16 @@ struct ChatSidebar: View {
             let all = (try? await store.rpc.call("account.devices"))?.array ?? []
             devices = all.filter { !$0["current"].bool && $0["platform"].string != "ios" }
         }
-        .searchable(text: $search, isPresented: $searching, prompt: mode == .code ? "Search sessions" : "Search conversations")
+        .task(id: "\(store.connected) \(mode.rawValue) \(hub.sidebarStatus) \(store.sessions.count)") {
+            guard store.connected, mode == .code, hub.sidebarStatus != "active" else { return }
+            if let list = try? await store.rpc.call("sessions.list", ["mode": "code", "archived": "archived", "limit": 200]) { archived = list.array.map(Conversation.init).filter { $0.remindAt == nil && $0.mode == "code" } }
+        }
+        .task(id: store.connected) {
+            guard store.connected else { return }
+            await decide.load(store)
+            if scheduled.items == nil { await scheduled.load(store) }
+        }
+        .searchable(text: $search, isPresented: $searching, prompt: "Search chats, Code and more")
         .navigationTitle(isPad ? "" : "Atelier")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -117,6 +143,9 @@ struct ChatSidebar: View {
         .chatSessionPrompts(store: store, prompt: prompt) { id in if id == store.selected { ChatNav.newConversation(store) } }
         .modifier(ChatGroupPrompts(store: store, prompt: groupPrompt))
         .sheet(isPresented: $managing) { ChatGroupsSheet(store: store, hub: hub) }
+        .sheet(isPresented: $deciding) { DecideSheet(store: store) }
+        .sheet(item: $reporting) { ChatReportSheet(store: store, kind: $0) }
+        .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store) }
         .sheet(isPresented: $joining) { ChatJoinCoopSheet(store: store) { actions.open($0) } }
         .onChange(of: search) { _, value in results.schedule(value, store: store, mode: mode) }
         .onChange(of: mode) { _, _ in if isSearching { results.schedule(search, store: store, mode: mode) } }
@@ -129,6 +158,7 @@ struct ChatSidebar: View {
                 case "search": search = "plan"; searching = true
                 case "recents": searching = true
                 case "groups": managing = true
+                case "decide": ChatExtrasDemo.fillDecide(store); deciding = true
                 default: break
                 }
             }
@@ -212,15 +242,44 @@ struct ChatSidebar: View {
             if grouping == .custom {
                 Toggle("Show empty groups", isOn: Binding(get: { hub.showEmptyGroups }, set: { value in Task { await hub.setPref(["sidebar", "showEmptyGroups"], .bool(value)) } }))
             }
+            if mode == .code {
+                Picker("Status", selection: Binding(get: { hub.sidebarStatus }, set: { value in Task { await hub.setPref(["sidebar", "status"], .string(value)) } })) {
+                    Text("Active").tag("active"); Text("Archived").tag("archived"); Text("All").tag("all")
+                }.pickerStyle(.menu)
+                environmentMenu
+            }
             Divider()
             Button("Your groups", systemImage: "folder.badge.gearshape") { managing = true }
-            Button("Join a co-op session…", systemImage: "person.2") { joining = true }
             Button("Archived", systemImage: "archivebox") { actions.show(.archived) }
+            Divider()
+            Button("Join a co-op session…", systemImage: "person.2") { joining = true }
+            if decide.offered { Button("Decide", systemImage: "scalemass") { deciding = true } }
+            Menu("More", systemImage: "ellipsis.circle") {
+                Button("Usage", systemImage: "chart.bar") { openSettings(.usage) }
+                Button("What’s new", systemImage: "sparkles") { if let url = URL(string: "https://github.com/TheOriUHD/atelier/releases") { openURL(url) } }
+                Button("Report an issue…", systemImage: "ladybug") { reporting = .issue }
+                Button("Request a feature…", systemImage: "lightbulb") { reporting = .feature }
+            }
         } label: {
             if bubble { Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .regular)).foregroundStyle(Theme.clay).bubble() }
             else { Image(systemName: "line.3.horizontal.decrease") }
         }
         .accessibilityLabel("View options")
+    }
+
+    private var environmentMenu: some View {
+        let shown = hub.sidebarEnvironments
+        return Menu {
+            Toggle("All environments", isOn: Binding(get: { shown.count == ChatEnvironment.allCases.count }, set: { setEnvironments($0 ? ChatEnvironment.allCases : [.local]) }))
+            ForEach(ChatEnvironment.allCases) { place in
+                Toggle(place.title, isOn: Binding(get: { shown.contains(place) }, set: { on in setEnvironments(on ? shown + [place] : shown.filter { $0 != place }) }))
+            }
+        } label: { Text("Environment"); Text(ChatEnvironment.hint(shown)) }.menuActionDismissBehavior(.disabled)
+    }
+    /// At least one stays: a list that shows nothing helps nobody.
+    private func setEnvironments(_ value: [ChatEnvironment]) {
+        guard !value.isEmpty else { return }
+        Task { await hub.setPref(["sidebar", "environments"], .array(ChatEnvironment.allCases.filter(value.contains).map { .string($0.rawValue) })) }
     }
 
     private func setGrouping(_ value: ChatGrouping) {
@@ -238,6 +297,7 @@ struct ChatSidebar: View {
         if mode == .chat {
             navRow("folder", "Projects", count: store.projects.count) { actions.show(.projects) }
             navRow("doc.on.doc", "Artifacts", count: nil) { actions.show(.artifacts) }
+            if scheduled.items != nil { navRow("calendar.badge.clock", "Scheduled", count: scheduled.coming.count) { actions.show(.scheduled) } }
             if store.offers("imageGeneration") { navRow("photo.on.rectangle", "Images", count: nil) { actions.show(.images) } }
         }
         if mode == .code, !devices.isEmpty { CodeDevicesStrip(devices: devices) }
@@ -247,8 +307,12 @@ struct ChatSidebar: View {
             let arranged = arranged
             if !arranged.pinned.isEmpty || !pinnedProjects.isEmpty {
                 Section {
-                    ForEach(pinnedProjects, id: \.self) { project in pinnedProject(project) }
-                    ForEach(arranged.pinned) { session in row(session) }
+                    ForEach(pinnedRows(arranged.pinned)) { pin in
+                        switch pin {
+                        case .project(let project): pinnedProject(project)
+                        case .session(let session): row(session)
+                        }
+                    }
                 } header: { header("Pinned") }
             }
             if !away.isEmpty {
@@ -264,10 +328,18 @@ struct ChatSidebar: View {
             }
             ForEach(arranged.groups) { group in
                 Section {
-                    if !group.collapsed { ForEach(group.sessions) { session in row(session) } }
+                    if !group.collapsed {
+                        if group.sessions.isEmpty { note(mode == .code ? "No sessions in this group." : "No conversations in this group.") }
+                        ForEach(group.sessions) { session in row(session) }
+                    }
                 } header: { groupHeader(group) }
             }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.vertical, 8)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
     }
 
     private func header(_ title: String) -> some View {
@@ -285,7 +357,7 @@ struct ChatSidebar: View {
                 }.foregroundStyle(Theme.inkMuted).padding(.top, 12).padding(.leading, 1.7).contentShape(Rectangle())
             }
             .buttonStyle(.plain).textCase(nil)
-            .accessibilityLabel("\(group.title), \(group.sessions.count) conversations, \(group.collapsed ? "collapsed" : "expanded")")
+            .accessibilityLabel("\(group.title), \(ChatText.plural(group.sessions.count, mode == .code ? "session" : "conversation")), \(group.collapsed ? "collapsed" : "expanded")")
             .contextMenu {
                 Button("Rename", systemImage: "pencil") { groupPrompt.name = group.title; groupPrompt.rename = custom }
                 Button("Delete group", systemImage: "trash", role: .destructive) { groupPrompt.delete = custom }
@@ -383,13 +455,15 @@ struct ChatSidebar: View {
     @ViewBuilder private var overlay: some View {
         if isSearching {
             switch results.state {
-            case .loading where results.items.isEmpty: ProgressView().controlSize(.large)
+            case .loading where results.found.isEmpty && matching.isEmpty: ProgressView().controlSize(.large)
             case .failed(let message): InlineError(message: message) { results.schedule(search, store: store, mode: mode) }
-            case .loaded where results.items.isEmpty: ContentUnavailableView.search(text: search)
+            case .loaded where results.found.isEmpty && matching.isEmpty: ContentUnavailableView("Nothing matches “\(search.trimmingCharacters(in: .whitespaces))”.", systemImage: "magnifyingglass")
             default: EmptyView()
             }
         } else if !loading, visible.isEmpty, away.isEmpty, pinnedProjects.isEmpty {
-            if mode == .code { ContentUnavailableView("No Code sessions", systemImage: "chevron.left.forwardslash.chevron.right", description: Text("Start one with the button below.")) }
+            if mode == .code, hub.sidebarStatus == "archived" { ContentUnavailableView("No archived sessions", systemImage: "archivebox") }
+            else if mode == .code, !store.listed(.code).isEmpty { ContentUnavailableView("Nothing matches these view options", systemImage: "line.3.horizontal.decrease") }
+            else if mode == .code { ContentUnavailableView("No Code sessions", systemImage: "chevron.left.forwardslash.chevron.right", description: Text("Start one with the button below.")) }
             else { ContentUnavailableView("No conversations yet", systemImage: "bubble.left", description: Text("Start one with the button below.")) }
         }
     }
@@ -416,10 +490,58 @@ struct ChatSidebar: View {
     }
 
     @ViewBuilder private var searchRows: some View {
-        ForEach(results.items) { session in
-            ChatSessionRow(store: store, session: session, selected: isOpen(session), showsArchived: true) { actions.open(session.id) }
-                .listRowBackground(isOpen(session) ? Theme.fill : Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18)).listRowSeparator(.hidden)
+        let found = results.found
+        if mode == .code { sessionResults("Code", found.code); sessionResults("Chats", found.chats) } else { sessionResults("Chats", found.chats); sessionResults("Code", found.code) }
+        if !found.projects.isEmpty {
+            Section { ForEach(found.projects, id: \.self) { project in ChatSearchRow(symbol: "folder", title: project["name"].string) { actions.openProject(project["id"].string) } } } header: { header("Projects") }
         }
+        if !found.artifacts.isEmpty {
+            Section {
+                ForEach(found.artifacts, id: \.self) { item in
+                    ChatSearchRow(symbol: ChatArtifactKind.symbol(item["type"].string), title: item["title"].string.isEmpty ? "Untitled" : item["title"].string, detail: item["sessionTitle"].string, busy: fetching == item["id"].string) { show(item) }
+                }
+            } header: { header("Artifacts") }
+        }
+        if !matching.isEmpty { Section { ForEach(matching) { action in ChatSearchRow(symbol: action.symbol, title: action.title, action: action.run) } } header: { header("Actions") } }
+    }
+
+    @ViewBuilder private func sessionResults(_ title: String, _ sessions: [Conversation]) -> some View {
+        if !sessions.isEmpty {
+            Section {
+                ForEach(sessions) { session in
+                    ChatSessionRow(store: store, session: session, selected: isOpen(session), showsArchived: true) { actions.open(session.id) }
+                        .listRowBackground(isOpen(session) ? Theme.fill : Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18)).listRowSeparator(.hidden)
+                        .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in actions.open(id) } }
+                }
+            } header: { header(title) }
+        }
+    }
+
+    private func show(_ item: JSON) {
+        fetching = item["id"].string
+        Task {
+            defer { fetching = nil }
+            do { artifact = try await store.rpc.call("artifacts.get", ["id": item["id"]]) } catch { store.error = ChatError.text(error) }
+        }
+    }
+
+    /// What the sidebar can do whose name was typed.
+    private var matching: [ChatSearchAction] {
+        var all = [
+            ChatSearchAction(title: "New chat", symbol: "square.and.pencil") { mode = .chat; ChatNav.newConversation(store); actions.show(.conversation) },
+            ChatSearchAction(title: "New temporary chat", symbol: "eye.slash") { mode = .chat; ChatPages.newTemporaryChat(store); actions.show(.conversation) },
+            ChatSearchAction(title: "New Code session", symbol: "chevron.left.forwardslash.chevron.right") { mode = .code; actions.show(.newCode) },
+            ChatSearchAction(title: "Go to the next chat that needs you", symbol: "arrow.forward.circle") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) },
+            ChatSearchAction(title: "Join a co-op session…", symbol: "person.2") { joining = true },
+        ]
+        if scheduled.items != nil { all.append(ChatSearchAction(title: "Scheduled", symbol: "calendar.badge.clock") { actions.show(.scheduled) }) }
+        if decide.offered { all.append(ChatSearchAction(title: "Decide", symbol: "scalemass") { deciding = true }) }
+        all += [
+            ChatSearchAction(title: "Settings", symbol: "gearshape") { actions.settings() },
+            ChatSearchAction(title: "Report an issue…", symbol: "ladybug") { reporting = .issue },
+            ChatSearchAction(title: "Request a feature…", symbol: "lightbulb") { reporting = .feature },
+        ]
+        return all.filter { ChatSearchAction.matches($0.title, search) }
     }
 }
 
@@ -446,13 +568,14 @@ struct ChatSessionRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(session.displayTitle).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                     HStack(spacing: 6) {
-                        if session.isShared { Image(systemName: "person.2").font(.system(size: 11)).accessibilityLabel(session.isGuest ? "Co-op with \(session.coopHost)" : "Co-op") }
+                        if session.isShared { Image(systemName: "person.2").font(.system(size: 11)).accessibilityLabel(ChatCoopLabel.hint(session) ?? "Co-op") }
                         if session.madeSomething { Image(systemName: "doc.text").font(.system(size: 11)).accessibilityLabel("Made an artifact") }
-                        if let back = session.remindAt { Label("Back \(RemindTime.back(back))", systemImage: "alarm").labelStyle(.titleAndIcon).lineLimit(1) }
+                        if let knock = ChatCoopLabel.knocking(session) { Text("\(knock) wants to join").foregroundStyle(Theme.clay).lineLimit(1) }
+                        else if let back = session.remindAt { Label("Back \(RemindTime.back(back))", systemImage: "alarm").labelStyle(.titleAndIcon).lineLimit(1) }
                         else if showsArchived, session.archived { Text("Archived") }
                         else if session.mode == "code" { Text(codeLine).lineLimit(1) }
                         else if !model.isEmpty { Text(model).lineLimit(1) }
-                        if session.isGuest, !session.coopHost.isEmpty { Text("· \(session.coopHost)").lineLimit(1) }
+                        if session.isGuest, !session.coopHost.isEmpty { Text("· \(ChatCoopLabel.place(session))").lineLimit(1) }
                         // When it last moved belongs to the second line, so the right edge is left to the dot.
                         if session.remindAt == nil { Text("· \(min(session.updated, .now.addingTimeInterval(-1)), format: .relative(presentation: .numeric, unitsStyle: .narrow))").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1) }
                     }.font(.footnote).foregroundStyle(Theme.inkMuted)
@@ -465,40 +588,9 @@ struct ChatSessionRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayTitle), \(model), \(session.dot?.label ?? "")")
+        .accessibilityLabel([session.displayTitle, session.mode == "code" ? codeLine : model, ChatCoopLabel.hint(session) ?? "", session.dot?.label ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-}
-
-// MARK: - Search
-
-/// Searches every conversation, by title and by what was said in it (the server does the looking).
-@MainActor @Observable final class ChatSearchModel {
-    var items: [Conversation] = []
-    var state: State = .idle
-    enum State: Equatable { case idle, loading, loaded, failed(String) }
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    func schedule(_ query: String, store: AppStore, mode: HomeMode) {
-        task?.cancel()
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { items = []; state = .idle; return }
-        state = .loading
-        task = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            do {
-                let list = try await store.rpc.call("sessions.list", ["query": .string(text), "archived": .string("all"), "limit": 60])
-                guard !Task.isCancelled else { return }
-                self?.items = list.array.map(Conversation.init).filter { ($0.mode == "code") == (mode == .code) && !$0.isTemporary }.sorted { $0.updated > $1.updated }
-                self?.state = .loaded
-            } catch is CancellationError { return } catch { self?.state = .failed(ChatError.text(error)) }
-        }
-    }
-}
-
-extension Notification.Name {
-    static let atelierSearch = Notification.Name("atelier.search")
 }
 
 // MARK: - Groups
@@ -529,7 +621,7 @@ struct ChatGroupPrompts: ViewModifier {
                     guard let group = prompt.delete else { return }
                     Task { do { try await ChatActions.deleteGroup(store, ChatHub.of(store), id: group["id"].string) } catch { store.error = ChatError.text(error) } }
                 }
-            } message: { Text("Its conversations are kept, and become ungrouped.") }
+            } message: { Text("Its conversations aren’t deleted: they go back to Ungrouped.") }
     }
 }
 

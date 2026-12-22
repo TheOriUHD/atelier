@@ -22,13 +22,14 @@ import SwiftUI
 
     static func open(_ store: AppStore, _ id: String) async {
         let hub = ChatHub.of(store)
-        if store.selected != id { await leaveTemporary(store) }
+        if store.selected != id { ChatSpeech.shared.stop(); await leaveTemporary(store) }
         hub.openError = nil
         do { try await store.open(id) } catch is CancellationError { return } catch { hub.openError = ChatError.text(error) }
     }
 
     static func newConversation(_ store: AppStore, project: String? = nil) {
         let hub = ChatHub.of(store)
+        ChatSpeech.shared.stop()
         Task {
             await leaveTemporary(store)
             hub.newOptions.reset()
@@ -60,10 +61,8 @@ struct ChatSessionActions: View {
 
     var body: some View {
         Button(session.pinned ? "Unpin" : "Pin", systemImage: session.pinned ? "pin.slash" : "pin") { run { try await ChatActions.setPinned(store, session.id, !session.pinned) } }
-        if session.unseen || session.status == "idle" {
-            Button(session.unseen ? "Mark as read" : "Mark as unread", systemImage: session.unseen ? "envelope.open" : "envelope.badge") {
-                run { if session.unseen { try await ChatActions.markSeen(store, session.id) } else { try await ChatActions.setUnread(store, session.id) } }
-            }
+        Button(session.unseen ? "Mark as read" : "Mark as unread", systemImage: session.unseen ? "envelope.open" : "envelope.badge") {
+            run { if session.unseen { try await ChatActions.markSeen(store, session.id) } else { try await ChatActions.setUnread(store, session.id) } }
         }
         Button("Rename", systemImage: "pencil") { prompt.name = session.raw["title"].string; prompt.rename = session }
         if !session.isGuest {
@@ -132,7 +131,7 @@ struct ChatSessionPrompts: ViewModifier {
                     let name = prompt.name
                     Task { do { try await ChatActions.rename(store, session.id, to: name) } catch { store.error = ChatError.text(error) } }
                 }
-            }
+            } message: { if let session = prompt.rename, session.isGuest { Text("Only you see this name. It stays as it is for \(session.coopHost) and the others.") } }
             .alert("New group", isPresented: Binding(get: { prompt.newGroup != nil }, set: { if !$0 { prompt.newGroup = nil } })) {
                 TextField("Group name", text: $prompt.name)
                 Button("Cancel", role: .cancel) { prompt.newGroup = nil }
@@ -153,7 +152,7 @@ struct ChatSessionPrompts: ViewModifier {
                     Task { do { try await ChatActions.delete(store, session.id); onGone(session.id) } catch { store.error = ChatError.text(error) } }
                 }
             } message: { Text(deleteMessage) }
-            .confirmationDialog("Leave this session?", isPresented: Binding(get: { prompt.leave != nil }, set: { if !$0 { prompt.leave = nil } }), titleVisibility: .visible) {
+            .confirmationDialog(prompt.leave.map { $0.coopHost.isEmpty ? "Leave this session?" : "Leave \($0.coopHost)’s session?" } ?? "Leave this session?", isPresented: Binding(get: { prompt.leave != nil }, set: { if !$0 { prompt.leave = nil } }), titleVisibility: .visible) {
                 Button("Leave", role: .destructive) {
                     guard let session = prompt.leave else { return }
                     Task { do { try await ChatActions.leaveCoop(store, session.id); onGone(session.id) } catch { store.error = ChatError.text(error) } }

@@ -84,6 +84,8 @@ import UniformTypeIdentifiers
         case "workspaces.changed": workspaces = value.array
         case "models.changed": store?.models = value.array
         case "projects.changed": Task { await reloadProjects() }
+        case "practice.changed": if let store { Task { await PracticeHub.shared.load(store) } }
+        case "decisions.changed": if let store { Task { await DecideModel.shared.load(store) } }
         case "sideChats.changed": sideChatTick[value["sessionId"].string, default: 0] += 1
         case "session.event": return sessionEvent(value)
         case "dictation.update": dictationListener?(value)
@@ -261,6 +263,7 @@ import UniformTypeIdentifiers
         thumbnails = [:]
         ChatBlobs.shared.clear()
         presence = [:]; typing = [:]; reactions = [:]; suggestion = [:]; limitWarning = [:]; toolInputs = [:]; stopReasons = [:]
+        PracticeHub.shared.clear(); DecideModel.shared.clear()
         groups = []; savedPrompts = []; listLoaded = false; listError = nil; shellLoaded = false
     }
 }
