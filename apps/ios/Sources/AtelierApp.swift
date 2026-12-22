@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let demo: Bool
 
     init() {
+        // Before anything is written: a fresh install is told apart from an update by what is stored already.
+        WhatsNewState.shared.launched()
         #if DEBUG || E2E
         // `--set-server <address>`: points the app at that server before it starts (to undo a test that signed in elsewhere).
         if let address = Launch.value("--set-server") { UserDefaults.standard.set(address, forKey: "server") }
@@ -128,9 +130,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     @ViewBuilder private var content: some View {
         #if DEBUG
-        if demo { DemoRoot(store: store) } else { RootView(store: store) }
+        if demo { DemoRoot(store: store) } else { RootView(store: store).whatsNewOnUpdate(store) }
         #else
-        RootView(store: store)
+        RootView(store: store).whatsNewOnUpdate(store)
         #endif
     }
 }

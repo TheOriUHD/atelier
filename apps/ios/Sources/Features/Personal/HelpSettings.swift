@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Help and feedback: reports, the docs, what's new, versions and diagnostics, licences
 
-private enum HelpRoute: String, Hashable { case issue, feature, diagnostics, licence }
+private enum HelpRoute: String, Hashable { case issue, feature, news, diagnostics, licence }
 
 struct HelpSettings: View {
     let store: AppStore
@@ -29,7 +29,7 @@ struct HelpSettings: View {
             }
             Section("Help") {
                 PersonalLinkRow(title: "Documentation", symbol: "book", url: "https://docs.atelierhq.dev/", subtitle: "docs.atelierhq.dev: guides, settings and what every feature does")
-                PersonalLinkRow(title: "What's new", symbol: "sparkles", url: "https://github.com/TheOriUHD/atelier/releases", subtitle: "Release notes")
+                NavigationLink { destination(.news) } label: { NavRow(symbol: "sparkles", title: "What's new", subtitle: "What changed in the iPhone and iPad app, and the full changelog") }
                 NavigationLink { destination(.diagnostics) } label: { NavRow(symbol: "stethoscope", title: "Diagnostics", subtitle: "Versions and system as plain text. Nothing is sent.") }
             }
             Section("About") {
@@ -48,6 +48,7 @@ struct HelpSettings: View {
         switch route {
         case .issue: PersonalReportPage(store: store, kind: .issue)
         case .feature: PersonalReportPage(store: store, kind: .feature)
+        case .news: WhatsNewPage(versions: WhatsNew.versions).navigationTitle("What's new").navigationBarTitleDisplayMode(.inline)
         case .diagnostics: PersonalDiagnosticsPage(store: store)
         case .licence: PersonalLicencePage()
         }
@@ -165,7 +166,7 @@ struct PersonalReportPage: View {
             }.pickerStyle(.segmented).accessibilityLabel("Kind")
         }
         if let unavailable = model.unavailable {
-            Section { Label { Text(unavailable).font(.subheadline).foregroundStyle(Theme.ink) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.waiting) } }.listRowBackground(Theme.waiting.opacity(0.14))
+            Section { Label { Text(unavailable).font(.subheadline).foregroundStyle(Theme.ink) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) } }.listRowBackground(Theme.waiting.opacity(0.14))
         }
         Section {
             VStack(alignment: .leading, spacing: 4) {
