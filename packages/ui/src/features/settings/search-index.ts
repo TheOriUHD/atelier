@@ -179,6 +179,14 @@ export const SETTINGS_INDEX = [
     keywords: ['notifications', 'alert', 'permission', 'question', 'input', 'code', 'work', 'push', 'toast'],
   },
   {
+    id: 'notifications.push',
+    page: 'general',
+    label: 'Notify this device when Atelier is closed',
+    description: 'Reminders and the results of scheduled work reach this browser with Atelier’s page closed.',
+    keywords: ['notifications', 'push', 'reminder', 'scheduled', 'phone', 'background', 'closed'],
+    available: () => !desktop,
+  },
+  {
     id: 'shortcuts.app',
     page: 'shortcuts',
     label: 'App shortcuts',

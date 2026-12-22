@@ -20,7 +20,6 @@ function describeSend({ tier, has }: DescribeContext): string {
     `- Use it only when the person asks you to tell, ask or hand something to another session${has('Agent') ? ', or when a running sub-agent needs a correction or information it lacks' : ''}. Don't start conversations with other sessions on your own.`,
     `- \`to\` is a session id${has('ListSessions') ? ' (ListSessions finds the one the person means)' : ''}${has('Agent') ? ", or a sub-agent's task id as the Agent tool returned it" : ''}.`,
     '- The message arrives in that conversation as a note naming this session, so write it to stand on its own. An answer, if one comes, arrives here as a note: go on with your work and don\'t wait for it with sleep or repeated checks.',
-    '- The result says whether the receiver reads it at its next step, started a turn for it, or has it waiting, and why.',
   ].join('\n');
 }
 
@@ -73,12 +72,11 @@ export function createListSessionsTool(list: (sessionId: string, query: string |
   return {
     name: 'ListSessions',
     readOnly: true,
-    description: ({ tier, has }) =>
+    description: ({ tier }) =>
       tier === 'compact'
         ? "Lists the person's other sessions (id, title, status), newest first."
         : [
             `Lists the person's other chats and Code sessions, most recent first (at most ${LIST_SESSIONS_MAX}): id, title, mode, status, folder and when it last changed.`,
-            `- Use it to find the session the person means when they ask you to tell or ask another session something${has('SendMessage') ? ' (then SendMessage with its id)' : ''}.`,
             '- `query` keeps the sessions whose title or messages match its words.',
           ].join('\n'),
     inputSchema: {

@@ -495,6 +495,18 @@ describe('decide', () => {
     expect(decide(bash('rm -rf /home/me/project'), ctx({}, 'planAuto')).behavior).toBe('deny');
   });
 
+  it('allows a reminder and tidying up what is scheduled, and leaves unattended work to the mode', () => {
+    const schedule = (input: Record<string, unknown>) => ({ name: 'Schedule', input });
+    for (const input of [{ action: 'create', kind: 'reminder', title: 'Call' }, { action: 'list' }, { action: 'delete', id: 'x' }, { action: 'update', id: 'x', paused: true }])
+      expect(decide(schedule(input), ctx()).behavior, JSON.stringify(input)).toBe('allow');
+    const task = schedule({ action: 'create', kind: 'task', title: 'News', prompt: 'Sum up the news', time: '07:00' });
+    expect(decide(task, ctx()).behavior).toBe('ask');
+    expect(decide(task, ctx({}, 'auto')).behavior).toBe('review');
+    expect(decide(task, ctx({}, 'bypassPermissions')).behavior).toBe('allow');
+    // New words for an existing task are new unattended work.
+    expect(decide(schedule({ action: 'update', id: 'x', prompt: 'Something else' }), ctx()).behavior).toBe('ask');
+  });
+
   it('lets the agent talk to its own sub-agents and stop its own background work in every mode', () => {
     for (const mode of ['default', 'auto', 'acceptEdits', 'planAuto', 'bypassPermissions'] as const) {
       expect(decide({ name: 'SendMessage', input: { to: 'agent:0153e0d9', message: 'Use the pinned imgui.' } }, ctx({}, mode)).behavior, mode).toBe('allow');

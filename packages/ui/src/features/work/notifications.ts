@@ -9,9 +9,12 @@
  */
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import type { SessionStatus, SessionSummary, UserPrefs } from '@atelier/protocol';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ScheduledItem, SessionStatus, SessionSummary, UserPrefs } from '@atelier/protocol';
 import { SESSION_ROUTE } from '../../app/navigation.ts';
 import { toast } from '../../components/ui/index.ts';
+import { SCHEDULED_KEY } from '../scheduled/scheduled.ts';
+import { pushActive } from '../scheduled/push.ts';
 import { openCoopPanel } from '../coop/coop.ts';
 import { desktop } from '../../lib/platform.ts';
 import { usePrefs, useSessions } from '../../lib/queries.ts';
@@ -131,6 +134,7 @@ export function useTaskNotifications(enabled = true): void {
   const { prefs } = usePrefs();
   const navigate = useNavigate();
   const unified = useUnifiedChat();
+  const qc = useQueryClient();
   const { data: tasks } = useSessions({ mode: 'work' });
   const { data: chats } = useSessions({ mode: 'chat' });
   const { data: code } = useSessions({ mode: 'code' });
@@ -153,7 +157,47 @@ export function useTaskNotifications(enabled = true): void {
     for (const list of [tasks, chats, code]) if (list) notifier.seed(list);
   }, [notifier, tasks, chats, code, enabled]);
   useEffect(
-    () => (enabled ? rpc().on('sessions.changed', (session) => notifier.update(session, prefs, (sessionId) => void navigate({ to: SESSION_ROUTE[session.mode], params: { sessionId } }))) : undefined),
-    [notifier, prefs, navigate, enabled],
+    () => (enabled
+        ? rpc().on('sessions.changed', (session) => {
+            // Scheduled work says itself how it went, or that a watch found nothing.
+            const byItself = qc.getQueryData<ScheduledItem[]>(SCHEDULED_KEY)?.some((i) => i.sessionId === session.id && i.lastResult === 'running');
+            notifier.update(session, byItself ? undefined : prefs, (sessionId) => void navigate({ to: SESSION_ROUTE[session.mode], params: { sessionId } }));
+          })
+        : undefined),
+    [notifier, prefs, navigate, enabled, qc],
   );
+}
+
+/** Mounted once: a reminder or a scheduled task's result, as a toast in front and a notification elsewhere. */
+export function useNotices(enabled = true): void {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!enabled) return;
+    const off = rpc().on('notice', (notice) => {
+      const open = () => void (notice.sessionId ? navigate({ to: SESSION_ROUTE[notice.mode ?? 'chat'], params: { sessionId: notice.sessionId } }) : navigate({ to: '/scheduled' }));
+      if (document.hasFocus()) {
+        toast(notice.title, { id: notice.id, duration: 15_000, ...(notice.body ? { description: notice.body } : {}), ...(notice.sessionId && location.hash.includes(notice.sessionId) ? {} : { action: { label: 'Open', onClick: open } }) });
+        return;
+      }
+      // The browser's push shows it (sw.js), once however many tabs are open.
+      if (pushActive() || !supported() || Notification.permission !== 'granted') return;
+      const shown = new Notification(notice.title, { body: notice.body, tag: notice.sessionId ?? notice.id });
+      shown.onclick = () => {
+        shown.close();
+        focusWindow();
+        open();
+      };
+    });
+    // A click on a pushed notification, answered by the window that was open.
+    const worker = 'serviceWorker' in navigator ? navigator.serviceWorker : undefined;
+    const clicked = (e: MessageEvent) => {
+      const hash = (e.data as { type?: unknown; hash?: unknown } | null)?.type === 'atelier:open' ? String((e.data as { hash: unknown }).hash) : '';
+      if (/^#\/(chat|code)\/[\w%-]+$|^#\/scheduled$/.test(hash)) location.hash = hash;
+    };
+    worker?.addEventListener('message', clicked);
+    return () => {
+      off();
+      worker?.removeEventListener('message', clicked);
+    };
+  }, [enabled, navigate]);
 }

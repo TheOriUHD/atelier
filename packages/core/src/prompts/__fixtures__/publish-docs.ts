@@ -231,6 +231,7 @@ export const NOTE_WHEN: Record<string, { group: string; when: string }> = {
   'session-message': { group: 'Agents and sessions', when: 'Code, and a chat working as a task: another of the person’s sessions, the parent or a sub-agent sent a message.' },
   terminal: { group: 'Agents and sessions', when: 'Code with panes: a command in a terminal beside the session ended, asks for a password, or printed something and went quiet. The assistant’s own (Bash with `terminal`), or one the person started with a code block’s Play button.' },
   coop: { group: 'Agents and sessions', when: 'Co-op: the first turn of a shared session, and the next turn after someone joined or left. Names everyone in it and who hosts it.' },
+  'scheduled-run': { group: 'Agents and sessions', when: 'A scheduled task or watch runs by itself, in its own chat.' },
   'loop-tick': { group: 'Agents and sessions', when: 'Code, and a chat working as a task: a /loop sends its prompt again.' },
   'folder-moved': { group: 'Agents and sessions', when: 'Code, and a chat with a folder: the person moved the session to another of their folders. Sent at once, as a note of its own; the system prompt is rebuilt for the next turn.' },
   'side-chat': { group: 'Agents and sessions', when: 'Every request of a side chat (/btw): it was asked beside the main session, answers briefly and only reads.' },

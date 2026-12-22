@@ -265,6 +265,8 @@ export async function assemble(c: PromptCase, model = modelFor(c)): Promise<Asse
         generate: c.memory.generate ?? true,
         sensitive: false,
       };
+    // Whose sessions they are: scheduling is offered only to a person.
+    await db.insert(users).values({ id: 'u1', username: 'ada', name: 'Ada', role: 'admin', passwordHash: '', createdAt: 0, updatedAt: 0 });
     const memory = c.memory
       ? await seededMemory(
           db,
@@ -277,6 +279,7 @@ export async function assemble(c: PromptCase, model = modelFor(c)): Promise<Asse
       : null;
     const chat = new ChatService({
       ...(memory ? { memory } : {}),
+      scheduled: { list: async () => [], create: async () => Promise.reject(new Error('fixture')), update: async () => Promise.reject(new Error('fixture')), remove: async () => {}, runsIn: () => false },
       repo,
       artifacts: new ArtifactRepo(db),
       files: new FileRepo(db, blobs),
@@ -419,7 +422,7 @@ export async function assemble(c: PromptCase, model = modelFor(c)): Promise<Asse
       mode: c.mode,
       model: model.ref,
       title: 'Fix the cart totals',
-      ...(memory ? { userId: 'u1' } : {}),
+      userId: 'u1',
       ...(project ? { projectId: project.id } : {}),
       ...(c.mode === 'chat' && !c.folder ? {} : { workspaceId: workspace.id, permissionMode: c.permissionMode ?? 'default' }),
     });
@@ -460,9 +463,6 @@ async function seededMemory(
   settings: () => ReturnType<typeof defaultSettings>,
   resolved: () => { adapter: ProviderAdapter; info: ModelInfo },
 ) {
-  await db
-    .insert(users)
-    .values({ id: 'u1', username: 'ada', name: 'Ada', role: 'admin', passwordHash: '', createdAt: 0, updatedAt: 0 });
   const service = new MemoryService({
     db,
     sessions: repo,

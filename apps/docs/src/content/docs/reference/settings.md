@@ -35,6 +35,7 @@ see are hidden in the app.
 | **Microphone** *(only where it works)* | Which microphone dictation uses on this computer. |
 | **Notify me when a reply finishes** | A system notification when a Code session, a task or a chat finishes its reply (or fails) while you’re in another window or app. |
 | **Notify me when Atelier needs me** | A system notification when a Code session, a task or a chat waits for your answer to a question or for a permission, while you’re in another window or app. |
+| **Notify this device when Atelier is closed** *(only where it works)* | Reminders and the results of scheduled work reach this browser with Atelier’s page closed. |
 
 ## Settings › Computer use
 

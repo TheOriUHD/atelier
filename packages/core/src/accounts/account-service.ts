@@ -294,6 +294,16 @@ export class AccountService {
     return toUserSummary(await this.row(userId));
   }
 
+  /** Every person's time zone, as their latest device said. */
+  async timeZones(): Promise<Map<string, string>> {
+    const rows = await this.db.select({ id: users.id, timeZone: users.timeZone }).from(users).all();
+    return new Map(rows.flatMap((r) => (r.timeZone ? [[r.id, r.timeZone] as const] : [])));
+  }
+
+  async setTimeZone(userId: string, timeZone: string): Promise<void> {
+    await this.db.update(users).set({ timeZone }).where(eq(users.id, userId));
+  }
+
   async update(userId: string, patch: { name?: string; avatar?: string | null }): Promise<UserSummary> {
     await this.db
       .update(users)
@@ -399,6 +409,7 @@ export class AccountService {
       safeguards: 'inherit',
       limits: null,
       avatarBlob: null,
+      timeZone: null,
       createdAt: now,
       updatedAt: now,
       lastActiveAt: null,

@@ -1,0 +1,48 @@
+---
+title: Scheduled
+description: Reminders, tasks that run by themselves, and watches that tell you when something changes.
+---
+
+Atelier can do things later, by itself, and tell you. Ask in a chat or a Code session:
+
+- "Remind me at 6 to call the dentist."
+- "Every morning at 7, sum up the news on AI, the markets and politics."
+- "Tell me when these headphones drop below 80 €."
+
+A card in the reply shows what was scheduled and when it runs next. Its menu changes, pauses, runs or deletes it. **Scheduled** in the Chat sidebar lists everything, with a few ideas to start from and **New** to set one up by hand.
+
+## The three kinds
+
+| Kind | What it does |
+|---|---|
+| **Reminder** | Notifies you at its time. No model runs. It also leaves a line in the chat you asked in. |
+| **Task** | The assistant does what you wrote, with the tools of a chat, and you get the result. |
+| **Watch** | The assistant checks again and again and only speaks up when there is something to tell. A check that finds nothing leaves no trace in the chat. |
+
+Each task or watch has a chat of its own, made at its first run. Later runs go into the same chat, so the assistant knows what it told you last time, and you can answer there.
+
+## When
+
+Once, every day, on some weekdays, on a day of the month, or at an interval. Times are your own, from the device you use, and stay the same when the clocks change. A monthly day that a month doesn't have falls on its last day. Tasks and watches run every 15 minutes at most, and one person can have 50 active items.
+
+## Notifications
+
+- **Atelier in front:** a message inside the app.
+- **Desktop app in the background:** a system notification.
+- **A browser with Atelier closed:** turn on **Settings › General › Notify this device when Atelier is closed**, on each device. The server must be reached over HTTPS. On an iPhone or iPad, add Atelier to the Home Screen first and open it from there.
+
+A pushed notification travels through the browser maker's push service (Google, Mozilla or Apple), encrypted so that only your browser can read it.
+
+## What it may do while you are away
+
+A task follows the same [permissions](/permissions/) as a chat. If something needs your approval, it waits and notifies you. A task can't schedule more tasks. It counts toward your [usage limits](/accounts/#usage-limits) like any message.
+
+After five failed runs in a row it pauses itself and tells you why.
+
+## When Atelier isn't running
+
+Scheduled work runs where your chats run. On a server that is always on, it always runs. In the desktop app without a server, it runs while Atelier is open and the computer is awake.
+
+What was missed runs once when Atelier is back: reminders always, tasks if they are less than six hours late. A later one waits for its next time.
+
+To repeat a prompt inside a session you are working in, use [`/loop`](/loops/).

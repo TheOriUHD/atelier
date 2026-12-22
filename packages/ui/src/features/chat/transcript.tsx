@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, FileText, History, Pencil, Repeat, RotateCcw } from 'lucide-react';
+import { Bell, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, FileText, History, Pencil, Repeat, RotateCcw } from 'lucide-react';
 import { messageText, unescapeTags, type ArtifactSummary, type ImageProgress, type Message, type ModelInfo, type Notice, type Part, type RunPhase, type SessionStatus } from '@atelier/protocol';
 import { Badge, Button, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ThinkingDots, cn, toast } from '../../components/ui/index.ts';
 import { ITEM_GAPS, LINE, ROW_GAPS } from './rows.ts';
@@ -18,6 +18,7 @@ import { PhaseText, usePhaseText } from './run-phase.tsx';
 import { ArtifactCard, artifactVersionOf } from './artifact-card.tsx';
 import { InlineVisual } from './inline-visual.tsx';
 import { ShownCard } from './shown/shown-card.tsx';
+import { ScheduledCard } from '../scheduled/scheduled-row.tsx';
 import { GeneratedImages } from './generated-images.tsx';
 import { AreaPreview } from '../images/area-preview.tsx';
 import { ChangeAreaProvider } from '../images/change-area.tsx';
@@ -322,6 +323,16 @@ const UserMessage = memo(function UserMessage({
     if (notice?.kind === 'terminal') return <TerminalNotice notice={notice} />;
     if (notice?.kind === 'message') return <MessageNotice notice={notice} />;
     if (notice?.kind === 'moved') return <MovedNotice notice={notice} />;
+    if (notice?.kind === 'reminder')
+      return (
+        <div className="flex items-start gap-2.5 rounded-xl px-3 py-2.5 inset-ring inset-ring-line">
+          <Icon icon={Bell} label="Reminder" className="mt-0.5 shrink-0 text-fg-secondary" />
+          <p className="min-w-0 text-body">
+            <span className="text-body-strong">{notice.title}</span>
+            {notice.text && <span className="block text-fg-secondary">{notice.text}</span>}
+          </p>
+        </div>
+      );
     if (notice?.kind === 'nudge') return null;
     // The app closed while the session worked and carried on by itself when it came back.
     if (notice?.kind === 'resumed')
@@ -352,6 +363,12 @@ const UserMessage = memo(function UserMessage({
         <Badge aria-label={`Sent by a loop, run ${notice.run}`} className="gap-1">
           <Icon icon={Repeat} className="size-3" />
           Loop
+        </Badge>
+      )}
+      {notice?.kind === 'scheduled' && (
+        <Badge aria-label={`Sent by itself: ${notice.title}, run ${notice.run}`} className="gap-1">
+          <Icon icon={CalendarClock} className="size-3" />
+          Scheduled
         </Badge>
       )}
       {quotes.map((p, i) => (p.type === 'context' && p.notice?.kind === 'quote' ? <QuoteBlock key={i} text={p.notice.text} /> : null))}
@@ -548,6 +565,8 @@ const AssistantTurn = memo(function AssistantTurn({
           return <Activity key={item.key} steps={item.steps.map((ref) => stepView(ref, results, run))} live={running && item === items.at(-1)} turnSince={running ? turnSince : undefined} />;
         case 'visual':
           return <InlineVisual key={item.ref.key} call={item.ref.part} result={results.get(item.ref.part.id)} partialInput={toolInputs[item.ref.key]} running={running} />;
+        case 'scheduled':
+          return <ScheduledCard key={item.ref.key} call={item.ref.part} result={results.get(item.ref.part.id)} running={running} />;
         case 'shown':
           return <ShownCard key={item.ref.key} call={item.ref.part} result={results.get(item.ref.part.id)} running={running} />;
         case 'image': {
@@ -598,7 +617,7 @@ const AssistantTurn = memo(function AssistantTurn({
   // Where the turn begins and ends, for the column's spacing: a turn of calls and thinking is one muted line; a reply
   // that can be copied or retried is followed by the row of its actions, which only exists then.
   const isLine = (item: (typeof items)[number]) => item.kind === 'activity' || item.kind === 'thinking';
-  const replied = items.some((item) => item.kind === 'text' || item.kind === 'artifact' || item.kind === 'visual' || item.kind === 'shown' || item.kind === 'image' || item.kind === 'video' || item.kind === 'audio');
+  const replied = items.some((item) => item.kind === 'text' || item.kind === 'artifact' || item.kind === 'visual' || item.kind === 'shown' || item.kind === 'scheduled' || item.kind === 'image' || item.kind === 'video' || item.kind === 'audio');
   const showActions = !running && replied;
   const rowFirst = items[0] && isLine(items[0]) ? 'line' : undefined;
   const rowLast = showActions ? 'actions' : items.at(-1) && isLine(items.at(-1)!) ? 'line' : undefined;

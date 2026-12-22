@@ -60,7 +60,7 @@ import {
   type Usage,
   type UserPrefs,
 } from '@atelier/protocol';
-import { appError, audioId, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith, parseLentToolName, REACTIONS, UPDATING_ERROR_CODE, type ClientKind, type CoopSettings, type ImageProgress, type ShowKind } from '@atelier/protocol';
+import { appError, audioId, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith, parseLentToolName, REACTIONS, UPDATING_ERROR_CODE, type ClientKind, type CoopSettings, type ImageProgress, type ScheduledDraft, type ScheduledItem, type ShowKind } from '@atelier/protocol';
 import type { Admission } from '../usage/limits.ts';
 import { createHash } from 'node:crypto';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
@@ -121,6 +121,7 @@ import { credentialPath } from '../permissions/sensitive.ts';
 import { flavorOfSep } from '../paths.ts';
 import { createChangeDirectoryTool } from '../tools/change-directory.ts';
 import { createTaskStopTool } from '../tools/task-stop.ts';
+import { createScheduleTool } from '../tools/schedule.ts';
 import { createTimeTool } from '../tools/time.ts';
 import { createUsageTool, type UsageReport } from '../tools/usage.ts';
 import { createListSessionsTool, createSendMessageTool, LIST_SESSIONS_MAX, type SessionListing } from '../tools/send-message.ts';
@@ -386,6 +387,16 @@ export interface ChatServiceDeps {
   /** The clock and time zone dates are told in (tests pin them). */
   now?: () => Date;
   timeZone?: string;
+  /** Where a person is, as their device said last: a server's own zone isn't theirs. */
+  timeZoneOf?(userId: string | null): string | null;
+  /** Reminders, scheduled tasks and watches; without it sessions can't schedule anything. */
+  scheduled?: {
+    list(userId: string): Promise<ScheduledItem[]>;
+    create(userId: string, draft: ScheduledDraft, timeZone: string, sessionId: string): Promise<ScheduledItem>;
+    update(userId: string, id: string, patch: Partial<ScheduledDraft> & { paused?: boolean }, timeZone: string): Promise<ScheduledItem>;
+    remove(userId: string, id: string): Promise<void>;
+    runsIn(sessionId: string): boolean;
+  };
   /** Loops' shortest interval, when not the minute everyone gets (ATELIER_LOOP_MIN_INTERVAL_MS, for tests only). */
   loopMinIntervalMs?: number;
   /** The person's folders by id and name, for ListSessions. */
@@ -622,6 +633,7 @@ export class ChatService {
   private readonly todoWrite: Tool;
   private readonly taskStop: Tool;
   private readonly time: Tool;
+  private readonly schedule: Tool;
   private readonly usage: Tool;
   private readonly sendMessage: Tool;
   private readonly sendToParent: Tool;
@@ -712,7 +724,24 @@ export class ChatService {
     this.sendMessage = createSendMessageTool((sessionId, to, message) => this.sendSessionMessage(sessionId, to, message));
     this.sendToParent = createSendMessageTool((sessionId, to, message) => this.sendSessionMessage(sessionId, to, message), true);
     this.listSessions = createListSessionsTool((sessionId, query) => this.sessionsFor(sessionId, query));
-    this.time = createTimeTool({ now: () => this.deps.now?.() ?? new Date(), timeZone: () => this.timeZone() });
+    this.time = createTimeTool({ now: () => this.deps.now?.() ?? new Date(), timeZone: async (sessionId) => this.timeZone((await this.deps.repo.getRow(sessionId))?.userId ?? null) });
+    this.schedule = createScheduleTool({
+      now: () => this.deps.now?.() ?? new Date(),
+      timeZone: async (sessionId) => this.timeZone((await this.requireSession(sessionId)).userId),
+      list: async (sessionId) => this.deps.scheduled!.list(await this.scheduler(sessionId)),
+      create: async (sessionId, draft) => {
+        const userId = await this.scheduler(sessionId);
+        // It goes on with the model it was asked for with, whatever the default is by then.
+        const model = draft.kind === 'reminder' ? null : ((await this.modelRef(await this.requireSession(sessionId))) ?? null);
+        return this.deps.scheduled!.create(userId, { ...draft, model }, this.timeZone(userId), sessionId);
+      },
+      update: async (sessionId, id, patch) => {
+        const userId = await this.scheduler(sessionId);
+        return this.deps.scheduled!.update(userId, id, patch, this.timeZone(userId));
+      },
+      remove: async (sessionId, id) => this.deps.scheduled!.remove(await this.scheduler(sessionId), id),
+      scheduledTurn: (sessionId) => this.deps.scheduled!.runsIn(sessionId),
+    });
     this.usage = createUsageTool({
       now: () => (this.deps.now?.() ?? new Date()).getTime(),
       report: async (sessionId) => {
@@ -1888,7 +1917,7 @@ export class ChatService {
     const note = await turnNote(
       {
         mode: session.mode,
-        date: this.date(),
+        date: this.date(session.userId),
         model: { ref: run.model.info.ref, name: run.model.info.displayName },
         // Only Code has a mode picker; Cowork keeps the mode it started with.
         permissionMode: session.mode === 'code' ? ((row.permissionMode as PermissionMode | null) ?? settings.permissions.defaultMode) : null,
@@ -1932,13 +1961,13 @@ export class ChatService {
     return { coop: { roster: people.map((p) => `${p.id}|${p.name}|${p.role}`).join(','), people: names, host: escapeTags(host) } };
   }
 
-  /** Today in the backend's time zone, which is the person's on the desktop. */
-  private date(): { iso: string; long: string } {
-    return localDate(this.deps.now?.() ?? new Date(), this.timeZone());
+  /** Today where the person is. */
+  private date(userId: string | null): { iso: string; long: string } {
+    return localDate(this.deps.now?.() ?? new Date(), this.timeZone(userId));
   }
 
-  private timeZone(): string {
-    return this.deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  private timeZone(userId: string | null): string {
+    return this.deps.timeZone ?? this.deps.timeZoneOf?.(userId) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   /**
@@ -2873,6 +2902,67 @@ export class ChatService {
     if (summary) this.deps.sessionChanged(summary);
   }
 
+  /** Whose scheduled work a session's tool handles. */
+  private async scheduler(sessionId: string): Promise<string> {
+    const { userId } = await this.requireSession(sessionId);
+    if (!userId) throw new Error('Nothing can be scheduled here.');
+    return userId;
+  }
+
+  /**
+   * One run of a scheduled task or watch in its chat, as a message marked as such. Settles with the turn; `busy` when the
+   * chat is in use. A watch with nothing to say leaves the chat as it was.
+   */
+  async runScheduled(sessionId: string, item: Pick<ScheduledItem, 'id' | 'kind' | 'title' | 'prompt' | 'runs'>): Promise<'busy' | { outcome: 'done' | 'quiet' | 'failed'; text: string; error?: string }> {
+    if (this.closing || this.runs.has(sessionId) || this.compacting.has(sessionId) || this.interactions.asking(sessionId)) return 'busy';
+    const before = (await this.requireSession(sessionId)).headMessageId;
+    const note = renderNote('notes/scheduled-run', { kind: item.kind, title: escapeTags(item.title), id: item.id, run: String(item.runs), watch: item.kind === 'watch' ? 'yes' : '' }, this.deps.promptOverrides());
+    const id = newId();
+    await this.start(sessionId, true, {
+      before: async () => {
+        const message = await this.deps.repo.insertMessage({
+          id,
+          sessionId,
+          parentId: before,
+          role: 'user',
+          parts: [
+            { type: 'text', text: item.prompt },
+            { type: 'context', text: note, notice: { kind: 'scheduled', itemId: item.id, title: item.title, run: item.runs } },
+          ],
+          model: null,
+          usage: null,
+          stopReason: null,
+          error: null,
+          kind: 'normal',
+          summarizesThroughId: null,
+        });
+        this.emit(sessionId, { type: 'message', message });
+      },
+    });
+    await this.runs.get(sessionId)?.done;
+    const { messages } = await this.deps.repo.branch(sessionId);
+    const last = messages.slice(messages.findIndex((m) => m.id === id) + 1).findLast((m) => m.role === 'assistant');
+    const text = last ? messageText(last.parts).trim() : '';
+    if (last?.error) return { outcome: 'failed', text, error: last.error.message };
+    if (last?.stopReason === 'aborted') return { outcome: 'failed', text, error: 'It was stopped.' };
+    if (item.kind === 'watch' && /^\W*NOTHING_NEW\W*$/.test(text)) {
+      if (!this.runs.has(sessionId)) {
+        await this.deps.repo.rewind(sessionId, id, before);
+        this.emit(sessionId, { type: 'branch' });
+        const summary = await this.deps.repo.get(sessionId);
+        if (summary) this.deps.sessionChanged(summary);
+      }
+      return { outcome: 'quiet', text: '' };
+    }
+    return text ? { outcome: 'done', text } : { outcome: 'failed', text, error: 'It ended without an answer.' };
+  }
+
+  /** A reminder came due: a line in the chat it was asked for in, which the model knows of from then on. */
+  async remind(sessionId: string, item: Pick<ScheduledItem, 'id' | 'title' | 'prompt'>): Promise<void> {
+    const text = item.prompt === item.title ? '' : item.prompt;
+    await this.addContextMessage(sessionId, { type: 'context', text: `The person was just reminded, as they had asked: ${escapeTags(item.title)}${text ? ` (${escapeTags(text)})` : ''}`, notice: { kind: 'reminder', itemId: item.id, title: item.title, text } });
+  }
+
   private async requireSession(sessionId: string) {
     const row = await this.deps.repo.getRow(sessionId);
     if (!row) throw new Error('Session not found');
@@ -2988,10 +3078,12 @@ export class ChatService {
     const sounds = (await this.audioFor(session)) ? [createGenerateAudioTool({ generate: (input, ctx) => this.deps.audio!.generate(input, ctx) })] : [];
     // Decide, where the backend has a decision model and the admin left the tool on; a shared session's guests don't use the host's.
     const decideTools = !shared && this.deps.decisions?.uses().tool && this.deps.decisions.service.ready ? [this.decideTool] : [];
+    // Reminders and scheduled work are the person's own: not in a co-op session, a sub-agent's or a temporary chat.
+    const schedule = this.deps.scheduled && session.userId && !session.parentSessionId && !shared && !session.temporary ? [this.schedule] : [];
     const merged = this.unified(session);
     // A chat given a folder while Chat and Cowork were one (and since turned off) gets no sandbox tools there: they would
     // run in that folder without asking.
-    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]), ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
+    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]), ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), ...schedule, this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
     const workspace = await this.deps.workspace?.(session);
     let code: Tool[] = [];
     // A merged chat with no folder yet: Cowork's file and command tools, on a sandbox made the first time one runs.
@@ -3043,7 +3135,7 @@ export class ChatService {
     const saveVideo = workspace && videos.length ? [createSaveVideoTool(workspace, { history: (id) => this.deps.repo.history(id), read: (sha) => this.deps.blobs.read(sha), ...(checkpoints ? { checkpoint: (ctx, path) => checkpoints.capture(workspace, ctx.sessionId, path) } : {}) })] : [];
     // And with sound: SaveAudio exists only where a session can make one.
     const saveAudio = workspace && sounds.length ? [createSaveAudioTool(workspace, { history: (id) => this.deps.repo.history(id), read: (sha) => this.deps.blobs.read(sha), ...(checkpoints ? { checkpoint: (ctx, path) => checkpoints.capture(workspace, ctx.sessionId, path) } : {}) })] : [];
-    return [...code, this.todoWrite, this.askUser, agent, ...between, this.time, ...usage, ...stopTasks, ...moveSession, ...skills, ...(session.mode === 'code' ? [this.exitPlanMode] : []), ...artifact, ...preview, ...panes, ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...saveImage, ...saveVideo, ...saveAudio, ...web, ...decideTools, ...connect, ...computer, ...browser, ...memory, ...mcp];
+    return [...code, this.todoWrite, this.askUser, agent, ...between, ...schedule, this.time, ...usage, ...stopTasks, ...moveSession, ...skills, ...(session.mode === 'code' ? [this.exitPlanMode] : []), ...artifact, ...preview, ...panes, ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...saveImage, ...saveVideo, ...saveAudio, ...web, ...decideTools, ...connect, ...computer, ...browser, ...memory, ...mcp];
   }
 
   /**
@@ -3530,7 +3622,7 @@ export class ChatService {
     const skillBudget = Math.max(2000, info.contextLength * 0.04);
     // A merged chat describes its folder once it has one; its own sandbox isn't the person's folder, and isn't named.
     const code = row.mode === 'chat' && !(this.unified(row) && !(await this.inSandbox(row))) ? null : await this.deps.codeContext?.(row);
-    const date = this.date();
+    const date = this.date(row.userId);
     // A fresh temporary chat knows nothing about the person, as on a new install; admin text and safeguards stay. Nor does
     // a co-op session: what it knows is shared with everyone in it.
     const personal = usesPersonalContext(row) && !shared;
@@ -3540,7 +3632,7 @@ export class ChatService {
       ...(info.promptSize ? { size: info.promptSize } : {}),
       model: modelFacts(info, this.deps.settings().providers.find((p) => p.id === info.providerId)),
       date: date.long,
-      timeZone: this.timeZone(),
+      timeZone: this.timeZone(row.userId),
       tools,
       promptedTools: info.capabilities.tools === 'prompted',
       hasEffortControl: info.capabilities.reasoning === 'effort' || info.capabilities.reasoning === 'budget',
@@ -4199,7 +4291,7 @@ const REACH_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit
 /** What `Show` offers in Code: what a project's own files give to compare; each kind costs every request its description. */
 const CODE_SHOWS: readonly ShowKind[] = ['pictures', 'sounds'];
 /** Tools compact-tier models don't get: their prompt and tools have to fit COMPACT_BUDGET_CHARS, and small models rarely need them. */
-const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState', 'Show']);
+const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'Schedule', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState', 'Show']);
 /** A chat with the file tools has artifacts as well: its pictures go there, and commands run in the foreground. */
 const COMPACT_MERGED_SKIPS = new Set([...COMPACT_SKIPS, 'inline_visual', 'BashOutput', 'KillShell']);
 /** One instruction file of a folder the session moved to, at most this long in the tool's result. */
@@ -4330,7 +4422,7 @@ function mediaById(messages: readonly Message[], id: string): { blob: string; mi
 }
 /** Tools that only look things up or make something for the person to look at: a turn of these alone isn't checked. */
 const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
-  'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
+  'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Schedule', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
   // Reading files is looking things up too: reading an attachment and answering is done when it says so.
   'Read', 'Glob', 'Grep', 'LS', 'Panes',
   'artifact', 'ArtifactState', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',

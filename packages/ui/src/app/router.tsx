@@ -15,6 +15,7 @@ import { LiveViewPage } from '../features/work/live-view.tsx';
 import { CoworkHome } from '../features/work/cowork-home.tsx';
 import { ArtifactsPage } from '../features/artifacts/artifacts-page.tsx';
 import { ImagesPage } from '../features/images/images-page.tsx';
+import { ScheduledPage } from '../features/scheduled/scheduled-page.tsx';
 import { CUSTOMIZE_TABS, CustomizePage, type CustomizeSearch } from '../features/customize/customize-page.tsx';
 import { JoinPage } from '../features/coop/join-page.tsx';
 import { TerminalLinkPage, type TerminalLinkSearch } from '../features/auth/terminal-link-page.tsx';
@@ -82,6 +83,7 @@ const projectsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pro
 const projectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/$projectId', component: ProjectPage });
 const artifactsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/artifacts', component: ArtifactsPage });
 const imagesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/images', component: ImagesPage });
+const scheduledRoute = createRoute({ getParentRoute: () => rootRoute, path: '/scheduled', component: ScheduledPage });
 const customizeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/customize',
@@ -123,6 +125,7 @@ const routeTree = rootRoute.addChildren([
   projectsRoute,
   projectRoute,
   artifactsRoute,
+  scheduledRoute,
   imagesRoute,
   customizeRoute,
   joinRoute,

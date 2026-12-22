@@ -80,6 +80,9 @@ export const isPersonalSecret = (id: string) => PERSONAL_KINDS.some((kind) => id
 /** Whether a personal secret is `userId`'s: its id names them right after the kind. */
 export const personalSecretOf = (id: string, userId: string) => PERSONAL_KINDS.some((kind) => id.startsWith(`${kind}-user-${userId}-`));
 
+/** The key this server signs its push notifications with: made by itself, and no one's to manage. */
+export const PUSH_KEY_SECRET = 'push-vapid';
+
 export class SecretStore {
   constructor(
     private readonly db: Db,
@@ -89,7 +92,7 @@ export class SecretStore {
   async list(usedBy: (id: string) => string[]): Promise<SecretSummary[]> {
     const rows = await this.db.select().from(secrets).all();
     // Co-op's room tokens, invite secrets and device key are kept here encrypted, but they are no one's to manage.
-    return rows.filter((r) => !r.id.startsWith('coop-')).map((r) => ({
+    return rows.filter((r) => !r.id.startsWith('coop-') && r.id !== PUSH_KEY_SECRET).map((r) => ({
       id: r.id,
       label: r.label,
       kind: r.kind,
@@ -122,7 +125,7 @@ export class SecretStore {
   /** Resolves a `${secret:<id>}` written in settings. A person's own secrets never resolve there, whoever wrote the setting. */
   forSettings(id: string): Promise<string | undefined> {
     // Co-op's keys (the device key, room tokens) are never anyone's to put in a setting.
-    return isPersonalSecret(id) || id.startsWith('coop-') ? Promise.resolve(undefined) : this.get(id);
+    return isPersonalSecret(id) || id.startsWith('coop-') || id === PUSH_KEY_SECRET ? Promise.resolve(undefined) : this.get(id);
   }
 
   async has(id: string): Promise<boolean> {

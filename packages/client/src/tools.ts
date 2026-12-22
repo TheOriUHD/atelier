@@ -196,6 +196,10 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return 'checked the time';
       case 'Usage':
         return 'checked usage';
+      case 'Schedule': {
+        const actions = new Set(list.map((c) => str(asRecord(c.input).action)));
+        return actions.has('create') ? 'scheduled something' : actions.has('update') || actions.has('delete') ? 'changed what is scheduled' : 'checked what is scheduled';
+      }
       case 'TodoWrite':
         return 'updated the task list';
       case 'artifact':
@@ -431,6 +435,11 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
       return { verb: 'Looked up sessions', target: str(input.query) };
     case 'ArtifactState':
       return { verb: 'Checked', target: 'the artifact' };
+    case 'Schedule': {
+      const verbs: Record<string, string> = { create: 'Scheduled', update: 'Changed', delete: 'Deleted' };
+      const verb = verbs[str(input.action)];
+      return verb ? { verb, target: str(input.title) || 'a scheduled item' } : { verb: 'Checked', target: 'what is scheduled' };
+    }
     case 'Time':
       return { verb: 'Checked', target: 'the time' };
     case 'Usage':

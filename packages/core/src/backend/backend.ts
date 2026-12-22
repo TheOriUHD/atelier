@@ -125,6 +125,9 @@ import { coopAllows } from '../coop/rules.ts';
 import { isSideChat, sideChatTitle } from '../agent/side-chat.ts';
 import { addTrack, mergeTrack, removeTrack, TrackError, trackBranch, trackDiff, type TrackRecord } from '../coop/tracks.ts';
 import { LoopLimitError } from '../agent/loops.ts';
+import { PushService } from '../scheduled/push.ts';
+import { ScheduledService, ScheduleError } from '../scheduled/service.ts';
+import { isTimeZone } from '../scheduled/when.ts';
 import { UsageLimits } from '../usage/limits.ts';
 import { sessionUsage, statsSummary, usageSummary } from '../usage/usage.ts';
 import { buildChatExcerpt } from '../reports/chat-excerpt.ts';
@@ -1517,7 +1520,41 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
   });
 
+  const timeZones = await accounts.timeZones();
+  // A desktop's own backend is on the person's computer: its windows are there to notify them.
+  const push =
+    platform.surface === 'web'
+      ? new PushService({ db, secrets, fetch: (url, init) => httpFetch(url, init), warn: (message, data) => platform.logger.info(message, data) })
+      : null;
+  const scheduled = new ScheduledService({
+    db,
+    run: async (item, userId, began) => {
+      const chosen = item.sessionId ? await sessions.getRow(item.sessionId) : undefined;
+      const session = chosen?.userId === userId ? chosen : await sessions.create({ mode: 'chat', userId, projectId: null, model: item.model, effort: null, workspaceId: null, permissionMode: null, groupId: null, title: item.title, overrides: { thinking: (await prefs.get(userId)).thinking, remoteControl: true } });
+      if (session !== chosen) emitToUser(userId, 'sessions.changed', (await sessions.get(session.id))!);
+      await began(session.id);
+      emitToUser(userId, 'scheduled.changed', {});
+      // The person is talking in that chat: it goes after them.
+      for (let waited = 0; ; waited += 5_000) {
+        const result = await chat.runScheduled(session.id, item);
+        if (result !== 'busy') return { sessionId: session.id, ...result };
+        if (waited >= 30 * 60_000) return { sessionId: session.id, outcome: 'failed', text: '', error: 'Its chat was in use.' };
+        await new Promise((r) => setTimeout(r, 5_000).unref?.());
+      }
+    },
+    remind: (item, sessionId) => chat.remind(sessionId, item),
+    notify: async (userId, notice) => {
+      emitToUser(userId, 'notice', notice);
+      await push?.send(userId, notice);
+    },
+    changed: (userId) => emitToUser(userId, 'scheduled.changed', {}),
+    warn: (message, error) => platform.logger.error(message, error),
+    // Test-only: end-to-end tests don't wait for the half minute between two looks at the clock.
+    ...(Number(platform.env.ATELIER_SCHEDULE_LOOK_MS) > 0 ? { lookEveryMs: Number(platform.env.ATELIER_SCHEDULE_LOOK_MS) } : {}),
+  });
   const chat = new ChatService({
+    scheduled,
+    timeZoneOf: (userId) => (userId ? (timeZones.get(userId) ?? null) : null),
     decisions: { service: decisions, uses: () => settings.effective.decisions },
     coop: {
       isShared: (id) => coop.isShared(id),
@@ -1573,7 +1610,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       for (const c of connections) if (c.subscriptions.has(sessionId)) c.rpc.emit('session.event', { sessionId, seq, event });
       coopHost?.forward(sessionId, seq, event);
     },
-    sessionChanged: (summary) =>
+    sessionChanged: (summary) => {
+      if (summary.status === 'waiting') scheduled.waiting(summary.id);
       void sessions
         .getRow(summary.id)
         // Sub-agent sessions stay out of Recents; their transcript cards follow them through session events. A side chat's
@@ -1586,7 +1624,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
             for (const p of await coop.participants.list(row.id)) if (p.userId) emitToUser(p.userId, 'sessions.changed', await coopView(summary, p.userId));
           } else if (isSideChat(row)) emitToUser(row.userId, 'sideChats.changed', { sessionId: row.parentSessionId });
         })
-        .catch((e: unknown) => platform.logger.error('session update broadcast failed', e)),
+        .catch((e: unknown) => platform.logger.error('session update broadcast failed', e));
+    },
     person: async (userId) => {
       if (!userId) return { prefs: await prefs.get(''), name: '', safeguards: 'inherit' };
       const user = await accounts.get(userId);
@@ -1893,6 +1932,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   // Sessions the app closing cut off (a crash, a quit or an update) carry on by themselves once it is back, as if the
   // person had pressed Continue; older ones keep their Continue button. Shortly after the start, so providers are
   // loaded and the desktop that lends a session its folder has had time to reconnect.
+  await scheduled.start();
   const resume = setTimeout(() => void resumeInterrupted().catch((e: unknown) => platform.logger.error('resuming sessions failed', e)), RESUME_DELAY_MS);
   resume.unref();
   graceTimers.add(resume);
@@ -2073,6 +2113,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       throw e instanceof ModelHiddenError ? appError('not_found', e.message) : e;
     }
   };
+  const zoneOf = (ctx: Ctx) => timeZones.get(me(ctx).id) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const schedulable = <T>(run: () => Promise<T>): Promise<T> =>
+    run().catch((e: unknown) => {
+      throw e instanceof ScheduleError ? appError('invalid_request', e.message) : e;
+    });
   const sessionOrThrow = async (id: string, ctx: Ctx): Promise<SessionSummary> => {
     const row = await sessions.getRow(id);
     // Someone else's conversation reads like a deleted one; only the person's own, kept off this device, says so.
@@ -3597,6 +3642,45 @@ export async function createBackend(platform: Platform): Promise<Backend> {
         throw e;
       }
     },
+    'account.clock': async ({ timeZone }, ctx) => {
+      if (!isTimeZone(timeZone)) throw appError('invalid_request', 'Unknown time zone.');
+      const userId = me(ctx).id;
+      if (timeZones.get(userId) !== timeZone) {
+        timeZones.set(userId, timeZone);
+        await accounts.setTimeZone(userId, timeZone);
+      }
+      return { ok: true as const };
+    },
+    'scheduled.list': (_input, ctx) => scheduled.list(me(ctx).id),
+    'scheduled.create': async ({ item, timeZone }, ctx) => {
+      if (item.model) await refuseHiddenModel(item.model, me(ctx).id);
+      return schedulable(() => scheduled.create(me(ctx).id, item, timeZone ?? zoneOf(ctx), null));
+    },
+    'scheduled.update': async ({ id, patch, paused, timeZone }, ctx) => {
+      if (patch.model) await refuseHiddenModel(patch.model, me(ctx).id);
+      return schedulable(() => scheduled.update(me(ctx).id, id, { ...patch, ...(paused !== undefined ? { paused } : {}) }, timeZone ?? zoneOf(ctx)));
+    },
+    'scheduled.remove': async ({ id }, ctx) => {
+      await schedulable(() => scheduled.remove(me(ctx).id, id));
+      return { ok: true as const };
+    },
+    'scheduled.run': async ({ id }, ctx) => {
+      await schedulable(() => scheduled.runNow(me(ctx).id, id));
+      return { ok: true as const };
+    },
+    'push.key': async () => ({ key: push ? await push.publicKey() : null }),
+    'push.subscribe': async (target, ctx) => {
+      if (!push) throw appError('unsupported', 'This app notifies you itself.');
+      await push.subscribe(me(ctx).id, ctx.connection().auth?.sessionId ?? null, target).catch((e: unknown) => {
+        throw appError('invalid_request', e instanceof Error ? e.message : 'The subscription was refused.');
+      });
+      return { ok: true as const };
+    },
+    'push.unsubscribe': async ({ endpoint }, ctx) => {
+      await push?.unsubscribe(me(ctx).id, endpoint);
+      return { ok: true as const };
+    },
+    'push.test': async (_input, ctx) => ({ sent: (await push?.send(me(ctx).id, { id: newId(), title: 'Atelier', body: 'Notifications work on this device.', sessionId: null, mode: null })) ?? 0 }),
     'loops.stop': async ({ sessionId, target }, ctx) => {
       await sessionOrThrow(sessionId, ctx);
       return { stopped: chat.stopLoops(sessionId, target) };
@@ -4413,6 +4497,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
     async dispose(options) {
       autoUpdate?.stop();
+      scheduled.dispose();
       stopWatchingProviders();
       await stopSharing();
       clearInterval(cleanupTimer);

@@ -447,6 +447,18 @@ export class SessionRepo {
     await this.update(sessionId, { headMessageId: leaf });
   }
 
+  /** Takes `messageId` and everything after it on its branch away again, as if never said; the branch ends at `before`. */
+  async rewind(sessionId: string, messageId: string, before: string | null): Promise<void> {
+    const all = await this.allMessages(sessionId);
+    const gone = new Set([messageId]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const m of all) if (m.parentId && gone.has(m.parentId) && !gone.has(m.id)) grew = !!gone.add(m.id);
+    }
+    await this.db.update(sessions).set({ headMessageId: before, finishedUnseenAt: null }).where(eq(sessions.id, sessionId));
+    for (const id of gone) await this.db.delete(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.id, id)));
+  }
+
   async messageCount(sessionId: string): Promise<number> {
     const row = this.db.$client.prepare('SELECT COUNT(*) AS n FROM messages WHERE session_id = ?').get(sessionId) as { n: number };
     return row.n;

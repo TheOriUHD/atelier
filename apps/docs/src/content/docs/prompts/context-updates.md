@@ -61,6 +61,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`research`](#research) | Every message while Research is on and web search is enabled. |
 | [`restart-continue`](#restart-continue) | Atelier restarted while a reply was being written and the person asked it to continue. |
 | [`safeguards-changed`](#safeguards-changed) | Safeguards were turned on or changed. |
+| [`scheduled-run`](#scheduled-run) | A scheduled task or watch runs by itself, in its own chat. |
 | [`session-message`](#session-message) | Code, and a chat working as a task: another of the person’s sessions, the parent or a sub-agent sent a message. |
 | [`side-chat`](#side-chat) | Every request of a side chat (/btw): it was asked beside the main session, answers briefly and only reads. |
 | [`skills-added`](#skills-added) | Skills were installed since the prompt was built or since the last announcement. |
@@ -410,6 +411,19 @@ Source: [`packages/core/prompts/notes/loop-tick.md`](https://github.com/TheOriUH
 
 ````text wrap
 This message comes from a loop the person set up with /loop: Atelier sends the same request every {{interval}} while the conversation is idle, and this is run {{run}}. Handle it as their request; they may not be watching, so start with what changed since the previous run, if anything.
+````
+
+### `scheduled-run`
+
+A scheduled task or watch runs by itself, in its own chat.
+
+Source: [`packages/core/prompts/notes/scheduled-run.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/scheduled-run.md)
+
+````text wrap
+This message is a scheduled {{kind}} the person set up ("{{title}}", id {{id}}), sent by itself; this is run {{run}}. Nobody is watching, so don't ask questions: decide, and say what you assumed. Your reply also goes out as a notification, so open with the result in one sentence. If earlier runs are above, lead with what is new since then.
+<!-- if:watch -->
+Reply with exactly NOTHING_NEW when there is nothing worth telling them: they then hear nothing. When what they were waiting for has happened and there is nothing left to watch, delete this item with Schedule and tell them.
+<!-- endif -->
 ````
 
 ### `session-message`

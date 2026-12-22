@@ -158,6 +158,9 @@ export function decide(call: ToolCall, ctx: PermissionContext): Decision {
   if (ASKS_ITSELF.has(call.name)) return { behavior: 'allow', reason: 'It asks the person itself.' };
   // Making an image touches nothing but the provider, and a per-turn limit caps it: Auto has nothing to review.
   // A guest's image, video or sound goes to the review: the host pays for it.
+  // A reminder only tells the person something, and what is scheduled shows in the chat and on its own page. Work that
+  // runs unattended is asked about, or reviewed, as the mode says.
+  if (call.name === 'Schedule' && !plan && (call.input.action !== 'create' ? call.input.prompt === undefined : (call.input.kind ?? 'reminder') === 'reminder')) return { behavior: 'allow', reason: 'It only reminds the person, or tidies what is scheduled.' };
   if (auto && ctx.guest && GENERATE_TOOLS.has(call.name)) return { behavior: 'review', reason: `A guest’s turn uses the host’s provider for ${call.name}.` };
   if (auto && call.name === 'GenerateImage') return { behavior: 'allow', reason: 'It only makes an image.' };
   // Same for a video: it costs more, but the per-turn limit (2 by default) and the admin's daily limits stand in for review.

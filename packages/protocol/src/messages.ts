@@ -145,6 +145,10 @@ export const Notice = z.discriminatedUnion('kind', [
     command: z.string(),
     state: z.enum(['finished', 'password', 'running', 'closed']),
   }),
+  /** The message is scheduled work's (a task or a watch) and came by itself: run `run` of it. */
+  z.object({ kind: z.literal('scheduled'), itemId: z.string(), title: z.string(), run: z.number().int().positive() }),
+  /** A reminder the person asked for came due: shown as a line of its own. */
+  z.object({ kind: z.literal('reminder'), itemId: z.string(), title: z.string(), text: z.string() }),
 ]);
 export type Notice = z.infer<typeof Notice>;
 

@@ -31,6 +31,7 @@ export * from './browser.ts';
 export * from './preview.ts';
 export * from './panes.ts';
 export * from './shown.ts';
+export * from './scheduled.ts';
 export * from './reports.ts';
 export * from './dictation.ts';
 export * from './decisions.ts';

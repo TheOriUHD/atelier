@@ -8,7 +8,7 @@ import { textOutput, type DescribeContext, type Tool } from './types.ts';
 export interface TimeDeps {
   now(): Date;
   /** The person's time zone (an IANA name). */
-  timeZone(): string;
+  timeZone(sessionId: string): Promise<string>;
 }
 
 function describe({ tier }: DescribeContext): string {
@@ -32,8 +32,8 @@ export function createTimeTool(deps: TimeDeps): Tool<Record<string, never>> {
     description: describe,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     compactExample: {},
-    async run() {
-      return textOutput(formatNow(deps.now(), deps.timeZone()));
+    async run(_input, ctx) {
+      return textOutput(formatNow(deps.now(), await deps.timeZone(ctx.sessionId)));
     },
   };
 }

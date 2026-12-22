@@ -12,7 +12,7 @@ describe('Time', () => {
     expect(formatNow(now, 'Europe/Berlin')).toBe('Wednesday, 2026-10-21 09:14:07 (Europe/Berlin, UTC+02:00); UTC 2026-10-21T07:14:07Z');
     expect(formatNow(now, 'America/New_York')).toBe('Wednesday, 2026-10-21 03:14:07 (America/New_York, UTC-04:00); UTC 2026-10-21T07:14:07Z');
     expect(formatNow(now, 'UTC')).toBe('Wednesday, 2026-10-21 07:14:07 (UTC, UTC+00:00); UTC 2026-10-21T07:14:07Z');
-    const tool = createTimeTool({ now: () => now, timeZone: () => 'Europe/Berlin' });
+    const tool = createTimeTool({ now: () => now, timeZone: async () => 'Europe/Berlin' });
     expect(tool.readOnly).toBe(true);
     expect(text(await tool.run({}, ctx))).toMatch(/^Wednesday, 2026-10-21 09:14:07/);
   });

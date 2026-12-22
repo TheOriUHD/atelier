@@ -22,7 +22,8 @@ vi.mock('../features/coop/join-link-dialog.tsx', () => ({ JoinLinkDialog: ({ ope
 vi.mock('../lib/queries.ts', () => ({ useLiveQueries: () => {}, usePrefs: () => ({ prefs: state.prefs }) }));
 vi.mock('../lib/ui-store.ts', () => ({ useUi: (select: (s: typeof state.ui) => unknown) => select(state.ui) }));
 vi.mock('../features/settings/settings-overlay.tsx', () => ({ SettingsOverlay: () => null }));
-vi.mock('../features/work/notifications.ts', () => ({ useTaskNotifications: () => {} }));
+vi.mock('../features/work/notifications.ts', () => ({ useNotices: () => {}, useTaskNotifications: () => {} }));
+vi.mock('../features/scheduled/scheduled.ts', () => ({ useScheduledSync: () => {} }));
 vi.mock('../features/code/keep-awake.tsx', () => ({ KeepAwakeSync: () => null }));
 vi.mock('../features/ssh/ssh-prompts.tsx', () => ({ SshPrompts: () => null }));
 vi.mock('../features/auth/screen-lock.ts', () => ({ useLockNow: () => () => {} }));

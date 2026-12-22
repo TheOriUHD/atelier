@@ -3,6 +3,8 @@ import { Monitor, Moon, Sun } from 'lucide-react';
 import type { AudioKind, UserPrefs } from '@atelier/protocol';
 import { SegmentedControl, Select, Switch, type SegmentedControlItem } from '../../components/ui/index.ts';
 import { makesAudio, makesPictures, makesVideo, useAudioGeneration, useImageGeneration, useImageModels, useModels, useSettings, useVideoGeneration } from '../../lib/queries.ts';
+import { desktop } from '../../lib/platform.ts';
+import { usePush } from '../scheduled/push.ts';
 import { notificationsBlocked } from '../work/notifications.ts';
 import { DictationSection } from './dictation-section.tsx';
 import { isUnavailable, ModelSelect } from './model-select.tsx';
@@ -84,8 +86,21 @@ export function GeneralPage() {
       <SettingsSection title="Notifications">
         <NotificationRow id="notifications.taskFinished" field="taskFinished" />
         <NotificationRow id="notifications.permissionNeeded" field="permissionNeeded" />
+        {!desktop && <PushRow />}
       </SettingsSection>
     </>
+  );
+}
+
+/** This browser only: notifications with Atelier's page closed. */
+function PushRow() {
+  const { state, error, set } = usePush();
+  if (state === 'loading' || state === 'unsupported') return null;
+  const hint = state === 'blocked' ? 'Notifications are blocked for Atelier. Allow them in your browser’s site settings.' : state === 'home-screen' ? 'Add Atelier to your Home Screen first (Share, then Add to Home Screen), and open it from there.' : null;
+  return (
+    <SettingRow id="notifications.push" error={error ?? hint}>
+      {(label) => <Switch {...label} checked={state === 'on'} disabled={state === 'home-screen' || state === 'blocked'} onCheckedChange={(on) => void set(on)} />}
+    </SettingRow>
   );
 }
 

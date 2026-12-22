@@ -39,6 +39,7 @@ import { AuditExport, AuditFilter, AuditPage } from '../audit.ts';
 import { McpImportEntry, McpServerName, McpServerStatus, PersonalConnector, PersonalConnectorInput, PersonalConnectorView } from '../mcp.ts';
 import { MEMORY_DETAILS_MAX, MEMORY_SUMMARY_MAX, MEMORY_TITLE_MAX, MemoryChange, MemoryEntry, MemorySection } from '../memory.ts';
 import { LOOP_MAX_INTERVAL_MS } from '../loops.ts';
+import { DeviceNotice, ScheduledDraft, ScheduledItem } from '../scheduled.ts';
 import { LimitsStatus, PersonLimits, UserLimits } from '../limits.ts';
 import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
@@ -234,6 +235,8 @@ export const contract = {
 
     'account.get': { input: Empty, output: UserSummary },
     'account.update': { input: z.object({ name: z.string().trim().min(1).max(80).optional(), avatar: z.string().nullable().optional() }), output: UserSummary },
+    /** Where the device in use is (an IANA zone name): what the person's reminders and "today" go by. Said once per connection. */
+    'account.clock': { input: z.object({ timeZone: z.string().min(1).max(60) }), output: Ok },
     /** `current` may be empty only for an account without a password. */
     'account.changePassword': { input: z.object({ current: z.string().max(256), next: Password }), output: Ok },
     'account.sessions': { input: Empty, output: z.array(AuthSessionSummary) },
@@ -799,6 +802,20 @@ export const contract = {
     },
     /** `/loop stop [n|id]`: stops the session's loops, or the one `target` names (its number among the running loops, or its id). */
     'loops.stop': { input: z.object({ sessionId: z.string(), target: z.string().max(200).nullable() }), output: z.object({ stopped: z.number().int() }) },
+    /** Reminders, scheduled tasks and watches of the person's: active first, by when they are due. */
+    'scheduled.list': { input: Empty, output: z.array(ScheduledItem) },
+    /** `sessionId`: the chat a reminder comes back to. */
+    'scheduled.create': { input: z.object({ item: ScheduledDraft, timeZone: z.string().max(60).optional() }), output: ScheduledItem },
+    'scheduled.update': { input: z.object({ id: z.string(), patch: ScheduledDraft.partial(), paused: z.boolean().optional(), timeZone: z.string().max(60).optional() }), output: ScheduledItem },
+    'scheduled.remove': { input: Id, output: Ok },
+    /** Runs it once now, besides its times. */
+    'scheduled.run': { input: Id, output: Ok },
+    /** Notifications with the page closed: the key a browser subscribes with (null where this backend can't push: the desktop's own), its subscription, and a test. */
+    'push.key': { input: Empty, output: z.object({ key: z.string().nullable() }) },
+    'push.subscribe': { input: z.object({ endpoint: z.string().url().max(2000), p256dh: z.string().max(200), auth: z.string().max(100) }), output: Ok },
+    'push.unsubscribe': { input: z.object({ endpoint: z.string().max(2000) }), output: Ok },
+    'push.test': { input: Empty, output: z.object({ sent: z.number().int() }) },
+
     /** Drops the session's finished background tasks from the list. */
     'tasks.clear': { input: z.object({ sessionId: z.string() }), output: Ok },
 
@@ -942,6 +959,10 @@ export const contract = {
     'session.event': z.object({ sessionId: z.string(), seq: z.number().int(), event: RunEvent }),
     'sessions.changed': SessionSummary,
     'sessions.removed': Id,
+    /** Scheduled items came, went, ran or changed: read `scheduled.list` again. */
+    'scheduled.changed': Empty,
+    /** Something to notify the person of now (a reminder, a scheduled task's result). */
+    notice: DeviceNotice,
     'groups.changed': z.array(SessionGroup),
     'settings.changed': SettingsSnapshot,
     'providers.changed': z.array(ProviderStatus),

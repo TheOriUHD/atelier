@@ -68,6 +68,8 @@ export function activityLabel(steps: readonly ActivityStepView[], root: string |
       return 'Searching the web';
     case 'Show':
       return SHOWING[text(args.kind)] ?? 'Making a card';
+    case 'Schedule':
+      return args.action === 'create' ? 'Scheduling' : 'Checking what is scheduled';
     case 'TodoWrite':
       return 'Updating the task list';
     case 'Skill':

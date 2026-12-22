@@ -9,7 +9,7 @@ A Code session (or a chat working as a task) can keep work going beside the conv
 - **Background commands** are servers, watchers and long jobs the model starts with Bash and reads later.
 - **Background sub-agents** are helpers the model starts and keeps working beside while they run.
 
-All three are listed in the **Background tasks** pane. Atelier has no separate scheduler: recurring work is `/loop`.
+All three are listed in the **Background tasks** pane. For reminders, and for work at a time of day that should survive a restart, see [Scheduled](/scheduled/).
 
 ## /loop
 

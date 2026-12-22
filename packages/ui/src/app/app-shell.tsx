@@ -11,7 +11,8 @@ import { useNarrow } from '../lib/narrow.ts';
 import { useLiveQueries, usePrefs } from '../lib/queries.ts';
 import { useUi } from '../lib/ui-store.ts';
 import { SettingsOverlay } from '../features/settings/settings-overlay.tsx';
-import { useTaskNotifications } from '../features/work/notifications.ts';
+import { useScheduledSync } from '../features/scheduled/scheduled.ts';
+import { useNotices, useTaskNotifications } from '../features/work/notifications.ts';
 import { KeepAwakeSync } from '../features/code/keep-awake.tsx';
 import { SshPrompts } from '../features/ssh/ssh-prompts.tsx';
 import { TrustWorkspaceHost } from '../features/workspaces/trust.tsx';
@@ -31,6 +32,8 @@ export function AppShell() {
   useAppearance(prefs);
   useAppShortcuts();
   useTaskNotifications(!liveWindow);
+  useNotices(!liveWindow);
+  useScheduledSync();
   const narrow = useNarrow();
   const sidebarHidden = useSidebarHidden();
   // The next start opens in the tab you are in now.

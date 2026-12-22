@@ -8,6 +8,7 @@ import {
   BookOpen,
   BriefcaseBusiness,
   Bug,
+  CalendarClock,
   ChartColumn,
   ChevronDown,
   ChevronRight,
@@ -68,6 +69,7 @@ import { blobUrl, desktop, openExternal } from '../lib/platform.ts';
 import { useConnection } from '../lib/lending.ts';
 import { shortcutText, useShortcutBindings } from '../lib/shortcuts.ts';
 import { useAccount, useImagesOffered, usePrefs, useProjects, useSessions, useSetPref } from '../lib/queries.ts';
+import { useScheduled } from '../features/scheduled/scheduled.ts';
 import { describeError, rpc } from '../lib/rpc.ts';
 import { useUi } from '../lib/ui-store.ts';
 import { logout } from '../features/auth/sign-in.ts';
@@ -97,6 +99,8 @@ export function Sidebar({ className }: { className?: string }) {
   const tab = tabOf(useMode());
   const split = useCodeSplit();
   const images = useImagesOffered();
+  // Absent on a server from before it.
+  const scheduled = useScheduled() !== undefined;
   return (
     <nav
       aria-label="Sidebar"
@@ -134,6 +138,11 @@ export function Sidebar({ className }: { className?: string }) {
             <NavLink to="/artifacts" icon={Shapes}>
               Artifacts
             </NavLink>
+            {scheduled && (
+              <NavLink to="/scheduled" icon={CalendarClock}>
+                Scheduled
+              </NavLink>
+            )}
             {images && (
               <NavLink to="/images" icon={Images}>
                 Images
@@ -217,7 +226,7 @@ function NavLink({
   onClick,
   children,
 }: {
-  to: '/' | '/projects' | '/artifacts' | '/images' | '/work' | '/customize' | '/code';
+  to: '/' | '/projects' | '/artifacts' | '/scheduled' | '/images' | '/work' | '/customize' | '/code';
   search?: { mode: 'code' };
   icon: LucideIcon;
   exact?: boolean;

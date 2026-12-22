@@ -166,7 +166,7 @@ Video models you can use with GenerateVideo, the person's choice first:
 - fal/kling/v4/text-to-video (Kling 4.0): 3 to 30 seconds, usually 5; 720p/1080p; 16:9 or 9:16 or 1:1; silent; can start from an image; prompt in plain sentences
 </context-update>
 
-# Tools: 25, 33861 characters of JSON
+# Tools: 26, 34680 characters of JSON
 
 [
   {
@@ -590,7 +590,7 @@ Video models you can use with GenerateVideo, the person's choice first:
   },
   {
     "name": "SendMessage",
-    "description": "Sends a message to another of the person's sessions, or to one of your sub-agents while it runs.\n- Use it only when the person asks you to tell, ask or hand something to another session, or when a running sub-agent needs a correction or information it lacks. Don't start conversations with other sessions on your own.\n- `to` is a session id (ListSessions finds the one the person means), or a sub-agent's task id as the Agent tool returned it.\n- The message arrives in that conversation as a note naming this session, so write it to stand on its own. An answer, if one comes, arrives here as a note: go on with your work and don't wait for it with sleep or repeated checks.\n- The result says whether the receiver reads it at its next step, started a turn for it, or has it waiting, and why.",
+    "description": "Sends a message to another of the person's sessions, or to one of your sub-agents while it runs.\n- Use it only when the person asks you to tell, ask or hand something to another session, or when a running sub-agent needs a correction or information it lacks. Don't start conversations with other sessions on your own.\n- `to` is a session id (ListSessions finds the one the person means), or a sub-agent's task id as the Agent tool returned it.\n- The message arrives in that conversation as a note naming this session, so write it to stand on its own. An answer, if one comes, arrives here as a note: go on with your work and don't wait for it with sleep or repeated checks.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -616,7 +616,7 @@ Video models you can use with GenerateVideo, the person's choice first:
   },
   {
     "name": "ListSessions",
-    "description": "Lists the person's other chats and Code sessions, most recent first (at most 30): id, title, mode, status, folder and when it last changed.\n- Use it to find the session the person means when they ask you to tell or ask another session something (then SendMessage with its id).\n- `query` keeps the sessions whose title or messages match its words.",
+    "description": "Lists the person's other chats and Code sessions, most recent first (at most 30): id, title, mode, status, folder and when it last changed.\n- `query` keeps the sessions whose title or messages match its words.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -626,6 +626,83 @@ Video models you can use with GenerateVideo, the person's choice first:
           "description": "Words to look for in titles and messages."
         }
       },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "Schedule",
+    "description": "Later, in a chat of its own: `reminder`, `task`, or `watch` (reports only news). Time: `in_minutes`; or `time` (24-hour, theirs) with `date`, `days`, `day_of_month` or nothing for daily; or `every_minutes` (15 or more). Only when the person asks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "create",
+            "list",
+            "update",
+            "delete"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "For update and delete."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "reminder",
+            "task",
+            "watch"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "A few words, as the notification’s title."
+        },
+        "prompt": {
+          "type": "string",
+          "description": "What to do each time; for a reminder, details."
+        },
+        "in_minutes": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+        },
+        "time": {
+          "type": "string",
+          "description": "HH:MM"
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ]
+          }
+        },
+        "day_of_month": {
+          "type": "integer"
+        },
+        "every_minutes": {
+          "type": "integer"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ],
       "additionalProperties": false
     }
   },

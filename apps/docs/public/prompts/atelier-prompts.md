@@ -74,6 +74,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - notes/research
 - notes/restart-continue
 - notes/safeguards-changed
+- notes/scheduled-run
 - notes/session-message
 - notes/side-chat
 - notes/skills-added
@@ -1529,6 +1530,19 @@ The administrator changed this account's content settings; the system prompt now
 
 ---
 
+## notes/scheduled-run
+
+File: packages/core/prompts/notes/scheduled-run.md
+
+````text
+This message is a scheduled {{kind}} the person set up ("{{title}}", id {{id}}), sent by itself; this is run {{run}}. Nobody is watching, so don't ask questions: decide, and say what you assumed. Your reply also goes out as a notification, so open with the result in one sentence. If earlier runs are above, lead with what is new since then.
+<!-- if:watch -->
+Reply with exactly NOTHING_NEW when there is nothing worth telling them: they then hear nothing. When what they were waiting for has happened and there is nothing left to watch, delete this item with Schedule and tell them.
+<!-- endif -->
+````
+
+---
+
 ## notes/session-message
 
 File: packages/core/prompts/notes/session-message.md
@@ -2391,7 +2405,6 @@ Sends a message to another of the person's sessions, or to one of your sub-agent
 - Use it only when the person asks you to tell, ask or hand something to another session, or when a running sub-agent needs a correction or information it lacks. Don't start conversations with other sessions on your own.
 - `to` is a session id (ListSessions finds the one the person means), or a sub-agent's task id as the Agent tool returned it.
 - The message arrives in that conversation as a note naming this session, so write it to stand on its own. An answer, if one comes, arrives here as a note: go on with your work and don't wait for it with sleep or repeated checks.
-- The result says whether the receiver reads it at its next step, started a turn for it, or has it waiting, and why.
 ````
 
 ````json
@@ -2423,7 +2436,6 @@ Sends a message to another of the person's sessions, or to one of your sub-agent
 
 ````text
 Lists the person's other chats and Code sessions, most recent first (at most 30): id, title, mode, status, folder and when it last changed.
-- Use it to find the session the person means when they ask you to tell or ask another session something (then SendMessage with its id).
 - `query` keeps the sessions whose title or messages match its words.
 ````
 
@@ -2437,6 +2449,88 @@ Lists the person's other chats and Code sessions, most recent first (at most 30)
       "description": "Words to look for in titles and messages."
     }
   },
+  "additionalProperties": false
+}
+````
+
+### Schedule
+
+````text
+Later, in a chat of its own: `reminder`, `task`, or `watch` (reports only news). Time: `in_minutes`; or `time` (24-hour, theirs) with `date`, `days`, `day_of_month` or nothing for daily; or `every_minutes` (15 or more). Only when the person asks.
+````
+
+````json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "create",
+        "list",
+        "update",
+        "delete"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "description": "For update and delete."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "reminder",
+        "task",
+        "watch"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "description": "A few words, as the notification’s title."
+    },
+    "prompt": {
+      "type": "string",
+      "description": "What to do each time; for a reminder, details."
+    },
+    "in_minutes": {
+      "type": "number"
+    },
+    "date": {
+      "type": "string",
+      "description": "YYYY-MM-DD"
+    },
+    "time": {
+      "type": "string",
+      "description": "HH:MM"
+    },
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ]
+      }
+    },
+    "day_of_month": {
+      "type": "integer"
+    },
+    "every_minutes": {
+      "type": "integer"
+    },
+    "paused": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "action"
+  ],
   "additionalProperties": false
 }
 ````

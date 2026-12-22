@@ -279,5 +279,16 @@ export const migrations: { name: string; statements: string[] }[] = [
       "-- ChatGPT Chat (a ChatGPT browser window on the person's computer) was removed: its personal providers and their cached models go.\nDELETE FROM `model_cache` WHERE `provider_id` IN (SELECT `id` FROM `personal_providers` WHERE `type` = 'chatgpt-chat');",
       "DELETE FROM `personal_providers` WHERE `type` = 'chatgpt-chat';"
     ]
+  },
+  {
+    "name": "20261222135157_scheduled",
+    "statements": [
+      "CREATE TABLE `push_subscriptions` (\n\t`endpoint` text PRIMARY KEY,\n\t`user_id` text NOT NULL,\n\t`auth_session_id` text,\n\t`p256dh` text NOT NULL,\n\t`auth` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_push_subscriptions_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_push_subscriptions_auth_session_id_auth_sessions_id_fk` FOREIGN KEY (`auth_session_id`) REFERENCES `auth_sessions`(`id`) ON DELETE CASCADE\n);",
+      "CREATE TABLE `scheduled_items` (\n\t`id` text PRIMARY KEY,\n\t`user_id` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`title` text NOT NULL,\n\t`prompt` text NOT NULL,\n\t`when_json` text NOT NULL,\n\t`time_zone` text NOT NULL,\n\t`status` text DEFAULT 'active' NOT NULL,\n\t`session_id` text,\n\t`model` text,\n\t`notify` integer DEFAULT true NOT NULL,\n\t`next_at` integer,\n\t`last_at` integer,\n\t`last_result` text,\n\t`last_error` text,\n\t`runs` integer DEFAULT 0 NOT NULL,\n\t`failures` integer DEFAULT 0 NOT NULL,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_scheduled_items_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT `fk_scheduled_items_session_id_sessions_id_fk` FOREIGN KEY (`session_id`) REFERENCES `sessions`(`id`) ON DELETE SET NULL\n);",
+      "ALTER TABLE `users` ADD `time_zone` text;",
+      "CREATE INDEX `push_subscriptions_user` ON `push_subscriptions` (`user_id`);",
+      "CREATE INDEX `scheduled_items_due` ON `scheduled_items` (`status`,`next_at`);",
+      "CREATE INDEX `scheduled_items_user` ON `scheduled_items` (`user_id`);"
+    ]
   }
 ];

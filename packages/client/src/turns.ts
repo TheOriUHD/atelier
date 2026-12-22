@@ -133,6 +133,8 @@ export type TurnItem =
   | { kind: 'visual'; ref: PartRef<ToolCallPart> }
   /** A card `Show` made (photos, products, a map…). */
   | { kind: 'shown'; ref: PartRef<ToolCallPart> }
+  /** What `Schedule` just scheduled: a reminder, a task or a watch. */
+  | { kind: 'scheduled'; ref: PartRef<ToolCallPart> }
   /** A generated image: seen, not a step of the work, so it leaves the run in Chat, Code and Cowork alike. */
   | { kind: 'image'; ref: PartRef<ToolCallPart> }
   | { kind: 'video'; ref: PartRef<ToolCallPart> }
@@ -144,10 +146,11 @@ export type TurnItem =
   | { kind: 'refusal'; message: Message };
 
 /** Tool calls the transcript shows as items of their own, not as steps of an activity run. */
-const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'shown' | 'image' | 'video' | 'audio'> = {
+const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'shown' | 'scheduled' | 'image' | 'video' | 'audio'> = {
   artifact: 'artifact',
   inline_visual: 'visual',
   Show: 'shown',
+  Schedule: 'scheduled',
   GenerateImage: 'image',
   GenerateVideo: 'video',
   GenerateAudio: 'audio',
@@ -217,7 +220,9 @@ export function turnItems(messages: readonly Message[]): TurnItem[] {
       const own =
         part.type === 'tool_call' &&
         Object.hasOwn(OWN_ITEM, part.name) &&
-        !((part.name === 'artifact' || part.name === 'Show') && failed.has(part.id))
+        !((part.name === 'artifact' || part.name === 'Show' || part.name === 'Schedule') && failed.has(part.id)) &&
+        // Looking at, changing and deleting what is scheduled are steps like any other.
+        !(part.name === 'Schedule' && (part.input as { action?: unknown } | null)?.action !== 'create')
           ? OWN_ITEM[part.name]
           : undefined;
       if (part.type === 'thinking' || (part.type === 'tool_call' && !own))

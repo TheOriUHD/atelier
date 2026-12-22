@@ -14,6 +14,8 @@ export const users = sqliteTable(
     /** Set for admin-created accounts and resets: the next login must choose a new password. */
     mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
     avatarBlob: text('avatar_blob'),
+    /** Where the person is, as their latest device said (an IANA name): what "at 7 in the morning" goes by. */
+    timeZone: text('time_zone'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     lastActiveAt: integer('last_active_at'),
@@ -696,4 +698,50 @@ export const auditEvents = sqliteTable(
     ip: text('ip'),
   },
   (t) => [index('audit_events_at').on(t.at), index('audit_events_kind').on(t.kind, t.at), index('audit_events_actor').on(t.actor, t.at)],
+);
+
+/** Reminders, scheduled tasks and watches (packages/core/src/scheduled). */
+export const scheduledItems = sqliteTable(
+  'scheduled_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['reminder', 'task', 'watch'] }).notNull(),
+    title: text('title').notNull(),
+    prompt: text('prompt').notNull(),
+    when: text('when_json', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    timeZone: text('time_zone').notNull(),
+    status: text('status', { enum: ['active', 'paused', 'done'] }).notNull().default('active'),
+    /** Where its results go; for a reminder, the chat it was asked for in. */
+    sessionId: text('session_id').references(() => sessions.id, { onDelete: 'set null' }),
+    model: text('model'),
+    notify: integer('notify', { mode: 'boolean' }).notNull().default(true),
+    nextAt: integer('next_at'),
+    lastAt: integer('last_at'),
+    lastResult: text('last_result', { enum: ['done', 'quiet', 'failed', 'running'] }),
+    lastError: text('last_error'),
+    runs: integer('runs').notNull().default(0),
+    /** Failed runs in a row: too many pause it. */
+    failures: integer('failures').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('scheduled_items_due').on(t.status, t.nextAt), index('scheduled_items_user').on(t.userId)],
+);
+
+/** Browsers that get notifications with their page closed. They go with the sign-in that added them. */
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    endpoint: text('endpoint').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    authSessionId: text('auth_session_id').references(() => authSessions.id, { onDelete: 'cascade' }),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('push_subscriptions_user').on(t.userId)],
 );

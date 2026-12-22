@@ -6,7 +6,7 @@ export const SIDEBAR = [
   },
   {
     label: 'Using Atelier',
-    items: ['chat', 'dictation', 'artifacts', 'image-generation', 'video-generation', 'audio-generation', 'decision-models', 'projects', 'code', 'permissions', 'co-op', 'computer-use', 'browser-extension', 'effort', 'sessions', 'loops', 'shortcuts', 'web-search', 'memory'],
+    items: ['chat', 'dictation', 'artifacts', 'image-generation', 'video-generation', 'audio-generation', 'decision-models', 'projects', 'code', 'permissions', 'co-op', 'computer-use', 'browser-extension', 'effort', 'sessions', 'scheduled', 'loops', 'shortcuts', 'web-search', 'memory'],
   },
   {
     label: 'Extend',

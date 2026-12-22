@@ -1401,6 +1401,27 @@ options, and offers them to people and to the assistant.
   `removeService`), switches the uses, and shows the quick check's numbers (`decisions.resetComparison`);
   `decisions.changed` tells windows when anything moved.
 
+## 29. Scheduled work
+
+`packages/core/src/scheduled/` does things later by itself: a **reminder** (a notification and a line in the chat it was
+asked in), a **task** (a prompt run in a chat of its own) and a **watch** (a task that answers `NOTHING_NEW` when there
+is nothing to tell; that check's messages are taken out of the chat again). The model creates them with the `Schedule`
+tool, a person on the Scheduled page (`features/scheduled/`).
+
+- **Times are the person's wall clock.** A server's own zone is usually UTC, so each device says its zone at start
+  (`account.clock`, kept in `users.time_zone`), and an item keeps the zone it was made in. `when.ts` finds the next
+  moment across clock changes.
+- **The database is the schedule.** `ScheduledService` looks at it every half minute, saves the next time before it runs
+  an item, and so never runs one twice after a crash. After downtime, reminders and one-time work go late; repeating work
+  more than six hours late waits for its next time.
+- **Limits:** three runs at once, 50 active items per person, 15 minutes between runs, and a pause after five failures in a
+  row. A scheduled run can't schedule. Temporary chats, sub-agents, co-op and the compact prompt don't get the tool.
+- **Permissions:** reminders and tidying up are allowed; making a task or a watch follows the chat's mode.
+- **Telling the person:** the `notice` event reaches open windows (a toast in front, a system notification elsewhere).
+  Browsers with Atelier closed get Web Push, encrypted to the browser (RFC 8291) and signed with a key kept in the secret
+  store; `sw.js` shows it and does nothing else. A push address goes with the sign-in that gave it, and one that leads
+  into a private network is never called.
+
 ## 20. Decisions
 
 - **Q1 Repo, CI and updates.** The source is a GitHub repository; releases are published from it.
