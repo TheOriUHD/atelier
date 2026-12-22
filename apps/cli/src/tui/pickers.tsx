@@ -12,6 +12,8 @@ export interface PickItem<T> {
   label: string;
   /** Muted, after the label on the same line. */
   hint?: string;
+  /** After the hint, already coloured: a session's dot and what it says. */
+  mark?: string;
   /** A heading row above it (not pickable). */
   group?: string;
   current?: boolean;
@@ -21,7 +23,7 @@ export function ListPicker<T>({ paint, title, items, onPick, onCancel, rows = 10
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={paint.p.depth ? paint.p.accent : undefined} paddingX={1}>
       <Text>{paint.bold(paint.fg('accent', title))}</Text>
-      <FilterList paint={paint} items={items.map((i) => ({ value: i.value, label: i.label, ...(i.hint ? { aside: i.hint } : {}), ...(i.group ? { group: i.group } : {}), ...(i.current ? { current: true } : {}) }))} rows={rows} onPick={onPick} onCancel={onCancel} empty={empty} />
+      <FilterList paint={paint} items={items.map((i) => ({ value: i.value, label: i.label, ...(i.hint ? { aside: i.hint } : {}), ...(i.mark ? { mark: i.mark } : {}), ...(i.group ? { group: i.group } : {}), ...(i.current ? { current: true } : {}) }))} rows={rows} onPick={onPick} onCancel={onCancel} empty={empty} />
       <Text>{paint.fg('faint', '↑/↓ choose · enter pick · esc back')}</Text>
     </Box>
   );

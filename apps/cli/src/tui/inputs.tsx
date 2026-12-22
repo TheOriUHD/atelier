@@ -265,6 +265,8 @@ export interface ListItem<T> {
   label: string;
   /** Muted, after the label on the same line. */
   aside?: string;
+  /** Already coloured, after the aside. */
+  mark?: string;
   /** A heading row above it (not pickable). */
   group?: string;
   current?: boolean;
@@ -315,7 +317,7 @@ export function FilterList<T>({ paint, items, rows = 10, active = true, initial,
     if (item.group && item.group !== group) lines.push({ text: paint.fg('muted', item.group) });
     group = item.group;
     const on = i === at;
-    lines.push({ item: i, text: `${on ? paint.fg('accent', '› ') : '  '}${on ? paint.bold(item.label) : item.label}${item.current ? paint.fg('accent', ' ✓') : ''}${item.aside ? paint.fg('muted', `  ${item.aside}`) : ''}` });
+    lines.push({ item: i, text: `${on ? paint.fg('accent', '› ') : '  '}${on ? paint.bold(item.label) : item.label}${item.current ? paint.fg('accent', ' ✓') : ''}${item.aside ? paint.fg('muted', `  ${item.aside}`) : ''}${item.mark ?? ''}` });
   });
   const cursor = lines.findIndex((l) => l.item === at);
   const height = Math.min(rows, Math.max(lines.length, 1));

@@ -3,7 +3,7 @@
  * the person's own groups, by date, by state, or not at all (the view options). Pure, so the lists and their tests
  * share it.
  */
-import type { SessionGroup, SessionSummary, SidebarView, WorkspaceSummary } from '@atelier/protocol';
+import { SESSION_DOT_LABELS, sessionDot, type SessionGroup, type SessionSummary, type SidebarView, type WorkspaceSummary } from '@atelier/protocol';
 import { recentGroup } from '../lib/dates.ts';
 import { sessionTitle } from '../lib/sessions.ts';
 import { environmentOf, workspaceGroups, type FolderSearch } from '../features/code/workspaces.ts';
@@ -34,9 +34,9 @@ export interface Arranged {
 }
 
 const STATES = [
-  { key: 'waiting', label: 'Needs your attention', has: (s: SessionSummary) => s.status === 'waiting' || (s.status !== 'running' && !!s.finishedUnseen && !!s.finishedAsking) },
-  { key: 'running', label: 'Running', has: (s: SessionSummary) => s.status === 'running' },
-  { key: 'unread', label: 'Finished', has: (s: SessionSummary) => !!s.finishedUnseen },
+  { key: 'waiting', label: SESSION_DOT_LABELS.waiting, has: (s: SessionSummary) => sessionDot(s) === 'waiting' },
+  { key: 'running', label: SESSION_DOT_LABELS.running, has: (s: SessionSummary) => sessionDot(s) === 'running' },
+  { key: 'unread', label: SESSION_DOT_LABELS.finished, has: (s: SessionSummary) => sessionDot(s) === 'finished' },
   { key: 'idle', label: 'Idle', has: () => true },
 ] as const;
 

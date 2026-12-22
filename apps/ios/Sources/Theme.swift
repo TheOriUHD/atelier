@@ -78,7 +78,10 @@ struct AtelierMark: View {
 
 /// A conversation's state at a glance: working (grey), waiting for an answer (yellow), or a reply you haven't seen (blue).
 struct StatusDot: View {
-    enum Kind { case running, waiting, unseen }
+    enum Kind {
+        case running, waiting, finished
+        var label: String { self == .running ? "Running" : self == .waiting ? "Needs your attention" : "Finished" }
+    }
     let kind: Kind
     @State private var pulse = false
     var body: some View {
@@ -88,7 +91,7 @@ struct StatusDot: View {
             .opacity(kind == .running ? (pulse ? 0.35 : 1) : 1)
             .animation(kind == .running ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: pulse)
             .onAppear { pulse = true }
-            .accessibilityLabel(kind == .running ? "Working" : kind == .waiting ? "Needs your answer" : "New reply")
+            .accessibilityLabel(kind.label)
     }
 }
 

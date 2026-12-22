@@ -19,7 +19,7 @@ import {
   LogOut,
   Users,
 } from 'lucide-react';
-import { isCoopMirror, type SessionStatus, type SessionSummary, type SidebarView } from '@atelier/protocol';
+import { SESSION_DOT_LABELS, isCoopMirror, sessionDot, type SessionDot, type SessionSummary, type SidebarView } from '@atelier/protocol';
 import {
   Button,
   ConfirmDialog,
@@ -92,26 +92,15 @@ export function GroupHeader({ label, children }: { label: string; children?: Rea
   );
 }
 
-/** What a session's dot says, in colours told apart at a glance (yellow, grey, blue): it needs the person, it works, or a turn finished while they were elsewhere. */
-export type Glyph = 'waiting' | 'running' | 'finished';
-const DOTS: Record<Glyph, { label: string; className: string }> = {
-  waiting: { label: 'Needs your attention', className: 'bg-warning' },
-  running: { label: 'Running', className: cn('bg-fg-muted animate-pulse', reducedMotionClass) },
-  finished: { label: 'Finished', className: 'bg-interactive' },
+const DOTS: Record<SessionDot, string> = {
+  waiting: 'bg-warning',
+  running: cn('bg-fg-muted animate-pulse', reducedMotionClass),
+  finished: 'bg-interactive',
 };
 
-/** A finished turn that ended on a question waits for the person too. Null for a session with nothing to say. */
-export function glyphOf(session: Pick<SessionSummary, 'status' | 'coop' | 'finishedUnseen' | 'finishedAsking'>, seen = false): Glyph | null {
-  const status = glyphStatus(session);
-  if (status === 'waiting' || status === 'running') return status;
-  return session.finishedUnseen && !seen ? (session.finishedAsking ? 'waiting' : 'finished') : null;
-}
-
-export const glyphLabel = (glyph: Glyph): string => DOTS[glyph].label;
-
 /** The dot itself, the same in the lists and on the Chat and Code tabs. */
-export function GlyphDot({ glyph, className }: { glyph: Glyph; className?: string }) {
-  return <span role="img" aria-label={DOTS[glyph].label} className={cn('size-2 rounded-full', DOTS[glyph].className, className)} />;
+export function GlyphDot({ glyph, className }: { glyph: SessionDot; className?: string }) {
+  return <span role="img" aria-label={SESSION_DOT_LABELS[glyph]} className={cn('size-2 rounded-full', DOTS[glyph], className)} />;
 }
 
 /**
@@ -119,26 +108,16 @@ export function GlyphDot({ glyph, className }: { glyph: Glyph; className?: strin
  * yellow one when it waits for you (a permission, a question, a reply that ends on one) and a blue one when a turn
  * finished while you were elsewhere (until you open it). Chats show the same dot at the end of their row.
  */
-function StatusGlyph({ glyph }: { glyph: Glyph | null }) {
+export function StatusGlyph({ glyph }: { glyph: SessionDot | null }) {
   if (glyph) return <GlyphDot glyph={glyph} />;
   return <span aria-hidden className="size-2 rounded-full border-[1.5px] border-fg-muted" />;
-}
-
-/**
- * Co-op: someone knocking on the host's session wants the host, as a question does; a question that is someone else's
- * to answer is the session still working, not one for this person.
- */
-export function glyphStatus(session: Pick<SessionSummary, 'status' | 'coop'>): SessionStatus {
-  if (session.coop?.role === 'host' && session.coop.knocking?.length) return 'waiting';
-  if (session.status === 'waiting' && session.coop?.waitingOnYou === false) return 'running';
-  return session.status;
 }
 
 /** A session's glyph in a list; the one you are in has nothing to announce that you aren't looking at. */
 function SessionGlyph({ session }: { session: SessionSummary }) {
   const params = useParams({ strict: false });
   const { cells } = useCodeSplit();
-  return <StatusGlyph glyph={glyphOf(session, params.sessionId === session.id || cells.includes(session.id))} />;
+  return <StatusGlyph glyph={sessionDot(session, params.sessionId === session.id || cells.includes(session.id))} />;
 }
 
 /**
@@ -177,7 +156,7 @@ export function SessionRow({
   const { data: groups } = useGroups({ enabled: !chat });
   const { data: workspaces } = useWorkspaces();
   const [namingGroup, setNamingGroup] = useState(false);
-  const dot = showsStatus ? null : glyphOf(session, active);
+  const dot = showsStatus ? null : sessionDot(session, active);
   const coop = coopLabel(session);
   // Someone else's session: the guest files it in their own sidebar (only they see that), and leaves instead of deleting.
   const guest = !!session.coop && session.coop.role !== 'host';

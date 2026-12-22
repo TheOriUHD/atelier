@@ -43,7 +43,7 @@ struct ChatSidebar: View {
     private var hub: ChatHub { ChatHub.of(store) }
 
     private var visible: [Conversation] {
-        store.sessions.filter { ($0.mode == "code") == (mode == .code) && !$0.archived && !$0.isTemporary }
+        store.listed(mode)
     }
     private var grouping: ChatGrouping {
         if mode == .code { return hub.sidebarGrouping }
@@ -187,8 +187,7 @@ struct ChatSidebar: View {
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .principal) {
-                Picker("Mode", selection: $mode) { ForEach(HomeMode.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).frame(width: 170)
+                ModeSwitch(store: store, mode: $mode, width: 170)
             }
             ToolbarItem(placement: .topBarTrailing) { viewMenu() }
             if sizeClass != .regular {
@@ -423,7 +422,7 @@ struct ChatSessionRow: View {
         let workspace = session.workspaceID.flatMap { id in ChatHub.of(store).workspaces.first { $0["id"].string == id } }
         // A session without a folder says which model it uses instead.
         let place = workspace == nil || workspace?["scratch"].bool == true ? ChatModels.name(session.model, in: store.models) : ChatFolders.name(workspace)
-        return session.status == "waiting" ? (place.isEmpty ? "Waiting for you" : "Waiting for you · \(place)") : place
+        return session.dot == .waiting ? (place.isEmpty ? "Waiting for you" : "Waiting for you · \(place)") : place
     }
 
     var body: some View {
@@ -451,7 +450,7 @@ struct ChatSessionRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayTitle), \(model), \(session.status == "running" ? "working" : session.status == "waiting" ? "needs your answer" : session.unseen ? "new reply" : "")")
+        .accessibilityLabel("\(session.displayTitle), \(model), \(session.dot?.label ?? "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

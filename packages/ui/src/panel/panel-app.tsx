@@ -20,8 +20,9 @@ import {
   useRouterState,
 } from '@tanstack/react-router';
 import { Check, Ellipsis, ExternalLink, History, LogIn, MessageSquarePlus, Settings, X } from 'lucide-react';
-import { panelNote, type Effort } from '@atelier/protocol';
+import { panelNote, sessionDot, type Effort } from '@atelier/protocol';
 import { Button, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner, cn } from '../components/ui/index.ts';
+import { StatusGlyph } from '../app/session-rows.tsx';
 import { BrandMark } from '../components/brand-mark.tsx';
 import { useAppearance } from '../lib/appearance.ts';
 import { draftKeys } from '../lib/drafts.ts';
@@ -269,7 +270,7 @@ function RecentSessions({ current, onPick, onClose }: { current: string | null; 
                 s.id === current && 'bg-fill-ghost-hover',
               )}
             >
-              <span className={cn('size-2 shrink-0 rounded-full border', s.status === 'running' || s.status === 'waiting' ? 'border-accent bg-accent' : 'border-fg-muted')} aria-hidden />
+              <StatusGlyph glyph={sessionDot(s, s.id === current)} />
               <span className="truncate text-fg-secondary">{sessionTitle(s)}</span>
             </button>
           </li>

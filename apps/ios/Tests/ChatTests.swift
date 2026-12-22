@@ -144,6 +144,22 @@ import SwiftUI
         XCTAssertTrue(ChatArrange.arrange(list, grouping: .custom, sorting: .name, groups: groups, workspaces: [], showEmptyGroups: true).groups[1].collapsed)
     }
 
+    /// The same cases as packages/protocol/src/session-state.test.ts.
+    func testADotSaysTheSameAsInTheOtherApps() {
+        func dot(_ raw: [String: JSON]) -> StatusDot.Kind? { Conversation(raw: .object(raw)).dot }
+        XCTAssertNil(dot(["status": "idle"]))
+        XCTAssertEqual(dot(["status": "running", "finishedUnseen": true]), .running)
+        XCTAssertEqual(dot(["status": "waiting"]), .waiting)
+        XCTAssertEqual(dot(["status": "idle", "finishedUnseen": true]), .finished)
+        XCTAssertEqual(dot(["status": "idle", "finishedUnseen": true, "finishedAsking": true]), .waiting)
+        XCTAssertEqual(dot(["status": "waiting", "coop": ["role": "editor", "waitingOnYou": false]]), .running)
+        XCTAssertEqual(dot(["status": "waiting", "coop": ["role": "editor", "waitingOnYou": true]]), .waiting)
+        XCTAssertEqual(dot(["status": "running", "coop": ["role": "host", "knocking": [["id": "p", "name": "Ben"]]]]), .waiting)
+        XCTAssertNil(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1)]))
+        XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 1, unseen: true)]), .finished)
+        XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, unseen: true), session("b", ago: 1, status: "waiting")]), .waiting)
+    }
+
     func testDaysAreCalendarDays() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertEqual(ChatDayGroup.of(now.addingTimeInterval(-60), now: now), .today)

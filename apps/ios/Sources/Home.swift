@@ -8,6 +8,7 @@ enum HomeMode: String, CaseIterable, Identifiable {
 /// What the new-conversation pages need to offer the Chat | Code choice: which one is chosen, and how to change it (which
 /// also changes the page and the list beside it).
 struct HomeModeControl: @unchecked Sendable {
+    var store: AppStore
     var mode: HomeMode
     var set: (HomeMode) -> Void
 }
@@ -29,23 +30,61 @@ struct HomeModePicker: View {
 
     var body: some View {
         if sizeClass == .regular, let control {
-            Picker("Mode", selection: Binding(get: { control.mode }, set: { control.set($0) })) {
-                ForEach(HomeMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented).frame(width: 200)
+            ModeSwitch(store: control.store, mode: Binding(get: { control.mode }, set: { control.set($0) }), width: 200)
         }
+    }
+}
+
+/// Chat | Code, with the most urgent dot of the list you aren't in on its side, as the tabs have it on the web and desktop.
+struct ModeSwitch: View {
+    let store: AppStore
+    @Binding var mode: HomeMode
+    var width: CGFloat
+
+    var body: some View {
+        let other: HomeMode = mode == .chat ? .code : .chat
+        let dot = StatusDot.Kind.mostUrgent(in: store.listed(other))
+        Picker("Mode", selection: $mode) { ForEach(HomeMode.allCases) { Text($0.rawValue).tag($0) } }
+            .pickerStyle(.segmented).frame(width: width)
+            .overlay(alignment: other == .code ? .topTrailing : .top) {
+                if let dot {
+                    StatusDot(kind: dot).id(dot)
+                        // In the corner of its own half: Chat's half ends at the middle.
+                        .offset(x: other == .code ? -9 : -11, y: 6)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .accessibilityValue(dot.map { "\(mode.rawValue). \(other.rawValue): \($0.label)" } ?? mode.rawValue)
+    }
+}
+
+extension AppStore {
+    /// What a tab's list holds.
+    func listed(_ mode: HomeMode) -> [Conversation] {
+        sessions.filter { ($0.mode == "code") == (mode == .code) && !$0.archived && !$0.isTemporary }
     }
 }
 
 extension Conversation {
     var updated: Date { Date(timeIntervalSince1970: Double(raw["updatedAt"].int) / 1000) }
     var unseen: Bool { raw["finishedUnseen"].bool }
+    /// The same rule as `sessionDot` in packages/protocol/src/session-state.ts: change both together. In a co-op session,
+    /// someone knocking wants the host; a question that is someone else's to answer is the session still working.
     var dot: StatusDot.Kind? {
+        let coop = raw["coop"]
+        if coop["role"].string == "host", !coop["knocking"].array.isEmpty { return .waiting }
         switch status {
-        case "running": .running
-        case "waiting": .waiting
-        default: unseen ? (raw["finishedAsking"].bool ? .waiting : .unseen) : nil
+        case "running": return .running
+        case "waiting": return coop["waitingOnYou"] == .bool(false) ? .running : .waiting
+        default: return unseen ? (raw["finishedAsking"].bool ? .waiting : .finished) : nil
         }
+    }
+}
+
+extension StatusDot.Kind {
+    static func mostUrgent(in sessions: [Conversation]) -> Self? {
+        let shown = Set(sessions.compactMap(\.dot))
+        return [.waiting, .finished, .running].first(where: shown.contains)
     }
 }
 
@@ -63,11 +102,20 @@ struct RootView: View {
     @State private var route: ChatRoute = .conversation
     @State private var openProject: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var phase
 
     init(store: AppStore, startIn: HomeMode = .chat) {
         self.store = store
         self.startIn = startIn
         _mode = State(initialValue: startIn)
+    }
+
+    /// The conversation the person is looking at and its state, once it is there and no reply is running: what tells the server
+    /// it was seen, on opening it and again when a reply ends in front of them. On a phone, the list covers it.
+    private var seen: String? {
+        guard let id = store.selected, store.connected, phase == .active, route == .conversation, sizeClass == .regular || compactColumn == .detail,
+              ChatNav.loaded(store), store.transcript.status != "running" else { return nil }
+        return "\(id) \(store.transcript.status)"
     }
 
     private var hub: ChatHub { ChatHub.of(store) }
@@ -82,7 +130,7 @@ struct RootView: View {
                 detail
             }
             .navigationSplitViewStyle(.balanced)
-            .environment(\.homeMode, HomeModeControl(mode: mode, set: { switchMode($0) }))
+            .environment(\.homeMode, HomeModeControl(store: store, mode: mode, set: { switchMode($0) }))
             .tint(Theme.clay)
             .environment(\.chatServer, store.address)
             .onReceive(NotificationCenter.default.publisher(for: .atelierNewConversation)) { _ in compose() }
@@ -92,6 +140,10 @@ struct RootView: View {
                 settings = SettingsRequest(page: (note.userInfo?["page"] as? String).flatMap(SettingsPageID.init(rawValue:)))
             }
             .task(id: store.connected) { if store.connected { await hub.reloadAll() } }
+            .onChange(of: seen, initial: true) { _, now in
+                guard now != nil, let id = store.selected else { return }
+                Task { _ = try? await store.rpc.call("sessions.markSeen", ["id": .string(id)]) }
+            }
             .task(id: store.connected) { await hub.watchLink(connected: store.connected) }
             #if DEBUG
             // `--open settings/<page>` opens Settings on launch, with a demo or after `--autologin`.

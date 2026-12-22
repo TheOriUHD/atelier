@@ -18,6 +18,7 @@ import { folderRoot, knownFolder, trustedHere, trustFolder } from './connection/
 import { connectService, stopService } from './daemon/client.ts';
 import { credentialStore, tokenName } from './keychain.ts';
 import { paths as cliPaths } from './paths.ts';
+import { dotWords } from './session-dot.ts';
 import { VERSION } from './runtime.ts';
 import { colorDepth, Paint, palette, type Shade } from './style.ts';
 import { backgroundShade, FOCUS_OFF, holdInput, interactive, MOUSE_OFF, MOUSE_ON } from './term.ts';
@@ -427,7 +428,7 @@ async function listCommand(command: 'status' | 'models' | 'sessions', p: ReturnT
       for (const m of models.filter((x) => !x.hidden)) process.stdout.write(`${paint.fg('accent', m.ref.padEnd(44))} ${m.displayName}${m.personal ? paint.fg('muted', ' (yours)') : ''}\n`);
     } else if (command === 'sessions') {
       const list = await conn.rpc.call('sessions.list', { mode: 'code', limit: 50 });
-      for (const s of list) process.stdout.write(`${paint.fg('muted', s.id)}  ${s.title || 'Untitled'}${s.status === 'running' ? paint.fg('accent', '  running') : ''}\n`);
+      for (const s of list) process.stdout.write(`${paint.fg('muted', s.id)}  ${s.title || 'Untitled'}${dotWords(s, paint, '  ')}\n`);
     } else {
       const info = await conn.rpc.call('app.info', {});
       process.stdout.write(`${drawPip('base', paint.p.depth).join('\n')}\nAtelier CLI ${VERSION}\n${conn.mode === 'server' ? `Server ${conn.serverUrl} (Atelier ${info.version})` : `This computer (${p.backendData})`}\nSigned in as ${conn.user.name} (${conn.user.username})\n`);

@@ -183,9 +183,9 @@ enum ChatArrange {
             return (pinned, ChatDayGroup.allCases.compactMap { group in buckets[group].map { ChatListGroup(id: "date:\(group.title)", title: group.title, sessions: $0) } })
         case .state:
             let states: [(String, String, (Conversation) -> Bool)] = [
-                ("waiting", "Needs your attention", { $0.status == "waiting" }),
-                ("running", "Running", { $0.status == "running" }),
-                ("unread", "Finished", { $0.unseen }),
+                ("waiting", "Needs your attention", { $0.dot == .waiting }),
+                ("running", "Running", { $0.dot == .running }),
+                ("unread", "Finished", { $0.dot == .finished }),
                 ("idle", "Idle", { _ in true }),
             ]
             var left = rest

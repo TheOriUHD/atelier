@@ -16,6 +16,7 @@ import { effortChoices, shownEffort, UPDATING_ERROR_CODE, type Effort, type Mode
 import { drawPip, PIP_HELLO } from '../art/mascot.ts';
 import { PipBox } from './pip.tsx';
 import { TIPS } from '../art/words.ts';
+import { dotWords } from '../session-dot.ts';
 import { updateConfig, type CliConfig } from '../config.ts';
 import type { Connected } from '../connection/connect.ts';
 import { describe, errorCode } from '../connection/connect.ts';
@@ -190,6 +191,26 @@ export function App(props: AppProps) {
   useEffect(() => {
     setTitle(`${running ? '◎ ' : ''}${session?.title || 'Atelier'} · ${basename(folder.root)}`);
   }, [running, session?.title, folder.root]);
+
+  // Tells the backend the person saw this session, so the "finished" dot leaves the other apps too: on opening it, and
+  // with the first key after a reply ended (a terminal left alone isn't being read).
+  const openedId = useRef<string | null>(null);
+  const endedUnseen = useRef(false);
+  const turnState = session?.id === sessionId ? session?.status : undefined;
+  const markSeen = (id: string) => void conn.rpc.call('sessions.markSeen', { id }).catch(() => undefined);
+  useEffect(() => {
+    if (!sessionId || !turnState) return;
+    const opening = openedId.current !== sessionId;
+    openedId.current = sessionId;
+    endedUnseen.current = !opening && turnState !== 'running';
+    if (opening && turnState !== 'running') markSeen(sessionId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- markSeen only needs the connection, which never changes
+  }, [sessionId, turnState]);
+  useInput(() => {
+    if (!endedUnseen.current || !sessionId) return;
+    endedUnseen.current = false;
+    markSeen(sessionId);
+  });
 
   // A status line command, when set: run with the session described on stdin, every few seconds.
   useEffect(() => {
@@ -693,11 +714,11 @@ function ResumePicker({ conn, folder, paint, current, onPick, onCancel }: { conn
       const here = list.filter((s) => s.workspaceId === folder.id);
       const elsewhere = list.filter((s) => s.workspaceId !== folder.id);
       setItems([
-        ...here.map((s) => ({ value: s.id, label: s.title || 'Untitled', hint: `${when(s.updatedAt)}${s.status === 'running' ? ' · running' : ''}`, group: 'In this folder', current: s.id === current })),
-        ...elsewhere.map((s) => ({ value: s.id, label: s.title || 'Untitled', hint: `${shortPath(name.get(s.workspaceId ?? '') ?? 'no folder')} · ${when(s.updatedAt)}`, group: 'Elsewhere', current: s.id === current })),
+        ...here.map((s) => ({ value: s.id, label: s.title || 'Untitled', hint: when(s.updatedAt), mark: dotWords(s, paint, '  ', s.id === current), group: 'In this folder', current: s.id === current })),
+        ...elsewhere.map((s) => ({ value: s.id, label: s.title || 'Untitled', hint: `${shortPath(name.get(s.workspaceId ?? '') ?? 'no folder')} · ${when(s.updatedAt)}`, mark: dotWords(s, paint, '  ', s.id === current), group: 'Elsewhere', current: s.id === current })),
       ]);
     }, (e: unknown) => setProblem(describe(e)));
-  }, [conn, folder.id, current]);
+  }, [conn, folder.id, current, paint]);
   if (problem) return <Text>{paint.fg('bad', `Couldn’t list your sessions: ${problem} (esc back)`)}</Text>;
   if (!items) return <Text>{paint.fg('muted', 'Looking up your sessions… (esc back)')}</Text>;
   return <ListPicker paint={paint} title="Resume a session" items={items} onPick={onPick} onCancel={onCancel} empty="No sessions yet." />;

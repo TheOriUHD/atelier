@@ -45,7 +45,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { type Mode, type Project, type SessionSummary, type UserPrefs } from '@atelier/protocol';
+import { SESSION_DOT_LABELS, urgentDot, type Mode, type Project, type SessionSummary, type UserPrefs } from '@atelier/protocol';
 import {
   Icon,
   IconButton,
@@ -79,8 +79,7 @@ import { MODE_HOME, modeOf, useMode, useOpenSettings } from './navigation.ts';
 import { UpdateNotice } from './update-notice.tsx';
 import { VersionNotice } from './version-notice.tsx';
 import { useCodeSplit } from './split-nav.ts';
-import { FolderGroups, GroupHeader, RowLead, SessionRow, rowClass, GlyphDot, glyphLabel } from './session-rows.tsx';
-import { tabBadge } from './tab-badge.ts';
+import { FolderGroups, GroupHeader, RowLead, SessionRow, rowClass, GlyphDot } from './session-rows.tsx';
 import { ShortcutsDialog } from './shortcuts-dialog.tsx';
 import { JoinLinkDialog } from '../features/coop/join-link-dialog.tsx';
 import { DecideDialog, useDecideOffered } from '../features/decisions/decide-dialog.tsx';
@@ -259,8 +258,8 @@ function ModeTabs({ tab }: { tab: Tab }) {
   const { data: chats } = useSessions({ mode: 'chat' });
   const { data: tasks } = useSessions({ mode: 'work' });
   const { data: code } = useSessions({ mode: 'code' });
-  const there = tabBadge(tab === 'code' ? [...(chats ?? []), ...(tasks ?? [])] : (code ?? []));
-  const items = useMemo(() => TABS.map((t) => (there && t.value !== tab ? { ...t, badge: { mark: <GlyphDot glyph={there} className="size-1.5" />, label: glyphLabel(there) } } : t)), [there, tab]);
+  const there = urgentDot(tab === 'code' ? [...(chats ?? []), ...(tasks ?? [])] : (code ?? []));
+  const items = useMemo(() => TABS.map((t) => (there && t.value !== tab ? { ...t, badge: { mark: <GlyphDot glyph={there} className="size-1.5" />, label: SESSION_DOT_LABELS[there] } } : t)), [there, tab]);
   return (
     <SegmentedControl
       variant="icon"

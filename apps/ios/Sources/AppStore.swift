@@ -254,7 +254,6 @@ import UniformTypeIdentifiers
         buffered = []; loading = false
         artifacts = try await rpc.call("artifacts.list", ["sessionId": .string(id)]).array
         draft = sameSession ? previousDraft : loadDraft()
-        _ = try await rpc.call("sessions.markSeen", ["id": .string(id)])
     }
     func newConversation() {
         saveDraft()

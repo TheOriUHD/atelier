@@ -1,0 +1,35 @@
+import type { SessionStatus, SessionSummary } from './domain.ts';
+
+/**
+ * What a session's dot says, the same in every app's lists and on the Chat and Code tabs: it needs the person
+ * (yellow), it works (grey), or a turn finished while they were elsewhere (blue). The iPhone app has the same rule in
+ * Swift (`Conversation.dot` in apps/ios/Sources/Home.swift): change both together.
+ */
+export type SessionDot = 'waiting' | 'running' | 'finished';
+
+export const SESSION_DOT_LABELS: Record<SessionDot, string> = { waiting: 'Needs your attention', running: 'Running', finished: 'Finished' };
+
+/**
+ * Co-op: someone knocking on the host's session wants the host, as a question does; a question that is someone else's
+ * to answer is the session still working, not one for this person.
+ */
+function statusForPerson(session: Pick<SessionSummary, 'status' | 'coop'>): SessionStatus {
+  if (session.coop?.role === 'host' && session.coop.knocking?.length) return 'waiting';
+  if (session.status === 'waiting' && session.coop?.waitingOnYou === false) return 'running';
+  return session.status;
+}
+
+/** A finished turn that ended on a question waits for the person too. Null for a session with nothing to say. */
+export function sessionDot(session: Pick<SessionSummary, 'status' | 'coop' | 'finishedUnseen' | 'finishedAsking'>, seen = false): SessionDot | null {
+  const status = statusForPerson(session);
+  if (status === 'waiting' || status === 'running') return status;
+  return session.finishedUnseen && !seen ? (session.finishedAsking ? 'waiting' : 'finished') : null;
+}
+
+const URGENCY: readonly SessionDot[] = ['waiting', 'finished', 'running'];
+
+/** The most urgent dot a list shows: what the Chat and Code tabs say about each other's sessions. */
+export function urgentDot(sessions: readonly SessionSummary[]): SessionDot | null {
+  const shown = new Set(sessions.map((s) => sessionDot(s)));
+  return URGENCY.find((d) => shown.has(d)) ?? null;
+}
