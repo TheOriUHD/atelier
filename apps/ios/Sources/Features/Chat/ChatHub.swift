@@ -104,12 +104,15 @@ import UniformTypeIdentifiers
         case "message":
             let message = event["message"]["id"].string
             toolInputs = toolInputs.filter { !$0.key.hasPrefix("\(message):") }
+            if event["message"]["role"].string == "user" { outgoing = nil }
+        case "outbox": outgoing = nil
         case "done":
             let reason = event["stopReason"].string
             if !reason.isEmpty { stopReasons[event["messageId"].string] = reason }
         case "presence": presence[id] = event["participants"].array; Task { await loadCoop(id) }
         case "typing": typing[id, default: [:]][event["participantId"].string] = .now
-        case "suggestion": suggestion[id] = event["text"].stringOrNil
+        // Kept as "" when it is taken back: the snapshot may still hold the old one.
+        case "suggestion": suggestion[id] = event["text"].string
         case "limit_warning": limitWarning[id] = event["warning"] == .null ? nil : event["warning"]
         case "host_away": hostAway[id] = event["away"].bool; return quiet
         case "reaction":
@@ -227,6 +230,10 @@ import UniformTypeIdentifiers
     var dictationOn = true
     /// The first message of a conversation that is being created, kept on screen until the conversation shows it.
     var starting: ChatStarting?
+    /// A message on its way to a conversation that is open: it shows at once, until the server says it has it.
+    var outgoing: ChatStarting?
+    /// The reply that is being answered anew: it leaves the page at once, not when the new one's first words arrive.
+    var retrying: String?
 
     // MARK: how long the connection has been missing
 
@@ -260,7 +267,7 @@ import UniformTypeIdentifiers
     func clearCaches() {
         thumbnails = [:]
         ChatBlobs.shared.clear()
-        presence = [:]; typing = [:]; reactions = [:]; suggestion = [:]; limitWarning = [:]; toolInputs = [:]; stopReasons = [:]
+        presence = [:]; typing = [:]; reactions = [:]; suggestion = [:]; limitWarning = [:]; toolInputs = [:]; stopReasons = [:]; outgoing = nil; retrying = nil
         groups = []; savedPrompts = []; listLoaded = false; listError = nil; shellLoaded = false
     }
 }
@@ -431,7 +438,11 @@ enum ChatReactions {
 
     // conversation
 
-    static func retry(_ store: AppStore, _ messageId: String) async throws { try await store.action("chat.retry", extra: ["messageId": .string(messageId)]) }
+    static func retry(_ store: AppStore, _ messageId: String) async throws {
+        let hub = ChatHub.of(store)
+        hub.retrying = messageId
+        do { try await store.action("chat.retry", extra: ["messageId": .string(messageId)]) } catch { hub.retrying = nil; throw error }
+    }
     static func stop(_ store: AppStore) async throws { try await store.action("chat.stop") }
     static func carryOn(_ store: AppStore) async throws { try await store.action("chat.continue") }
 

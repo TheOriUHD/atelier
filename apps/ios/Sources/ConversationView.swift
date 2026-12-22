@@ -21,6 +21,11 @@ struct ConversationView: View {
     @State private var follow = true
     @State private var nearBottom = true
     @State private var scrolling = false
+    /// The person has moved the page and it is still coasting: where it comes to rest decides whether it follows again.
+    @State private var touched = false
+    /// Until then the page is being laid out after opening: it is placed at its end, not moved there.
+    @State private var settled = Date.distantPast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far the keyboard reaches up from the bottom of the screen.
     @State private var keyboard: CGFloat = 0
     @State private var prompt = ChatSessionPrompt()
@@ -84,7 +89,7 @@ struct ConversationView: View {
         .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
         .sheet(item: $editing) { ChatEditSheet(store: store, turn: $0) }
         .sheet(item: Binding(get: { openingArtifact.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.preview, store: store) }
-        .onChange(of: store.selected) { _, _ in follow = true; find.close() }
+        .onChange(of: store.selected) { _, _ in follow = true; find.close(); hub.outgoing = nil; hub.retrying = nil }
         .task(id: "\(store.opened) \(nearBottom && visible && !find.open) \(store.transcript.messages.last?["id"].string ?? "") \(store.transcript.status)") {
             // Read means: the end of it was on screen for a moment.
             guard nearBottom, visible, !find.open, store.newFrom == nil || placed == store.opened else { return }
@@ -258,23 +263,35 @@ struct ConversationView: View {
 
     private var transcript: some View {
         let branch = Branching.resolve(messages: store.transcript.messages, siblings: store.transcript.snapshot["siblings"])
-        let turns = Turn.build(branch.messages, streamingMessageID: store.transcript.snapshot["streamingMessageId"].stringOrNil, stopReasons: hub.stopReasons, newFrom: store.newFrom)
         let snapshot = store.transcript.snapshot
+        let retried = hub.retrying.flatMap { id in branch.messages.firstIndex { $0["id"].string == id } }
+        let messages = retried.map { Array(branch.messages[..<$0]) } ?? branch.messages
+        let turns = Turn.build(messages, streamingMessageID: snapshot["streamingMessageId"].stringOrNil, stopReasons: hub.stopReasons, newFrom: store.newFrom)
+        // Once the last reply ended on its own the run only checks the turn, out of view: the reply shows as finished. If the
+        // check sends the model back to work, its next step shows.
+        let running = (self.running && !Self.finishedReply(messages, hub.stopReasons)) || retried != nil
+        let line = ChatRunLine(snapshot: snapshot, end: turns.last, code: session?.mode == "code")
         return ScrollViewReader { proxy in
             ScrollView {
                 transcriptStack(laziness: turns.count > 60) {
                     if turns.isEmpty, let starting = hub.starting {
                         ChatStartingBubble(starting: starting, store: store)
-                        ChatRunLine(snapshot: .null, lastIsAssistant: false, activity: nil)
+                        ChatRunLine(snapshot: .null, end: nil)
                     }
                     ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
                         if turn.isNew { ChatNewLine().padding(.top, 14).id(ChatNewLine.place) }
-                        TurnView(turn: turn, store: store, isLast: index == turns.count - 1, running: running, onEdit: { editing = $0 }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, siblings: branch.siblings).id(turn.id)
+                        TurnView(turn: turn, store: store, isLast: index == turns.count - 1, running: running, onEdit: { editing = $0 }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, siblings: branch.siblings, lineBelow: line.speaks).id(turn.id)
                     }
-                    if running { ChatRunLine(snapshot: snapshot, lastIsAssistant: turns.last.map { $0.role == .assistant && !$0.blocks.isEmpty } ?? false, activity: activity(of: turns.last)).transition(.opacity) }
+                    if running { line.transition(.opacity) }
                     if running, offer { NotifyOffer { offer = false }.transition(.opacity) }
                     if store.transcript.pending != .null { InteractionView(store: store, pending: store.transcript.pending).id(store.transcript.pending["id"].string) }
                     ForEach(snapshot["outbox"].array, id: \.self) { item in ChatOutboxRow(store: store, item: item, coop: coop) }
+                    if let outgoing = hub.outgoing, !turns.isEmpty {
+                        VStack(alignment: .trailing, spacing: 6) {
+                            ChatStartingBubble(starting: outgoing, store: store)
+                            Text("Sending…").font(.footnote).foregroundStyle(Theme.inkMuted)
+                        }.id("outgoing").transition(.opacity)
+                    }
                     if store.transcript.status == "interrupted" {
                         HStack(spacing: 12) {
                             Text("Atelier restarted and cut off this reply.").font(.subheadline).foregroundStyle(Theme.inkMuted)
@@ -289,7 +306,7 @@ struct ConversationView: View {
                 .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
             }
-            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
@@ -298,7 +315,8 @@ struct ConversationView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .onScrollPhaseChange { _, phase in
                 scrolling = phase == .interacting
-                if phase == .interacting { follow = false } else if phase == .idle { follow = nearBottom }
+                // Only where the person's own movement ends decides: the page gliding after the text never lets go of it.
+                if phase == .interacting { follow = false; touched = true } else if phase == .idle, touched { touched = false; follow = nearBottom }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY < 56
@@ -306,7 +324,14 @@ struct ConversationView: View {
                 nearBottom = atEnd
                 if atEnd, !scrolling { follow = true }
             }
-            .onChange(of: store.transcript.seq) { _, _ in if follow { proxy.scrollTo("bottom", anchor: .bottom) } }
+            // The page follows the newest text in one even glide each time it grows by a line, instead of hopping with every word.
+            .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.containerSize.height, height: $0.contentSize.height) } action: { _, _ in
+                guard follow, !scrolling else { return }
+                if reduceMotion || Date.now < settled { proxy.scrollTo("bottom", anchor: .bottom) }
+                else { withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            }
+            .onChange(of: store.opened, initial: true) { _, _ in settled = .now + 0.8 }
+            .onChange(of: retried == nil) { _, gone in if gone { hub.retrying = nil } }
             .task(id: store.opened) {
                 guard placed != store.opened else { return }
                 defer { placed = store.opened }
@@ -362,28 +387,10 @@ struct ConversationView: View {
         else { VStack(alignment: .leading, spacing: 26) { content() } }
     }
 
-    /// What the newest part of the running reply is doing, in a few words.
-    private func activity(of turn: Turn?) -> String? {
-        guard let turn, turn.role == .assistant, let last = turn.blocks.last else { return nil }
-        switch last {
-        case .thinking: return "Thinking"
-        case .text: return "Writing"
-        case .tools(_, let steps):
-            guard let step = steps.last(where: { !$0.finished }) else { return nil }
-            switch ToolInfo(step.call).kind {
-            case .run: return "Running a command"
-            case .read: return "Reading a file"
-            case .edit: return "Changing a file"
-            case .search: return "Searching"
-            case .web: return step.name == "WebFetch" ? "Reading the web" : "Searching the web"
-            case .agent: return "Running an agent"
-            case .memory: return "Using memory"
-            default: return step.name.hasPrefix("mcp__") ? "Using a connector" : "Working"
-            }
-        case .media(_, let step): return step.finished ? nil : (step.name == "GenerateVideo" ? "Making a clip" : step.name == "GenerateAudio" ? "Making a sound" : "Making a picture")
-        case .artifact: return "Writing a document"
-        default: return nil
-        }
+    /// Whether the conversation ends on a reply that finished on its own (not one that stopped for tools or is streaming).
+    static func finishedReply(_ messages: [JSON], _ reasons: [String: String]) -> Bool {
+        guard let last = messages.last, last["role"].string == "assistant" else { return false }
+        return (last["stopReason"].stringOrNil ?? reasons[last["id"].string]) == "end"
     }
 
     private var artifactsEntry: some View {
@@ -428,7 +435,7 @@ struct ConversationView: View {
                     Button("Check and send again") { store.perform { try await store.reconcileSend() } }.font(.footnote.weight(.semibold)).tint(Theme.clay)
                 }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            if store.draft.isEmpty, let suggestion = hub.suggestion[store.selected ?? ""] ?? snapshot["suggestion"].stringOrNil, !suggestion.isEmpty, !running {
+            if store.draft.isEmpty, case let suggestion = hub.suggestion[store.selected ?? ""] ?? snapshot["suggestion"].string, !suggestion.isEmpty, !running {
                 Button { store.draft = suggestion } label: {
                     HStack(spacing: 8) { Image(systemName: "sparkle").font(.system(size: 12)); Text(suggestion).font(.footnote).lineLimit(1) }.foregroundStyle(Theme.inkSecondary).padding(.horizontal, 14).padding(.vertical, 8).background(Theme.fill, in: Capsule())
                 }.buttonStyle(.plain).accessibilityLabel("Suggested reply: \(suggestion)")
@@ -675,6 +682,7 @@ struct ChatStarter: Identifiable, Hashable {
 
 /// "Working": three dots that rise in turn, under what the assistant has written so far.
 struct Working: View {
+    var size: CGFloat = 6
     var body: some View {
         // Drawn from the clock, frame by frame: a value animated between two states would only fade between them.
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
@@ -682,7 +690,7 @@ struct Working: View {
             HStack(spacing: 5) {
                 ForEach(0..<3) { index in
                     let wave = max(0, sin((time / 1.3 - Double(index) * 0.35) * 2 * .pi))
-                    Circle().fill(Theme.inkMuted).frame(width: 6, height: 6)
+                    Circle().fill(Theme.inkMuted).frame(width: size, height: size)
                         .opacity(0.3 + 0.7 * wave).scaleEffect(0.8 + 0.3 * wave)
                 }
             }
@@ -734,48 +742,77 @@ struct ChatStartingBubble: View {
     }
 }
 
-/// What the run is doing now: waiting in line for a local model, compacting, loading a model, calling a tool or writing,
-/// and for how long the turn has gone on.
+/// What the run is doing now, when no step above says it: waiting in line for a local model, compacting, loading a model,
+/// writing, and for how long the turn has gone on. Only one line on the page ever says that work goes on.
 struct ChatRunLine: View {
     let snapshot: JSON
-    let lastIsAssistant: Bool
-    /// What the newest part of the reply is ("Thinking", "Running a command"), when there is one.
-    var activity: String?
+    /// The last turn on the page.
+    let end: Turn?
+    /// In a Code session the line also counts what the turn has written and how full the model's window is.
+    var code = false
 
-    private var text: String? {
-        if snapshot["queued"] != .null {
-            let ahead = snapshot["queued"].int
-            return ahead > 0 ? "Waiting in line for the model, \(ChatText.plural(ahead, "request")) ahead" : "Waiting for the model"
-        }
-        if snapshot["compacting"].bool { return "Compacting the conversation" }
-        switch snapshot["phase"].string {
-        case "loading": return "Loading the model"
-        case "reading": return "Reading the conversation"
-        case "waking": return "Waking the codespace"
-        case "retrying": return "Connection interrupted. Retry \(max(1, snapshot["retryAttempt"].int)) of 10"
-        case "quiet": return "Still working"
-        case "thinking": return "Thinking"
-        default: return activity
-        }
-    }
-
-    private var since: Date? {
+    static func since(_ snapshot: JSON) -> Date? {
         let started = snapshot["runStartedAt"].double
         return started > 0 ? Date(timeIntervalSince1970: started / 1000) : nil
     }
 
+    private var waiting: Bool { snapshot["queued"] != .null }
+    private var last: TurnBlock? { end?.role == .assistant ? end?.blocks.last : nil }
+    /// A picture on its way, a document being written and a run of steps say themselves that work goes on.
+    private var saidAbove: Bool {
+        switch last {
+        case .work: true
+        case .media(_, let step): !step.finished
+        default: false
+        }
+    }
+    /// What only this line can say. The plain "Thinking" of a run whose thoughts show above isn't.
+    private var own: Bool {
+        if waiting || snapshot["compacting"].bool { return true }
+        let phase = snapshot["phase"].string
+        return !phase.isEmpty && !(saidAbove && phase == "thinking")
+    }
+    /// Whether this line says that work goes on, so the steps above don't have to.
+    var speaks: Bool { own }
+
+    private func text(_ seconds: Double) -> String {
+        if waiting {
+            let ahead = snapshot["queued"].int
+            return ahead > 0 ? "Waiting in line for the model, \(ChatText.plural(ahead, "request")) ahead" : "Waiting for the model"
+        }
+        if snapshot["compacting"].bool { return "Compacting the conversation" }
+        let phase = snapshot["phase"].string
+        if phase == "retrying" { return "Connection interrupted. Retry \(max(1, snapshot["retryAttempt"].int)) of 10" }
+        if let said = RunPhase.text(phase, seconds: seconds) { return said }
+        if case .text? = last { return "Writing" }
+        return "Working"
+    }
+
+    /// "↓ 3.2k tokens · context 41k / 200k", from what the server has counted.
+    private var counts: String? {
+        guard code, !snapshot["compacting"].bool, let end else { return nil }
+        let ids = Set(end.messageIDs)
+        let written = end.role == .assistant ? snapshot["messages"].array.filter { ids.contains($0["id"].string) }.reduce(0) { $0 + $1["usage"]["output"].double } : 0
+        let context = snapshot["context"]
+        let parts = [written > 0 ? "↓ \(RunPhase.tokens(written)) tokens" : nil, context["limit"].int > 0 ? "context \(RunPhase.tokens(context["used"].double)) / \(RunPhase.tokens(context["limit"].double))" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        if text != nil || !lastIsAssistant {
-            HStack(spacing: 8) {
-                if snapshot["queued"] != .null { WaitingClock() } else { Working() }
-                Text(text ?? "Working").font(.footnote).foregroundStyle(Theme.inkMuted)
-                if let since {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(ChatText.elapsed(context.date.timeIntervalSince(since) * 1000)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.inkMuted)
+        if own || !saidAbove {
+            let since = Self.since(snapshot)
+            TimelineView(.periodic(from: since ?? .now, by: 1)) { context in
+                let seconds = since.map { context.date.timeIntervalSince($0) } ?? 0
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        if waiting { WaitingClock() } else { Working() }
+                        Text(text(seconds)).font(.footnote)
+                        if since != nil { Text(ChatText.elapsed(seconds * 1000)).font(.footnote.monospacedDigit()) }
                     }
-                }
+                    if let counts { Text(counts).font(.caption.monospacedDigit()) }
+                }.foregroundStyle(Theme.inkMuted)
             }.accessibilityElement(children: .combine)
-        } else { EmptyView() }
+        } else if let counts { Text(counts).font(.caption.monospacedDigit()).foregroundStyle(Theme.inkMuted) }
     }
 }
 

@@ -26,6 +26,8 @@ struct TurnView: View {
     private var mayEdit: Bool { !shared || (coop["role"].string != "viewer" && coop["ended"].bool == false) }
     /// The versions of each message on screen; the page works them out once for every turn.
     var siblings: [String: [String]] = [:]
+    /// The page's own running line stands below: the steps then don't say it a second time.
+    var lineBelow = false
     private var busy: Bool { running }
 
     var body: some View {
@@ -39,17 +41,17 @@ struct TurnView: View {
     // MARK: notes between turns
 
     @ViewBuilder private var note: some View {
-        if let line = turn.mutedLine {
-            Text(line).font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+        if let notice = turn.notice, notice["kind"].string == "reminder" {
+            ReminderLine(notice: notice)
         } else if turn.notice?["kind"].string == "moved" {
-            let to = turn.notice?["to"]["root"].string ?? ""
+            let name = { (root: String) in (root as NSString).lastPathComponent.isEmpty ? root : (root as NSString).lastPathComponent }
             let withFiles = (turn.notice?["files"].int ?? 0) > 0 ? ", with its files" : ""
-            Label("Moved to \((to as NSString).lastPathComponent.isEmpty ? to : (to as NSString).lastPathComponent)\(withFiles)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
+            Label("Moved from \(name(turn.notice?["from"]["root"].string ?? "")) to \(name(turn.notice?["to"]["root"].string ?? ""))\(withFiles)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
         } else if turn.notice?["kind"].string == "resumed" {
             // The app closed while the session worked and carried on by itself when it came back.
             Label("Atelier reopened and carried on", systemImage: "arrow.counterclockwise").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
-        } else if let first = turn.blocks.first, case .notice(_, let notice) = first {
-            NoticeLine(notice: notice)
+        } else if let first = turn.blocks.first, case .work(_, let steps) = first, case .notice(_, let notice, _)? = steps.first {
+            NoticeLine(store: store, notice: notice)
         } else {
             ChatCompactionLine(turn: turn)
         }
@@ -62,6 +64,10 @@ struct TurnView: View {
             if shared, !turn.author.isEmpty { ChatAuthorLabel(name: coopName(turn.author), asked: turn.answerWith.isEmpty ? nil : ChatModels.name(String(turn.answerWith.split(separator: ":", maxSplits: 1).last ?? ""), in: store.models)) }
             if turn.notice?["kind"].string == "loop" {
                 Label("Loop, run \(turn.notice?["run"].int ?? 0)", systemImage: "repeat").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 4).background(Theme.fill, in: Capsule())
+            }
+            if turn.notice?["kind"].string == "scheduled" {
+                Label("Scheduled", systemImage: "calendar.badge.clock").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 4).background(Theme.fill, in: Capsule())
+                    .accessibilityLabel("Sent by itself: \(turn.notice?["title"].string ?? ""), run \(turn.notice?["run"].int ?? 0)")
             }
             ForEach(Array(turn.quotes.enumerated()), id: \.offset) { _, quote in ChatQuoteBlock(text: quote) }
             ForEach(Array(turn.areas.enumerated()), id: \.offset) { _, area in
@@ -146,8 +152,8 @@ struct TurnView: View {
     @ViewBuilder private func blockView(_ block: TurnBlock, last: Bool) -> some View {
         switch block {
         case .text(let id, let text): MarkdownView(text: text, findID: id)
-        case .thinking(_, let text): ThinkingView(text: text, active: last)
-        case .tools(_, let steps): ToolGroupView(steps: steps, live: last, output: snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string }, onViewEdit: onViewEdit)
+        case .work(_, let steps):
+            WorkRunView(store: store, steps: steps, live: last, telling: !lineBelow, since: ChatRunLine.since(snapshot), output: snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string }, onViewEdit: onViewEdit)
         case .file(_, let part): AttachmentView(part: part, store: store, onReference: reference)
         case .failure(_, let error):
             ChatMessageError(error: error, retry: error["retryable"] == .bool(false) || !mayEdit ? nil : { retry(turn.messageIDs.first ?? turn.id) })
@@ -159,7 +165,6 @@ struct TurnView: View {
         case .shown(_, let step): ShownCardView(step: step, running: running) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)
         case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !busy ? { areaItem = $0 } : nil)
-        case .notice(_, let notice): NoticeLine(notice: notice)
         case .new: ChatNewLine().id(ChatNewLine.place)
         }
     }

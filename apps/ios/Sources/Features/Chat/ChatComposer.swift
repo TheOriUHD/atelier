@@ -45,7 +45,7 @@ extension ChatHub {
         if let session, !session.isTemporary {
             list.append(ChatSlashCommand(name: "btw", detail: "Ask a side question that doesn't join this conversation", hint: "[question]"))
             list.append(ChatSlashCommand(name: "compact", detail: "Summarize the conversation so far to free up context", hint: "[focus]"))
-            if session.mode == "code" { list.append(ChatSlashCommand(name: "loop", detail: "Send a prompt now and again every interval while the session is idle", hint: "[interval] <prompt>")) }
+            if session.mode == "code" || session.workspaceID != nil { list.append(ChatSlashCommand(name: "loop", detail: "Send a prompt now and again every interval while the session is idle", hint: "[interval] <prompt>")) }
         }
         return list
     }
@@ -84,15 +84,17 @@ extension ChatHub {
             if store.selected == nil {
                 withAnimation(.smooth(duration: 0.4)) { hub.starting = ChatStarting(text: text, parts: store.attachments.map(ChatStarting.part(for:))) }
                 try await start(store: store, hub: hub)
+            } else if store.attachments.allSatisfy({ $0["type"].string != "context" }) {
+                hub.outgoing = ChatStarting(text: text, parts: store.attachments.map(ChatStarting.part(for:)))
             }
             try await store.send()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             return true
         } catch is CancellationError {
-            withAnimation(.smooth) { hub.starting = nil }
+            withAnimation(.smooth) { hub.starting = nil; hub.outgoing = nil }
             return false
         } catch {
-            withAnimation(.smooth) { hub.starting = nil }
+            withAnimation(.smooth) { hub.starting = nil; hub.outgoing = nil }
             store.error = ChatError.text(error)
             return false
         }
@@ -163,6 +165,10 @@ struct ChatComposer: View {
     @State private var dictation = Dictation()
     /// What was in the box when dictation began: the words heard are added after it.
     @State private var voiceBase = ""
+    /// The microphone is being held: where it is, since when, and whether that has started a recording.
+    @State private var micFrame = CGRect.zero
+    @State private var heldAt: Date?
+    @State private var held = false
     @State private var addSheet = false
     /// The effort panel is open: it covers the box, bottom edges together, until the person taps elsewhere.
     @State private var effortOpen = false
@@ -261,6 +267,8 @@ struct ChatComposer: View {
             if dictation.active { voiceControls.transition(.opacity) } else { controls.transition(.opacity) }
         }
         .animation(.snappy(duration: 0.2), value: dictation.active)
+        .coordinateSpace(.named("composer"))
+        .simultaneousGesture(holdMicrophone)
         .raisedBox()
         // A temporary chat's box has a dashed edge, like the icon that switches it on.
         .overlay {
@@ -281,10 +289,11 @@ struct ChatComposer: View {
         }
         .photosPicker(isPresented: $photoPicker, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { _, items in loadPhotos(items) }
-        .onChange(of: phase) { _, value in if value != .active { cancelDictation() } }
+        .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
         .onChange(of: dictation.heard) { _, words in if dictation.active { store.draft = Self.join(voiceBase, words) } }
         .onAppear {
-            dictation.onFailure = { message in store.draft = voiceBase; store.error = message }
+            // The server ended it by itself: the words so far stay in the box.
+            dictation.onEnded = { words, message in store.draft = Self.join(voiceBase, words); store.error = message }
             #if DEBUG
             switch Launch.route("conversation") {
             case "add", "add-large", "add-plugins": addSheet = true
@@ -302,7 +311,7 @@ struct ChatComposer: View {
             }
             #endif
         }
-        .onDisappear { dictation.cancel() }
+        .onDisappear { keepDictation() }
         .dropDestination(for: URL.self) { urls, _ in
             for url in urls { Task { await upload(url) } }
             return !urls.isEmpty
@@ -321,7 +330,7 @@ struct ChatComposer: View {
                 }
             }.scrollBounceBehavior(.basedOnSize).mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
             Spacer(minLength: 0)
-            if hub.dictationOn { micButton }
+            if hub.dictationOn { micButton.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("composer")) } action: { micFrame = $0 } }
             sendButton
         }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
@@ -414,9 +423,11 @@ struct ChatComposer: View {
         sending = true
         // The on-screen keyboard goes down with the message (and the box with it); a hardware keyboard keeps its place.
         if keyboardHeight > 0 { focused = false }
+        // The page goes to its end with the message, not after the server has answered.
+        onSent()
         Task {
             defer { sending = false }
-            if await ChatSend.submit(store: store, hub: hub, hooks: hooks) { onSent() }
+            _ = await ChatSend.submit(store: store, hub: hub, hooks: hooks)
         }
     }
 
@@ -440,9 +451,37 @@ struct ChatComposer: View {
     // MARK: dictation
 
     private var micButton: some View {
-        Button { startDictation() } label: {
-            Image(systemName: "mic").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
-        }.buttonStyle(.plain).disabled(dictation.phase == .starting).accessibilityLabel("Dictate")
+        Image(systemName: "mic").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
+            .contentShape(Circle())
+            .onTapGesture { startDictation() }
+            .accessibilityElement().accessibilityLabel("Dictate").accessibilityAddTraits(.isButton)
+            .accessibilityHint(holdToRecord ? "Hold to record until you let go" : "")
+            .accessibilityAction { startDictation() }
+    }
+
+    private var holdToRecord: Bool { hub.prefs["dictation"]["holdToRecord"] != .bool(false) }
+    private static let holdTime = 0.35
+
+    /// Holding the microphone records until it is let go. The gesture sits on the whole box: the button itself makes way
+    /// for the waveform as soon as recording starts.
+    private var holdMicrophone: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("composer"))
+            .onChanged { value in
+                guard holdToRecord, hub.dictationOn, heldAt == nil, !dictation.active, micFrame.contains(value.startLocation) else { return }
+                let began = Date()
+                heldAt = began
+                Task {
+                    try? await Task.sleep(for: .seconds(Self.holdTime))
+                    guard heldAt == began, !dictation.active else { return }
+                    held = true
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    startDictation()
+                }
+            }
+            .onEnded { _ in
+                heldAt = nil
+                if held { held = false; finishDictation(send: false) }
+            }
     }
 
     /// While someone speaks the controls give way to the sound: cancel, the waveform, stop (keep the words to edit), send.
@@ -469,7 +508,7 @@ struct ChatComposer: View {
         focused = false
         voiceBase = store.draft
         Task {
-            do { try await dictation.start(rpc: store.rpc, hub: hub) } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
+            do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
         }
     }
 
@@ -479,7 +518,16 @@ struct ChatComposer: View {
         store.draft = voiceBase
     }
 
+    /// The app went away while someone was speaking: what was heard so far stays in the box.
+    private func keepDictation() {
+        guard dictation.active else { return }
+        let words = dictation.heard
+        dictation.cancel()
+        store.draft = Self.join(voiceBase, words)
+    }
+
     private func finishDictation(send: Bool) {
+        guard dictation.active else { return }
         Task {
             do {
                 let words = try await dictation.finish()

@@ -305,6 +305,7 @@ import UniformTypeIdentifiers
         }
         guard let selected else { return }
         let parts = attachments + (draft.isEmpty ? [] : [.text(draft)])
+        let sent = (text: draft, files: attachments)
         do {
             var params: [String: JSON] = ["sessionId": .string(selected), "parts": .array(parts)]
             if transcript.status != "running" {
@@ -313,11 +314,18 @@ import UniformTypeIdentifiers
                 params["clientMutationId"] = .string(mutation)
             }
             saveDraft()
+            // The box empties at once: what the person writes from here on is their next message.
+            draft = ""; attachments = []
             _ = try await rpc.call(transcript.status == "running" ? "chat.queue" : "chat.send", params)
-            pendingSend = nil; draft = ""; attachments = []; saveDraft()
+            pendingSend = nil; saveDraft()
             // The person answered: what came before is no longer new.
             newFrom = nil
         } catch {
+            // It didn't go: it comes back into the box, before what was written meanwhile.
+            if self.selected == selected {
+                draft = draft.isEmpty || sent.text.isEmpty ? sent.text + draft : sent.text + "\n" + draft
+                attachments = sent.files + attachments
+            }
             if Self.isGone(error) { conversationEnded(); saveDraft(); return }
             // The server was installing an update and refused the message before taking it: nothing reached it, so
             // there is nothing to reconcile; the draft stays and the message says to try again in a few seconds.

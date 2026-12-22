@@ -13,8 +13,8 @@ import SwiftUI
     private(set) var heard = ""
     /// How loud it has been: the waveform.
     let track = VoiceTrack()
-    /// Set when the server ends the dictation by itself (too long, no speech service): the box shows it and resets.
-    @ObservationIgnored var onFailure: (@MainActor (String) -> Void)?
+    /// The dictation ended by itself (too long, no speech service, the microphone went away): its words so far, and why.
+    @ObservationIgnored var onEnded: (@MainActor (_ heard: String, _ reason: String) -> Void)?
 
     var active: Bool { phase != .idle }
 
@@ -23,16 +23,30 @@ import SwiftUI
     @ObservationIgnored private var rpc: Connection?
     @ObservationIgnored private var hub: ChatHub?
     @ObservationIgnored private var id = ""
+    /// Which start this is: one that was cancelled while it waited for the server stops where it is.
+    @ObservationIgnored private var run = 0
+    /// Let go (or stopped) before the microphone was ready: finishes as soon as it is.
+    @ObservationIgnored private var starts: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var interruption: NSObjectProtocol?
 
     /// Asks for the microphone, tells the server, and starts sending what the microphone hears.
-    func start(rpc: Connection, hub: ChatHub) async throws {
+    func start(rpc: Connection, hub: ChatHub, language: String = "auto") async throws {
         guard phase == .idle else { return }
         phase = .starting
+        run += 1
+        let run = run
+        defer { let waiting = starts; starts = []; waiting.forEach { $0.resume() } }
         heard = ""
         track.reset()
         do {
             guard await AVAudioApplication.requestRecordPermission() else { throw MobileError.message("Allow microphone access in iOS Settings to dictate.") }
-            let started = try await rpc.call("dictation.start", ["language": .string("auto")])
+            guard run == self.run, active else { throw CancellationError() }
+            let started = try await rpc.call("dictation.start", ["language": .string(language)])
+            guard run == self.run, active else {
+                let id = started["id"]
+                Task { _ = try? await rpc.call("dictation.cancel", ["id": id]) }
+                throw CancellationError()
+            }
             id = started["id"].string
             self.rpc = rpc
             self.hub = hub
@@ -43,16 +57,27 @@ import SwiftUI
             let capture = try DictationCapture { [weak self] levels in Task { @MainActor in self?.push(levels) } }
             self.capture = capture
             let id = self.id
-            sender = Task { [chunks = capture.chunks] in
+            sender = Task { [weak self, chunks = capture.chunks] in
                 var sequence = 0
-                for await chunk in chunks {
-                    _ = try await rpc.call("dictation.audio", ["id": .string(id), "seq": .number(Double(sequence)), "pcm": .string(chunk.base64EncodedString())])
-                    sequence += 1
+                do {
+                    for await chunk in chunks {
+                        _ = try await rpc.call("dictation.audio", ["id": .string(id), "seq": .number(Double(sequence)), "pcm": .string(chunk.base64EncodedString())])
+                        sequence += 1
+                    }
+                } catch {
+                    // While it listens nobody waits for this task: say so, and keep the words.
+                    if !(error is CancellationError) { await self?.lost(id, "Dictation stopped: the connection to Atelier was interrupted.") }
+                    throw error
                 }
             }
             try capture.start()
+            interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+                guard (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue else { return }
+                MainActor.assumeIsolated { self?.lost(id, "Dictation stopped: something else is using the microphone.") }
+            }
             phase = .listening
         } catch {
+            guard run == self.run, active else { throw CancellationError() }
             if !id.isEmpty, let rpc = self.rpc { let id = id; Task { _ = try? await rpc.call("dictation.cancel", ["id": .string(id)]) } }
             teardown()
             throw error
@@ -61,6 +86,7 @@ import SwiftUI
 
     /// Stops listening and returns the final words.
     func finish() async throws -> String {
+        if phase == .starting { await withCheckedContinuation { starts.append($0) } }
         guard phase == .listening, let rpc else { return heard }
         phase = .finishing
         capture?.stop()
@@ -84,7 +110,17 @@ import SwiftUI
         teardown()
     }
 
+    /// It ended by itself: the words so far go to the box, with the reason.
+    private func lost(_ id: String, _ reason: String) {
+        guard phase == .listening, id == self.id else { return }
+        let words = heard
+        cancel()
+        onEnded?(words, reason)
+    }
+
     private func teardown() {
+        if let interruption { NotificationCenter.default.removeObserver(interruption) }
+        interruption = nil
         capture?.stop()
         capture = nil
         sender?.cancel()
@@ -100,8 +136,9 @@ import SwiftUI
     private func receive(_ update: JSON) {
         guard update["id"].string == id, !id.isEmpty else { return }
         if let error = update["error"].stringOrNil, !error.isEmpty {
+            let words = update["text"].stringOrNil ?? heard
             cancel()
-            onFailure?(error)
+            onEnded?(words, error)
         } else if phase == .listening || phase == .finishing {
             heard = update["text"].string
         }
@@ -126,7 +163,7 @@ import SwiftUI
     #endif
 }
 
-/// The microphone as 16 kHz mono 16-bit sound in half-second pieces, with the loudness of each moment.
+/// The microphone as 16 kHz mono 16-bit sound in tenths of a second, with the loudness of each moment.
 private final class DictationCapture: @unchecked Sendable {
     let chunks: AsyncStream<Data>
     private let continuation: AsyncStream<Data>.Continuation
@@ -190,10 +227,10 @@ private final class DictationCapture: @unchecked Sendable {
         defer { lock.unlock() }
         guard !stopped else { return }
         pending.append(bytes)
-        // Half a second at a time; the server takes at most two seconds per call.
-        while pending.count >= 16_000 {
-            continuation.yield(Data(pending.prefix(16_000)))
-            pending = Data(pending.dropFirst(16_000))
+        // A tenth of a second at a time, as the computer does: the words follow the voice closely.
+        while pending.count >= 3200 {
+            continuation.yield(Data(pending.prefix(3200)))
+            pending = Data(pending.dropFirst(3200))
         }
     }
 

@@ -325,8 +325,8 @@ import SwiftUI
         let turns = Turn.build(messages)
         XCTAssertEqual(turns.count, 3)
         XCTAssertEqual(turns[0].quotes, ["quoted"])
-        guard case .media = turns[1].blocks[0], case .artifact = turns[1].blocks[1], case .tools = turns[1].blocks[2], case .text = turns[1].blocks[3] else { return XCTFail("block kinds: \(turns[1].blocks.map(\.id))") }
-        guard case .refusal = turns[1].blocks[4], case .notice = turns[1].blocks[5] else { return XCTFail("a refusal and the agent's word end the turn") }
+        guard case .media = turns[1].blocks[0], case .artifact = turns[1].blocks[1], case .work = turns[1].blocks[2], case .text = turns[1].blocks[3] else { return XCTFail("block kinds: \(turns[1].blocks.map(\.id))") }
+        guard case .refusal = turns[1].blocks[4], case .work = turns[1].blocks[5] else { return XCTFail("a refusal and the agent's word end the turn") }
         XCTAssertEqual(turns[2].plainText, "/compact")
         XCTAssertEqual(turns[2].notice?["kind"].string, "command")
     }
@@ -344,14 +344,13 @@ import SwiftUI
         XCTAssertNil(inside(nil)); XCTAssertNil(above(nil))
     }
 
-    func testAHooksNoteIsShownMutedAndACompactionSummaryDivides() {
+    func testAHooksNoteStaysHiddenAndACompactionSummaryDivides() {
         let turns = Turn.build([
             json(#"{"id":"c","role":"user","kind":"context","parts":[{"type":"context","text":"Hook feedback"}]}"#),
             json(#"{"id":"s","role":"user","kind":"compaction_summary","parts":[{"type":"context","text":"","notice":{"kind":"compaction","saved":1200}},{"type":"text","text":"Summary"}]}"#),
         ])
-        XCTAssertEqual(turns.map(\.role), [.note, .note])
-        XCTAssertEqual(turns[0].mutedLine, "Hook feedback")
-        XCTAssertEqual(turns[1].notice?["saved"].int, 1200)
+        XCTAssertEqual(turns.map(\.role), [.note])
+        XCTAssertEqual(turns[0].notice?["saved"].int, 1200)
     }
 
     func testThoughtsThatSayNothingAreLeftOut() {
@@ -425,7 +424,7 @@ import SwiftUI
         XCTAssertEqual(title(#"{"toolName":"Bash","input":{"description":"Run the tests"},"agent":"Check"}"#), "Allow sub-agent \"Check\" to run this command?")
         XCTAssertEqual(title(#"{"toolName":"Edit","input":{"file_path":"/repo/a.swift"}}"#), "Allow Atelier to edit a.swift?")
         XCTAssertEqual(title(#"{"toolName":"GenerateImage","input":{"count":3}}"#), "Allow Atelier to make 3 images?")
-        XCTAssertEqual(title(#"{"toolName":"mcp__github__create_issue","input":{}}"#), "Allow Atelier to use Create Issue?")
+        XCTAssertEqual(title(#"{"toolName":"mcp__github__create_issue","input":{}}"#), "Allow Atelier to use GitHub (create issue)?")
     }
 
     // MARK: projects, files, artifacts

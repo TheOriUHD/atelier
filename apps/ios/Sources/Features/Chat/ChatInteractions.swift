@@ -126,7 +126,11 @@ struct ChatPermissionCard: View {
         default:
             let name = payload["toolName"].string
             let lent = name.range(of: #"^coop_[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*?__(.+)$"#, options: .regularExpression).map { String(name[$0]).components(separatedBy: "__").last ?? name }
-            return "Allow \(who) to use \(lent ?? ToolInfo(.object(["name": .string(name)])).verb)?"
+            if lent == nil, let server = ToolWords.connector(ofTool: name) {
+                let tool = name.components(separatedBy: "__").dropFirst(2).joined(separator: " ").replacingOccurrences(of: "_", with: " ")
+                return "Allow \(who) to use \(ToolWords.connector(server)) (\(tool))?"
+            }
+            return "Allow \(who) to use \(lent ?? name)?"
         }
     }
 
