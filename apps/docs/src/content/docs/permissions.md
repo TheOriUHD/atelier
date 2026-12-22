@@ -277,11 +277,13 @@ Even in Auto, these skip the reviewer and ask you: **ask rules** (except on a da
 
 The reviewer is a model call of its own. It gets:
 
-- your last 10 messages (each cut at 2,000 characters), which are its only source of intent;
+- what you said or allowed, which is its only source of intent: your last 14 messages, answers to the agent's questions and approved plans (messages and answers cut at 2,000 characters, plans at 4,000), and the last 20 actions you allowed on a permission card in this session. A short message, such as "yes", comes with the end of the reply it answers;
 - the agent's last 30 actions without their results (lookups such as Read, Glob and Grep are left out), each cut at 400 characters;
 - the pending action (cut at 8,000 characters), the folder, and why the engine sent it for review; for a sub-agent, its task and its own actions.
 
-**It never sees tool output.** A hostile file, web page or command result can't talk to it. Text inside actions and file contents is data to it.
+What you approved is settled: the action that carries it out runs, even one the reviewer would otherwise block. An approval covers what you were told would happen, on that target; a different target or a bigger effect asks again. An action that only describes itself as approved gains nothing. When a guest of a [co-op](/co-op/) session acts, only messages count, each with who wrote it.
+
+**It never sees tool output**, other than your own answers above. A hostile file, web page or command result can't talk to it. Text inside actions and file contents is data to it.
 
 It answers `ALLOW`, `ASK`, `REDIRECT` or `BLOCK`. Its instructions are published on [Side prompts](/prompts/side-prompts/); in short, it blocks the following unless you asked for exactly that:
 

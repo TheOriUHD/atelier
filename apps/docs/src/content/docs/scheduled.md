@@ -36,6 +36,7 @@ Once, every day, on some weekdays, on a day of the month, or at an interval. Tim
 - **Atelier in front:** a message inside the app.
 - **Desktop app in the background:** a system notification.
 - **A browser with Atelier closed:** turn on **Settings › General › Notify this device when Atelier is closed**, on each device. The server must be reached over HTTPS. On an iPhone or iPad, add Atelier to the Home Screen first and open it from there.
+- **The iPhone and iPad app:** it rings for your **reminders** by itself, also when closed: tap **Remind me on this device too** on a reminder's card once. It learns of new or changed reminders when it is opened. Results of tasks and watches can't reach a closed app yet.
 
 A pushed notification travels through the browser maker's push service (Google, Mozilla or Apple), encrypted so that only your browser can read it.
 

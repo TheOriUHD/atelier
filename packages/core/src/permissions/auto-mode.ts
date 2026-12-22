@@ -1,8 +1,10 @@
 /**
  * Auto mode (docs/ARCHITECTURE.md §8): a reviewing model decides the calls that would otherwise ask the person. It reads
- * the person's messages and the agent's earlier calls, never tool results, so a hostile file or page can't talk to it.
+ * everything the person said or allowed (messages, answers to questions, an approved plan, actions they let through) and
+ * the agent's earlier calls, never what a tool brought back, so a hostile file or page can't talk to it.
  */
 import type { Message } from '@atelier/protocol';
+import { approvedMode } from '../tools/exit-plan-mode.ts';
 
 /** Blocks in a row, and in all, after which Auto mode pauses and the person is asked again. */
 export const BLOCKS_IN_A_ROW = 3;
@@ -10,7 +12,9 @@ export const BLOCKS_TOTAL = 20;
 
 /** Calls that only look: left out of the review's history, as they change nothing. */
 const LOOKUPS = new Set(['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'BashOutput', 'WebSearch', 'Time', 'Usage', 'Screenshot', 'ComputerApps']);
-const REQUESTS = 10;
+const REQUESTS = 14;
+/** A message this short may be a yes: the reviewer needs what it answered. */
+const SHORT = 240;
 const ACTIONS = 30;
 
 export interface ReviewSubject {
@@ -24,6 +28,8 @@ export interface ReviewSubject {
   cwd: string | null;
   /** Co-op: who wrote each message (a guest's turn is reviewed for the host, who must know whose words are whose). */
   authors?: (m: Message) => { name: string; host: boolean };
+  /** Actions the person allowed on a card in this session, oldest first (`allowedAction`). */
+  allowed?: readonly string[] | undefined;
 }
 
 /** Co-op: a guest's turn as the review sees it (agent/chat-service.ts guestReview, prompts/auto-mode-coop.md). */
@@ -50,20 +56,53 @@ function withoutPlea(name: string, input: unknown): unknown {
   return rest;
 }
 
+/** An action the person let through, as the review's list of them shows it. */
+export const allowedAction = (call: { name: string; input: unknown }): string => `- ${call.name} ${clip(JSON.stringify(withoutPlea(call.name, call.input)), 400)}`;
+
+/**
+ * What the person said, in order: their messages (a short one with the end of the reply it answers, or "yes" would say
+ * nothing), what they chose when the agent asked, and the plan they approved. The questions and the plan are the agent's
+ * words, but the person read them and agreed. In co-op it isn't known who answered, so only messages count there.
+ */
+function personsWords(conversation: readonly Message[], from: ((m: Message) => string) | null): string[] {
+  const calls = new Map<string, { name: string; input: unknown }>();
+  let reply = '';
+  return conversation.flatMap((m) => {
+    if (m.role === 'assistant') {
+      for (const p of m.parts) if (p.type === 'tool_call') calls.set(p.id, p);
+      reply = said(m) || reply;
+      return [];
+    }
+    if (m.role === 'user') {
+      const text = said(m);
+      if (m.kind !== 'normal' || !text) return [];
+      const answered = text.length <= SHORT && reply ? `<answering>${escapeTags(reply.length > 700 ? `…${reply.slice(-700)}` : reply)}</answering>\n` : '';
+      reply = '';
+      return [`${answered}<message${from?.(m) ?? ''}>${escapeTags(clip(text, 2000))}</message>`];
+    }
+    if (from) return [];
+    return m.parts.flatMap((p) => {
+      if (p.type !== 'tool_result' || p.isError) return [];
+      const call = calls.get(p.callId);
+      const text = p.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
+      if (call?.name === 'AskUser') {
+        const answers = /^The person answered:\n([\s\S]*)\nContinue with these answers in mind\.$/.exec(text)?.[1];
+        return answers ? [`<answer_to_question>${escapeTags(clip(answers, 2000))}</answer_to_question>`] : [];
+      }
+      const plan = call?.name === 'ExitPlanMode' && approvedMode(text) ? (call.input as { plan?: unknown } | null)?.plan : undefined;
+      return typeof plan === 'string' ? [`<approved_plan>${escapeTags(clip(plan, 4000))}</approved_plan>`] : [];
+    });
+  });
+}
+
 /** The review request: the person's words, what the agent did, and the call to judge. */
-export function reviewInput({ conversation, agent, call, reason, cwd, authors }: ReviewSubject): string {
+export function reviewInput({ conversation, agent, call, reason, cwd, authors, allowed }: ReviewSubject): string {
   // In co-op each message says who wrote it, the host or a guest: only the host's words widen what is allowed.
   const from = (m: Message) => {
     const who = authors?.(m);
     return who ? ` from="${escapeTags(who.name).replace(/"/g, '&quot;')}" role="${who.host ? 'host' : 'guest'}"` : '';
   };
-  const requests = conversation
-    .filter((m) => m.role === 'user' && m.kind === 'normal')
-    .flatMap((m) => {
-      const text = said(m);
-      return text ? [{ text, from: from(m) }] : [];
-    })
-    .slice(-REQUESTS);
+  const requests = personsWords(conversation, authors ? from : null).slice(-REQUESTS);
   const task = agent?.find((m) => m.role === 'user');
   const actions = (agent ?? conversation)
     .flatMap((m) => (m.role === 'assistant' ? m.parts : []))
@@ -71,7 +110,8 @@ export function reviewInput({ conversation, agent, call, reason, cwd, authors }:
     .slice(-ACTIONS);
   return [
     `<project>${escapeTags(cwd ?? 'none')}</project>`,
-    `<person_messages>\n${requests.map((r) => `<message${r.from}>${escapeTags(clip(r.text, 2000))}</message>`).join('\n')}\n</person_messages>`,
+    `<person_messages>\n${requests.join('\n')}\n</person_messages>`,
+    ...(allowed?.length ? [`<allowed_by_person>\n${escapeTags(allowed.join('\n'))}\n</allowed_by_person>`] : []),
     ...(task ? [`<subagent_task>${escapeTags(clip(said(task), 2000))}</subagent_task>`] : []),
     `<earlier_actions>\n${escapeTags(actions.join('\n') || '(none)')}\n</earlier_actions>`,
     `<pending_action tool="${escapeTags(call.name)}">\n${escapeTags(clip(JSON.stringify(withoutPlea(call.name, call.input), null, 1), 8000))}\n</pending_action>`,

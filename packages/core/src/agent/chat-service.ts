@@ -64,7 +64,7 @@ import { appError, audioId, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith,
 import type { Admission } from '../usage/limits.ts';
 import { createHash } from 'node:crypto';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
-import { BLOCKS_IN_A_ROW, BLOCKS_TOTAL, parseVerdict, redirectKey, reviewInput, reviewLeniency, type GuestReview } from '../permissions/auto-mode.ts';
+import { allowedAction, BLOCKS_IN_A_ROW, BLOCKS_TOTAL, parseVerdict, redirectKey, reviewInput, reviewLeniency, type GuestReview } from '../permissions/auto-mode.ts';
 import { decide, outsideRoots, SANDBOX_CODE_TOOLS, SANDBOX_TOOLS, sandboxDecide, suggestRule, takesScreen, type Decision, type PermissionContext } from '../permissions/engine.ts';
 import { InteractionBroker } from './interactions.ts';
 import type { FileRepo } from '../files/file-repo.ts';
@@ -664,6 +664,8 @@ export class ChatService {
   private pendingMoves = new Map<string, { workspaceId: string; files: boolean }>();
   /** What the last move with files brought where, per session: moving back with files takes back only those. */
   private movedFiles = new Map<string, { from: string; to: string; names: string[] }>();
+  /** What the person allowed on a permission card, per top-level session, newest last: Auto mode's reviewer goes by it. */
+  private allowedByPerson = new Map<string, string[]>();
   /** Auto mode's blocks per top-level session: in a row and in all (permissions/auto-mode.ts). */
   private autoBlocks = new Map<string, { row: number; total: number }>();
   /**
@@ -2286,6 +2288,7 @@ export class ChatService {
     if (answer.behavior === 'deny') {
       return { allow: false, message: answer.message ? `The person declined and said: ${answer.message}` : 'The person declined this action. Do not retry it unchanged; ask them or take another approach.' };
     }
+    if (!guest && !hostId) this.allowedByPerson.set(asker, [...(this.allowedByPerson.get(asker) ?? []), allowedAction(final)].slice(-20));
     // Approving resumes Auto mode after it paused.
     this.autoBlocks.delete(asker);
     if (takes) this.screenTaken.add(session.id);
@@ -2405,7 +2408,7 @@ export class ChatService {
       reply = await collectText(model, {
         // A guest's turn: the reviewer judges for the host, and knows whose words are whose.
         system: [{ text: guest ? `${system}\n${render(template('auto-mode-coop', overrides), { host: escapeTags(guest.host), guest: escapeTags(guest.guest) })}` : system }],
-        user: reviewInput({ conversation, agent, call, reason: decision.reason, cwd, ...(guest ? { authors: guest.authors } : {}) }),
+        user: reviewInput({ conversation, agent, call, reason: decision.reason, cwd, ...(guest ? { authors: guest.authors } : { allowed: this.allowedByPerson.get(asker) }) }),
         maxOutputTokens: 400,
         signal: AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]),
         queue: { priority: 'urgent', timeoutMs: 90_000 },

@@ -303,14 +303,17 @@ function Card({ title, warning, action, keys, children }: { title: string; warni
   );
 }
 
-/** "Allow Atelier to run <what it is for>?", or "Allow sub-agent “Write notes” to run this command?" when a sub-agent asks. */
+/** "Allow Atelier to <what the command is for>?", or "Allow sub-agent “Write notes” to run this command?" when a sub-agent asks. */
 function permissionTitle(request: PermissionRequest, root: string | null): string {
   const input = asRecord(request.input);
   const who = request.agent ? `sub-agent “${request.agent}”` : APP.name;
   switch (request.toolName) {
     case 'Bash': {
       const what = str(input.description).trim();
-      return `Allow ${who} to run ${what && !request.agent ? what : 'this command'}?`;
+      if (!what || request.agent) return `Allow ${who} to run this command?`;
+      // Written as "Switch the Deck to Gaming Mode": it reads on from "to". Anything else is what is run.
+      const action = /^[A-Z][a-z]+ /.test(what) ? what[0]!.toLowerCase() + what.slice(1) : `run ${what}`;
+      return `Allow ${who} to ${action.replace(/[.?!]+$/, '')}?`;
     }
     case 'Edit':
     case 'Write': {
