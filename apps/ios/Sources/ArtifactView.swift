@@ -175,10 +175,13 @@ extension SandboxImages {
 
     func flush() { for key in Array(waiting.keys) { send(key) } }
 
-    private func send(_ key: String) {
-        guard let next = waiting.removeValue(forKey: key) else { return }
+    /// Before a message goes out: the assistant answers knowing the latest pick.
+    func settle() async { for key in Array(waiting.keys) { await send(key)?.value } }
+
+    @discardableResult private func send(_ key: String) -> Task<Void, Never>? {
+        guard let next = waiting.removeValue(forKey: key) else { return nil }
         next.timer.cancel()
-        Task { _ = try? await next.store.rpc.call("artifacts.setState", ["id": .string(next.id), "version": .number(Double(next.version)), "state": .string(next.state), "initial": .bool(next.initial)]) }
+        return Task { _ = try? await next.store.rpc.call("artifacts.setState", ["id": .string(next.id), "version": .number(Double(next.version)), "state": .string(next.state), "initial": .bool(next.initial)]) }
     }
 }
 

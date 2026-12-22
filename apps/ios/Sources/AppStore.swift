@@ -296,6 +296,7 @@ import UniformTypeIdentifiers
         guard connected, !uncertainDelivery else { throw MobileError.message("Reconnect and check the conversation before sending again.") }
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
         busy = true; defer { busy = false }
+        await ArtifactStates.shared.settle()
         if selected == nil {
             var params: [String: JSON] = ["mode": .string("chat")]
             if !selectedModel.isEmpty { params["model"] = .string(selectedModel) }
