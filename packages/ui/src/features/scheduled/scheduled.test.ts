@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ScheduledItem } from '@atelier/protocol';
 import { momentLabel, stateLabel, whenLabel } from './scheduled.ts';
+import { trend } from './scheduled-row.tsx';
 
 const now = new Date(2026, 11, 22, 12, 0).getTime();
 const min = 60_000;
@@ -20,5 +21,15 @@ describe('how scheduled work reads', () => {
   });
   it('never says a done item is still to come', () => {
     expect(stateLabel({ status: 'done', lastResult: 'done', lastAt: now + 400 } as ScheduledItem, now)).toBe('Done just now');
+  });
+});
+
+describe('a watched value over time', () => {
+  const of = (...values: string[]) => trend(values.map((value) => ({ value })));
+  it('draws numbers with their currency, and nothing for words', () => {
+    expect(of('€89', '€79.50', '€99')).toBe('0.0,10.2 30.0,18.0 60.0,2.0');
+    expect(of('1.299,00 €', '1.199 €', '1.399 €')).toBe('0.0,10.0 30.0,18.0 60.0,2.0');
+    expect(of('2 : 1', '2 : 2', '3 : 2')).toBeNull();
+    expect(of('79 €', '80 €')).toBeNull();
   });
 });

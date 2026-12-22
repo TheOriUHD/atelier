@@ -42,6 +42,7 @@ export async function collectUnusedBlobs(db: Db, blobs: BlobStore, now = Date.no
        UNION SELECT avatar_blob FROM users WHERE avatar_blob IS NOT NULL
        UNION SELECT blob FROM generated_images
        UNION SELECT json_tree.value FROM messages, json_tree(messages.parts) WHERE json_tree.key = 'blob'
+       UNION SELECT json_tree.value FROM sessions, json_tree(sessions.pending) WHERE sessions.pending IS NOT NULL AND json_tree.key = 'blob'
        UNION SELECT sha256 FROM blobs WHERE created_at > ?`,
     )
     .all(now - GRACE_MS) as { sha: string }[];

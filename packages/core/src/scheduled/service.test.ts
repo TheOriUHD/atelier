@@ -88,6 +88,23 @@ describe('scheduled work', () => {
     expect(ran).toHaveLength(1);
   });
 
+  it('looks at once for a watch, keeps what it saw for its card, and ends when there is nothing left to watch', async () => {
+    const { id } = await service.create('ada', { kind: 'watch', title: 'Match', prompt: 'The score', when: { type: 'interval', minutes: 5 } }, 'UTC', null);
+    let value = '0 : 0';
+    let finished = false;
+    answer = async () => {
+      await service.report(chat, { value, finished });
+      return { outcome: 'quiet', text: '' };
+    };
+    await go('2026-12-22T12:00:00Z');
+    await go('2026-12-22T12:05:00Z');
+    [value, finished] = ['1 : 0', true];
+    await go('2026-12-22T12:10:00Z');
+    expect(ran.map((r) => r.live?.value)).toEqual([undefined, '0 : 0', '0 : 0']);
+    expect(await service.list('ada')).toMatchObject([{ id, status: 'done', nextAt: null, live: { value: '1 : 0', history: [{ value: '0 : 0' }, { value: '1 : 0' }] } }]);
+    await expect(service.report(chat, { value: '2 : 0' })).rejects.toThrow('Only a scheduled run');
+  });
+
   it('says nothing for a watch that found nothing, and pauses what keeps failing', async () => {
     await service.create('ada', { kind: 'watch', title: 'Price', prompt: 'Below 80?', when: { type: 'interval', minutes: 60 } }, 'UTC', null);
     answer = async () => ({ outcome: 'quiet', text: '' });

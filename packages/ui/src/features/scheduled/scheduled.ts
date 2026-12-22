@@ -5,15 +5,22 @@ import type { ScheduledItem, When } from '@atelier/protocol';
 import { rpc } from '../../lib/rpc.ts';
 
 export const SCHEDULED_KEY = ['scheduled'] as const;
+export const PRACTICE_KEY = ['practice'] as const;
 
 /** Undefined while loading, and for good on a server that has no scheduled work yet. */
 export function useScheduled(): ScheduledItem[] | undefined {
   return useQuery({ queryKey: SCHEDULED_KEY, queryFn: () => rpc().call('scheduled.list', {}), retry: false, staleTime: Infinity }).data;
 }
 
+/** Quiz questions that come back days later; what is due changes with the clock. */
+export function usePractice() {
+  return useQuery({ queryKey: PRACTICE_KEY, queryFn: () => rpc().call('practice.list', {}), retry: false, refetchInterval: 15 * 60_000 }).data;
+}
+
 /** Mounted once: keeps the list current, and tells the backend where this device is (what "at 7" goes by). */
 export function useScheduledSync(): void {
   const qc = useQueryClient();
+  useEffect(() => rpc().on('practice.changed', () => void qc.invalidateQueries({ queryKey: PRACTICE_KEY })), [qc]);
   useEffect(() => rpc().on('scheduled.changed', () => void qc.invalidateQueries({ queryKey: SCHEDULED_KEY })), [qc]);
   useEffect(() => {
     let told = '';

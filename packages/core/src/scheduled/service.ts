@@ -5,7 +5,7 @@
  * time stored) before it starts, so a crash can't send it twice.
  */
 import { and, asc, eq, isNotNull, lte } from 'drizzle-orm';
-import { SCHEDULED_MAX_PER_USER, SCHEDULED_MIN_INTERVAL_MINUTES, type DeviceNotice, type ScheduledDraft, type ScheduledItem, type When } from '@atelier/protocol';
+import { SCHEDULED_MAX_PER_USER, SCHEDULED_MIN_INTERVAL_MINUTES, WATCH_MIN_INTERVAL_MINUTES, type DeviceNotice, type ScheduledDraft, type ScheduledItem, type When } from '@atelier/protocol';
 import type { Db } from '../store/db.ts';
 import { scheduledItems } from '../store/schema.ts';
 import { newId } from '../util/ids.ts';
@@ -17,6 +17,7 @@ const LOOK_MS = 30_000;
 const MAX_RUNNING = 3;
 const MAX_FAILURES = 5;
 const BODY_MAX = 240;
+const HISTORY_MAX = 60;
 
 type Row = typeof scheduledItems.$inferSelect;
 
@@ -73,6 +74,9 @@ export class ScheduledService {
     const active = (await this.list(userId)).filter((i) => i.status === 'active').length;
     if (active >= SCHEDULED_MAX_PER_USER) throw new ScheduleError(`There are already ${SCHEDULED_MAX_PER_USER} scheduled items, the most one person may have. Remove one first.`);
     const now = this.now();
+    const due = this.first(draft.kind, draft.when, timeZone, now);
+    // A watch looks at once, so its card has something to show and later looks something to compare with.
+    const first = draft.kind === 'watch' && draft.when.type === 'interval' ? now : due;
     const row: Row = {
       id: newId(),
       userId,
@@ -86,12 +90,13 @@ export class ScheduledService {
       sessionId: draft.kind === 'reminder' ? sessionId : null,
       model: draft.model ?? null,
       notify: draft.notify ?? true,
-      nextAt: this.first(draft.kind, draft.when, timeZone, now),
+      nextAt: first,
       lastAt: null,
       lastResult: null,
       lastError: null,
       runs: 0,
       failures: 0,
+      live: null,
       createdAt: now,
     };
     await this.deps.db.insert(scheduledItems).values(row);
@@ -130,6 +135,19 @@ export class ScheduledService {
     this.fire(row);
   }
 
+  /** What the watch running in this chat sees now, for its card; `finished`: there is nothing left to watch. */
+  async report(sessionId: string, seen: { value: string; note?: string; finished?: boolean }): Promise<void> {
+    const [id] = [...this.running].find(([, r]) => r.sessionId === sessionId) ?? [];
+    const row = id ? await this.deps.db.select().from(scheduledItems).where(eq(scheduledItems.id, id)).get() : undefined;
+    if (!row) throw new ScheduleError('Only a scheduled run can report a value.');
+    const at = this.now();
+    const before = row.live?.history ?? [];
+    const history = before.at(-1)?.value === seen.value ? before : [...before, { at, value: seen.value }].slice(-HISTORY_MAX);
+    const live = { value: seen.value, ...(seen.note ? { note: seen.note } : {}), at, history };
+    await this.deps.db.update(scheduledItems).set({ live, ...(seen.finished ? { status: 'done' as const, nextAt: null } : {}) }).where(eq(scheduledItems.id, row.id));
+    this.deps.changed(row.userId);
+  }
+
   /** The chat a run works in began to wait for the person (a permission, a question). */
   waiting(sessionId: string): void {
     for (const r of this.running.values())
@@ -160,7 +178,8 @@ export class ScheduledService {
   private first(kind: Row['kind'], when: When, timeZone: string, now: number): number {
     if (!isTimeZone(timeZone)) throw new ScheduleError(`Unknown time zone ${timeZone}.`);
     if (when.type === 'once' && !dateExists(when.date)) throw new ScheduleError(`There is no ${when.date}.`);
-    if (when.type === 'interval' && kind !== 'reminder' && when.minutes < SCHEDULED_MIN_INTERVAL_MINUTES) throw new ScheduleError(`The shortest interval is ${SCHEDULED_MIN_INTERVAL_MINUTES} minutes.`);
+    const least = kind === 'reminder' ? 1 : kind === 'watch' ? WATCH_MIN_INTERVAL_MINUTES : SCHEDULED_MIN_INTERVAL_MINUTES;
+    if (when.type === 'interval' && when.minutes < least) throw new ScheduleError(`The shortest interval is ${least} minutes.`);
     const at = nextRun(when, timeZone, now);
     if (at === null) throw new ScheduleError('That time has already passed.');
     return at;

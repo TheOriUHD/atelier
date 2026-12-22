@@ -26,7 +26,7 @@ function describe({ tier, mode, has }: DescribeContext): string {
     return ['Searches the web; up to 10 results (title, URL, snippet).', '- Short keyword queries; search the plain topic first, never guess names or dates. `topic` is guessed if omitted.'].join('\n');
   }
   return [
-    'Searches the web and returns up to 10 numbered results, each with a title, URL and snippet; for the first few, the most relevant passages of the page itself. It asks many engines, like a metasearch engine: current events come from news feeds (with outlet and date), programming questions from developer communities, code hosts and package registries, research from paper indexes, and opinions from communities, all alongside the general web.',
+    'Searches the web and returns up to 10 numbered results, each with a title, URL and snippet; for the first few, the most relevant passages of the page itself. It asks many engines at once, and for each topic those that know it.',
     "- Use it for anything that may have changed since your training or that you don't know.",
     "- Search the plain topic first and learn from what comes back. Don't guess names, dates or product names to put in the query: if the first results show them, then search for them. A vague first search that finds the headlines is worth more than a precise one built on a guess.",
     '- Keep queries short (two to six keywords) with one search per distinct question; rephrase or narrow rather than repeat a query. Never put keys, tokens or passwords in a query.',

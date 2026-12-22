@@ -96,6 +96,8 @@ import { createPanesTool, TERMINAL_STATES, terminalLink, withTerminal, type Term
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
 import { createShowTool } from '../tools/show.ts';
 import { MapService } from '../shown/places.ts';
+import { pictureOf, type PictureDeps } from '../shown/picture-ref.ts';
+import { findVideo } from '../shown/video.ts';
 import { forecast } from '../shown/weather.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
 import { createAskUserTool } from '../tools/ask-user.ts';
@@ -396,6 +398,7 @@ export interface ChatServiceDeps {
     update(userId: string, id: string, patch: Partial<ScheduledDraft> & { paused?: boolean }, timeZone: string): Promise<ScheduledItem>;
     remove(userId: string, id: string): Promise<void>;
     runsIn(sessionId: string): boolean;
+    report(sessionId: string, seen: { value: string; note?: string; finished?: boolean }): Promise<void>;
   };
   /** Loops' shortest interval, when not the minute everyone gets (ATELIER_LOOP_MIN_INTERVAL_MS, for tests only). */
   loopMinIntervalMs?: number;
@@ -740,6 +743,7 @@ export class ChatService {
         return this.deps.scheduled!.update(userId, id, patch, this.timeZone(userId));
       },
       remove: async (sessionId, id) => this.deps.scheduled!.remove(await this.scheduler(sessionId), id),
+      report: (sessionId, seen) => this.deps.scheduled!.report(sessionId, seen),
       scheduledTurn: (sessionId) => this.deps.scheduled!.runsIn(sessionId),
     });
     this.usage = createUsageTool({
@@ -749,7 +753,12 @@ export class ChatService {
         return ref ? ((await this.deps.usage?.report(sessionId, ref)) ?? null) : null;
       },
     });
-    this.askUser = createAskUserTool((sessionId, request, signal) => this.interactions.ask<QuestionAnswer>(sessionId, 'question', request, signal, { answers: {} }));
+    const pictures: PictureDeps = {
+      known: async (sessionId, id) => mediaById(await this.deps.repo.history(sessionId), id),
+      keep: async (bytes, mime) => (await this.deps.blobs.put(bytes, mime)).sha256,
+      workspace: async (sessionId) => (await this.deps.workspace?.(await this.requireSession(sessionId))) ?? null,
+    };
+    this.askUser = createAskUserTool((sessionId, request, signal) => this.interactions.ask<QuestionAnswer>(sessionId, 'question', request, signal, { answers: {} }), (ref, ctx) => pictureOf(pictures, ref, ctx));
     this.decideTool = createDecideTool({ decide: (input, signal) => this.deps.decisions!.service.decide(input, { admin: false, priority: 'foreground', signal }) });
     this.exitPlanMode = createExitPlanModeTool({
       mode: async (sessionId) => (await this.deps.permissionContext?.(await this.requireSession(sessionId)))?.mode ?? null,
@@ -805,16 +814,16 @@ export class ChatService {
       createShowTool({
         online,
         photos: (query, signal) => search.photos(query, signal),
+        pages: async (query, signal) => (await search.search({ query }, signal)).results,
         vetted: (text) => search.vetted(text),
         keepPhoto: (url, signal) =>
           fetchPicture(url, { fetch: deps.fetch, allowPrivateNetworks: () => this.deps.settings().capabilities.webFetchPrivateNetworks, ...(deps.lookup ? { lookup: deps.lookup } : {}), keepPicture: async (bytes, mime) => (await this.deps.blobs.put(bytes, mime)).sha256 }, signal),
-        known: async (sessionId, id) => mediaById(await this.deps.repo.history(sessionId), id),
+        ...pictures,
         pagePicture: (url, ctx) => this.pagePicture(url, ctx),
         read: (blob) => this.deps.blobs.read(blob),
-        keep: async (bytes, mime) => (await this.deps.blobs.put(bytes, mime)).sha256,
-        workspace: async (sessionId) => (await this.deps.workspace?.(await this.requireSession(sessionId))) ?? null,
         map,
         weather: (at, signal) => forecast(deps.fetch, at, signal),
+        video: (url, signal) => findVideo(deps.fetch, url, signal),
       }, kinds);
     this.show = { all: { online: show(true), offline: show(false) }, code: { online: show(true, CODE_SHOWS), offline: show(false, CODE_SHOWS) } };
   }
@@ -2913,10 +2922,10 @@ export class ChatService {
    * One run of a scheduled task or watch in its chat, as a message marked as such. Settles with the turn; `busy` when the
    * chat is in use. A watch with nothing to say leaves the chat as it was.
    */
-  async runScheduled(sessionId: string, item: Pick<ScheduledItem, 'id' | 'kind' | 'title' | 'prompt' | 'runs'>): Promise<'busy' | { outcome: 'done' | 'quiet' | 'failed'; text: string; error?: string }> {
+  async runScheduled(sessionId: string, item: Pick<ScheduledItem, 'id' | 'kind' | 'title' | 'prompt' | 'runs' | 'live'>): Promise<'busy' | { outcome: 'done' | 'quiet' | 'failed'; text: string; error?: string }> {
     if (this.closing || this.runs.has(sessionId) || this.compacting.has(sessionId) || this.interactions.asking(sessionId)) return 'busy';
     const before = (await this.requireSession(sessionId)).headMessageId;
-    const note = renderNote('notes/scheduled-run', { kind: item.kind, title: escapeTags(item.title), id: item.id, run: String(item.runs), watch: item.kind === 'watch' ? 'yes' : '' }, this.deps.promptOverrides());
+    const note = renderNote('notes/scheduled-run', { kind: item.kind, title: escapeTags(item.title), id: item.id, run: String(item.runs), watch: item.kind === 'watch' ? 'yes' : '', last: item.live ? escapeTags([item.live.value, item.live.note].filter(Boolean).join(', ')) : '' }, this.deps.promptOverrides());
     const id = newId();
     await this.start(sessionId, true, {
       before: async () => {
@@ -4289,7 +4298,7 @@ const connectorOrNone = (name: string) => name.startsWith('mcp__');
 const LOOKS = new Set(['Read', 'Glob', 'Grep']);
 const REACH_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'SaveImage', 'SaveVideo', 'SaveAudio']);
 /** What `Show` offers in Code: what a project's own files give to compare; each kind costs every request its description. */
-const CODE_SHOWS: readonly ShowKind[] = ['pictures', 'sounds'];
+const CODE_SHOWS: readonly ShowKind[] = ['pictures', 'sounds', 'markup'];
 /** Tools compact-tier models don't get: their prompt and tools have to fit COMPACT_BUDGET_CHARS, and small models rarely need them. */
 const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'Schedule', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState', 'Show']);
 /** A chat with the file tools has artifacts as well: its pictures go there, and commands run in the foreground. */

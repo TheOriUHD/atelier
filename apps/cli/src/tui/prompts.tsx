@@ -158,8 +158,8 @@ function QuestionPrompt({ req, ctx, respond }: { req: QuestionRequest; ctx: View
   };
   const choices: Choice<number>[] = [
     ...q.options.map((o, i) => ({ value: i, label: q.multiSelect ? `${picked.has(i) ? '☒' : '☐'} ${o.label}` : o.label, hint: o.description })),
-    { value: -1, label: 'Something else…', hint: 'type your own answer' },
-    ...(q.multiSelect ? [{ value: -2, label: 'Done', hint: picked.size ? q.options.filter((_, i) => picked.has(i)).map((o) => o.label).join(', ') : 'pick at least one' }] : []),
+    { value: -1, label: q.mark ? 'Describe the spot…' : 'Something else…', hint: q.mark ? 'the picture to point at shows in the app' : 'type your own answer' },
+    ...(q.multiSelect && q.options.length ? [{ value: -2, label: 'Done', hint: picked.size ? q.options.filter((_, i) => picked.has(i)).map((o) => o.label).join(', ') : 'pick at least one' }] : []),
   ];
   return (
     <Panel paint={paint} title={`${q.header ? `${q.header} · ` : ''}${q.question}`} tone="info">

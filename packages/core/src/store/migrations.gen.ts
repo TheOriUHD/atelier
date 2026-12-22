@@ -290,5 +290,13 @@ export const migrations: { name: string; statements: string[] }[] = [
       "CREATE INDEX `scheduled_items_due` ON `scheduled_items` (`status`,`next_at`);",
       "CREATE INDEX `scheduled_items_user` ON `scheduled_items` (`user_id`);"
     ]
+  },
+  {
+    "name": "20261222140713_practice",
+    "statements": [
+      "CREATE TABLE `practice_cards` (\n\t`id` text PRIMARY KEY,\n\t`user_id` text NOT NULL,\n\t`topic` text,\n\t`question` text NOT NULL,\n\t`options` text NOT NULL,\n\t`answer` integer NOT NULL,\n\t`why` text,\n\t`streak` integer DEFAULT 0 NOT NULL,\n\t`due_at` integer NOT NULL,\n\t`told_at` integer,\n\tCONSTRAINT `fk_practice_cards_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE\n);",
+      "ALTER TABLE `scheduled_items` ADD `live` text;",
+      "CREATE INDEX `practice_cards_due` ON `practice_cards` (`user_id`,`due_at`);"
+    ]
   }
 ];

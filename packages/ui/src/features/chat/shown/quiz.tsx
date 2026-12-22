@@ -1,15 +1,18 @@
 /** A quiz, one question at a time: each answer is told at once with the reason, and the result can go into the message box. */
 import { useRef, useState } from 'react';
-import { Check, Lightbulb, X } from 'lucide-react';
+import { CalendarClock, Check, Lightbulb, X } from 'lucide-react';
 import type { ShownOf } from '@atelier/protocol';
-import { Button, cn } from '../../../components/ui/index.ts';
+import { Button, cn, toast } from '../../../components/ui/index.ts';
+import { describeError, rpc } from '../../../lib/rpc.ts';
+import { usePractice } from '../../scheduled/scheduled.ts';
 import { Card } from './frame.tsx';
 import { useMessageBox } from './message-box.ts';
 
 /** Answers given while the app is open, so leaving a chat and coming back doesn't start a quiz over. */
 const kept = new Map<string, Record<number, number>>();
 
-export function Quiz({ shown, id }: { shown: ShownOf<'quiz'>; id: string }) {
+/** `onAnswer`: a practice round, which tells the backend each answer and offers nothing else at the end. */
+export function Quiz({ shown, id, onAnswer, onDone }: { shown: ShownOf<'quiz'>; id: string; onAnswer?: (index: number, right: boolean) => void; onDone?: () => void }) {
   const tell = useMessageBox();
   const { questions } = shown;
   const [answers, setAnswers] = useState<Record<number, number>>(() => kept.get(id) ?? {});
@@ -49,14 +52,23 @@ export function Quiz({ shown, id }: { shown: ShownOf<'quiz'>; id: string }) {
             </ul>
           )}
           <div className="mt-3.5 flex flex-wrap gap-2">
+            {onDone ? (
+              <Button size="sm" variant="primary" onClick={onDone}>
+                Done
+              </Button>
+            ) : (
+              missed.length > 0 && <AskAgain topic={shown.title} missed={missed.map((m) => m.q)} />
+            )}
             {tell && (
               <Button size="sm" variant="secondary" onClick={() => tell(result)}>
                 Put result in my message
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => { save({}); go(0); }}>
-              Start over
-            </Button>
+            {!onDone && (
+              <Button size="sm" variant="ghost" onClick={() => { save({}); go(0); }}>
+                Start over
+              </Button>
+            )}
           </div>
         </div>
       </Card>
@@ -86,7 +98,11 @@ export function Quiz({ shown, id }: { shown: ShownOf<'quiz'>; id: string }) {
                 type="button"
                 aria-disabled={answered}
                 aria-pressed={given === i}
-                onClick={() => !answered && save({ ...answers, [at]: i })}
+                onClick={() => {
+                  if (answered) return;
+                  save({ ...answers, [at]: i });
+                  onAnswer?.(at, i === q.answer);
+                }}
                 className={cn(
                   'flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-left text-body inset-ring outline-none focus-ring',
                   correct ? 'bg-success-subtle text-success-text inset-ring-transparent' : wrong ? 'bg-danger-subtle text-danger-text inset-ring-transparent' : answered ? 'text-fg-muted inset-ring-line' : 'bg-bg text-fg inset-ring-line hover:bg-fill-ghost-hover',
@@ -128,5 +144,31 @@ export function Quiz({ shown, id }: { shown: ShownOf<'quiz'>; id: string }) {
         </div>
       </div>
     </Card>
+  );
+}
+
+/** The missed questions come back tomorrow, then after longer and longer gaps (Scheduled › Practice). */
+function AskAgain({ topic, missed }: { topic: string | undefined; missed: ShownOf<'quiz'>['questions'] }) {
+  const offered = usePractice() !== undefined;
+  const [state, setState] = useState<'idle' | 'busy' | 'added'>('idle');
+  if (!offered) return null;
+  const add = async () => {
+    setState('busy');
+    try {
+      await rpc().call('practice.add', { cards: missed.map(({ question, options, answer, why }) => ({ question, options, answer, ...(why ? { why } : {}), ...(topic ? { topic } : {}) })) });
+      setState('added');
+    } catch (e) {
+      setState('idle');
+      toast.error(describeError(e).message);
+    }
+  };
+  return state === 'added' ? (
+    <span role="status" className="flex items-center gap-1.5 px-1 text-footnote text-fg-secondary">
+      <Check className="size-3.5" /> They come back tomorrow
+    </span>
+  ) : (
+    <Button size="sm" variant="secondary" leadingIcon={CalendarClock} disabled={state === 'busy'} onClick={() => void add()}>
+      Ask me these again
+    </Button>
   );
 }

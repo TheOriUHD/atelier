@@ -1536,8 +1536,12 @@ File: packages/core/prompts/notes/scheduled-run.md
 
 ````text
 This message is a scheduled {{kind}} the person set up ("{{title}}", id {{id}}), sent by itself; this is run {{run}}. Nobody is watching, so don't ask questions: decide, and say what you assumed. Your reply also goes out as a notification, so open with the result in one sentence. If earlier runs are above, lead with what is new since then.
+<!-- if:last -->
+At the last look it was: {{last}}. Looks that found nothing new aren't kept above.
+<!-- endif -->
 <!-- if:watch -->
-Reply with exactly NOTHING_NEW when there is nothing worth telling them: they then hear nothing. When what they were waiting for has happened and there is nothing left to watch, delete this item with Schedule and tell them.
+First tell the card what you see: Schedule with `action: "report"`, the current `value` in a few characters ("79 €", "2 : 1", "Out for delivery"), and a short `note` if it helps. Do it on every run, written the same way each time.
+Then reply with exactly NOTHING_NEW when there is nothing worth telling them: they then hear nothing. The first run is news only if what they wait for is already so. When it has happened and there is nothing left to watch, report with `finished: true` and tell them.
 <!-- endif -->
 ````
 
@@ -2274,6 +2278,7 @@ Puts up to four questions with fixed choices to the person and waits for their a
 - Each question is the full question ending with "?", a `header` of at most 12 characters for its chip, and 2 to 4 options, each with a short `label` (1 to 5 words) and a `description` of what choosing it means. Put the option you recommend first and add "(Recommended)" to its label.
 - The person can always type an answer of their own, so don't add an "Other" option.
 - Set `multiSelect` when the choices aren't exclusive.
+- When looks decide (a logo, colours, a layout), give the options an `svg`, `colors` or a `picture`. `mark` lets them point at a spot in a picture.
 ````
 
 ````json
@@ -2300,8 +2305,8 @@ Puts up to four questions with fixed choices to the person and waits for their a
           },
           "options": {
             "type": "array",
-            "minItems": 2,
-            "maxItems": 4,
+            "maxItems": 6,
+            "description": "Two to four; up to six when they are looked at.",
             "items": {
               "type": "object",
               "properties": {
@@ -2315,6 +2320,23 @@ Puts up to four questions with fixed choices to the person and waits for their a
                   "type": "string",
                   "maxLength": 300,
                   "description": "What choosing this means."
+                },
+                "svg": {
+                  "type": "string",
+                  "maxLength": 20000,
+                  "description": "A drawing of it: one <svg> with a viewBox, no scripts or outside files."
+                },
+                "colors": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "A palette as #rrggbb."
+                },
+                "picture": {
+                  "type": "string",
+                  "description": "An img_ id of this conversation, or an image file in the folder."
                 }
               },
               "required": [
@@ -2324,6 +2346,10 @@ Puts up to four questions with fixed choices to the person and waits for their a
               "additionalProperties": false
             }
           },
+          "mark": {
+            "type": "string",
+            "description": "A picture (as `picture`) to point at. The answer gives the spots in percent from its left and top; `options` may be empty."
+          },
           "multiSelect": {
             "type": "boolean",
             "description": "Whether several options can be chosen."
@@ -2332,7 +2358,6 @@ Puts up to four questions with fixed choices to the person and waits for their a
         "required": [
           "question",
           "header",
-          "options",
           "multiSelect"
         ],
         "additionalProperties": false
@@ -2350,8 +2375,8 @@ Puts up to four questions with fixed choices to the person and waits for their a
 
 ````text
 Hands a self-contained task to a sub-agent that works in its own context and returns one report.
-- Use it when substantial independent work genuinely benefits from parallel execution or an isolated review. A sub-agent repeats context and tool setup, so delegation must save more work than it adds. Prefer direct tools for quick tasks; never delegate merely to look busy.
-- Don't use it for a file you can name, a definition Glob or Grep finds in one call, a read of two files, or anything you already delegated.
+- Use it when substantial independent work genuinely benefits from parallel execution or an isolated review. A sub-agent repeats context and tool setup, so delegation must save more work than it adds.
+- Don't use it for what a few direct calls answer, or anything you already delegated.
 - Agents started in one message run in parallel. Parallelize investigation and review, but make changes yourself or through one writing agent whose brief names the files it owns, so two agents never edit the same files.
 - `prompt` must be complete and self-contained, because the agent can't see this conversation: the goal and why, what is known or ruled out, the paths and lines involved, whether to change files or only investigate, and what to report and at what length.
 - Open the brief with the project and the agent's role. The agent gets the project's ATELIER.md and other instruction files as you do; point it to the notes files they link that bear on its task.
@@ -2456,7 +2481,7 @@ Lists the person's other chats and Code sessions, most recent first (at most 30)
 ### Schedule
 
 ````text
-Later, in a chat of its own: `reminder`, `task`, or `watch` (reports only news). Time: `in_minutes`; or `time` (24-hour, theirs) with `date`, `days`, `day_of_month` or nothing for daily; or `every_minutes` (15 or more). Only when the person asks.
+Later, in a chat of its own: `reminder`, `task`, or `watch` (reports only news). Time: `in_minutes`; or `time` (24-hour, theirs) with `date`, `days`, `day_of_month` or nothing for daily; or `every_minutes` (15 or more; a watch 5). Only when the person asks.
 ````
 
 ````json
@@ -2469,7 +2494,8 @@ Later, in a chat of its own: `reminder`, `task`, or `watch` (reports only news).
         "create",
         "list",
         "update",
-        "delete"
+        "delete",
+        "report"
       ]
     },
     "id": {
@@ -2525,6 +2551,16 @@ Later, in a chat of its own: `reminder`, `task`, or `watch` (reports only news).
       "type": "integer"
     },
     "paused": {
+      "type": "boolean"
+    },
+    "value": {
+      "type": "string",
+      "description": "For report, in a watch’s own run."
+    },
+    "note": {
+      "type": "string"
+    },
+    "finished": {
       "type": "boolean"
     }
   },
@@ -2628,7 +2664,7 @@ Presents your plan while plan mode is on and asks the person to approve it; appr
 ### WebSearch
 
 ````text
-Searches the web and returns up to 10 numbered results, each with a title, URL and snippet; for the first few, the most relevant passages of the page itself. It asks many engines, like a metasearch engine: current events come from news feeds (with outlet and date), programming questions from developer communities, code hosts and package registries, research from paper indexes, and opinions from communities, all alongside the general web.
+Searches the web and returns up to 10 numbered results, each with a title, URL and snippet; for the first few, the most relevant passages of the page itself. It asks many engines at once, and for each topic those that know it.
 - Use it for anything that may have changed since your training or that you don't know.
 - Search the plain topic first and learn from what comes back. Don't guess names, dates or product names to put in the query: if the first results show them, then search for them. A vague first search that finds the headlines is worth more than a precise one built on a guess.
 - Keep queries short (two to six keywords) with one search per distinct question; rephrase or narrow rather than repeat a query. Never put keys, tokens or passwords in a query.
@@ -3570,6 +3606,7 @@ Keep the visual focused and readable at conversation width. Make controls do som
 Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.
 - `pictures`: what something looks like (breeds, styles, parts). One item each, with `search` words for photos from the web, or `picture`. Two items with a `picture` each and `compare` lay one over the other with a slider.
 - `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
+- `markup`: arrows, circles or boxes on a `picture` you have seen (the button to press, the part to loosen): each item a `shape` `at` its place, with its `size`, in percent, and a short `name`.
 - `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
 - The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
 ````
@@ -3587,7 +3624,12 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
         "quiz",
         "places",
         "weather",
-        "timer"
+        "timer",
+        "markup",
+        "recipe",
+        "trip",
+        "video",
+        "listen"
       ]
     },
     "title": {
@@ -3608,6 +3650,43 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
             "description": "One short line."
           },
           "picture": {
+            "type": "string"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "markup: [x, y] in percent."
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "arrow",
+              "circle",
+              "box"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "day": {
+            "type": "integer"
+          },
+          "time": {
+            "type": "string",
+            "description": "HH:MM"
+          },
+          "text": {
             "type": "string"
           },
           "search": {
@@ -3677,7 +3756,36 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
     },
     "place": {
       "type": "string",
-      "description": "weather: where. places: the town they are all in."
+      "description": "weather: where. places, trip: the town they are all in."
+    },
+    "picture": {
+      "type": "string",
+      "description": "markup: the picture to draw on."
+    },
+    "servings": {
+      "type": "integer"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "date": {
+      "type": "string",
+      "description": "trip: its first day, YYYY-MM-DD."
     },
     "compare": {
       "type": "boolean"

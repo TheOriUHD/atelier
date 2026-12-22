@@ -1,11 +1,12 @@
 /**
  * What the `Show` tool puts into a conversation as a card of its own: pictures from the web, products, sounds to
- * compare, a quiz, places on a map, the weather, a timer. The backend looks everything up and stores it with the
+ * compare, a quiz, places on a map, the weather, a timer, a picture with arrows and circles on it, a recipe to cook along,
+ * a trip, videos at the right minute, something to listen to. The backend looks everything up and stores it with the
  * result, so a card is the same when the conversation is opened again; the model gets a line of text about it.
  */
 import { z } from 'zod';
 
-export const SHOW_KINDS = ['pictures', 'products', 'sounds', 'quiz', 'places', 'weather', 'timer'] as const;
+export const SHOW_KINDS = ['pictures', 'products', 'sounds', 'quiz', 'places', 'weather', 'timer', 'markup', 'recipe', 'trip', 'video', 'listen'] as const;
 export type ShowKind = (typeof SHOW_KINDS)[number];
 
 /** A picture kept in the blob store, and the page it comes from. */
@@ -81,6 +82,43 @@ export const Shown = z.discriminatedUnion('kind', [
     kind: z.literal('timer'),
     title,
     steps: z.array(z.object({ name: z.string(), seconds: z.number().int().positive(), note: z.string().optional() })),
+  }),
+  z.object({
+    kind: z.literal('markup'),
+    title,
+    photo: ShownPhoto,
+    /** Positions and sizes are percentages of the picture; `x`, `y` is the middle of a circle or box, the tip of an arrow. */
+    marks: z.array(z.object({ shape: z.enum(['arrow', 'circle', 'box']), x: z.number(), y: z.number(), w: z.number(), h: z.number(), label: z.string() })),
+  }),
+  z.object({
+    kind: z.literal('recipe'),
+    title,
+    photo: ShownPhoto.optional(),
+    /** What the amounts are for; the card counts them up and down from here. */
+    servings: z.number().int().positive(),
+    ingredients: z.array(z.object({ name: z.string(), amount: z.number().positive().optional(), unit: z.string().optional() })),
+    steps: z.array(z.object({ text: z.string(), seconds: z.number().int().positive().optional() })),
+  }),
+  z.object({
+    kind: z.literal('trip'),
+    title,
+    days: z.array(
+      z.object({
+        date: z.string().optional(),
+        weather: z.object({ sky: Sky, min: z.number(), max: z.number(), rain: z.number() }).optional(),
+        stops: z.array(z.object({ name: z.string(), time: z.string().optional(), address: z.string().optional(), note: z.string().optional(), url: z.string().optional(), lat: z.number(), lon: z.number() })),
+      }),
+    ),
+  }),
+  z.object({
+    kind: z.literal('video'),
+    title,
+    items: z.array(z.object({ name: z.string(), url: z.string(), channel: z.string().optional(), note: z.string().optional(), photo: ShownPhoto.optional(), start: z.number().int().nonnegative(), chapter: z.string().optional() })),
+  }),
+  z.object({
+    kind: z.literal('listen'),
+    title,
+    chapters: z.array(z.object({ name: z.string(), text: z.string() })),
   }),
 ]);
 export type Shown = z.infer<typeof Shown>;

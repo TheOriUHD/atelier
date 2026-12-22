@@ -159,12 +159,19 @@ export const PermissionAnswer = z.object({
 });
 export type PermissionAnswer = z.infer<typeof PermissionAnswer>;
 
+const QuestionPicture = z.object({ blob: z.string(), mime: z.string() });
+/** What an option looks like, so it is picked by looking: a picture, a drawing, or colours side by side. */
+export const OptionLook = z.object({ picture: QuestionPicture.optional(), svg: z.string().max(20_000).optional(), colors: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(8).optional() });
+export type OptionLook = z.infer<typeof OptionLook>;
+
 /** AskUser (ARCHITECTURE §8): multiple-choice questions; the person can also type their own answer. */
 export const Question = z.object({
   question: z.string().min(1).max(500),
   /** A short chip label ("Database"). */
   header: z.string().max(24),
-  options: z.array(z.object({ label: z.string().min(1).max(80), description: z.string().max(300) })).min(2).max(4),
+  options: z.array(z.object({ label: z.string().min(1).max(80), description: z.string().max(300), look: OptionLook.optional() })).max(6),
+  /** A picture the person points at instead: the answer says where. Then there may be no options. */
+  mark: QuestionPicture.optional(),
   multiSelect: z.boolean(),
 });
 export type Question = z.infer<typeof Question>;

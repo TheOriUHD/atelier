@@ -1,17 +1,17 @@
 /**
  * `Show`: puts a card into the conversation that says it better than text: photos from the web, products with prices,
- * sounds to compare, a quiz, places on a map, the weather, a timer. The model names what to show; the pictures, the
+ * sounds to compare, a quiz, places on a map, the weather, a timer, marks on a picture, a recipe, a trip, videos, something
+ * to listen to. The model names what to show; the pictures, the
  * map positions and the forecast are looked up here, so none of it is the model's guess, and are stored with the
  * result (protocol/src/shown.ts). The model gets a short text about what the person sees.
  */
-import { posix, win32 } from 'node:path';
-import { imageId, SHOW_KINDS, unescapeTags, type Shown, type ShownPhoto, type ShowKind } from '@atelier/protocol';
+import { CalendarDate, ClockTime, imageId, SHOW_KINDS, unescapeTags, type Shown, type ShownPhoto, type ShowKind } from '@atelier/protocol';
 import { audioFacts, checkAudio } from '../images/audio.ts';
-import { sniffMime } from '../providers/images.ts';
-import { showsNamed, type PhotoHit } from '../shown/photos.ts';
+import { aboutOne, showsNamed, type PhotoHit } from '../shown/photos.ts';
 import type { MapService } from '../shown/places.ts';
+import { folderFile, Misuse, pictureOf, type PictureDeps } from '../shown/picture-ref.ts';
+import { chapterFor, videoId, type Video } from '../shown/video.ts';
 import type { forecast } from '../shown/weather.ts';
-import type { Workspace } from '../workspaces/workspace.ts';
 import { textOutput, type DescribeContext, type Tool, type ToolContext, type ToolOutput } from './types.ts';
 
 interface Item {
@@ -31,6 +31,14 @@ interface Item {
   hint?: string;
   address?: string;
   seconds?: number;
+  at?: number[];
+  size?: number[];
+  shape?: string;
+  amount?: number;
+  unit?: string;
+  day?: number;
+  time?: string;
+  text?: string;
 }
 
 export interface ShowInput {
@@ -40,9 +48,13 @@ export interface ShowInput {
   place?: string;
   compare?: boolean;
   blind?: boolean;
+  picture?: string;
+  servings?: number;
+  steps?: { text: string; seconds?: number }[];
+  date?: string;
 }
 
-export interface ShowDeps {
+export interface ShowDeps extends PictureDeps {
   /** Whether the web may be used at all (the administrator's web search switch): without it only sounds, quizzes, timers and pictures at hand. */
   online: boolean;
   /** Photos of what a query names, best first. */
@@ -51,20 +63,20 @@ export interface ShowDeps {
   keepPhoto(url: string, signal: AbortSignal): Promise<{ blob: string; mime: string } | null>;
   /** A query as it may leave this computer; throws when it holds a credential. */
   vetted(text: string): Promise<string>;
-  /** A picture or sound of this conversation by the id the model knows it by. */
-  known(sessionId: string, id: string): Promise<{ blob: string; mime: string } | null>;
+  /** Pages of the web about something, best first. */
+  pages(query: string, signal: AbortSignal): Promise<{ url: string; title: string }[]>;
   /** The lead picture of a page: one this conversation has read (no title then), or read now if the session may. */
   pagePicture(url: string, ctx: ToolContext): Promise<{ blob: string; mime: string; title: string | null } | null>;
   read(blob: string): Promise<Uint8Array>;
-  keep(bytes: Uint8Array, mime: string): Promise<string>;
-  workspace(sessionId: string): Promise<Pick<Workspace, 'root' | 'pathSep' | 'runner'> | null>;
   map: Pick<MapService, 'find'>;
   weather(at: { lat: number; lon: number }, signal: AbortSignal): ReturnType<typeof forecast>;
+  /** A video on YouTube, with its chapters; null when there is none at that address. */
+  video(url: string, signal: AbortSignal): Promise<Video | null>;
 }
 
 /** Kinds that need the web. */
-const WEB_KINDS = new Set<ShowKind>(['products', 'places', 'weather']);
-const MAX_ITEMS: Record<ShowKind, number> = { pictures: 12, products: 6, sounds: 8, quiz: 20, places: 12, weather: 1, timer: 60 };
+const WEB_KINDS = new Set<ShowKind>(['products', 'places', 'weather', 'trip', 'video']);
+const MAX_ITEMS: Record<ShowKind, number> = { pictures: 12, products: 6, sounds: 8, quiz: 20, places: 12, weather: 1, timer: 60, markup: 8, recipe: 40, trip: 24, video: 4, listen: 12 };
 const PHOTOS_PER_ROW = 3;
 
 const describe =
@@ -78,6 +90,11 @@ const describe =
       places: '- `places`: spots on a map: `address` with the street and town, and why it is worth it in `note`. For a walk or route, in order.',
       weather: '- `weather`: the forecast for `place`. No search is needed for it.',
       timer: '- `timer`: steps that run one after another with a sound at each change (a workout, tea, intervals): `seconds` for each and what to do in `note`.',
+      markup: '- `markup`: arrows, circles or boxes on a `picture` you have seen (the button to press, the part to loosen): each item a `shape` `at` its place, with its `size`, in percent, and a short `name`.',
+      recipe: '- `recipe`: cooking along, one large step at a time: `servings`, the ingredients as `items` with `amount` and `unit`, and `steps`, with `seconds` on those that wait.',
+      trip: '- `trip`: a plan over days: each stop with its `day` (1 first), `time`, `address` and `note`, in order, and the first day’s `date` if known. The card adds the map and the weather, and the person can reorder it.',
+      video: '- `video`: YouTube videos you found, each by its `url`, opened where it matters: say in `note` what to look for, and give `seconds` only when you read them on the page.',
+      listen: '- `listen`: for "read it to me" or something to hear on the way: two to eight chapters, each with a `name` and its `text`, written to be heard: no lists, links or symbols.',
     };
     const list = kinds.map((k) => all[k]);
     return [
@@ -101,28 +118,17 @@ const webUrl = (value: string | undefined): string | undefined => {
 };
 const siteOf = (url: string): string => URL.parse(url)?.hostname.replace(/^www\./, '') ?? '';
 
-/** A mistake in the call, in words the model can act on. */
-class Misuse extends Error {}
+/** A number within bounds, or undefined for anything else. */
+const percent = (n: unknown): number | undefined => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : undefined);
+const dayAfter = (date: string, days: number): string => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** `offered`: the kinds this session gets; Code only takes those that compare things. */
 export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SHOW_KINDS): Tool<ShowInput> {
   const kinds = offered.filter((k) => deps.online || !WEB_KINDS.has(k));
   const has = (...some: ShowKind[]) => some.some((k) => kinds.includes(k));
 
-  /** A picture the model named: one of the conversation's, or a file in the folder. */
-  async function picture(ref: string, ctx: ToolContext): Promise<ShownPhoto> {
-    const name = ref.trim().replace(/^atelier-image:/, '');
-    if (/^img_/.test(name)) {
-      const found = await deps.known(ctx.sessionId, name);
-      if (!found) throw new Misuse(`There's no picture ${name} in this conversation.`);
-      return found;
-    }
-    if (/^https?:/i.test(name)) throw new Misuse('`picture` takes an img_ id or a file path, not a web address. Use `search`.');
-    const bytes = await file(name, ctx);
-    const mime = sniffMime(bytes);
-    if (!mime) throw new Misuse(`${name} isn't a picture (PNG, JPEG, WebP or GIF).`);
-    return { blob: await deps.keep(bytes, mime), mime };
-  }
+  const picture = (ref: string, ctx: ToolContext): Promise<ShownPhoto> => pictureOf(deps, ref, ctx);
+  const file = (path: string, ctx: ToolContext) => folderFile(deps, path, ctx);
 
   async function sound(ref: string, ctx: ToolContext) {
     const name = ref.trim();
@@ -137,21 +143,6 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
     }
     const { seconds } = audioFacts(bytes);
     return { blob: found?.blob ?? (await deps.keep(bytes, mime)), mime, ...(seconds !== undefined ? { seconds } : {}) };
-  }
-
-  /** A file of the session's folder, and only of it: no other file goes into a card without anyone being asked. */
-  async function file(path: string, ctx: ToolContext): Promise<Uint8Array> {
-    const ws = await deps.workspace(ctx.sessionId);
-    if (!ws) throw new Misuse(`This conversation has no folder, so there is no file ${path}.`);
-    const at = ws.pathSep === '\\' ? win32 : posix;
-    const full = at.resolve(ws.root, unescapeTags(path));
-    const inside = at.relative(ws.root, full);
-    if (!inside || inside.startsWith('..') || at.isAbsolute(inside)) throw new Misuse(`${path} is outside the folder: copy it there first.`);
-    const read = await ws.runner.call('fs.read', { path: full, encoding: 'base64' }, { signal: ctx.signal }).catch((e: unknown) => {
-      throw new Misuse(`Couldn't read ${path}: ${e instanceof Error ? e.message : String(e)}`);
-    });
-    if (read.truncated) throw new Misuse(`${path} is too large to show.`);
-    return new Uint8Array(Buffer.from(read.content, 'base64'));
   }
 
   /** Up to `count` photos of `query`, each from another page. */
@@ -182,7 +173,31 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
       const [found] = (await photosOf(query, 1, ctx, (h) => showsNamed(name, h.title)).catch(orNone)) ?? [];
       if (found) return found;
     }
+    // Image search refuses often; the maker's or a shop's own page nearly always opens with the right picture.
+    const pages = (await deps.pages(name, ctx.signal).catch(orNone)) ?? [];
+    for (const { url: at } of pages.filter((p) => p.url !== url && aboutOne(name, p.title)).slice(0, 4)) {
+      const lead = await deps.pagePicture(at, ctx).catch(orNone);
+      if (lead && (lead.title === null || aboutOne(name, lead.title))) return { blob: lead.blob, mime: lead.mime, url: at, site: siteOf(at) };
+    }
     return undefined;
+  }
+
+  /** Where each item is, one after the other, as OpenStreetMap asks; null for one it doesn't know. */
+  async function spots(items: Item[], near: string | undefined, ctx: ToolContext) {
+    const missing: string[] = [];
+    const placed: { item: Item; at: { name: string; address: string; lat: number; lon: number } }[] = [];
+    for (const [i, item] of items.entries()) {
+      const name = text(item.name, 300);
+      if (!name) throw new Misuse(`Item ${i + 1} has no \`name\`.`);
+      const address = text(item.address, 200);
+      const around = (q: string) => (near && !q.toLowerCase().includes(near.toLowerCase()) ? `${q}, ${near}` : q);
+      const queries = await Promise.all([...new Set(address ? [around(`${name}, ${address}`), around(address), address] : [around(name), name])].map((q) => deps.vetted(q)));
+      const spot = await deps.map.find(queries, ctx.signal);
+      if (spot) placed.push({ item, at: { name, address: address ?? spot.label.split(',').slice(1, 4).join(',').trim(), lat: spot.lat, lon: spot.lon } });
+      else missing.push(name);
+    }
+    if (!placed.length) throw new Misuse(`OpenStreetMap doesn't know ${missing.join(', ')}. Give the street and town in \`address\`, or answer without a map.`);
+    return { placed, missing: missing.length ? `\nNot found, so not on the map: ${missing.join(', ')}.` : '' };
   }
 
   async function make(input: ShowInput, ctx: ToolContext): Promise<{ shown: Shown; said: string }> {
@@ -260,21 +275,88 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
       }
       case 'places': {
         need(1, 'the places');
-        const near = text(input.place, 100);
-        const found: (Shown & { kind: 'places' })['items'] = [];
+        const { placed, missing } = await spots(items, text(input.place, 100), ctx);
+        const lines = placed.map(({ at }, i) => `${i + 1}. ${at.name} (${at.lat.toFixed(4)}, ${at.lon.toFixed(4)})`);
+        return { shown: { kind: 'places', ...head, items: placed.map(({ item, at }) => ({ ...at, ...some({ note: text(item.note, 300), url: webUrl(item.url) }) })) }, said: `The person sees a map with:\n${lines.join('\n')}${missing}` };
+      }
+      case 'trip': {
+        need(1, 'the stops');
+        const start = input.date === undefined ? undefined : CalendarDate.safeParse(input.date).data;
+        if (input.date !== undefined && !start) throw new Misuse('`date` is the first day, as YYYY-MM-DD.');
+        const { placed, missing } = await spots(items, text(input.place, 100), ctx);
+        const count = Math.max(...placed.map(({ item }) => item.day ?? 1));
+        if (!Number.isInteger(count) || count < 1 || count > 21) throw new Misuse('`day` counts from 1, up to 21.');
+        const days = Array.from({ length: count }, (_, i) => ({
+          ...(start ? { date: dayAfter(start, i) } : {}),
+          stops: placed.filter(({ item }) => (item.day ?? 1) === i + 1).map(({ item, at }) => ({ ...at, ...some({ time: ClockTime.safeParse(item.time).data, note: text(item.note, 300), url: webUrl(item.url) }) })),
+        }));
+        // The forecast where each day begins; a trip further off than it reaches has none.
+        const forecasts = new Map<string, ReturnType<ShowDeps['weather']>>();
+        const withWeather = await Promise.all(days.map(async (day) => {
+          const [first] = day.stops;
+          if (!day.date || !first) return day;
+          const key = `${first.lat.toFixed(1)},${first.lon.toFixed(1)}`;
+          if (!forecasts.has(key)) forecasts.set(key, deps.weather(first, ctx.signal));
+          const that = await forecasts.get(key)!.then((w) => w.days.find((d) => d.date === day.date), () => undefined);
+          return that ? { ...day, weather: { sky: that.sky, min: that.min, max: that.max, rain: that.rain } } : day;
+        }));
+        const lines = withWeather.map((d, i) => `- Day ${i + 1}${d.date ? ` (${d.date})` : ''}: ${d.stops.map((x) => x.name).join(', ') || 'nothing'}${'weather' in d && d.weather ? `; ${d.weather.sky}, ${Math.round(d.weather.min)} to ${Math.round(d.weather.max)}°C` : ''}`);
+        return { shown: { kind: 'trip', ...head, days: withWeather }, said: `The person sees the trip with a map:\n${lines.join('\n')}${missing}\nThey can reorder the stops and add it to their calendar.` };
+      }
+      case 'markup': {
+        need(1, 'the marks');
+        if (!input.picture) throw new Misuse('markup needs `picture`: an img_ id of this conversation, or a file in the folder.');
+        const marks = items.map((item, i) => {
+          const [x, y] = [percent(item.at?.[0]), percent(item.at?.[1])];
+          if (x === undefined || y === undefined) throw new Misuse(`Mark ${i + 1} needs \`at\`: [x, y] in percent of the picture.`);
+          const shape = item.shape === 'arrow' || item.shape === 'box' ? item.shape : 'circle';
+          return { shape, x, y, w: percent(item.size?.[0]) || 12, h: percent(item.size?.[1]) || percent(item.size?.[0]) || 12, label: text(item.name, 80) ?? '' } as const;
+        });
+        return { shown: { kind: 'markup', ...head, photo: await picture(input.picture, ctx), marks }, said: `The person sees the picture with ${marks.length} mark${marks.length === 1 ? '' : 's'} on it, numbered in order.` };
+      }
+      case 'recipe': {
+        need(1, 'the ingredients');
+        const steps = (input.steps ?? []).flatMap((s) => {
+          const what = text(s.text, 600);
+          const seconds = Math.round(s.seconds ?? 0);
+          return what ? [{ text: what, ...(seconds > 0 && seconds <= 86_400 ? { seconds } : {}) }] : [];
+        });
+        if (!steps.length || steps.length > 40) throw new Misuse('recipe needs `steps`, from 1 to 40, each with its `text`.');
+        const servings = Math.round(input.servings ?? 0);
+        if (servings < 1 || servings > 100) throw new Misuse('recipe needs `servings`: how many the amounts are for.');
+        const ingredients = items.map((item, i) => ({ name: nameOf(item, i), ...some({ amount: typeof item.amount === 'number' && item.amount > 0 ? item.amount : undefined, unit: text(item.unit, 20) }) }));
+        const photo = input.picture ? await picture(input.picture, ctx) : undefined;
+        return { shown: { kind: 'recipe', ...head, ...(photo ? { photo } : {}), servings, ingredients, steps }, said: `The person sees the recipe for ${servings}, with ${ingredients.length} ingredients, and can cook along step by step. Don't repeat it in your reply.` };
+      }
+      case 'video': {
+        need(1, 'the videos');
         const missing: string[] = [];
-        for (const [i, item] of items.entries()) {
+        const said: string[] = [];
+        const made = (await Promise.all(items.map(async (item, i) => {
           const name = nameOf(item, i);
-          const address = text(item.address, 200);
-          const around = (q: string) => (near && !q.toLowerCase().includes(near.toLowerCase()) ? `${q}, ${near}` : q);
-          const queries = await Promise.all([...new Set(address ? [around(`${name}, ${address}`), around(address), address] : [around(name), name])].map((q) => deps.vetted(q)));
-          const spot = await deps.map.find(queries, ctx.signal);
-          if (spot) found.push({ name, address: address ?? spot.label.split(',').slice(1, 4).join(',').trim(), ...some({ note: text(item.note, 300), url: webUrl(item.url) }), lat: spot.lat, lon: spot.lon });
-          else missing.push(name);
-        }
-        if (!found.length) throw new Misuse(`OpenStreetMap doesn't know ${missing.join(', ')}. Give the street and town in \`address\`, or answer without a map.`);
-        const lines = found.map((p, i) => `${i + 1}. ${p.name} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})`);
-        return { shown: { kind: 'places', ...head, items: found }, said: `The person sees a map with:\n${lines.join('\n')}${missing.length ? `\nNot found, so not on the map: ${missing.join(', ')}.` : ''}` };
+          if (!item.url || !videoId(item.url)) throw new Misuse(`Video ${i + 1} needs \`url\`: the address of a YouTube video.`);
+          const video = await deps.video(item.url, ctx.signal);
+          if (!video) return void missing.push(name);
+          const note = text(item.note, 300);
+          const given = Math.round(item.seconds ?? URL.parse(item.url)?.searchParams.get('t')?.match(/^\d+/)?.map(Number)[0] ?? 0);
+          const chapter = given > 0 ? video.chapters.findLast((c) => c.at <= given) : chapterFor(video.chapters, `${name} ${note ?? ''}`);
+          const start = given > 0 ? given : (chapter?.at ?? 0);
+          const photo = video.image ? await deps.keepPhoto(video.image, ctx.signal).catch(() => null) : null;
+          said.push(`- “${video.title}”${video.channel ? ` by ${video.channel}` : ''}, from ${Math.floor(start / 60)}:${String(start % 60).padStart(2, '0')}${chapter ? ` (“${chapter.name}”)` : ''}${video.chapters.length && !chapter ? `. Its chapters: ${video.chapters.slice(0, 30).map((c) => `${c.at}s ${c.name}`).join('; ')}` : ''}`);
+          return { name: video.title.slice(0, 200), url: video.url, start, ...some({ channel: video.channel, note, chapter: chapter?.name }), ...(photo ? { photo: { blob: photo.blob, mime: photo.mime } } : {}) };
+        }))).filter((v) => v !== undefined);
+        if (!made.length) throw new Misuse('YouTube has no such video. Search for one, and use an address you found.');
+        return { shown: { kind: 'video', ...head, items: made }, said: `The person sees:\n${said.join('\n')}${missing.length ? `\nNot on YouTube, so not shown: ${missing.join(', ')}.` : ''}\nYou have not watched them: go by titles and chapters.` };
+      }
+      case 'listen': {
+        need(1, 'the chapters');
+        const chapters = items.map((item, i) => {
+          const spoken = text(item.text, 6000);
+          if (!spoken) throw new Misuse(`Chapter ${i + 1} has no \`text\` to read.`);
+          return { name: nameOf(item, i).slice(0, 120), text: spoken };
+        });
+        const minutes = Math.max(1, Math.round(chapters.reduce((n, c) => n + c.text.length, 0) / 900));
+        return { shown: { kind: 'listen', ...head, chapters }, said: `The person can listen to ${chapters.length} chapter${chapters.length === 1 ? '' : 's'}, about ${minutes} minute${minutes === 1 ? '' : 's'}, read by their own device's voice, and read along.` };
       }
       case 'weather': {
         const place = text(input.place ?? items[0]?.name, 100);
@@ -319,17 +401,24 @@ export function createShowTool(deps: ShowDeps, offered: readonly ShowKind[] = SH
               name: { ...str, description: has('quiz') ? 'What it is; for quiz, the question.' : 'What it is.' },
               note: { ...str, description: 'One short line.' },
               picture: str,
+              ...(has('markup') ? { at: { type: 'array', items: { type: 'number' }, description: 'markup: [x, y] in percent.' }, size: { type: 'array', items: { type: 'number' } }, shape: { type: 'string', enum: ['arrow', 'circle', 'box'] } } : {}),
+              ...(has('recipe') ? { amount: { type: 'number' }, unit: str } : {}),
+              ...(has('trip') ? { day: { type: 'integer' }, time: { ...str, description: 'HH:MM' } } : {}),
+              ...(has('listen') ? { text: str } : {}),
               ...(deps.online ? { search: str, price: str, shop: str, url: str, badge: str, facts: { type: 'array', items: { type: 'object', properties: { label: str, value: str }, required: ['label', 'value'], additionalProperties: false } } } : {}),
-              ...(has('places') ? { address: str } : {}),
+              ...(has('places', 'trip') ? { address: str } : {}),
               sound: str,
               ...(has('quiz') ? { options: { type: 'array', items: str }, answer: { type: 'integer' }, why: str, hint: str } : {}),
-              ...(has('timer') ? { seconds: { type: 'integer' } } : {}),
+              ...(has('timer', 'video') ? { seconds: { type: 'integer' } } : {}),
             },
             required: ['name'],
             additionalProperties: false,
           },
         },
-        ...(has('places', 'weather') ? { place: { ...str, description: 'weather: where. places: the town they are all in.' } } : {}),
+        ...(has('places', 'weather', 'trip') ? { place: { ...str, description: 'weather: where. places, trip: the town they are all in.' } } : {}),
+        ...(has('markup', 'recipe') ? { picture: { ...str, description: 'markup: the picture to draw on.' } } : {}),
+        ...(has('recipe') ? { servings: { type: 'integer' }, steps: { type: 'array', items: { type: 'object', properties: { text: str, seconds: { type: 'integer' } }, required: ['text'], additionalProperties: false } } } : {}),
+        ...(has('trip') ? { date: { ...str, description: 'trip: its first day, YYYY-MM-DD.' } } : {}),
         compare: { type: 'boolean' },
         blind: { type: 'boolean' },
       },

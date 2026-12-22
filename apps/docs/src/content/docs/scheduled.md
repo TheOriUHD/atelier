@@ -21,9 +21,15 @@ A card in the reply shows what was scheduled and when it runs next. Its menu cha
 
 Each task or watch has a chat of its own, made at its first run. Later runs go into the same chat, so the assistant knows what it told you last time, and you can answer there.
 
+A watch for something that changes (a score, a price, a parcel) shows the **latest value** on its card, with a line of how it developed once there are a few. The card in the chat updates itself, and the watch ends by itself when the thing is over.
+
+## Questions that come back
+
+After a quiz with wrong answers, **Ask me these again** keeps the missed questions. They return after 1, 3, 7, 16, 35 and 80 days; a wrong answer starts that question over. When some are due, you get one notification a day, between 9 and 21 o'clock, and practice them on the Scheduled page. No model runs for this.
+
 ## When
 
-Once, every day, on some weekdays, on a day of the month, or at an interval. Times are your own, from the device you use, and stay the same when the clocks change. A monthly day that a month doesn't have falls on its last day. Tasks and watches run every 15 minutes at most, and one person can have 50 active items.
+Once, every day, on some weekdays, on a day of the month, or at an interval. Times are your own, from the device you use, and stay the same when the clocks change. A monthly day that a month doesn't have falls on its last day. Tasks run every 15 minutes at most, watches every 5, and one person can have 50 active items.
 
 ## Notifications
 

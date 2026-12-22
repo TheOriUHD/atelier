@@ -1421,6 +1421,26 @@ tool, a person on the Scheduled page (`features/scheduled/`).
   Browsers with Atelier closed get Web Push, encrypted to the browser (RFC 8291) and signed with a key kept in the secret
   store; `sw.js` shows it and does nothing else. A push address goes with the sign-in that gave it, and one that leads
   into a private network is never called.
+- **Live values.** A watch's run calls `Schedule` with `report` (value, note, finished); the last 60 are kept on the
+  item (`scheduled_items.live`) and drawn on its card wherever that shows. Only a watch may run every five minutes.
+- **Practice** (`practice.ts`): questions missed in a quiz card, in a table of their own, spaced 1 to 80 days apart. No
+  model is involved.
+
+## 30. Cards and visual questions
+
+The `Show` tool (`tools/show.ts`) turns a call into a checked `Shown` value (`protocol/shown.ts`), and every client draws
+it from that; it never runs code or HTML of the model's.
+
+- **What the model may claim.** Photos, positions, forecasts and video titles are looked up (`shown/`), not taken from the
+  model. A product's photo must be about that very model: from its shop page, image search, or the lead picture of a page
+  that is about that product alone.
+- **Pictures by reference** (`picture-ref.ts`): an `img_` id of this conversation or a file in the folder, for `Show` and
+  `AskUser` alike.
+- **`AskUser` options with a `look`** (a drawing, colors, a picture) become tiles; `mark` lets the person put pins on a
+  picture, which come back as percentages. A drawing is shown as an `<img>`, so nothing in it runs or loads. The compact
+  schema leaves both out.
+- **State stays with the client**: a timer, cooking step, servings, order of stops or voice goes on while the card is
+  scrolled away, and is gone after a reload.
 
 ## 20. Decisions
 

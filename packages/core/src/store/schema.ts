@@ -1,4 +1,5 @@
 /** Drizzle schema (SQLite via node:sqlite). Timestamps are epoch milliseconds. */
+import type { LiveValue } from '@atelier/protocol';
 import { sqliteTable, text, integer, real, index, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Accounts (ARCHITECTURE §21). The first account is the admin; data rows reference their owner. */
@@ -725,9 +726,32 @@ export const scheduledItems = sqliteTable(
     runs: integer('runs').notNull().default(0),
     /** Failed runs in a row: too many pause it. */
     failures: integer('failures').notNull().default(0),
+    /** What a watch last saw (protocol LiveValue). */
+    live: text('live', { mode: 'json' }).$type<LiveValue>(),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('scheduled_items_due').on(t.status, t.nextAt), index('scheduled_items_user').on(t.userId)],
+);
+
+/** Quiz questions that come back days later (packages/core/src/scheduled/practice.ts). */
+export const practiceCards = sqliteTable(
+  'practice_cards',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    topic: text('topic'),
+    question: text('question').notNull(),
+    options: text('options', { mode: 'json' }).$type<string[]>().notNull(),
+    answer: integer('answer').notNull(),
+    why: text('why'),
+    streak: integer('streak').notNull().default(0),
+    dueAt: integer('due_at').notNull(),
+    /** When the person was last told it is due. */
+    toldAt: integer('told_at'),
+  },
+  (t) => [index('practice_cards_due').on(t.userId, t.dueAt)],
 );
 
 /** Browsers that get notifications with their page closed. They go with the sign-in that added them. */

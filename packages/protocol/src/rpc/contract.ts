@@ -39,7 +39,7 @@ import { AuditExport, AuditFilter, AuditPage } from '../audit.ts';
 import { McpImportEntry, McpServerName, McpServerStatus, PersonalConnector, PersonalConnectorInput, PersonalConnectorView } from '../mcp.ts';
 import { MEMORY_DETAILS_MAX, MEMORY_SUMMARY_MAX, MEMORY_TITLE_MAX, MemoryChange, MemoryEntry, MemorySection } from '../memory.ts';
 import { LOOP_MAX_INTERVAL_MS } from '../loops.ts';
-import { DeviceNotice, ScheduledDraft, ScheduledItem } from '../scheduled.ts';
+import { DeviceNotice, PracticeCard, PracticeDraft, ScheduledDraft, ScheduledItem } from '../scheduled.ts';
 import { LimitsStatus, PersonLimits, UserLimits } from '../limits.ts';
 import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
@@ -804,12 +804,16 @@ export const contract = {
     'loops.stop': { input: z.object({ sessionId: z.string(), target: z.string().max(200).nullable() }), output: z.object({ stopped: z.number().int() }) },
     /** Reminders, scheduled tasks and watches of the person's: active first, by when they are due. */
     'scheduled.list': { input: Empty, output: z.array(ScheduledItem) },
-    /** `sessionId`: the chat a reminder comes back to. */
     'scheduled.create': { input: z.object({ item: ScheduledDraft, timeZone: z.string().max(60).optional() }), output: ScheduledItem },
     'scheduled.update': { input: z.object({ id: z.string(), patch: ScheduledDraft.partial(), paused: z.boolean().optional(), timeZone: z.string().max(60).optional() }), output: ScheduledItem },
     'scheduled.remove': { input: Id, output: Ok },
     /** Runs it once now, besides its times. */
     'scheduled.run': { input: Id, output: Ok },
+    /** Quiz questions that come back days later: those due now, and how many there are in all. */
+    'practice.list': { input: Empty, output: z.object({ due: z.array(PracticeCard), total: z.number().int(), nextAt: z.number().nullable() }) },
+    'practice.add': { input: z.object({ cards: z.array(PracticeDraft).min(1).max(50) }), output: z.object({ added: z.number().int() }) },
+    'practice.answer': { input: z.object({ id: z.string(), right: z.boolean() }), output: Ok },
+    'practice.remove': { input: Id, output: Ok },
     /** Notifications with the page closed: the key a browser subscribes with (null where this backend can't push: the desktop's own), its subscription, and a test. */
     'push.key': { input: Empty, output: z.object({ key: z.string().nullable() }) },
     'push.subscribe': { input: z.object({ endpoint: z.string().url().max(2000), p256dh: z.string().max(200), auth: z.string().max(100) }), output: Ok },
@@ -961,6 +965,7 @@ export const contract = {
     'sessions.removed': Id,
     /** Scheduled items came, went, ran or changed: read `scheduled.list` again. */
     'scheduled.changed': Empty,
+    'practice.changed': Empty,
     /** Something to notify the person of now (a reminder, a scheduled task's result). */
     notice: DeviceNotice,
     'groups.changed': z.array(SessionGroup),

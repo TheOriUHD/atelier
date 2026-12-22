@@ -16,13 +16,14 @@ import type {
   PermissionAnswer,
   PermissionRequest,
   PreparedApp,
+  OptionLook,
   Question,
   QuestionAnswer,
   QuestionRequest,
 } from '@atelier/protocol';
 import { Badge, Button, Field, GrowingField, Icon, IconButton, Kbd, Menu, MenuContent, MenuItem, MenuTrigger, Select, TextField, cn, toast } from '../../components/ui/index.ts';
 import { refreshComputer, useComputerHere, useComputerStatus, useRemoteComputer } from '../../lib/computer.ts';
-import { desktop, isMac, openExternal } from '../../lib/platform.ts';
+import { blobUrl, desktop, isMac, openExternal } from '../../lib/platform.ts';
 import { changeLending, isLocalAddress, useLending } from '../../lib/lending.ts';
 import { useAppInfo } from '../../lib/queries.ts';
 import { describeError, errorCode, rpc } from '../../lib/rpc.ts';
@@ -973,12 +974,15 @@ function PlanApproval({
 export interface Choice {
   picked: string[];
   other: string | null;
+  /** Where they pointed in the question's picture, in percent. */
+  spots?: { x: number; y: number }[];
 }
 
 /** The answer sent for a question: chosen labels in option order, then the person's own text, joined by ", ". */
 export function answerText(question: Question, choice: Choice): string {
   const picked = question.options.map((o) => o.label).filter((label) => choice.picked.includes(label));
-  return [...picked, choice.other?.trim() ?? ''].filter(Boolean).join(', ');
+  const spots = (choice.spots ?? []).map((s, i, all) => `${all.length > 1 ? `spot ${i + 1}: ` : ''}${Math.round(s.x)}% from the left, ${Math.round(s.y)}% from the top`).join('; ');
+  return [...picked, spots, choice.other?.trim() ?? ''].filter(Boolean).join(', ');
 }
 
 function QuestionCard({ request, sending, respond }: { request: QuestionRequest; sending: boolean; respond: Respond }) {
@@ -1000,7 +1004,7 @@ function QuestionCard({ request, sending, respond }: { request: QuestionRequest;
     <Card title={request.questions.length === 1 ? 'A question for you' : `${request.questions.length} questions for you`} keys={{ escape: skip, mod: complete ? submit : undefined, digit: single ? pick : undefined }}>
       {request.questions.map((q, i) => {
         const choice = choices[i]!;
-        const type = q.multiSelect ? 'checkbox' : 'radio';
+        const type = q.multiSelect || (q.mark && !q.options.length) ? 'checkbox' : 'radio';
         const name = `${request.callId}:${i}`;
         return (
           <fieldset key={i} className="flex flex-col gap-0.5">
@@ -1008,9 +1012,18 @@ function QuestionCard({ request, sending, respond }: { request: QuestionRequest;
               <Badge>{q.header}</Badge>
               <span className="text-body-strong text-fg">{q.question}</span>
             </legend>
+            {q.mark && (
+              <PointAt
+                picture={q.mark}
+                spots={choice.spots ?? []}
+                onChange={(spots) => update(i, (c) => ({ ...c, spots }))}
+              />
+            )}
+            <div className={q.options.some((o) => o.look) ? 'mb-1 grid grid-cols-2 gap-2 @lg:grid-cols-3' : 'contents'}>
             {q.options.map((o, j) => (
               <Option
                 key={j}
+                look={o.look}
                 type={type}
                 name={name}
                 label={o.label}
@@ -1026,12 +1039,13 @@ function QuestionCard({ request, sending, respond }: { request: QuestionRequest;
                 }
               />
             ))}
+            </div>
             <Option
               type={type}
               name={name}
-              label="Other"
+              label={q.mark && !q.options.length ? 'Add a note' : 'Other'}
               checked={choice.other !== null}
-              onChange={() => update(i, (c) => (q.multiSelect ? { ...c, other: c.other === null ? '' : null } : { picked: [], other: c.other ?? '' }))}
+              onChange={() => update(i, (c) => (q.multiSelect || q.mark ? { ...c, other: c.other === null ? '' : null } : { picked: [], other: c.other ?? '' }))}
             />
             {choice.other !== null && (
               <GrowingField
@@ -1061,6 +1075,7 @@ function Option({
   label,
   number,
   description,
+  look,
   checked,
   onChange,
 }: {
@@ -1070,9 +1085,25 @@ function Option({
   /** The digit that picks it (single questions). */
   number?: number | undefined;
   description?: string;
+  /** What it looks like: then it is a tile to look at. */
+  look?: OptionLook | undefined;
   checked: boolean;
   onChange(): void;
 }) {
+  if (look)
+    return (
+      <label className={cn('relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl has-focus-visible:shadow-[var(--at-shadow-focus)]', checked ? 'bg-fill-ghost-selected inset-ring-2 inset-ring-interactive' : 'inset-ring inset-ring-line hover:bg-fill-ghost-hover')}>
+        <input type={type} name={name} checked={checked} onChange={onChange} className="sr-only" />
+        <Look look={look} />
+        <span className="flex items-start gap-2 px-3 py-2">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body text-fg">{label}</span>
+            {description && <span className="line-clamp-2 text-footnote text-fg-muted">{description}</span>}
+          </span>
+          {checked ? <Icon icon={Check} className="mt-0.5 shrink-0" /> : number !== undefined && <Caps keys={[String(number)]} className="mt-0.5" />}
+        </span>
+      </label>
+    );
   return (
     <label
       className={cn(
@@ -1098,6 +1129,66 @@ function Option({
       </span>
       {number !== undefined && <Caps keys={[String(number)]} className="mt-0.5" />}
     </label>
+  );
+}
+
+/** A drawing is shown as a picture, so nothing in it can run or load. White behind it, as it was most likely drawn for. */
+function Look({ look }: { look: OptionLook }) {
+  const src = look.picture ? blobUrl(look.picture.blob) : look.svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(withNamespace(look.svg))}` : null;
+  return (
+    <span aria-hidden="true" className="m-1 mb-0 flex h-28 overflow-hidden rounded-lg bg-[#fff]">
+      {src ? <img src={src} alt="" className={cn('size-full', look.picture ? 'object-cover' : 'object-contain p-2')} /> : look.colors?.map((c, i) => <span key={i} className="h-full flex-1" style={{ background: c }} />)}
+    </span>
+  );
+}
+
+/** An SVG shown as a picture needs its namespace, which models leave out. */
+export const withNamespace = (svg: string) => (/^<svg[^>]*\sxmlns=/i.test(svg) ? svg : svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"'));
+
+const MAX_SPOTS = 9;
+
+/** A picture to point at: a click puts a numbered pin, a click on a pin takes it away; the arrow keys move the last one. */
+function PointAt({ picture, spots, onChange }: { picture: { blob: string }; spots: readonly { x: number; y: number }[]; onChange(spots: { x: number; y: number }[]): void }) {
+  const put = (x: number, y: number) => onChange([...spots.slice(0, MAX_SPOTS - 1), { x, y }]);
+  const bound = (n: number) => Math.max(0, Math.min(100, n));
+  return (
+    <div className="mb-2 flex flex-col gap-1.5">
+      <div className="relative mx-auto w-fit max-w-full overflow-hidden rounded-xl inset-ring inset-ring-line">
+        <button
+          type="button"
+          aria-label="Click where you mean. With the keyboard: Enter puts a pin, the arrow keys move it."
+          className="block cursor-crosshair outline-none focus-ring"
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            // From the keyboard a click has no place: the middle, to be moved from there.
+            if (e.detail === 0) put(50, 50);
+            else put(bound(((e.clientX - box.left) / box.width) * 100), bound(((e.clientY - box.top) / box.height) * 100));
+          }}
+          onKeyDown={(e) => {
+            const by = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key];
+            const last = spots.at(-1);
+            if (!by || !last) return;
+            e.preventDefault();
+            onChange([...spots.slice(0, -1), { x: bound(last.x + by[0]!), y: bound(last.y + by[1]!) }]);
+          }}
+        >
+          <img src={blobUrl(picture.blob)} alt="" draggable={false} className="block max-h-[clamp(160px,100dvh-500px,45vh)] max-w-full" />
+        </button>
+        {spots.map((s, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-label={`Remove pin ${i + 1}`}
+            onClick={() => onChange(spots.filter((_, j) => j !== i))}
+            className="absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#fff] bg-[#ea580c] text-caption font-medium text-[#fff] shadow-md outline-none focus-ring"
+            style={{ left: `${s.x}%`, top: `${s.y}%` }}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
+      <p className="text-center text-footnote text-fg-muted">{spots.length ? 'Click a pin to take it away.' : 'Click the spot you mean.'}</p>
+    </div>
   );
 }
 

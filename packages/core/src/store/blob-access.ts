@@ -72,6 +72,7 @@ export class BlobAccess {
       has(`SELECT 1 FROM users WHERE avatar_blob = @sha AND id IN ${people} LIMIT 1`) ||
       has(`SELECT 1 FROM files WHERE blob = @sha AND session_id IN ${ours} LIMIT 1`) ||
       has(`SELECT 1 FROM generated_images WHERE blob = @sha AND session_id IN ${ours} LIMIT 1`) ||
+      has(`SELECT 1 FROM sessions WHERE id IN ${ours} AND json_extract(pending, '$.kind') = 'question' AND instr(pending, @quoted) > 0 LIMIT 1`) ||
       has(`SELECT 1 FROM messages WHERE session_id IN ${ours} AND instr(parts, @quoted) > 0 LIMIT 1`)
     );
   }
@@ -95,6 +96,8 @@ export class BlobAccess {
       has(`SELECT 1 FROM files WHERE blob = @sha AND (user_id = @u OR session_id IN ${mine} OR project_id IN (SELECT id FROM projects WHERE user_id = @u)) LIMIT 1`) ||
       has(`SELECT 1 FROM generated_images WHERE blob = @sha AND (user_id = @u OR session_id IN ${mine}) LIMIT 1`) ||
       has(`SELECT 1 FROM sessions WHERE user_id = @u AND (system_snapshot = @sha OR tools_snapshot = @sha) LIMIT 1`) ||
+      // Pictures in a question that waits for them.
+      has(`SELECT 1 FROM sessions WHERE id IN ${mine} AND json_extract(pending, '$.kind') = 'question' AND instr(pending, @quoted) > 0 LIMIT 1`) ||
       has(`SELECT 1 FROM checkpoints WHERE before_blob = @sha AND session_id IN ${mine} LIMIT 1`) ||
       // Images and documents in messages, tool results and generated images: every one is a `"blob":"<sha>"` member. The
       // quotes matter: text a person typed is JSON-escaped (`\"blob\":\"…`), so writing a hash in a message grants nothing.

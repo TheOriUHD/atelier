@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { BellRing, CalendarClock, Eye, Newspaper } from 'lucide-react';
 import type { ScheduledDraft } from '@atelier/protocol';
 import { Button, Icon, Spinner } from '../../components/ui/index.ts';
+import { PracticeBox } from './practice.tsx';
 import { PushOffer } from './push-offer.tsx';
 import { ScheduledDialog } from './scheduled-dialog.tsx';
 import { ScheduledRow } from './scheduled-row.tsx';
@@ -50,6 +51,7 @@ export function ScheduledPage() {
           </div>
           <p className="mt-1 text-body text-fg-muted">Reminders and work Atelier does by itself. You can also just ask for it in a chat: “remind me at 6” or “every morning, sum up the AI news”.</p>
           <PushOffer />
+          <PracticeBox />
           {!items ? (
             <Spinner className="mx-auto mt-24" />
           ) : (

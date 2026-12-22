@@ -23,6 +23,7 @@ describe('Schedule', () => {
   it('schedules what was asked, and not from work that is scheduled itself', async () => {
     const made: ScheduledDraft[] = [];
     let itself = false;
+    const reported: unknown[] = [];
     const tool = createScheduleTool({
       now: () => now,
       timeZone: async () => 'Europe/Berlin',
@@ -33,9 +34,13 @@ describe('Schedule', () => {
       },
       update: async () => { throw new Error('There is no such scheduled item.'); },
       remove: async () => {},
+      report: async (_s, seen) => void reported.push(seen),
       scheduledTurn: () => itself,
     });
     const run = async (input: ScheduleInput) => { const r = await tool.run(input, { sessionId: 's' } as ToolContext); return { text: (r.content[0] as { text: string }).text, error: !!r.isError }; };
+    expect((await run({ action: 'report' })).error).toBe(true);
+    await run({ action: 'report', value: ' 79 € ', finished: true });
+    expect(reported).toEqual([{ value: '79 €', finished: true }]);
     const ok = await run({ action: 'create', kind: 'task', title: 'AI news', prompt: 'Sum up the AI news', time: '07:00' });
     expect(ok.text).toContain('every day at 07:00 · active; next Wed, 23 Dec 2026, 07:00 (Europe/Berlin)');
     expect(made).toHaveLength(1);

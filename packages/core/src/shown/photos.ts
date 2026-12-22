@@ -207,3 +207,9 @@ export function showsNamed(name: string, title: string): boolean {
   const rest = wanted.filter((w) => !/\d/.test(w));
   return wanted.length > 0 && numbers.every(has) && rest.filter(has).length * 2 >= rest.length;
 }
+
+/** As `showsNamed`, for a whole page: one that compares or ranks several things opens with a picture of any of them. */
+export function aboutOne(name: string, title: string): boolean {
+  const several = /\b(vs\.?|versus|compared?|comparison|vergleich|best|besten?|top \d+|alternatives?|deals?)\b/i;
+  return showsNamed(name, title) && (several.test(name) || !several.test(title));
+}

@@ -78,3 +78,11 @@ test('a pushed notification shows with no window in front, and not with Atelier 
   await cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId: await registration, data: JSON.stringify({ id: 'n1', title: 'AI news', body: 'Three things happened.', sessionId: 'abc', mode: 'chat' }) });
   await expect.poll(shown).toEqual([{ title: 'AI news', body: 'Three things happened.', data: { sessionId: 'abc', mode: 'chat' } }]);
 });
+
+test('a watch looks at once', async ({ page }) => {
+  await ask(page, { action: 'create', kind: 'watch', title: 'Match', prompt: 'call Schedule {"action":"report","value":"2 : 1","note":"67th minute"}', every_minutes: 5 });
+  await expect(page.getByText('2 : 1', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.screenshot({ path: 'test-results/scheduled-live.png' });
+  await page.getByRole('button', { name: 'Options for Match' }).last().click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+});

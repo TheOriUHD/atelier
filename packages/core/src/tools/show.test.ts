@@ -20,6 +20,7 @@ function setup(over: Partial<ShowDeps> = {}, kinds?: Parameters<typeof createSho
     photos: async (q) => (searched.push(q), [1, 2, 3, 4].map((i) => ({ image: `https://i/${q}/${i}`, title: `${q} ${i}`, url: `https://www.site${i}.example/p` }))),
     keepPhoto: async (url) => (url.endsWith('/1') ? null : { blob: Buffer.from(url).toString('hex').padEnd(64, '0').slice(-64), mime: 'image/jpeg' }),
     vetted: async (t) => t,
+    pages: async () => [],
     known: async (_s, id) => (id === imageId(sha) ? { blob: sha, mime: 'image/png' } : null),
     pagePicture: async (url) => (url === 'https://shop.example/space-one' ? { blob: sha, mime: 'image/png', title: 'Space One | Shop' } : url === 'https://shop.example/gone' ? { blob: sha, mime: 'image/png', title: 'Shop' } : null),
     read: async () => wav(),
@@ -27,6 +28,7 @@ function setup(over: Partial<ShowDeps> = {}, kinds?: Parameters<typeof createSho
     workspace: async () => ({ root: '/w', pathSep: '/', runner: { call: async (_m: string, { path }: { path: string }) => (read.push(path), { content: (path.endsWith('.wav') ? wav() : path.endsWith('.png') ? PNG : Buffer.from('hello')).toString('base64'), truncated: false }) } }) as never,
     map: { find: async ([q]) => (q!.includes('Nowhere') ? null : { lat: 52.5, lon: 13.4, name: 'Berlin', label: 'Berlin, Germany' }) },
     weather: async () => ({ timeZone: 'Europe/Berlin', now: { temperature: 3.4, sky: 'cloudy' }, days: [{ date: '2026-12-22', min: 1, max: 4, sky: 'rain', rain: 2.4, hours: [] }] }),
+    video: async (url) => (url.includes('gone') ? null : { url: 'https://www.youtube.com/watch?v=rfscVS0vtbw', title: 'Learn Python', channel: 'freeCodeCamp', image: 'https://i/2', chapters: [{ at: 0, name: 'Introduction' }, { at: 320, name: 'While Loops' }, { at: 900, name: 'Dictionaries' }] }),
     ...over,
   }, kinds);
   const run = async (input: ShowInput) => {
@@ -51,6 +53,17 @@ describe('Show', () => {
     expect(shown).toMatchObject({ items: [{ name: 'Sony WH-CH720N', price: '89 €', facts: [{ label: 'Battery', value: '35 h' }] }, { name: 'Mine', photo: { blob: sha } }, { name: 'Space One', photo: { blob: sha, site: 'shop.example' } }, { name: 'Tune 760' }] });
     expect(shown?.kind === 'products' && (shown.items[0]!.url ?? shown.items[0]!.photo)).toBeUndefined();
     expect(text).toContain('no matching photo for Sony WH-CH720N, Tune 760)');
+  });
+
+  it('takes a product’s photo from its own page when image search has none, never from a comparison', async () => {
+    const read: string[] = [];
+    const { run } = setup({
+      photos: async () => { throw new Error('refused'); },
+      pages: async () => [{ url: 'https://a.example/vs', title: 'Sony WH-CH720N vs Bose QC45' }, { url: 'https://b.example/other', title: 'Sony WH-CH520' }, { url: 'https://sony.example/ch720n', title: 'WH-CH720N headphones | Sony' }],
+      pagePicture: async (url) => (read.push(url), { blob: sha, mime: 'image/png', title: 'Sony WH-CH720N' }),
+    });
+    expect((await run({ kind: 'products', items: [{ name: 'Sony WH-CH720N' }] })).shown).toMatchObject({ items: [{ photo: { blob: sha, site: 'sony.example' } }] });
+    expect(read).toEqual(['https://sony.example/ch720n']);
   });
 
   it('reads files of the folder and none outside it', async () => {
@@ -92,11 +105,44 @@ describe('Show', () => {
 
   it('offers nothing from the web when that is off, and only its kinds in Code', async () => {
     const off = setup({ online: false });
-    expect((off.tool.inputSchema as { properties: { kind: { enum: string[] } } }).properties.kind.enum).toEqual(['pictures', 'sounds', 'quiz', 'timer']);
+    expect((off.tool.inputSchema as { properties: { kind: { enum: string[] } } }).properties.kind.enum).toEqual(['pictures', 'sounds', 'quiz', 'timer', 'markup', 'recipe', 'listen']);
     expect((await off.run({ kind: 'weather', place: 'Berlin' })).isError).toBe(true);
     expect((await off.run({ kind: 'pictures', items: [{ name: 'Shiba' }] })).isError).toBe(true);
     expect(off.searched).toEqual([]);
     const code = setup({}, ['pictures', 'sounds']);
     expect((await code.run({ kind: 'quiz', items: [] })).text).toContain('It knows pictures, sounds');
+  });
+
+  it('marks a picture it has, in percent, and nothing it hasn’t', async () => {
+    const { run } = setup();
+    const { shown } = await run({ kind: 'markup', picture: 'screen.png', items: [{ name: 'Press this', at: [40, 120], shape: 'arrow' }, { name: 'Leave', at: [10, 20], size: [30, 8], shape: 'box' }] });
+    expect(shown).toMatchObject({ kind: 'markup', photo: { mime: 'image/png' }, marks: [{ shape: 'arrow', x: 40, y: 100, label: 'Press this' }, { shape: 'box', w: 30, h: 8 }] });
+    expect((await run({ kind: 'markup', items: [{ name: 'x', at: [1, 1] }] })).text).toContain('needs `picture`');
+    expect((await run({ kind: 'markup', picture: 'screen.png', items: [{ name: 'x' }] })).text).toContain('`at`');
+  });
+
+  it('lays a trip out by day with that day’s weather, and says what the map lacks', async () => {
+    const { run } = setup();
+    const { shown, text } = await run({ kind: 'trip', date: '2026-12-22', items: [{ name: 'Museum', day: 1, time: '10:00' }, { name: 'Nowhere', day: 1 }, { name: 'Park', day: 2, time: 'noon' }] });
+    expect(shown).toMatchObject({ kind: 'trip', days: [{ date: '2026-12-22', weather: { sky: 'rain' }, stops: [{ name: 'Museum', time: '10:00' }] }, { date: '2026-12-23', stops: [{ name: 'Park' }] }] });
+    expect(text).toContain('not on the map: Nowhere');
+    expect((await run({ kind: 'trip', date: 'Friday', items: [{ name: 'Park' }] })).text).toContain('YYYY-MM-DD');
+  });
+
+  it('opens a video at the chapter that fits, or where it was told to', async () => {
+    const { run } = setup();
+    const url = 'https://youtu.be/rfscVS0vtbw';
+    const { shown, text } = await run({ kind: 'video', items: [{ name: 'How loops work', url }, { name: 'x', url, seconds: 1000 }] });
+    expect(shown).toMatchObject({ items: [{ name: 'Learn Python', start: 320, chapter: 'While Loops', channel: 'freeCodeCamp' }, { start: 1000, chapter: 'Dictionaries' }] });
+    expect(text).toContain('from 5:20 (“While Loops”)');
+    expect((await run({ kind: 'video', items: [{ name: 'x', url: 'https://video.example/1' }] })).text).toContain('YouTube');
+  });
+
+  it('checks a recipe and something to listen to', async () => {
+    const { run } = setup();
+    expect((await run({ kind: 'recipe', servings: 4, items: [{ name: 'Rice', amount: 300, unit: 'g' }, { name: 'Salt' }], steps: [{ text: 'Boil the rice.', seconds: 600 }] })).shown).toMatchObject({ servings: 4, ingredients: [{ amount: 300, unit: 'g' }, { name: 'Salt' }], steps: [{ seconds: 600 }] });
+    expect((await run({ kind: 'recipe', items: [{ name: 'Rice' }], steps: [{ text: 'Boil.' }] })).text).toContain('servings');
+    expect((await run({ kind: 'listen', items: [{ name: 'Start', text: 'Once upon a time.' }] })).shown).toMatchObject({ chapters: [{ name: 'Start' }] });
+    expect((await run({ kind: 'listen', items: [{ name: 'Start' }] })).isError).toBe(true);
   });
 });

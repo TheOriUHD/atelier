@@ -30,7 +30,7 @@ export function createAgentTool(delegate: Delegate, agents: { name: string; desc
     name: 'Agent',
     // Sub-agents run in parallel; each of their own calls goes through the permission check.
     readOnly: true,
-    description: ({ tier, has }) =>
+    description: ({ tier }) =>
       tier === 'compact'
         ? [
             'Starts a sub-agent for a big, self-contained task, such as a search across many files.',
@@ -41,8 +41,8 @@ export function createAgentTool(delegate: Delegate, agents: { name: string; desc
           ].join('\n')
         : [
             'Hands a self-contained task to a sub-agent that works in its own context and returns one report.',
-            '- Use it when substantial independent work genuinely benefits from parallel execution or an isolated review. A sub-agent repeats context and tool setup, so delegation must save more work than it adds. Prefer direct tools for quick tasks; never delegate merely to look busy.',
-            `- Don't use it for a file you can name${has('Glob') || has('Grep') ? ', a definition Glob or Grep finds in one call' : ''}, a read of two files, or anything you already delegated.`,
+            '- Use it when substantial independent work genuinely benefits from parallel execution or an isolated review. A sub-agent repeats context and tool setup, so delegation must save more work than it adds.',
+            `- Don't use it for what a few direct calls answer, or anything you already delegated.`,
             '- Agents started in one message run in parallel. Parallelize investigation and review, but make changes yourself or through one writing agent whose brief names the files it owns, so two agents never edit the same files.',
             "- `prompt` must be complete and self-contained, because the agent can't see this conversation: the goal and why, what is known or ruled out, the paths and lines involved, whether to change files or only investigate, and what to report and at what length.",
             "- Open the brief with the project and the agent's role. The agent gets the project's ATELIER.md and other instruction files as you do; point it to the notes files they link that bear on its task.",

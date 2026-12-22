@@ -9,7 +9,7 @@ const ICONS: Record<Sky, LucideIcon> = { clear: Sun, partly: CloudSun, cloudy: C
 const WORDS: Record<Sky, string> = { clear: 'Clear', partly: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', rain: 'Rain', showers: 'Showers', sleet: 'Sleet', snow: 'Snow', thunder: 'Thunderstorms' };
 const TINT: Partial<Record<Sky, string>> = { clear: 'text-[#e39b0b]', partly: 'text-[#e39b0b]', rain: 'text-[#2f8fd8]', showers: 'text-[#2f8fd8]', sleet: 'text-[#5aa9e0]', snow: 'text-[#7fbfe8]', thunder: 'text-[#8b6be0]' };
 
-function SkyIcon({ sky, night, className }: { sky: Sky; night?: boolean | undefined; className: string }) {
+export function SkyIcon({ sky, night, className }: { sky: Sky; night?: boolean | undefined; className: string }) {
   const Icon = night && sky === 'clear' ? Moon : night && sky === 'partly' ? CloudMoon : ICONS[sky];
   return <Icon role="img" aria-label={night && sky === 'clear' ? 'Clear night' : WORDS[sky]} className={cn(className, night && (sky === 'clear' || sky === 'partly') ? 'text-fg-muted' : (TINT[sky] ?? 'text-fg-muted'))} strokeWidth={1.75} />;
 }
@@ -17,6 +17,11 @@ function SkyIcon({ sky, night, className }: { sky: Sky; night?: boolean | undefi
 /** Fahrenheit for someone in the United States; an English-speaking browser elsewhere says nothing about that. */
 const fahrenheitHere = () => /-US$/i.test(navigator.language) && /^(America|Pacific\/Honolulu)/.test(Intl.DateTimeFormat().resolvedOptions().timeZone);
 let fahrenheit: boolean | null = null;
+/** A temperature as this person reads it. */
+export const degrees = (c: number): string => {
+  fahrenheit ??= fahrenheitHere();
+  return `${Math.round(fahrenheit ? (c * 9) / 5 + 32 : c)}°`;
+};
 
 export function Weather({ shown }: { shown: ShownOf<'weather'> }) {
   const [f, setF] = useState(() => (fahrenheit ??= fahrenheitHere()));

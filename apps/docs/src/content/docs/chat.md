@@ -273,9 +273,14 @@ ask for one, but you can ("show me on a map").
 | Quiz | One question at a time, with the reason after each answer. **Put result in my message** writes your score into the message box |
 | Timer | Steps that run one after another, with a sound at each change and, if you turn it on, each step said aloud. It keeps running while you are in another chat, until you close or reload Atelier |
 | Sounds | Sound files from your folder or made in the chat. Switching from one to another goes on at the same moment. Compared blind, the names stay hidden until you pick one |
+| Marked picture | Arrows, circles and boxes on your screenshot or photo, numbered: the button to press, the part to loosen. |
+| Recipe | Amounts that follow the number of servings. **Start cooking** shows one large step at a time, keeps the screen on, and starts a step's timer; the arrow keys turn the steps. |
+| Trip | A map per day with the way between the stops, and the forecast. Drag a stop (or use the arrow keys on its handle) to reorder the day. **Add to calendar** saves an `.ics` file; **Whole route** opens the way in Google Maps. |
+| Videos | YouTube videos that open at the minute that answers you. |
+| Listen | A spoken version in chapters, read by your device's own voice, with its speed. |
 
 Photos, places and the forecast need web search to be on, as they come from other services
-([Privacy](/privacy/)). In Code, the model has the pictures and sounds cards. Models that run with the light prompt
+([Privacy](/privacy/)). In Code, the model has the pictures, sounds and marked picture cards. Models that run with the light prompt
 don't get cards.
 
 ## Artifacts and inline visuals
@@ -325,6 +330,8 @@ page there until the server is updated (**Settings › Admin › Server › Upda
 - **Questions.** When it needs a decision it asks with a card above the message box: up to four questions, each with
   two to four choices (a recommended one first) and room for your own answer. **Skip** ignores them. Permission
   prompts appear in the same place.
+  Options can be seen, not only read: drawings, colors or pictures you choose by clicking. It can also ask you to point at
+  spots in a picture.
 - **The check at the end.** When a turn that used tools ends, the chat's model reads the end of the conversation
   against what you asked. If the work is not finished and it can go on without you, it is sent back to work, at most
   eight times (it stops sooner after two rounds without a tool call). The reply that had ended the turn folds into one

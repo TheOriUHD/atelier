@@ -279,7 +279,7 @@ export async function assemble(c: PromptCase, model = modelFor(c)): Promise<Asse
       : null;
     const chat = new ChatService({
       ...(memory ? { memory } : {}),
-      scheduled: { list: async () => [], create: async () => Promise.reject(new Error('fixture')), update: async () => Promise.reject(new Error('fixture')), remove: async () => {}, runsIn: () => false },
+      scheduled: { list: async () => [], create: async () => Promise.reject(new Error('fixture')), update: async () => Promise.reject(new Error('fixture')), remove: async () => {}, report: async () => {}, runsIn: () => false },
       repo,
       artifacts: new ArtifactRepo(db),
       files: new FileRepo(db, blobs),

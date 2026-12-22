@@ -69,7 +69,7 @@ import {
   REPORTS_URL,
   reportTextProblem,
   type Todo,
-  THIS_COMPUTER,
+  THIS_COMPUTER, type DeviceNotice
 } from '@atelier/protocol';
 import { AccountError, AccountService, type Authenticated, type ClientInfo } from '../accounts/account-service.ts';
 import { TerminalSignIns } from '../accounts/terminal-sign-in.ts';
@@ -125,6 +125,7 @@ import { coopAllows } from '../coop/rules.ts';
 import { isSideChat, sideChatTitle } from '../agent/side-chat.ts';
 import { addTrack, mergeTrack, removeTrack, TrackError, trackBranch, trackDiff, type TrackRecord } from '../coop/tracks.ts';
 import { LoopLimitError } from '../agent/loops.ts';
+import { PracticeService } from '../scheduled/practice.ts';
 import { PushService } from '../scheduled/push.ts';
 import { ScheduledService, ScheduleError } from '../scheduled/service.ts';
 import { isTimeZone } from '../scheduled/when.ts';
@@ -1526,6 +1527,11 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     platform.surface === 'web'
       ? new PushService({ db, secrets, fetch: (url, init) => httpFetch(url, init), warn: (message, data) => platform.logger.info(message, data) })
       : null;
+  const notify = async (userId: string, notice: DeviceNotice) => {
+    emitToUser(userId, 'notice', notice);
+    await push?.send(userId, notice);
+  };
+  const practice = new PracticeService({ db, notify, changed: (userId) => emitToUser(userId, 'practice.changed', {}), warn: (message, error) => platform.logger.error(message, error) });
   const scheduled = new ScheduledService({
     db,
     run: async (item, userId, began) => {
@@ -1543,10 +1549,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       }
     },
     remind: (item, sessionId) => chat.remind(sessionId, item),
-    notify: async (userId, notice) => {
-      emitToUser(userId, 'notice', notice);
-      await push?.send(userId, notice);
-    },
+    notify,
     changed: (userId) => emitToUser(userId, 'scheduled.changed', {}),
     warn: (message, error) => platform.logger.error(message, error),
     // Test-only: end-to-end tests don't wait for the half minute between two looks at the clock.
@@ -1933,6 +1936,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   // person had pressed Continue; older ones keep their Continue button. Shortly after the start, so providers are
   // loaded and the desktop that lends a session its folder has had time to reconnect.
   await scheduled.start();
+  practice.start();
   const resume = setTimeout(() => void resumeInterrupted().catch((e: unknown) => platform.logger.error('resuming sessions failed', e)), RESUME_DELAY_MS);
   resume.unref();
   graceTimers.add(resume);
@@ -3668,6 +3672,16 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await schedulable(() => scheduled.runNow(me(ctx).id, id));
       return { ok: true as const };
     },
+    'practice.list': (_input, ctx) => practice.list(me(ctx).id),
+    'practice.add': async ({ cards }, ctx) => ({ added: await practice.add(me(ctx).id, cards) }),
+    'practice.answer': async ({ id, right }, ctx) => {
+      await practice.answer(me(ctx).id, id, right);
+      return { ok: true as const };
+    },
+    'practice.remove': async ({ id }, ctx) => {
+      await practice.remove(me(ctx).id, id);
+      return { ok: true as const };
+    },
     'push.key': async () => ({ key: push ? await push.publicKey() : null }),
     'push.subscribe': async (target, ctx) => {
       if (!push) throw appError('unsupported', 'This app notifies you itself.');
@@ -4498,6 +4512,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     async dispose(options) {
       autoUpdate?.stop();
       scheduled.dispose();
+      practice.dispose();
       stopWatchingProviders();
       await stopSharing();
       clearInterval(cleanupTimer);

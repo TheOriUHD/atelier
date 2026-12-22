@@ -1,6 +1,6 @@
 /** Making or changing a reminder, a task or a watch by hand. */
 import { useState } from 'react';
-import { SCHEDULED_MIN_INTERVAL_MINUTES, SCHEDULED_PROMPT_MAX, SCHEDULED_TITLE_MAX, type ScheduledDraft, type ScheduledItem, type ScheduledKind, type When } from '@atelier/protocol';
+import { SCHEDULED_MIN_INTERVAL_MINUTES, WATCH_MIN_INTERVAL_MINUTES, SCHEDULED_PROMPT_MAX, SCHEDULED_TITLE_MAX, type ScheduledDraft, type ScheduledItem, type ScheduledKind, type When } from '@atelier/protocol';
 import { Button, cn, Dialog, DialogContent, DialogFooter, Field, SegmentedControl, Select, Switch, TextArea, TextField } from '../../components/ui/index.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { askToNotify } from '../work/notifications.ts';
@@ -16,7 +16,7 @@ const KINDS: { value: ScheduledKind; label: string }[] = [
 const ABOUT: Record<ScheduledKind, string> = {
   reminder: 'Atelier just notifies you.',
   task: 'Atelier does it at that time and notifies you with the result.',
-  watch: 'Atelier checks again and again, and only tells you when there is something to tell.',
+  watch: 'Atelier checks again and again, shows the latest value, and only notifies you when there is something to tell.',
 };
 const REPEATS: { value: Repeat; label: string }[] = [
   { value: 'once', label: 'Once' },
@@ -25,7 +25,7 @@ const REPEATS: { value: Repeat; label: string }[] = [
   { value: 'monthly', label: 'Every month' },
   { value: 'interval', label: 'Every few hours' },
 ];
-const INTERVALS = [15, 30, 60, 120, 180, 360, 720];
+const INTERVALS = [5, 15, 30, 60, 120, 180, 360, 720];
 
 const two = (n: number) => String(n).padStart(2, '0');
 const localDate = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -93,7 +93,7 @@ function Form({ item, preset, onDone }: { item: ScheduledItem | undefined; prese
 
   return (
     <form
-      className="mt-4 flex flex-col gap-4"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready || saving) return;
@@ -128,7 +128,7 @@ function Form({ item, preset, onDone }: { item: ScheduledItem | undefined; prese
         )}
         {repeat === 'interval' ? (
           <Field label="Every">
-            <Select options={[...new Set([...INTERVALS, Number(minutes)])].sort((a, b) => a - b).filter((m) => m >= SCHEDULED_MIN_INTERVAL_MINUTES || kind === 'reminder').map((m) => ({ value: String(m), label: m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours` }))} value={minutes} onValueChange={setMinutes} />
+            <Select options={[...new Set([...INTERVALS, Number(minutes)])].sort((a, b) => a - b).filter((m) => m >= (kind === 'task' ? SCHEDULED_MIN_INTERVAL_MINUTES : WATCH_MIN_INTERVAL_MINUTES)).map((m) => ({ value: String(m), label: m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours` }))} value={minutes} onValueChange={setMinutes} />
           </Field>
         ) : (
           <Field label="Time">
