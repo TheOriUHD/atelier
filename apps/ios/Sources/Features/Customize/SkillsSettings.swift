@@ -192,7 +192,7 @@ private struct SkillRow: View {
                 }
             }
             Spacer(minLength: 6)
-            if !skill.warnings.isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.waiting).accessibilityLabel("Has a problem") }
+            if !skill.warnings.isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning).accessibilityLabel("Has a problem") }
         }
         .contentShape(Rectangle())
     }

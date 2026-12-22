@@ -266,8 +266,8 @@ struct ChatProjectView: View {
             if !files.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack { Text("Prompt budget").font(.caption).foregroundStyle(Theme.inkMuted); Spacer(); Text("\(ChatText.tokens(budget.total)) / \(ChatText.tokens(ChatProjectMeta.budget)) tokens").font(.caption.monospacedDigit()).foregroundStyle(Theme.inkMuted) }
-                    ProgressView(value: min(1, Double(budget.total) / Double(ChatProjectMeta.budget))).tint(budget.over.isEmpty ? Theme.clay : Color(hex: 0xB77800))
-                    if !budget.over.isEmpty { Label("\(budget.over.count == 1 ? "1 file doesn't fit the budget and is" : "\(budget.over.count) files don't fit the budget and are") left out of new chats.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color(hex: 0xB77800)) }
+                    ProgressView(value: min(1, Double(budget.total) / Double(ChatProjectMeta.budget))).tint(budget.over.isEmpty ? Theme.clay : Theme.warning)
+                    if !budget.over.isEmpty { Label("\(budget.over.count == 1 ? "1 file doesn't fit the budget and is" : "\(budget.over.count) files don't fit the budget and are") left out of new chats.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning) }
                 }
             }
             ForEach(files, id: \.self) { file in
