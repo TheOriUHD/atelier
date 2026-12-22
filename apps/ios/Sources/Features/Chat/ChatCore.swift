@@ -414,9 +414,15 @@ struct ChatModelGroup: Identifiable {
 }
 
 enum ChatModels {
-    /// "200K context · vision · reasoning"; a personal model whose computer is away says so.
+    /// Why a model can't be used right now: its computer is away, or the server can't reach its provider.
+    static func awayReason(_ model: JSON) -> String {
+        guard model["personal"] != .null else { return "Its provider can't be reached right now" }
+        return "\(model["personal"]["deviceName"].stringOrNil ?? "Its computer") isn't connected"
+    }
+
+    /// "200K context · vision · reasoning"; a model that is away says why.
     static func subtitle(_ model: JSON) -> String {
-        if model["available"] == .bool(false) { return "\(model["personal"]["deviceName"].stringOrNil ?? "Its computer") isn't connected" }
+        if model["available"] == .bool(false) { return awayReason(model) }
         var parts = ["\(ChatText.tokens(model["contextLength"].int)) context"]
         let capabilities = model["capabilities"]
         if capabilities["vision"].bool { parts.append("vision") }
@@ -424,6 +430,12 @@ enum ChatModels {
         if capabilities["tools"].string == "prompted" { parts.append("prompted tools") } else if capabilities["tools"].string == "none" { parts.append("no tools") }
         if model["free"].bool { parts.append("free") }
         return parts.joined(separator: " · ")
+    }
+
+    /// The model a new conversation starts with when nothing else was chosen: the first one that is offered and can answer.
+    static func starting(_ models: [JSON]) -> String {
+        let offered = models.filter { !$0["hidden"].bool }
+        return (offered.first { $0["available"] != .bool(false) } ?? offered.first ?? models.first)?["ref"].string ?? ""
     }
 
     static func name(_ ref: String, in models: [JSON]) -> String {
