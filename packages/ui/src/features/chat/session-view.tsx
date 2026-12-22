@@ -65,6 +65,8 @@ interface Watched {
   observer: ResizeObserver;
   /** The content's greatest height while the reply streams, kept through a moment of drawing shorter. */
   tallest: number;
+  /** The width that height belongs to: narrower or wider (a pane opened or closed), the text wraps anew. */
+  width: number;
   hold: ReturnType<typeof setTimeout> | null;
   /** The held space closing. */
   closing: Animation | null;
@@ -125,7 +127,7 @@ export function useFollowScroll(content: unknown, streaming = false) {
   // load) is followed too, before the frame is painted, so the page doesn't lag a step behind and catch up with a jump.
   // While a reply streams, a half-written table or list can draw shorter for a moment, which would pull the page down
   // and back up: the height it reached is held for that moment. It is let go soon after, so steps that close (by
-  // themselves or by the reader) leave no empty space above the message box.
+  // themselves or by the reader) leave no empty space above the message box; a new width starts over at once.
   const watched = useRef<Watched | null>(null);
   const touched = useRef(0);
   useEffect(() => {
@@ -137,10 +139,20 @@ export function useFollowScroll(content: unknown, streaming = false) {
       const state: Watched = {
         el,
         tallest: 0,
+        width: 0,
         hold: null,
         closing: null,
         observer: new ResizeObserver(() => {
           const body = el.firstElementChild as HTMLElement | null;
+          if (body && el.clientWidth !== state.width) {
+            state.width = el.clientWidth;
+            state.closing?.cancel();
+            state.closing = null;
+            if (state.hold) clearTimeout(state.hold);
+            state.hold = null;
+            body.style.minHeight = '';
+            state.tallest = 0;
+          }
           if (body && !state.closing) {
             const height = body.getBoundingClientRect().height;
             const readers = Date.now() - touched.current < TOUCH_MS;

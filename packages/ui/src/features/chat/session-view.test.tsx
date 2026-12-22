@@ -148,6 +148,16 @@ describe('useFollowScroll', () => {
       expect(body.style.minHeight).toBe('');
     });
 
+    it('is let go at once when the conversation gets another width (a pane closed)', () => {
+      const { body, to } = setup();
+      to(800);
+      to(500);
+      expect(body.style.minHeight).toBe('800px');
+      Object.defineProperty(screen.getByTestId('scroller'), 'clientWidth', { configurable: true, value: 900 });
+      to(500);
+      expect(body.style.minHeight).toBe('');
+    });
+
     it('forgets a height from while the reader was scrolled up', () => {
       const { body, to } = setup();
       const scroller = screen.getByTestId('scroller');

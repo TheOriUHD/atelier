@@ -101,3 +101,21 @@ test('closing something tall while a reply runs leaves no empty space under it',
   await page.getByRole('button', { name: /Stop/ }).click();
   await expect(page.getByRole('button', { name: /Stop/ })).toHaveCount(0);
 });
+
+test('a narrower, then wider conversation (a pane opened and closed) while a reply runs keeps no empty space', async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 700 });
+  const box = await longChat(page);
+  await box.fill('slow please');
+  await box.press('Enter');
+  await expect(page.getByText(/Counting slowly/)).toBeVisible();
+  await page.waitForTimeout(1000);
+  const before = await gap(page);
+  await page.setViewportSize({ width: 520, height: 700 });
+  await page.waitForTimeout(700);
+  await page.setViewportSize({ width: 1300, height: 700 });
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('button', { name: /Stop/ })).toBeVisible();
+  expect(Math.abs((await gap(page)) - before)).toBeLessThan(8);
+  await page.getByRole('button', { name: /Stop/ }).click();
+  await expect(page.getByRole('button', { name: /Stop/ })).toHaveCount(0);
+});

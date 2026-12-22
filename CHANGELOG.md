@@ -4,7 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
-- **Steadier scrolling in a conversation.** A sent message is glided to at once and evenly, instead of a wait of most of a second and a jump. Closed steps no longer leave empty space under a reply that is still running. If you are reading more than a window's height above the end, sending leaves you there; the arrow brings you down.
+- **Steadier scrolling in a conversation.** A sent message is glided to at once and evenly, instead of a wait of most of a second and a jump. Closed steps, and panes opened or closed beside the chat, no longer leave empty space under a reply that is still running, which could fill the whole window. If you are reading more than a window's height above the end, sending leaves you there; the arrow brings you down.
 - **Your browser before a headless one.** To see how a site looks, the agent now uses your browser through Atelier for Chrome or Firefox (open, scroll, screenshot) and installs a headless browser only for what that can't do, such as many window widths, saying why first. A design review had installed Playwright and Chromium while the extension was connected.
 - **PDFs open beside the chat.** A PDF the agent made shows its pages in the side pane, ten at a time, from its card or its link, instead of only downloading. When a reply hands over a file it made, that file opens beside the chat as soon as the reply ends, as a finished artifact does.
 - **A finished file comes as a card you can open, not a blocked link.** When a reply links a file it made ("[Download the filled-in sheet](sheet.pdf)"), the link opens the file and the card under the reply shows that file, not the script that made it. Links had shown as "[blocked]".
