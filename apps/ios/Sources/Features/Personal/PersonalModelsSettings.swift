@@ -47,7 +47,7 @@ enum PersonalHealth: Equatable {
 }
 
 enum PersonalProviderText {
-    private static let typeLabels = ["ollama": "Ollama", "llamacpp": "llama.cpp", "basalt": "Basalt", "openai-compatible": "OpenAI-compatible",
+    private static let typeLabels = ["ollama": "Ollama", "llamacpp": "llama.cpp", "basalt": "Basalt", "radiance": "Radiance", "openai-compatible": "OpenAI-compatible",
                                      "comfyui": "ComfyUI", "a1111": "AUTOMATIC1111", "swarmui": "SwarmUI", "invokeai": "InvokeAI", "openai-images": "OpenAI-compatible images",
                                      "openai-speech": "OpenAI-compatible speech", "fish-audio": "Fish Speech", "acestep": "ACE-Step"]
     private static let presetLabels = ["comfyui": "ComfyUI", "forge": "Forge", "a1111": "AUTOMATIC1111", "sdnext": "SD.Next", "swarmui": "SwarmUI", "invokeai": "InvokeAI", "drawthings": "Draw Things",

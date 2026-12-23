@@ -170,6 +170,7 @@ plain-HTTP servers on your network, to avoid fetch's header timeouts) plus small
 | Ollama | `ollama.ts` | Native `/api/chat` over NDJSON. Always sends `num_ctx`. Capabilities (tools, vision, thinking) come from `/api/show`. |
 | llama.cpp | `llamacpp.ts` | OpenAI-style chat completions plus `/props`; router mode is detected. |
 | Basalt | `basalt.ts` | OpenAI-style chat completions; `/v1/models` gives each model's context, inputs and effort levels. |
+| Radiance | `radiance.ts` | OpenAI-style chat completions; `/v1/models` gives each model's context, state and what it can do. |
 | Anthropic | `anthropic.ts` | Messages API with adaptive thinking, prompt-cache breakpoints, and token counting for exact context numbers. |
 | OpenAI | `openai.ts` | The Responses API with `store: false`; encrypted reasoning items are replayed. |
 | OpenAI-compatible | `openai-compatible.ts` | Chat completions for LM Studio, OpenRouter, OpenCode Zen and others. OpenRouter and OpenCode Zen are *presets* (`protocol/src/provider-presets.ts`), not types of their own. |

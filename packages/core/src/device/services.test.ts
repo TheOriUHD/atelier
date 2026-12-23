@@ -158,7 +158,7 @@ describe('addresses lent to a server', () => {
 
   it('says which model servers answer on this computer’s default ports', async () => {
     const found = (await services().request({ op: 'providers.detect' })) as { type: string; baseUrl: string }[];
-    for (const server of found) expect(['ollama', 'llamacpp', 'basalt', 'openai-compatible']).toContain(server.type);
+    for (const server of found) expect(['ollama', 'llamacpp', 'basalt', 'radiance', 'openai-compatible']).toContain(server.type);
   });
 
   it('knows what is at or below a base address', () => {

@@ -115,10 +115,19 @@ async function basalt(fetch: Fetch, baseUrl: string): Promise<Partial<ReportInfe
   return { ...base, ...(rows.length ? { models: rows.map(model), loaded: rows.filter((r) => rec(r.status).value === 'loaded').map(model) } : {}) };
 }
 
+/** Its model list says all of it; `/props` would load a model. */
+async function radiance(fetch: Fetch, baseUrl: string): Promise<Partial<ReportInference>> {
+  const list = await getJson(fetch, rootUrl(baseUrl, '/v1/models'));
+  const rows = arr(rec(list.body).data).slice(0, 100).map(rec);
+  const model = (r: Record<string, unknown>) => defined({ name: fileName(r.id) ?? 'unknown', contextLength: num(r.max_model_len) });
+  return { models: rows.map(model), loaded: rows.filter((r) => r.state === 'resident').map(model) };
+}
+
 const PROBES: Record<string, (fetch: Fetch, baseUrl: string) => Promise<Partial<ReportInference>>> = {
   ollama,
   llamacpp,
   basalt,
+  radiance,
   'openai-compatible': openaiCompatible,
   comfyui,
 };

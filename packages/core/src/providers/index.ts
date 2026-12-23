@@ -4,6 +4,7 @@ import { createClaudeCodeAdapter } from './claude-code.ts';
 import { createSharedAdapter } from './shared.ts';
 import { createAnthropicAdapter } from './anthropic.ts';
 import { createBasaltAdapter } from './basalt.ts';
+import { createRadianceAdapter } from './radiance.ts';
 import { createLlamaCppAdapter } from './llamacpp.ts';
 import { createMistralAdapter } from './mistral.ts';
 import { createOllamaAdapter } from './ollama.ts';
@@ -21,6 +22,8 @@ function createBare(instance: ProviderInstance, deps: AdapterDeps): ProviderAdap
       return createLlamaCppAdapter(instance, deps);
     case 'basalt':
       return createBasaltAdapter(instance, deps);
+    case 'radiance':
+      return createRadianceAdapter(instance, deps);
     case 'anthropic':
       return createAnthropicAdapter(instance, deps);
     case 'openai':

@@ -11,6 +11,9 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **The quick question's keys work from the start.** ⌥⇧Space (Alt+Shift+Space) did nothing in 0.11.0 until a shortcut was changed in Settings.
 - **The quick question's bar can be used with the mouse.** The layer that takes a drag for a screenshot lay over the bar and took its clicks; it is under it now, so the menu, the text and the × on a picture work. The bar can be dragged anywhere, the dark box around it is gone, and it is no longer cut off when it opens with a picture still in it.
 - **Basalt as a provider.** [Basalt](https://github.com/jesdga95/basalt) runs large models fast on NVIDIA Blackwell GPUs. Add it in Settings › Admin › Providers, or let Atelier find it. Its models come with their context, vision and effort levels, and picking another one loads it. A Basalt server used to be offered as llama.cpp.
+- **Radiance as a provider.** [Radiance](https://codeberg.org/StillDeadcode/radiance) is the same kind of engine for AMD GPUs. Add it in Settings › Admin › Providers, or let Atelier find it. Its models come with their context, vision and effort levels, and picking another one loads it.
+- **A clear message when your server is too old for a provider.** Adding a provider that the Atelier server doesn't know yet only said "Invalid params". It now says to update the server, and what to use until then.
+- **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22
 

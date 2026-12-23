@@ -54,7 +54,7 @@ To remove it, delete the versions folder and the command, and `~/.atelier/cli` f
      browser, the desktop app and on your phone. This computer lends the folders you open, through the background
      service (below).
    - **Only this computer** runs Atelier here with your own models and keys, kept in `~/.atelier/cli`, and sessions stay
-     in the terminal. Ollama, LM Studio, llama.cpp and Basalt running here are offered; a ChatGPT plan signs in in your
+     in the terminal. Ollama, LM Studio, llama.cpp, Basalt and Radiance running here are offered; a ChatGPT plan signs in in your
      browser, GitHub Copilot with a code; Anthropic, OpenAI, Mistral, Mistral Vibe and OpenAI-compatible services take an API key.
 2. **Signing in to the server.** A server from 0.6.0 shows a code, its link and a QR code right away: approve it on the
    server's page where you are signed in, so passwords, passkeys and single sign-on all work, and so does a terminal
