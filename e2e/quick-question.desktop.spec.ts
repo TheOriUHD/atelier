@@ -7,7 +7,7 @@ import { tempConfigDir } from './fixtures.ts';
 // in every app aren't taken in a test run; the menu's command does the same.
 
 /** The bar, with room for its shadow around it; Linux draws it without (quick-box.ts). */
-const BAR = process.platform === 'linux' ? 56 : 100;
+const BAR = process.platform === 'linux' ? 56 : 104;
 
 let dir: string;
 let app: ElectronApplication;
@@ -43,6 +43,23 @@ test('asks from a small box, answers in it, and opens in Atelier', async () => {
   await expect(box).toBeVisible({ timeout: 15_000 });
   await expect(quick.getByRole('navigation', { name: 'Sidebar' })).toHaveCount(0);
   expect(await height(quick)).toBe(BAR);
+  // An empty message has nothing to select: dragging it moves the bar. Text in it is selected instead.
+  const place = async () => (await app.browserWindow(quick)).evaluate((w) => w.getPosition());
+  const middle = (await box.boundingBox())!;
+  const drag = async () => {
+    await quick.mouse.move(middle.x + 60, middle.y + 12);
+    await quick.mouse.down();
+    await quick.mouse.move(middle.x + 20, middle.y - 80, { steps: 4 });
+    await quick.mouse.up();
+  };
+  const [startX, startY] = await place();
+  await drag();
+  await expect.poll(place).not.toEqual([startX, startY]);
+  const moved = await place();
+  await box.fill('words to select');
+  await drag();
+  expect(await place()).toEqual(moved);
+  await box.fill('');
   if (process.env.ATELIER_SHOTS) await quick.screenshot({ path: `${process.env.ATELIER_SHOTS}/quick.png` });
   // Room for a menu over the box.
   await quick.getByRole('button', { name: 'Where it goes' }).click();

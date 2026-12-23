@@ -20,6 +20,8 @@ class Win extends EventEmitter {
   setBounds = (b: Rectangle) => void (this.bounds = b);
   show = () => void (this.visible = true);
   focus = () => {};
+  tops = 0;
+  moveTop = () => void this.tops++;
   hide = () => void (this.visible = false);
   destroy = () => void (this.gone = true);
 }
@@ -43,9 +45,9 @@ function make() {
 describe('the quick question', () => {
   it('floats centered just above the Dock and fits a small screen', () => {
     // 12 px between the bar and the Dock; the shadow's room reaches over it.
-    expect(quickPlace(area, quickSize().height)).toEqual({ x: 456, y: 816, width: 728, height: 100 });
+    expect(quickPlace(area, quickSize().height)).toEqual({ x: 456, y: 808, width: 728, height: 104 });
     expect(quickPlace(area, quickSize(true).height, true)).toEqual({ x: 480, y: 832, width: 680, height: 56 });
-    expect(quickPlace({ x: 0, y: 0, width: 500, height: 300 }, 560)).toEqual({ x: 0, y: 0, width: 500, height: 316 });
+    expect(quickPlace({ x: 0, y: 0, width: 500, height: 300 }, 560)).toEqual({ x: 0, y: 0, width: 500, height: 312 });
   });
 
   it('shows once it has painted, and the keys put it away again and bring the same one back', () => {
@@ -65,9 +67,9 @@ describe('the quick question', () => {
     const { box, wins } = make();
     box.toggle();
     box.resize(300);
-    expect(wins[0]!.bounds).toMatchObject({ y: 616, height: 300 });
+    expect(wins[0]!.bounds).toMatchObject({ y: 612, height: 300 });
     box.resize(50);
-    expect(wins[0]!.bounds).toMatchObject({ y: 816, height: 100 });
+    expect(wins[0]!.bounds).toMatchObject({ y: 808, height: 104 });
   });
 
   it('a click elsewhere puts an empty box away, but not an answer', () => {
@@ -131,5 +133,62 @@ describe('the quick question', () => {
     expect(wins[0]!.opacity).toBe(1);
     expect(wins[0]!.visible).toBe(true);
     expect(wins[0]!.sent.filter((c) => c === 'quick:shot')).toHaveLength(2);
+  });
+
+  it('lies over the layer that takes the drags, and says where it is', async () => {
+    const { box, wins } = make();
+    box.toggle();
+    wins[0]!.emit('ready-to-show');
+    await Promise.resolve();
+    expect(wins[0]!.tops).toBe(1);
+    expect(box.covers({ x: 800, y: 850 })).toBe(true);
+    expect(box.covers({ x: 800, y: 300 })).toBe(false);
+    box.toggle();
+    expect(box.covers({ x: 800, y: 850 })).toBe(false);
+  });
+
+  it('follows a drag, stays on the screen, and opens again where it was left', () => {
+    const { box, wins } = make();
+    box.toggle();
+    wins[0]!.emit('ready-to-show');
+    box.move({ x: 700, y: 850 });
+    box.move({ x: 600, y: 450 });
+    expect(wins[0]!.bounds).toEqual({ x: 356, y: 408, width: 728, height: 104 });
+    box.move(null);
+    // What is typed still grows upwards from there.
+    box.resize(300);
+    expect(wins[0]!.bounds).toMatchObject({ y: 212, height: 300 });
+    box.resize(104);
+    box.toggle();
+    box.toggle();
+    expect(wins[0]!.bounds).toEqual({ x: 356, y: 408, width: 728, height: 104 });
+    // Let go outside: back in, up to its see-through margin.
+    box.move({ x: 0, y: 0 });
+    box.move({ x: -5000, y: -5000 });
+    box.move(null);
+    expect(wins[0]!.bounds).toMatchObject({ x: 76, y: 1 });
+    // No room above: a list over the bar still has its full height.
+    box.resize(460);
+    expect(wins[0]!.bounds).toMatchObject({ y: 1, height: 460 });
+  });
+
+  it('keeps the place the system moved it to', () => {
+    const { box, wins } = make();
+    box.toggle();
+    wins[0]!.emit('ready-to-show');
+    box.conversation(true);
+    wins[0]!.bounds = { ...wins[0]!.bounds, x: 300, y: 100 };
+    box.conversation(false);
+    expect(wins[0]!.bounds).toMatchObject({ x: 300, y: 556, height: 104 });
+  });
+
+  it('opens as tall as what is still in it', () => {
+    const { box, wins } = make();
+    box.toggle();
+    wins[0]!.emit('ready-to-show');
+    box.resize(240);
+    box.toggle();
+    box.toggle();
+    expect(wins[0]!.bounds).toMatchObject({ y: 672, height: 240 });
   });
 });

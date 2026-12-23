@@ -1,5 +1,5 @@
 /** The quick question's bar (apps/desktop/src/quick-box.ts): one slim row floating on the screen, which becomes the chat. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { ChevronDown } from 'lucide-react';
 import type { SessionSummary } from '@atelier/protocol';
@@ -17,8 +17,39 @@ import { useAttachments } from './use-attachments.ts';
 /** Space for the lists that open over the bar ("/" and where it goes): the window can't show anything outside itself. */
 const WITH_LIST_PX = 460;
 /** The see-through room around the bar (quick-box.ts `QUICK_MARGIN`). */
-const MARGINS_PX = quickFlat ? 0 : 44;
+const MARGINS_PX = quickFlat ? 0 : 48;
 const RECENT = 6;
+/** The pointer moved this far with the button down: a drag, not a click. */
+const DRAG_PX = 4;
+
+/** The bar is dragged by anything that isn't a button or text to select; an empty message has none. */
+function moveBar(e: ReactPointerEvent<HTMLDivElement>) {
+  const on = e.target as Element;
+  const box = on.closest('textarea');
+  // A list over the bar is no part of it, though React passes its events here.
+  if (e.button !== 0 || !e.currentTarget.contains(on) || on.closest('button, a, input, .app-drag') || box?.value) return;
+  const from = { x: e.screenX, y: e.screenY };
+  let moving = false;
+  const listening = new AbortController();
+  const { signal } = listening;
+  const { pointerId } = e;
+  const move = (ev: PointerEvent) => {
+    if (!moving && Math.hypot(ev.screenX - from.x, ev.screenY - from.y) < DRAG_PX) return;
+    if (!moving) {
+      moving = true;
+      // A fast pointer leaves the window before it follows.
+      document.documentElement.setPointerCapture(pointerId);
+      desktop?.quick?.move?.(from);
+    }
+    desktop?.quick?.move?.({ x: ev.screenX, y: ev.screenY });
+  };
+  const end = () => {
+    listening.abort();
+    if (moving) desktop?.quick?.move?.(null);
+  };
+  window.addEventListener('pointermove', move, { signal });
+  for (const name of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(name, end, { signal });
+}
 
 export function QuickPage() {
   const navigate = useNavigate();
@@ -85,11 +116,11 @@ export function QuickPage() {
     <FileDropZone onFiles={(files) => void attachments.add(files)}>
       <div
         ref={page}
-        className={cn('flex flex-1 flex-col justify-end', !quickFlat && 'px-6 pt-4 pb-7')}
+        className={cn('flex flex-1 flex-col justify-end', !quickFlat && 'p-6')}
         // Beside the bar is what is behind it: a click there puts it away.
         onPointerDown={(e) => e.target === e.currentTarget && desktop?.quick?.hide()}
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" onPointerDown={moveBar}>
           {noScreen && (
             <div role="status" className="flex items-center gap-3 rounded-2xl bg-raised px-4 py-2.5 text-control text-fg-secondary shadow-popover">
               <span className="min-w-0 flex-1">To attach screenshots, allow Atelier to record the screen.</span>
@@ -108,7 +139,7 @@ export function QuickPage() {
             placeholder="What can I help you with?"
             onSubmit={(text) => void send(text)}
             bar={{
-              // The bar can be moved by its mark.
+              // Moved by the system here, which works where an app can't place its own window (Wayland).
               start: <span className="app-drag flex size-8 shrink-0 items-center justify-center"><BrandMark className="size-6" /></span>,
               end: (
                 <Menu>

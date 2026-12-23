@@ -1,6 +1,6 @@
 /**
  * Dragging a box over the screen while the quick question is open attaches what is in it. A see-through window over each
- * display takes the drag; it never takes the keyboard, so typing goes on. A click without a drag puts the question away,
+ * display takes the drag, under the question's bar and over everything else; it never takes the keyboard, so typing goes on. A click without a drag puts the question away,
  * as a click elsewhere always did.
  *
  * On X11 a window can only be see-through with a compositing manager, so there it shows a picture of the display instead.
@@ -35,6 +35,8 @@ export interface SnipDeps {
   /** X11: the windows show the display's picture. */
   frozen: boolean;
   cursor(): { x: number; y: number };
+  /** Whether the question's bar is at that point: a drag there isn't one for a screenshot. */
+  covered(at: { x: number; y: number }): boolean;
 }
 
 interface Cover {
@@ -77,8 +79,9 @@ export class Snip {
     let last = '';
     this.pointer = setInterval(() => {
       const at = this.deps.cursor();
-      if (last === (last = `${at.x} ${at.y}`)) return;
-      for (const { win, display } of this.covers) if (!win.isDestroyed() && win.isVisible()) win.webContents.send('snip:pointer', { x: at.x - display.bounds.x, y: at.y - display.bounds.y });
+      const covered = this.deps.covered(at);
+      if (last === (last = `${at.x} ${at.y} ${covered}`)) return;
+      for (const { win, display } of this.covers) if (!win.isDestroyed() && win.isVisible()) win.webContents.send('snip:pointer', covered ? null : { x: at.x - display.bounds.x, y: at.y - display.bounds.y });
     }, 30);
   }
 

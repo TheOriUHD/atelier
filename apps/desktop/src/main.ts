@@ -294,6 +294,7 @@ const quickFlat = linuxSession === 'x11';
 const snip = new Snip({
   displays: () => screen.getAllDisplays(),
   cursor: () => screen.getCursorScreenPoint(),
+  covered: (at) => quick.covers(at),
   frozen: quickFlat,
   create: (bounds) => {
     const win = new BrowserWindow({
@@ -311,8 +312,8 @@ const snip = new Snip({
       ...(isMac ? { type: 'panel' as const, acceptFirstMouse: true } : {}),
       webPreferences: { preload: join(import.meta.dirname, 'snip-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
-    // Under the bar, and under the Dock and the menu bar: those stay in reach.
-    win.setAlwaysOnTop(true, 'floating', 1);
+    // Over the rest of the screen, the Dock and the menu bar too; the bar is one level higher (createWindow).
+    win.setAlwaysOnTop(true, 'pop-up-menu');
     if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.setBounds(bounds);
     void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SNIP_PAGE)}`);
@@ -333,7 +334,7 @@ const quick = new QuickBox({
   flat: quickFlat,
   ...(quickFlat ? { shape: (win: BrowserWindow, { width, height }: Electron.Rectangle) => win.setShape(roundedShape(width, height, 16)) } : {}),
   ...(process.env.ATELIER_HIDE_WINDOW || linuxSession === 'wayland' ? {} : { snip }),
-  display: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()),
+  display: (at) => (at ? screen.getDisplayMatching(at) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())),
   unseen: !!process.env.ATELIER_HIDE_WINDOW,
 });
 /** The quick question's keys, in force in every app while Atelier runs; a combination another app holds stays theirs. */
@@ -696,7 +697,8 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
     },
   });
   if (box) {
-    win.setAlwaysOnTop(true, 'floating');
+    // Over the layer that takes the drags for screenshots: a higher number is further up.
+    win.setAlwaysOnTop(true, 'pop-up-menu', 1);
     if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   } else appWindows.add(win);
   win.on('closed', () => {
@@ -706,10 +708,15 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
   });
   // End-to-end runs set ATELIER_HIDE_WINDOW: the page works the same unseen, and no test window takes the screen or focus.
   if (!process.env.ATELIER_HIDE_WINDOW && !box) {
-    win.once('ready-to-show', () => win.show());
+    let painted = false;
+    win.once('ready-to-show', () => {
+      painted = true;
+      win.show();
+    });
     // A page that never paints (a GPU or driver problem, a stuck renderer) mustn't leave the app running with no window.
     setTimeout(() => {
-      if (win.isDestroyed() || win.isVisible()) return;
+      // Painted and gone again: the person put it away.
+      if (painted || win.isDestroyed() || win.isVisible()) return;
       logMain('the window had not painted after 5 s: shown anyway');
       win.show();
     }, 5000);
@@ -1022,7 +1029,8 @@ function registerIpc(): void {
     const theme = Theme.safeParse(input);
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!theme.success || !win) return;
-    win.setBackgroundColor(theme.data === 'dark' ? '#151515' : '#FCFCFB');
+    // The quick question's window stays see-through around its bar.
+    if (!quick.owns(win) || quickFlat) win.setBackgroundColor(theme.data === 'dark' ? '#151515' : '#FCFCFB');
     if (!isMac && !quick.owns(win)) win.setTitleBarOverlay(THEME_OVERLAY[theme.data]);
   });
   ipcMain.on('keep-awake:set', (event, input: unknown) => {
@@ -1273,6 +1281,11 @@ function registerIpc(): void {
   ipcMain.on('quick:resize', (event, value: unknown) => {
     const height = z.number().min(0).max(5000).safeParse(value);
     if (fromQuick(event) && height.success) quick.resize(height.data);
+  });
+  ipcMain.on('quick:move', (event, value: unknown) => {
+    const side = z.number().min(-100_000).max(100_000);
+    const at = z.object({ x: side, y: side }).nullable().safeParse(value);
+    if (fromQuick(event) && at.success) quick.move(at.data);
   });
   ipcMain.on('quick:conversation', (event, on: unknown) => fromQuick(event) && quick.conversation(on === true));
   ipcMain.on('quick:hide', (event) => fromQuick(event) && quick.hide());

@@ -247,6 +247,8 @@ interface DesktopBridge {
   quick?: {
     /** The box's height as its content needs it. */
     resize(height: number): void;
+    /** The bar follows the pointer (its place on the screen) while it is dragged; null: let go. Absent in older shells. */
+    move?(at: { x: number; y: number } | null): void;
     /** It shows a chat now (or no longer). */
     conversation(on: boolean): void;
     hide(): void;

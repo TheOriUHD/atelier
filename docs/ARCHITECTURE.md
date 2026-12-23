@@ -1435,8 +1435,9 @@ tool, a person on the Scheduled page (`features/scheduled/`).
   looked, and taken back once someone does. **Allow** is offered only for `Bash` and `WebFetch` calls whose one line is the
   whole effect (`pending-line.ts`).
 - **The quick question** (`apps/desktop/src/quick-box.ts`, `snip.ts`): a frameless, see-through window at the bottom of the
-  display with the pointer, and under it a full-screen one per display that takes a drag as a screenshot. It is out of the
-  picture while it is taken. X11 shows a still of the screen and cuts the window's shape; Wayland has no drag.
+  display with the pointer, over everything; one level under it, and over the rest of the screen, a full-screen one per
+  display that takes a drag as a screenshot. The bar is out of the picture while it is taken. It is dragged by whatever in
+  it isn't a button or text, and opens again where it was left until Atelier quits. X11 shows a still of the screen and cuts the window's shape; Wayland has no drag.
 - **Live values.** A watch's run calls `Schedule` with `report` (value, note, finished); the last 60 are kept on the
   item (`scheduled_items.live`) and drawn on its card wherever that shows. Only a watch may run every five minutes.
 - **Practice** (`practice.ts`): questions missed in a quiz card, in a table of their own, spaced 1 to 80 days apart. No
