@@ -3,9 +3,10 @@
  * has no access to the app, its storage or its secrets. It speaks a tiny postMessage protocol:
  *   parent → { type: 'render', artifactType, content, theme }
  *   runtime → { type: 'ready' } | { type: 'rendered' } | { type: 'error', message }
+ *   a widget → { type: 'widget-asks', id, kind: 'fetch' | 'ask', payload }, answered with { type: 'widget-answer', id, ok, value }
  */
 
-type ArtifactType = 'html' | 'react' | 'svg' | 'mermaid' | 'markdown' | 'code';
+type ArtifactType = 'html' | 'react' | 'svg' | 'mermaid' | 'markdown' | 'code' | 'widget';
 type RenderMessage = { type: 'render'; artifactType: ArtifactType; content: string; theme: 'light' | 'dark' };
 
 const post = (message: Record<string, unknown>) => window.parent.postMessage(message, '*');
@@ -55,6 +56,12 @@ async function render(message: RenderMessage): Promise<void> {
       unmountReact = renderReact(message.content, root, (error) => post({ type: 'error', message: error }));
       return;
     }
+    case 'widget': {
+      resetRoot();
+      const { renderWidget } = await import('./widget.tsx');
+      unmountReact = renderWidget(message.content, root, message.theme === 'dark', asks);
+      return;
+    }
     case 'svg':
       resetRoot();
       root.className = 'center';
@@ -80,8 +87,24 @@ async function render(message: RenderMessage): Promise<void> {
   }
 }
 
+/** What a widget waits for from the app around the frame. */
+const waiting = new Map<number, (answer: { ok: boolean; value: unknown }) => void>();
+let asked = 0;
+const asks = (kind: string, payload: unknown): Promise<unknown> =>
+  new Promise((resolve, reject) => {
+    const id = ++asked;
+    waiting.set(id, ({ ok, value }) => (ok ? resolve(value) : reject(new Error(String(value)))));
+    post({ type: 'widget-asks', id, kind, payload });
+  });
+
 window.addEventListener('message', (event: MessageEvent) => {
   if (event.source !== window.parent) return;
+  const answer = event.data as { type?: unknown; id?: number; ok?: boolean; value?: unknown } | null;
+  if (answer?.type === 'widget-answer' && typeof answer.id === 'number') {
+    waiting.get(answer.id)?.({ ok: !!answer.ok, value: answer.value });
+    waiting.delete(answer.id);
+    return;
+  }
   const data = event.data as Partial<RenderMessage> | null;
   if (data?.type !== 'render' || typeof data.content !== 'string') return;
   render(data as RenderMessage).then(

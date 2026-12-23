@@ -136,6 +136,7 @@ import { ChatReminders } from '../personal/chat-reminders.ts';
 import { answerableAway, pendingLine } from '../personal/pending-line.ts';
 import { PersonalRepo } from '../personal/personal-repo.ts';
 import { PhonePush, PUSH_RELAY, type PhoneAbout } from '../personal/phone-push.ts';
+import { WidgetError, WidgetService } from '../widgets/service.ts';
 import { ScheduledService, ScheduleError, short } from '../scheduled/service.ts';
 import { isTimeZone } from '../scheduled/when.ts';
 import { UsageLimits } from '../usage/limits.ts';
@@ -1602,7 +1603,16 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     // Test-only: end-to-end tests don't wait for the half minute between two looks at the clock.
     ...(Number(platform.env.ATELIER_SCHEDULE_LOOK_MS) > 0 ? { lookEveryMs: Number(platform.env.ATELIER_SCHEDULE_LOOK_MS) } : {}),
   });
-  const chat = new ChatService({
+  const widgets = new WidgetService({
+    db,
+    artifacts,
+    fetch: httpFetch,
+    mayRead: () => settings.effective.capabilities.webFetch,
+    ask: (userId, sessionId, prompt, system, signal) => chat.answerWidget(userId, sessionId, prompt, system, signal),
+    changed: (userId) => emitToUser(userId, 'widgets.changed', {}),
+  });
+  const chat: ChatService = new ChatService({
+    widgets,
     scheduled,
     timeZoneOf: (userId) => (userId ? (timeZones.get(userId) ?? null) : null),
     decisions: { service: decisions, uses: () => settings.effective.decisions },
@@ -2174,6 +2184,16 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     run().catch((e: unknown) => {
       throw e instanceof ScheduleError ? appError('invalid_request', e.message) : e;
     });
+  /** Something asked of the person's own widget, on a device that may see the conversation it is from. */
+  const ofWidget = async <T>(id: string, ctx: Ctx, run: (userId: string) => Promise<T>): Promise<T> => {
+    const userId = me(ctx).id;
+    try {
+      await sessionOrThrow(await widgets.sessionOf(userId, id), ctx);
+      return await run(userId);
+    } catch (e) {
+      throw e instanceof WidgetError ? appError(e.message.startsWith('This widget no longer') ? 'not_found' : 'invalid_request', e.message) : e;
+    }
+  };
   const sessionOrThrow = async (id: string, ctx: Ctx): Promise<SessionSummary> => {
     const row = await sessions.getRow(id);
     // Someone else's conversation reads like a deleted one; only the person's own, kept off this device, says so.
@@ -4390,6 +4410,10 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       artifacts.setState(id, a.summary.sessionId, version, state, initial);
       return { ok: true };
     },
+    'widgets.list': (_input, ctx) => widgets.list(me(ctx).id),
+    'widgets.sync': (input, ctx) => ofWidget(input.id, ctx, (userId) => widgets.sync(userId, input)),
+    'widgets.fetch': (input, ctx) => ofWidget(input.id, ctx, (userId) => widgets.fetch(userId, input)),
+    'widgets.ask': ({ id, prompt, system }, ctx) => ofWidget(id, ctx, async (userId) => ({ text: await widgets.ask(userId, id, prompt, system) })),
     'artifacts.listAll': (page, ctx) => artifacts.listForUser(me(ctx).id, page),
 
     'memory.list': async (_input, ctx) => ({ entries: await memory.repo.list(me(ctx).id) }),

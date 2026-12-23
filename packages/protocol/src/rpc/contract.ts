@@ -44,6 +44,7 @@ import { LimitsStatus, PersonLimits, UserLimits } from '../limits.ts';
 import { ServerUpdateStatus } from '../versions.ts';
 import { Part } from '../messages.ts';
 import { PaneAnswer, PaneAsk } from '../panes.ts';
+import { WidgetAnswer, WidgetCopy, WidgetFetch, WidgetSummary, WidgetSync } from '../widgets.ts';
 import { Draft, LiveProgressState, PhoneRegistration, SavedPrompt, SavedPromptDraft } from '../personal.ts';
 import { REPORT_LIMITS, ReportApp, ReportChat, ReportDiagnostics, ReportImageType, ReportKind, ReportReceipt } from '../reports.ts';
 import { SshAnswer, SshConnectionInput, SshConnectionView, SshPrompt, SshTestResult } from '../ssh.ts';
@@ -908,6 +909,14 @@ export const contract = {
      * reported before the person touched the page (its defaults, on every opening), which never replaces what they set.
      */
     'artifacts.setState': { input: z.object({ id: z.string(), version: z.number().int().positive(), state: z.string().max(ARTIFACT_STATE_MAX), initial: z.boolean().optional() }), output: Ok },
+    /** The person's widgets (artifacts of type `widget`), for their devices to choose from. */
+    'widgets.list': { input: Empty, output: z.array(WidgetSummary) },
+    /** A widget as it stands, after taking what was set in it on this device: the later of the two sides stays. */
+    'widgets.sync': { input: WidgetSync, output: WidgetCopy },
+    /** An address for a widget's preview, from the hosts its script names; the devices read theirs themselves. */
+    'widgets.fetch': { input: WidgetFetch, output: WidgetAnswer },
+    /** A widget's question to the person's model, a limited number of times a day. */
+    'widgets.ask': { input: z.object({ id: z.string(), prompt: z.string().min(1).max(20_000), system: z.string().max(4000).optional() }), output: z.object({ text: z.string() }) },
     /** The person's artifacts across their chats, most recently updated first; `cursor` is the previous page's `nextCursor`. */
     'artifacts.listAll': {
       input: z.object({ limit: z.number().int().positive().max(200).default(60), cursor: z.string().regex(/^\d+:[\w-]+$/).optional(), type: ArtifactType.optional() }),
@@ -989,6 +998,8 @@ export const contract = {
     /** Scheduled items came, went, ran or changed: read `scheduled.list` again. */
     'scheduled.changed': Empty,
     'practice.changed': Empty,
+    /** A widget was made, changed, tapped on another device or given new content. */
+    'widgets.changed': Empty,
     /** Something to notify the person of now (a reminder, a scheduled task's result). */
     notice: DeviceNotice,
     'groups.changed': z.array(SessionGroup),

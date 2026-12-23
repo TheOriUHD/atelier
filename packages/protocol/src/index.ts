@@ -38,3 +38,5 @@ export * from './scheduled.ts';
 export * from './reports.ts';
 export * from './dictation.ts';
 export * from './decisions.ts';
+export * from './widgets.ts';
+export * from './widget-runtime.ts';

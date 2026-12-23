@@ -91,7 +91,7 @@ import { createSaveImageTool } from '../tools/save-image.ts';
 import { createSaveVideoTool } from '../tools/save-video.ts';
 import { createSaveAudioTool } from '../tools/save-audio.ts';
 import type { BlobStore } from '../store/blobs.ts';
-import { createArtifactStateTool, createArtifactTool, renderArtifactState } from '../tools/artifact.ts';
+import { createArtifactStateTool, createArtifactTool, renderArtifactState, type TryWidget } from '../tools/artifact.ts';
 import { createPreviewTool } from '../tools/preview.ts';
 import { createPanesTool, TERMINAL_STATES, terminalLink, withTerminal, type TerminalOutcome } from '../tools/panes.ts';
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
@@ -103,6 +103,8 @@ import { forecast } from '../shown/weather.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
 import { createAskUserTool } from '../tools/ask-user.ts';
 import { createDecideTool } from '../tools/decide.ts';
+import { createWidgetTool } from '../tools/widget.ts';
+import type { WidgetService } from '../widgets/service.ts';
 import { actionSummary, AUTO_CHECK_QUESTIONS, quickAllows } from '../decisions/auto-check.ts';
 import type { DecisionService } from '../decisions/service.ts';
 import { createSkillTool } from '../tools/skill.ts';
@@ -249,6 +251,8 @@ export interface CoopPort {
 export interface ChatServiceDeps {
   repo: SessionRepo;
   artifacts: ArtifactRepo;
+  /** The widgets the assistant writes for the person's devices. */
+  widgets?: WidgetService;
   files: FileRepo;
   projects: ProjectRepo;
   blobs: BlobStore;
@@ -631,6 +635,7 @@ export class ChatService {
   private updating = false;
 
   private readonly webFetch: Tool;
+  private readonly widget: Tool;
   private readonly webSearch: Tool;
   /** `Show`, with the web and (where the administrator turned web search off) without. */
   private readonly show: Record<'all' | 'code', { online: Tool; offline: Tool }>;
@@ -748,6 +753,14 @@ export class ChatService {
       remove: async (sessionId, id) => this.deps.scheduled!.remove(await this.scheduler(sessionId), id),
       report: (sessionId, seen) => this.deps.scheduled!.report(sessionId, seen),
       scheduledTurn: (sessionId) => this.deps.scheduled!.runsIn(sessionId),
+    });
+    this.widget = createWidgetTool({
+      guide: () => template('strings/widget-guide', this.deps.promptOverrides()),
+      list: async (sessionId) => this.deps.widgets!.list((await this.requireSession(sessionId)).userId!),
+      data: async (sessionId, id, json) => {
+        const { userId } = await this.requireSession(sessionId);
+        return this.deps.widgets!.setFeed(userId!, id, json, { locale: 'en', timeZone: this.timeZone(userId) });
+      },
     });
     this.usage = createUsageTool({
       now: () => (this.deps.now?.() ?? new Date()).getTime(),
@@ -3097,10 +3110,17 @@ export class ChatService {
     const decideTools = !shared && this.deps.decisions?.uses().tool && this.deps.decisions.service.ready ? [this.decideTool] : [];
     // Reminders and scheduled work are the person's own: not in a co-op session, a sub-agent's or a temporary chat.
     const schedule = this.deps.scheduled && session.userId && !session.parentSessionId && !shared && !session.temporary ? [this.schedule] : [];
+    // Widgets stay on the person's devices: not from a shared session, a sub-agent's or a temporary chat.
+    const widget = this.deps.widgets && session.userId && !session.parentSessionId && !shared && !session.temporary ? [this.widget] : [];
+    const attempt: TryWidget | undefined = !widget.length ? undefined : ((code, ctx) => {
+        // It is saved by now: the devices that show it take the new version.
+        if (session.userId) this.deps.widgets!.touched(session.userId);
+        return this.deps.widgets!.attempt(code, { locale: 'en', timeZone: this.timeZone(session.userId) }, (url) => this.readsFreely(ctx.sessionId, url));
+      });
     const merged = this.unified(session);
     // A chat given a folder while Chat and Cowork were one (and since turned off) gets no sandbox tools there: they would
     // run in that folder without asking.
-    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]), ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), ...schedule, this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
+    if (session.mode === 'chat' && !merged) return [...(terminal ? [] : [createArtifactTool(this.deps.artifacts, null, attempt), createArtifactStateTool(this.deps.artifacts, { files: false }), ...widget]), ...inlineVisual, ...show, ...images, ...videos, ...sounds, ...((await this.inSandbox(session)) ? this.sandboxTools(session) : []), ...schedule, this.time, ...usage, ...skills, ...web, ...decideTools, ...connect, ...memory, ...mcp];
     const workspace = await this.deps.workspace?.(session);
     let code: Tool[] = [];
     // A merged chat with no folder yet: Cowork's file and command tools, on a sandbox made the first time one runs.
@@ -3130,9 +3150,9 @@ export class ChatService {
     const artifact = terminal
       ? []
       : session.mode === 'code' && workspace
-        ? [createArtifactTool(this.deps.artifacts, workspace), createArtifactStateTool(this.deps.artifacts, { files: true })]
+        ? [createArtifactTool(this.deps.artifacts, workspace, attempt), createArtifactStateTool(this.deps.artifacts, { files: true }), ...widget]
         : merged
-          ? [createArtifactTool(this.deps.artifacts), createArtifactStateTool(this.deps.artifacts, { files: false })]
+          ? [createArtifactTool(this.deps.artifacts, null, attempt), createArtifactStateTool(this.deps.artifacts, { files: false }), ...widget]
           : [];
     // Web pages as a browser shows them, in the desktop app's Browser pane (not a co-op session's: the pane is the host's).
     const preview = session.mode === 'code' && workspace && !shared && this.apps.get(session.id) === 'desktop' ? [createPreviewTool(workspace)] : [];
@@ -3162,12 +3182,33 @@ export class ChatService {
   private async pagePicture(url: string, ctx: ToolContext): Promise<{ blob: string; mime: string; title: string | null } | null> {
     const known = pagePicture(await this.deps.repo.history(ctx.sessionId), url);
     if (known) return { ...known, title: null };
-    const judge = this.deps.settings().capabilities.webFetch ? await this.deps.permissionContext?.(await this.requireSession(ctx.sessionId)) : null;
-    if (!judge || decide({ name: 'WebFetch', input: { url } }, judge).behavior !== 'allow') return null;
+    if (!(await this.readsFreely(ctx.sessionId, url))) return null;
     const read = await this.webFetch.run({ url }, ctx);
     const picture = read.pictures?.[0];
     const text = read.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
     return picture ? { blob: picture.blob, mime: picture.mime, title: /^Title: (.+)$/m.exec(text)?.[1] ?? '' } : null;
+  }
+
+  /** Whether WebFetch could read this address in the session without anyone being asked. */
+  private async readsFreely(sessionId: string, url: string): Promise<boolean> {
+    const judge = this.deps.settings().capabilities.webFetch ? await this.deps.permissionContext?.(await this.requireSession(sessionId)) : null;
+    return !!judge && decide({ name: 'WebFetch', input: { url } }, judge).behavior === 'allow';
+  }
+
+  /** A widget's question, answered by the small model, or by the one its conversation uses. */
+  async answerWidget(userId: string, sessionId: string, prompt: string, system: string | undefined, signal: AbortSignal): Promise<string | null> {
+    const session = await this.requireSession(sessionId);
+    if (!(await this.backgroundAllowed(userId))) return null;
+    const model = (await this.smallModel(session.model)) ?? (await firstUsableModel(this.deps.models, [session.model, this.deps.settings().models.defaults.chat].filter((m): m is string => !!m)));
+    if (!model) return null;
+    return collectText(model, {
+      system: [{ text: `You write the text a small Home Screen widget shows. Answer with that text alone: plain, short, no Markdown, no introduction.${system ? `\n\n${system}` : ''}` }],
+      user: prompt,
+      maxOutputTokens: Math.min(model.info.maxOutput, 2000),
+      signal,
+      queue: { priority: 'background' },
+      onUsage: (usage) => this.deps.recordUsage({ model: model.info, sessionId, userId, mode: session.mode, usage }),
+    });
   }
 
   /** What memory a session gets (memory/access.ts `memoryFor`); none without the memory service. */
@@ -4308,7 +4349,7 @@ const REACH_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit
 /** What `Show` offers in Code: what a project's own files give to compare; each kind costs every request its description. */
 const CODE_SHOWS: readonly ShowKind[] = ['pictures', 'sounds', 'markup'];
 /** Tools compact-tier models don't get: their prompt and tools have to fit COMPACT_BUDGET_CHARS, and small models rarely need them. */
-const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'Schedule', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState', 'Show']);
+const COMPACT_SKIPS = new Set(['TaskStop', 'ChangeDirectory', 'ComputerApps', 'OpenApp', 'SendMessage', 'ListSessions', 'Schedule', 'MemoryView', 'ChatRead', 'Time', 'Usage', 'ArtifactState', 'Widget', 'Show']);
 /** A chat with the file tools has artifacts as well: its pictures go there, and commands run in the foreground. */
 const COMPACT_MERGED_SKIPS = new Set([...COMPACT_SKIPS, 'inline_visual', 'BashOutput', 'KillShell']);
 /** One instruction file of a folder the session moved to, at most this long in the tool's result. */
@@ -4442,7 +4483,7 @@ const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'WebSearch', 'WebFetch', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Schedule', 'Time', 'ToolSearch', 'Skill', 'TodoWrite',
   // Reading files is looking things up too: reading an attachment and answering is done when it says so.
   'Read', 'Glob', 'Grep', 'LS', 'Panes',
-  'artifact', 'ArtifactState', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
+  'artifact', 'ArtifactState', 'Widget', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
 /**
  * What the check of an ended turn judges it by: what the person wrote last and the message before it, which often holds

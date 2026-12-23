@@ -106,6 +106,8 @@ export function activityLabel(steps: readonly ActivityStepView[], root: string |
       return 'Looking up sessions';
     case 'ArtifactState':
       return 'Checking the artifact';
+    case 'Widget':
+      return args.action === 'data' ? 'Updating a widget' : 'Reading how widgets are made';
     case 'Time':
       return 'Checking the time';
     case 'Usage':

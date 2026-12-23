@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
-import { Atom, FileCode2, FileText, Globe, Image, Workflow, type LucideIcon } from 'lucide-react';
+import { Atom, FileCode2, FileText, Globe, Image, LayoutGrid, Workflow, type LucideIcon } from 'lucide-react';
 import { artifactIdForPath, type ArtifactSummary, type ArtifactType, type ToolCallPart } from '@atelier/protocol';
 import { Icon, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { useUi } from '../../lib/ui-store.ts';
@@ -14,6 +14,7 @@ export const ARTIFACT_TYPES: Record<ArtifactType, { label: string; icon: LucideI
   mermaid: { label: 'Diagram', icon: Workflow },
   markdown: { label: 'Document', icon: FileText },
   code: { label: 'Code', icon: FileCode2 },
+  widget: { label: 'Widget', icon: LayoutGrid },
 };
 
 /** Where a page shows artifacts in a pane of its own (Code): the one it shows, if open, and how to show or hide one. */

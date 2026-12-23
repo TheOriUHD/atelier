@@ -192,6 +192,8 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return 'looked up sessions';
       case 'ArtifactState':
         return 'checked the artifact';
+      case 'Widget':
+        return list.some((c) => str(asRecord(c.input).action) === 'data') ? 'updated a widget' : 'looked into widgets';
       case 'Time':
         return 'checked the time';
       case 'Usage':
@@ -435,6 +437,8 @@ export function summarize(call: Pick<ToolCallPart, 'name' | 'input'>, result: st
       return { verb: 'Looked up sessions', target: str(input.query) };
     case 'ArtifactState':
       return { verb: 'Checked', target: 'the artifact' };
+    case 'Widget':
+      return str(input.action) === 'data' ? { verb: 'Updated', target: 'a widget' } : { verb: 'Checked', target: str(input.action) === 'list' ? 'the widgets' : 'how widgets are made' };
     case 'Schedule': {
       const verbs: Record<string, string> = { create: 'Scheduled', update: 'Changed', delete: 'Deleted' };
       const verb = verbs[str(input.action)];

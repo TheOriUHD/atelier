@@ -316,5 +316,11 @@ export const migrations: { name: string; statements: string[] }[] = [
       "CREATE INDEX `phones_user` ON `phones` (`user_id`);",
       "CREATE INDEX `saved_prompts_user` ON `saved_prompts` (`user_id`);"
     ]
+  },
+  {
+    "name": "20261223133822_optimal_weapon_omega",
+    "statements": [
+      "CREATE TABLE `widget_states` (\n\t`artifact_id` text PRIMARY KEY,\n\t`state` text,\n\t`state_at` integer DEFAULT 0 NOT NULL,\n\t`feed` text,\n\t`feed_at` integer DEFAULT 0 NOT NULL,\n\t`asked_on` text,\n\t`asked` integer DEFAULT 0 NOT NULL,\n\tCONSTRAINT `fk_widget_states_artifact_id_artifacts_id_fk` FOREIGN KEY (`artifact_id`) REFERENCES `artifacts`(`id`) ON DELETE CASCADE\n);"
+    ]
   }
 ];
