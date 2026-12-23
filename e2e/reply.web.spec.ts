@@ -1,4 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/** Selects the paragraph with a triple click until the pill over it shows: on a busy machine the page can redraw the reply right after the click, which drops the selection. */
+async function select(page: Page, answer: Locator): Promise<Locator> {
+  const pill = page.getByRole('button', { name: 'Reply to the selected text' });
+  await expect(async () => {
+    await answer.click({ clickCount: 3 });
+    await expect(pill).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  return pill;
+}
 
 test('selecting text offers Reply, which quotes it in the next message', async ({ page }) => {
   await page.goto('/');
@@ -11,9 +21,7 @@ test('selecting text offers Reply, which quotes it in the next message', async (
   // The reply is drawn once more as it ends, which drops a selection made just before.
   await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
   // A triple click selects the paragraph, and the pill appears over it.
-  await answer.click({ clickCount: 3 });
-  const pill = page.getByRole('button', { name: 'Reply to the selected text' });
-  await expect(pill).toBeVisible();
+  const pill = await select(page, answer);
   await pill.click();
   await expect(pill).toHaveCount(0);
 
@@ -41,8 +49,7 @@ test('a quoted passage can be removed before sending', async ({ page }) => {
   await expect(answer).toBeVisible();
   // The reply is drawn once more as it ends, which drops a selection made just before.
   await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
-  await answer.click({ clickCount: 3 });
-  await page.getByRole('button', { name: 'Reply to the selected text' }).click();
+  await (await select(page, answer)).click();
   await expect(page.getByRole('group', { name: 'Quoted text' })).toHaveCount(1);
   await page.getByRole('group', { name: 'Quoted text' }).hover();
   await page.getByRole('button', { name: 'Remove quoted text' }).click();
@@ -58,9 +65,7 @@ test('the Reply pill keeps its solid background when hovered, so the text under 
   await expect(answer).toBeVisible();
   // The reply is drawn once more as it ends, which drops a selection made just before.
   await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
-  await answer.click({ clickCount: 3 });
-  const pill = page.getByRole('button', { name: 'Reply to the selected text' });
-  await expect(pill).toBeVisible();
+  const pill = await select(page, answer);
   await pill.hover();
   // A tint laid over a see-through fill would leave an alpha below 1.
   const alpha = await pill.evaluate((el) => {

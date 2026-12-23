@@ -1,49 +1,49 @@
 {
-  "version": "0.10.18",
-  "tag": "v0.10.18",
+  "version": "0.11.0",
+  "tag": "v0.11.0",
   "prerelease": false,
-  "publishedAt": "2026-12-05T14:36:25Z",
-  "releaseUrl": "https://github.com/TheOriUHD/atelier/releases/tag/v0.10.18",
+  "publishedAt": "2026-12-22T22:20:59Z",
+  "releaseUrl": "https://github.com/TheOriUHD/atelier/releases/tag/v0.11.0",
   "assets": {
     "macos-arm64": {
-      "name": "Atelier-0.10.18-arm64.dmg",
-      "size": 154557460,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.18-arm64.dmg"
+      "name": "Atelier-0.11.0-arm64.dmg",
+      "size": 158064671,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.0-arm64.dmg"
     },
     "macos-x64": {
-      "name": "Atelier-0.10.18.dmg",
-      "size": 161189237,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.18.dmg"
+      "name": "Atelier-0.11.0.dmg",
+      "size": 164678231,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.0.dmg"
     },
     "windows-x64": {
-      "name": "Atelier-Setup-0.10.18-x64.exe",
-      "size": 136524604,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.10.18-x64.exe"
+      "name": "Atelier-Setup-0.11.0-x64.exe",
+      "size": 139187103,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.11.0-x64.exe"
     },
     "windows-arm64": {
-      "name": "Atelier-Setup-0.10.18-arm64.exe",
-      "size": 130473639,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.10.18-arm64.exe"
+      "name": "Atelier-Setup-0.11.0-arm64.exe",
+      "size": 133135946,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.11.0-arm64.exe"
     },
     "linux-deb-x64": {
-      "name": "Atelier-0.10.18-amd64.deb",
-      "size": 122262172,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.18-amd64.deb"
+      "name": "Atelier-0.11.0-amd64.deb",
+      "size": 125239840,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.0-amd64.deb"
     },
     "linux-deb-arm64": {
-      "name": "Atelier-0.10.18-arm64.deb",
-      "size": 117465852,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.18-arm64.deb"
+      "name": "Atelier-0.11.0-arm64.deb",
+      "size": 120444324,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.0-arm64.deb"
     },
     "linux-appimage-x64": {
-      "name": "Atelier-0.10.18.AppImage",
-      "size": 152842364,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.18.AppImage"
+      "name": "Atelier-0.11.0.AppImage",
+      "size": 156351602,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.0.AppImage"
     },
     "linux-appimage-arm64": {
-      "name": "Atelier-0.10.18-arm64.AppImage",
-      "size": 154204895,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.10.18-arm64.AppImage"
+      "name": "Atelier-0.11.0-arm64.AppImage",
+      "size": 157714032,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.0-arm64.AppImage"
     }
   }
 }
