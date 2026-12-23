@@ -51,6 +51,7 @@ export const IMAGE_POLICIES: Record<ProviderType, ImagePolicy> = {
   ollama: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
   llamacpp: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
   basalt: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
+  radiance: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
 };
 
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';

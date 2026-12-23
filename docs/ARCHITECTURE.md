@@ -4,7 +4,7 @@
 
 ## 0. Context
 
-The goal is a self-hosted, cross-platform AI workspace (Chat, Cowork, Code) running on any model backend: Ollama, llama.cpp, Basalt, Anthropic, OpenAI, Mistral (its API and a Le Chat plan's Vibe key), OpenAI-compatible endpoints (OpenRouter and others), GitHub Copilot and a ChatGPT plan. One pnpm monorepo ships two surfaces:
+The goal is a self-hosted, cross-platform AI workspace (Chat, Cowork, Code) running on any model backend: Ollama, llama.cpp, Basalt, Radiance, Anthropic, OpenAI, Mistral (its API and a Le Chat plan's Vibe key), OpenAI-compatible endpoints (OpenRouter and others), GitHub Copilot and a ChatGPT plan. One pnpm monorepo ships two surfaces:
 - an Electron desktop app
 - a Docker-hosted web app (a few people, behind a reverse proxy such as Caddy, on a LAN or tailnet)
 
@@ -511,6 +511,7 @@ A sub-agent gets the file and shell tools, TodoWrite, SendMessage (to its parent
 | **Ollama** (native) | `POST /api/chat` (NDJSON), `GET /api/tags`, `POST /api/show`, `GET /api/ps`, `GET /api/version` | Always sends `options.num_ctx` (see below). |
 | **llama.cpp** | `/v1/chat/completions` (SSE), `/props`, `/health`, `/tokenize`, `/v1/models`; router mode: `GET /models`, `GET /props?model=` | Jinja handling, router mode and reasoning (see below). |
 | **Basalt** | `/v1/chat/completions` (SSE), `/v1/models`, `/props`, `/health`, `/tokenize` | Models, swaps and effort levels (see below). |
+| **Radiance** | `/v1/chat/completions` (SSE), `/v1/models`, `/props`, `/v1/chat/completions/input_tokens` | Models, loading and thinking (see below). |
 | **Anthropic** | `POST /v1/messages` (SSE), `POST /v1/messages/count_tokens`, `GET /v1/models`; header `anthropic-version: 2023-06-01` | Capabilities, thinking, caching and request rules (see below). |
 | **OpenAI** | **Responses API** `POST /v1/responses` (SSE), `GET /v1/models` | The only OpenAI path Atelier uses: it carries tool calls together with reasoning. |
 | **OpenAI-compatible** | `/v1/chat/completions`, `/v1/models` (+ OpenRouter `/api/v1/models`) | Stream and reasoning parsing (see below). |
@@ -542,6 +543,12 @@ A sub-agent gets the file and shell tools, TodoWrite, SendMessage (to its parent
 - Each request first looks at `/v1/models` (1 second at most), to say `loading` or `reading` and to know the model's effort levels. No effort sends `none` where the model has it.
 - Slots come from `/props` `total_slots`, the models held at once from `/health` `loaded_models` (there only when the config allows several).
 - It shares llama-server's default port and paths: detection goes by `service: "basalt"` in `/health`.
+
+**Radiance** (`providers/radiance.ts`)
+- `/v1/models` lists every model of its config with `state` (`resident` = loaded), `max_model_len` and `capabilities` (`chat`, `tools`, `image`, `reasoning`, `reasoning_efforts`). Aliases (a `parent` and a `state`) are skipped, adapters (`model:adapter`) take their model's values, models without `chat` are left out.
+- `reasoning_efforts: null` means the template takes no levels: a switch, sent as `enable_thinking`. Off is `reasoning_effort: "none"`, which Radiance takes for every model.
+- `/props?model=` loads the model it names, so slots are asked only of a loaded one.
+- Port 8000 is vLLM's too: detection goes by `owned_by: "radiance"`.
 
 **Anthropic**
 - Capabilities and context limits come from `/v1/models` (`capabilities`, `max_input_tokens`, `max_tokens`); a small built-in table (`providers/catalog.ts`) fills in what an entry lacks and gives each model's recommended effort.

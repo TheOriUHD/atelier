@@ -1,5 +1,5 @@
 /**
- * Model servers on this computer's default ports (Ollama, llama.cpp, Basalt, LM Studio), found the same way by the backend's
+ * Model servers on this computer's default ports (Ollama, llama.cpp, Basalt, Radiance, LM Studio), found the same way by the backend's
  * "Detected" list and by a desktop app asked about its own computer for a server (device services, ARCHITECTURE §21).
  */
 import { DEFAULT_BASE_URLS, PROVIDER_LABELS, type LocalServer } from '@atelier/protocol';
@@ -15,6 +15,8 @@ const PORT_PROBES: { type: LocalServer['type']; label: string; path: string; acc
   { type: 'basalt', label: PROVIDER_LABELS.basalt, path: '/health', accepts: (s, b) => isObject(b) && b.service === 'basalt' && (s === 200 || s === 503) },
   // llama-server answers 503 {"error":…} while it is still loading the model.
   { type: 'llamacpp', label: PROVIDER_LABELS.llamacpp, path: '/health', accepts: (s, b) => isObject(b) && b.service !== 'basalt' && ((s === 200 && b.status === 'ok') || (s === 503 && 'error' in b)) },
+  // vLLM and others use this port too. With a key set, Radiance answers 401 and isn't found.
+  { type: 'radiance', label: PROVIDER_LABELS.radiance, path: '/v1/models', accepts: (s, b) => s === 200 && isObject(b) && Array.isArray(b.data) && isObject(b.data[0]) && b.data[0].owned_by === 'radiance' },
   { type: 'openai-compatible', label: 'LM Studio', path: '/models', accepts: (s, b) => s === 200 && isObject(b) && Array.isArray(b.data) },
 ];
 

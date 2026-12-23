@@ -1,6 +1,6 @@
 ---
 title: Providers
-description: Connect Ollama, llama.cpp, Basalt, LM Studio, Anthropic, OpenAI, Mistral, a ChatGPT or Mistral Vibe plan, GitHub Copilot, OpenRouter or OpenCode Zen, and learn what each one needs, speaks and costs.
+description: Connect Ollama, llama.cpp, Basalt, Radiance, LM Studio, Anthropic, OpenAI, Mistral, a ChatGPT or Mistral Vibe plan, GitHub Copilot, OpenRouter or OpenCode Zen, and learn what each one needs, speaks and costs.
 ---
 
 A provider is where models come from: a server you run, a hosted API, or a subscription you already have. Admins add
@@ -31,6 +31,7 @@ Claude Plan, GitHub Copilot) are not polled.
 | **Ollama** | Models that run on your own machine through Ollama. Free to use; Atelier sizes each model's context window from your GPU memory. |
 | **llama.cpp** | A `llama-server` you run yourself, for GGUF models. |
 | **Basalt** | A fast local engine for NVIDIA Blackwell GPUs that you run yourself. |
+| **Radiance** | A fast local engine for AMD GPUs that you run yourself. |
 | **OpenAI-compatible** | Any server that speaks the chat completions API: LM Studio, vLLM, and so on. |
 | **Anthropic** | Anthropic's models through their API. Needs an API key; priced per token. |
 | **OpenAI** | OpenAI's GPT models through their API. Needs an API key; priced per token. |
@@ -54,6 +55,7 @@ sets up for you. ChatGPT Plan, GitHub Copilot and Claude Plan are offered only u
 | Ollama | Ollama's native API (`/api/chat`) | Optional | Local | No | Native if the model reports `tools`, else prompted | The model's `think`: levels, or on/off | If the model reports `vision` | Context set on every request; memory budget sizes it |
 | llama.cpp | `llama-server`: chat completions plus `/props`, `/health`, `/tokenize` | Optional | Local | No | Native if the chat template supports tools, else prompted | The template's `enable_thinking` or `reasoning_effort` | If `/props` lists vision | Needs a tool-capable chat template; reports its slots |
 | Basalt | Chat completions plus `/v1/models`, `/props`, `/health`, `/tokenize` | Optional | Local | No | Native | The levels the server lists per model, or an on/off switch | If the server lists image input | Loads the model you pick; context is set in Basalt's config |
+| Radiance | Chat completions plus `/v1/models`, `/props`, `/v1/chat/completions/input_tokens` | Optional | Local | No | Native, or prompted if the server says so | The levels the server lists per model, or an on/off switch | If the server lists image input | Loads the model you pick; context is set in Radiance's config |
 | OpenAI-compatible | Chat completions (`/v1/chat/completions`) | Optional | Either | No | Native, or prompted if the server's metadata lacks tools | `reasoning_effort` (low, medium, high) where the model advertises reasoning | If the server's metadata lists image input | Starts at 32,768 context and no vision unless the server says more |
 | Anthropic | Messages | Required | Hosted | No | Native | Adaptive effort (Low to Max), or thinking budgets on 4.5 and older | Yes, and PDFs | List prices built in |
 | OpenAI | Responses | Required | Hosted | No | Native | Per model: Low to Extra, Low to High, or none | Yes, for the models Atelier knows | List prices built in; a catalog supplies each model's limits |
@@ -120,6 +122,21 @@ Everything specific to Ollama (the `think` setting, loading messages, the gramma
 - **Context and memory settings** are fixed in Basalt's config file when it starts. Atelier reads them and can't change them.
 
 More is on [Local models](/local-models/#basalt).
+
+## Radiance
+
+[Radiance](https://codeberg.org/StillDeadcode/radiance) is an open-source engine that runs models fast on AMD GPUs. For NVIDIA Blackwell
+GPUs there is [Basalt](#basalt).
+
+- **Base URL:** `http://localhost:8000` by default.
+- **Key:** optional; needed when Radiance's config names one.
+- **What Atelier asks:** `/v1/models` for every model in Radiance's config with its context, image input, tools and effort
+  levels, `/props` of a loaded model for its slots, `/v1/chat/completions` for replies and
+  `/v1/chat/completions/input_tokens` for token counts.
+- **Switching models:** pick another model in Atelier and Radiance loads it with your next message.
+- **Context and memory settings** are fixed in Radiance's config file. Atelier reads them and can't change them.
+
+More is on [Local models](/local-models/#radiance).
 
 ## OpenAI-compatible
 
@@ -434,8 +451,8 @@ Providers with a form (everything except the three sign-in providers and **Share
 | **Requests at once** | 1 to 64, or empty for automatic. How many requests Atelier sends the server at the same time. |
 | **Models at once** | 1 to 16, or empty for automatic. How many different models the server keeps loaded at once. |
 
-The two limits are what the server's GPU can take: Atelier queues the rest. Automatic means what the server reports (llama.cpp
-and Basalt report their slots), else one of each for a server on this computer or your network, else 16 requests and no model limit for a
+The two limits are what the server's GPU can take: Atelier queues the rest. Automatic means what the server reports (llama.cpp,
+Basalt and Radiance report their slots), else one of each for a server on this computer or your network, else 16 requests and no model limit for a
 hosted API. Details are in [Sharing a GPU](#sharing-a-gpu).
 
 Custom header values are stored in the settings file as you type them. To keep a token out of it, add the token under
@@ -491,6 +508,7 @@ prefilled. **Scan again** repeats it. It looks for:
 | Ollama | `localhost:11434/api/version` answers with a version. |
 | llama.cpp | `localhost:8080/health` answers `ok`, or 503 with an error while loading. |
 | Basalt | `localhost:8080/health` answers and names itself `basalt`. |
+| Radiance | `localhost:8000/v1/models` answers and its models are owned by `radiance`. |
 | LM Studio | `localhost:1234/v1/models` answers with a model list. |
 | Anthropic | `ANTHROPIC_API_KEY` is set in the backend's environment and no Anthropic provider exists. |
 | OpenAI | `OPENAI_API_KEY` is set and no OpenAI provider exists. |
@@ -567,6 +585,7 @@ The project tests against real servers for only some providers:
 | Anthropic | Live API. |
 | llama.cpp | Recorded responses only. |
 | Basalt | Live: Basalt 0.11.0 with Qwen4-35B-A3B, last run 2026-12-23 (model list, streaming, thinking, tool calls, the eval suite's core tasks). Switching between models and images: hand-made responses only. |
+| Radiance | Hand-made responses only, written after Radiance's source code. Not tried on a running server yet. |
 | OpenAI | Recorded responses only. |
 | OpenAI-compatible, OpenRouter, OpenCode Zen, GitHub Copilot, ChatGPT Plan | Unit tests against recorded or hand-made responses; the optional live checks in the repository can target an OpenAI-compatible endpoint, but they are not part of the regular runs. Copilot Auto has not been tried on a Free or Student account. |
 | Mistral, Mistral Vibe | Unit tests against recorded or hand-made responses, and live checks against Mistral's service (model list, streaming, reasoning, images, tool calls, a reply cut at the output limit, Vibe's allowance), last run 2026-11-14. With `MISTRAL_API_KEY` or `MISTRAL_VIBE_API_KEY` in `.env.local` (and optionally `ATELIER_LIVE_MISTRAL_MODEL`, `ATELIER_LIVE_MISTRAL_VIBE_MODEL`), the live checks stream text and thinking, read an image, call a tool with another provider's call id and, for Vibe, read the allowance. |

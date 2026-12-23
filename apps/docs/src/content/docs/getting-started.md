@@ -100,7 +100,7 @@ Only admins connect providers. A new install opens on the Chat home like any oth
 box says **Choose a model** and offers **Add a provider**, which opens **Settings › Admin › Providers**. There Atelier
 lists what it found by itself:
 
-- **Local servers on their usual ports:** Ollama on 11434, llama.cpp or Basalt on 8080 and LM Studio on 1234. Only an answer in
+- **Local servers on their usual ports:** Ollama on 11434, llama.cpp or Basalt on 8080, Radiance on 8000 and LM Studio on 1234. Only an answer in
   the server's own shape counts, so another app on the same port isn't mistaken for a model server.
 - **API keys in the environment:** `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`. Atelier sees only the environment it was
   started with. An app opened from the Dock or a launcher doesn't read your shell profile (only its `PATH`), so a key
@@ -122,6 +122,7 @@ pick another. If Ollama runs but has no models, pull one (for example `ollama pu
 | **Ollama** | Ollama running, default `http://localhost:11434` | No key. |
 | **llama.cpp** | `llama-server` running, default `http://localhost:8080` | No key. For tool calls start it with `--jinja`, or switch the model to prompted tools. |
 | **Basalt** | Basalt running on an NVIDIA Blackwell GPU, default `http://localhost:8080` | No key, unless you set one in Basalt. |
+| **Radiance** | Radiance running on an AMD GPU, default `http://localhost:8000` | No key, unless you set one in Radiance. |
 | **OpenAI-compatible** | A base URL (default `http://localhost:1234/v1`, LM Studio's) and a key if the server asks | LM Studio, vLLM or any server with an OpenAI-compatible API. |
 | **Anthropic** | An API key | Claude models through the Anthropic API. |
 | **OpenAI** | An API key | GPT models through the OpenAI API. |

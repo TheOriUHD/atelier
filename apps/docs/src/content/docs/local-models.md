@@ -1,6 +1,6 @@
 ---
 title: Local models
-description: Run models on your own hardware with Ollama, llama.cpp, Basalt or LM Studio, size their context from your VRAM, and know what to expect from small models.
+description: Run models on your own hardware with Ollama, llama.cpp, Basalt, Radiance or LM Studio, size their context from your VRAM, and know what to expect from small models.
 ---
 
 Atelier works with models that run on your own computer or network, so your prompts stay on hardware you control. This page
@@ -17,6 +17,7 @@ an 8B model is not a 400B one. The measurements at the end show the range.
 | Ollama | **Ollama** | `http://localhost:11434` | Models, their abilities and context, whether one is loaded |
 | llama.cpp | **llama.cpp** (`llama-server`) | `http://localhost:8080` | Running context size, vision, tool and thinking support, parallel slots, token counts |
 | Basalt (NVIDIA Blackwell GPUs) | **Basalt** | `http://localhost:8080` | Every configured model with its context, vision and effort levels, whether one is loaded, parallel slots, token counts |
+| Radiance (AMD GPUs) | **Radiance** | `http://localhost:8000` | Every configured chat model with its context, vision, tools and effort levels, whether one is loaded, parallel slots, token counts |
 | LM Studio | **OpenAI-compatible** | `http://localhost:1234/v1` | A model list; context, vision and tools only if its metadata says so |
 | vLLM or any other OpenAI-style server | **OpenAI-compatible** | Your server's address | Same as LM Studio |
 
@@ -112,7 +113,7 @@ it calculates a context size for each Ollama model from the model's weights and 
 - **Where:** **Add provider › Ollama** (or **Edit**), section **Memory budget**, field **Available VRAM (GB)**. Optional;
   empty means "Server defaults". On Apple Silicon enter the unified memory you can spare for Ollama.
 - **Units:** the field takes **decimal GB**, as GPUs are sold (a 24 GB card is `24`). Atelier stores it as GiB.
-- **Only Ollama.** For llama.cpp, Basalt, LM Studio and the rest the field says: "Automatic memory-based context is currently
+- **Only Ollama.** For llama.cpp, Basalt, Radiance, LM Studio and the rest the field says: "Automatic memory-based context is currently
   supported for Ollama only. Other servers keep their reported context limits; configure context and GPU memory on the
   server itself."
 - Saving refreshes the model list.
@@ -223,6 +224,24 @@ network, start it with `--api-key` and enter that key in Atelier.
 - **Slots:** Atelier uses the model's `max-running` as **Requests at once**. If your config allows several loaded models
   (`max-loaded-models`), set **Models at once** to the same number.
 
+## Radiance
+
+[Radiance](https://codeberg.org/StillDeadcode/radiance) runs on AMD GPUs. Its [readme](https://codeberg.org/StillDeadcode/radiance) lists the cards it
+supports and how to install it, also with Docker. Start it with `radiance --config radiance.yaml`, and add
+**Add provider › Radiance** at its address (default `http://localhost:8000`). If you open it to your network, set an API key
+in its config and enter that key in Atelier.
+
+- **Models:** every chat model in `radiance.yaml` is listed, loaded or not. Picking another one is enough: Radiance loads it
+  with your next message, and the chat says that the model is loading. Adapters show as `model:adapter`; models for speech or
+  pictures are left out.
+- **Context:** Atelier reads each model's `max-model-len`. It can't change it, or any other engine setting: edit Radiance's
+  config, then **Test connection**.
+- **Thinking:** a model has the effort levels its chat template knows, or a Thinking switch. For a model that was never loaded
+  Radiance may not know this yet: load it once, then **Test connection**.
+- **Slots:** Atelier uses the `max-num-seqs` of a loaded model as **Requests at once**, and counts the loaded models as
+  **Models at once**. While nothing is loaded it doesn't ask, as that would load a model.
+- **Found automatically** on port 8000 only without an API key. vLLM uses the same port and isn't mistaken for it.
+
 ## LM Studio and other OpenAI-compatible servers
 
 LM Studio is detected at `http://localhost:1234/v1`; or choose **Add provider › OpenAI-compatible** and enter any server's
@@ -242,7 +261,7 @@ once** if your server cannot take that.
 With the desktop app signed in to an Atelier server, that server can use the model servers on your
 computer, for you alone. It reaches them through the app.
 
-1. In the desktop app on that computer, open **Settings › Your models**. Ollama, llama.cpp, Basalt and LM Studio answering on their
+1. In the desktop app on that computer, open **Settings › Your models**. Ollama, llama.cpp, Basalt, Radiance and LM Studio answering on their
    default ports are listed under **Found on this computer**: choose **Add**. For another address, on this computer or its
    network, choose **Add model server**.
 2. The app allows the server to reach that address through it, and the server checks the address through the app before it

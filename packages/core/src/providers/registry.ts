@@ -509,7 +509,7 @@ export class ProviderRegistry extends EventEmitter<{ status: [ProviderStatus[]];
       return age >= (soon ? DOWN_CHECK_MS / 3 : away < LONG_DOWN_MS ? DOWN_CHECK_MS : LONG_DOWN_CHECK_MS);
     }
     if (SIGN_IN_TYPES.has(config.type)) return false;
-    const every = config.type === 'ollama' || config.type === 'llamacpp' || config.type === 'basalt' || onLocalNetwork(config.baseUrl) ? LOCAL_CHECK_MS : HOSTED_CHECK_MS;
+    const every = config.type === 'ollama' || config.type === 'llamacpp' || config.type === 'basalt' || config.type === 'radiance' || onLocalNetwork(config.baseUrl) ? LOCAL_CHECK_MS : HOSTED_CHECK_MS;
     return age >= (soon ? every / 3 : every);
   }
 

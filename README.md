@@ -258,7 +258,7 @@ The first start logs a one-time **setup token**; the browser asks for it when yo
 ## First run
 
 1. **Choose where the backend runs.** In the desktop app, pick **Run on this computer** (a built-in backend, and you are its owner) or **Connect to a server**. In a browser, sign in to your server.
-2. **Add a model.** Open **Settings › Admin › Providers**. Local servers on their usual ports (Ollama 11434, llama.cpp or Basalt 8080, LM Studio 1234) and `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in the environment are offered as one-click suggestions.
+2. **Add a model.** Open **Settings › Admin › Providers**. Local servers on their usual ports (Ollama 11434, llama.cpp or Basalt 8080, Radiance 8000, LM Studio 1234) and `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in the environment are offered as one-click suggestions.
 3. **Start a chat.** Type in the composer; `/` lists skills and commands.
 4. **Try Code.** Switch with the toggle at the top of the sidebar, pick a folder (you are asked to trust it once), choose a permission mode and describe a task.
 
@@ -304,6 +304,7 @@ In a split view, keys act in the session you are working in.
 | **Anthropic** | the Messages API | ✅ the live API |
 | **llama.cpp** | `llama-server` | ⚠️ recorded responses only |
 | **Basalt** | its server, on NVIDIA Blackwell GPUs | ✅ a live server |
+| **Radiance** | its server, on AMD GPUs | hand-made responses only |
 | **OpenAI** | the Responses API | ⚠️ recorded responses only |
 | **GitHub Copilot** | sign-in with a code, on every backend | ⚠️ recorded responses only |
 | **Mistral** | Mistral's chat completions API, with a key from Mistral's console | ⚠️ recorded responses only |
