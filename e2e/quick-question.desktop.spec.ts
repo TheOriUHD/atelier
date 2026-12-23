@@ -33,6 +33,9 @@ test('asks from a small box, answers in it, and opens in Atelier', async () => {
   await setUpLocal(main);
   await expect(main.getByRole('textbox', { name: 'Message' })).toBeVisible({ timeout: 30_000 });
 
+  // The default keys are claimed without anyone changing a shortcut first; the menu shows the ones that are.
+  await expect.poll(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.flatMap((top) => top.submenu?.items ?? []).find((i) => i.label === 'Quick Question')?.accelerator)).toBe('Alt+Shift+Space');
+
   const opened = app.waitForEvent('window');
   await menu('Quick Question');
   const quick = await opened;

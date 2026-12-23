@@ -998,10 +998,12 @@ function registerIpc(): void {
   // Settings › Keyboard shortcuts changed (or a window opened): the menu takes the page's bindings. Each window's are
   // kept, so that a window closed while it recorded a shortcut (its menu keys let go) hands the menu back to another's.
   const applyShortcuts = (next: ShortcutBindings) => {
-    if (JSON.stringify(next) === JSON.stringify(shortcuts)) return;
+    const same = JSON.stringify(next) === JSON.stringify(shortcuts);
+    const held = quickKeys;
     shortcuts = next;
+    // Also when the page reports the defaults the menu started with: nothing has claimed the quick question's keys yet.
     registerQuickKeys();
-    buildMenu();
+    if (!same || quickKeys !== held) buildMenu();
   };
   ipcMain.on('menu:shortcuts', (event, input: unknown) => {
     const parsed = ShortcutPrefs.safeParse(input);

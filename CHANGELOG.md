@@ -8,6 +8,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **Smoother chats on iPhone and iPad** (app version 1.1). Scrolling stays smooth while a reply is written, and the page follows the text in one even movement instead of little hops. Fling the page down, or pull it to its end, and it follows again, also while Atelier is still thinking. A tap on the suggested reply sends it: the pill turns into your message. A swipe down puts it away, and its spacing is even. "Tell me when it's done" shows only while Atelier works, not while the answer is already being written. On iPhone the app opens on a new chat instead of the list.
 - **One steady line while a chat works.** Between two steps the finished summary and a separate "Thinking…" line stood under each other, and the conversation jumped by a row each time. One line now says what is going on from the first thought to the last step, and becomes the summary at the end.
 - **Ask Atelier about its own prompt.** The assistant no longer hides its system prompt: it answers openly, says that all of Atelier's prompts are public, and links to them in the docs.
+- **The quick question's keys work from the start.** ⌥⇧Space (Alt+Shift+Space) did nothing in 0.11.0 until a shortcut was changed in Settings.
 
 ## [0.11.0] — 2026-12-22
 
