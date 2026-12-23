@@ -27,7 +27,7 @@ import {
 } from '../../components/ui/index.ts';
 import { keys, useSettings } from '../../lib/queries.ts';
 import { openExternal } from '../../lib/platform.ts';
-import { describeError, rpc } from '../../lib/rpc.ts';
+import { describeProviderError, rpc } from '../../lib/rpc.ts';
 import {
   PROVIDER_DESCRIPTIONS,
   formFromConfig,
@@ -50,7 +50,7 @@ import { OpenRouterConnect, useOpenRouterStatus } from './openrouter-connect.tsx
 import { detectKey, useSecrets } from './provider-queries.ts';
 import { SecretField } from './secret-field.tsx';
 
-const TYPES: ProviderType[] = ['ollama', 'llamacpp', 'basalt', 'openai-compatible', 'anthropic', 'openai', 'mistral', 'mistral-vibe'];
+const TYPES: ProviderType[] = ['ollama', 'llamacpp', 'basalt', 'radiance', 'openai-compatible', 'anthropic', 'openai', 'mistral', 'mistral-vibe'];
 const HOSTED = new Set<ProviderType>(['anthropic', 'openai', 'chatgpt', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
 
 export interface WizardRequest {
@@ -145,7 +145,7 @@ export function ProviderWizard({ open, onOpenChange, existing, detected, onSaved
       const { status } = await rpc().call('providers.test', toDraft(form));
       if (id === run.current) setTest({ state: 'done', status });
     } catch (e) {
-      if (id === run.current) setTest({ state: 'failed', message: describeError(e).message });
+      if (id === run.current) setTest({ state: 'failed', message: describeProviderError(e, form) });
     }
   };
 
@@ -168,7 +168,7 @@ export function ProviderWizard({ open, onOpenChange, existing, detected, onSaved
     try {
       saved(await rpc().call('providers.save', toDraft(form)));
     } catch (e) {
-      setSaveError(describeError(e).message);
+      setSaveError(describeProviderError(e, form));
     } finally {
       setSaving(false);
     }

@@ -4652,7 +4652,8 @@ export function sanitizeSuggestion(raw: string): string | null {
 
 export function sanitizeTitle(raw: string): string {
   const line = raw.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
-  return line.replace(/^["'“”‘’#*\s]+|["'“”‘’.!?*\s]+$/g, '').slice(0, 80);
+  // A bold word inside it is only stars where titles show.
+  return line.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1').replace(/^["'“”‘’#*\s]+|["'“”‘’.!?*\s]+$/g, '').slice(0, 80);
 }
 
 /**

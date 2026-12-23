@@ -30,7 +30,7 @@ import {
 } from '../../components/ui/index.ts';
 import { changeLending, useLending } from '../../lib/lending.ts';
 import { keys } from '../../lib/queries.ts';
-import { describeError, rpc } from '../../lib/rpc.ts';
+import { describeError, describeProviderError, rpc } from '../../lib/rpc.ts';
 import { ClaudePlanSetup, claudePlanAccount, useClaudePlanStatus } from './claude-plan-sign-in.tsx';
 import { ITEM_ROW_CLASS, ItemTile } from './item-row.tsx';
 import { HEALTH_DOT_CLASS, PersonalImageServers, serverHealth } from './personal-image-servers.tsx';
@@ -43,7 +43,7 @@ export function usePersonalProviders() {
 }
 
 type ServerType = PersonalProvider['type'];
-const SERVER_TYPES: readonly ServerType[] = ['ollama', 'llamacpp', 'basalt', 'openai-compatible'];
+const SERVER_TYPES: readonly ServerType[] = ['ollama', 'llamacpp', 'basalt', 'radiance', 'openai-compatible'];
 
 /** A model server found or entered here: its address is lent to the server, which checks it through this computer and saves it. */
 async function addServer(server: { type: ServerType; name: string; baseUrl: string; apiKey?: string }): Promise<PersonalProvider> {
@@ -100,7 +100,7 @@ function FoundHere() {
       toast.success(`Added ${added.name}`);
       void qc.invalidateQueries({ queryKey: keys.personalProviders });
     } catch (e) {
-      toast.error(describeError(e).message);
+      toast.error(describeProviderError(e, server));
     } finally {
       setBusy(null);
     }
@@ -240,7 +240,7 @@ function AddServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange(o
       void qc.invalidateQueries({ queryKey: keys.personalProviders });
       onOpenChange(false);
     } catch (e) {
-      setError(describeError(e).message);
+      setError(describeProviderError(e, { type, baseUrl }));
     } finally {
       setBusy(false);
     }

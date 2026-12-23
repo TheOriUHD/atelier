@@ -139,7 +139,8 @@ export function Composer({
   // Co-op: the model this message asked for with `@`, until it is sent or removed.
   const [answerWith, setAnswerWith] = useState<ModelMention | null>(null);
   // Offered whenever the box is empty, until the next message is sent (the backend then drops it).
-  const suggested = suggestion && text === '' && !streaming ? suggestion : null;
+  // The box shows and sends plain text: a bold word loses its stars.
+  const suggested = suggestion && text === '' && !streaming ? suggestion.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1') : null;
   const [caret, setCaret] = useState(0);
   // Where the caret goes once the text a menu pick (or a rewind) put in has rendered.
   const placeCaret = useRef<number | null>(null);

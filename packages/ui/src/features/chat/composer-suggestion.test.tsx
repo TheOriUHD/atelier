@@ -42,6 +42,16 @@ describe('a suggested reply', () => {
     expect(input().value).toBe('push it and release 0.2.11');
   });
 
+  it('has no stars around a bold word, and leaves a file pattern alone', () => {
+    const { input, next } = box('Make a short plan for the **week**');
+    expect(input().placeholder).toBe('Make a short plan for the week');
+    fireEvent.keyDown(input(), { key: 'Tab' });
+    expect(input().value).toBe('Make a short plan for the week');
+    fireEvent.change(input(), { target: { value: '' } });
+    next('check src/**/*.ts and **/*.js');
+    expect(input().placeholder).toBe('check src/**/*.ts and **/*.js');
+  });
+
   it('steps aside while the person types and comes back when the box is empty, until the next one replaces it', () => {
     const { input, next } = box('run the tests');
     fireEvent.change(input(), { target: { value: 'n' } });
