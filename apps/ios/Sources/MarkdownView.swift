@@ -4,26 +4,35 @@ import SwiftUI
 /// in the chat font. A half-streamed block (an open code fence, a table still being written) renders as far as it has
 /// got. Links open in the browser, files and panes where the page can open them (`ReplySurface`), and a paragraph in a
 /// right-to-left language reads right to left.
-struct MarkdownView: View {
+struct MarkdownView: View, Equatable {
     let text: String
     /// Offers "Quote in reply" on a block when set.
-    var onQuote: ((String) -> Void)?
+    let onQuote: ((String) -> Void)?
+    private let quotes: Bool
     /// The text's name for "Find in chat", which lights up its matches.
-    var findID = ""
+    let findID: String
     @Environment(\.chatFind) private var find
 
+    init(text: String, onQuote: ((String) -> Void)? = nil, findID: String = "") { self.text = text; self.onQuote = onQuote; quotes = onQuote != nil; self.findID = findID }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.text == b.text && a.findID == b.findID && !a.quotes && !b.quotes }
+
+    /// One value for every text: a new one with each word would make all of a reply look at its links again.
+    private static let links = OpenURLAction { url in MarkdownLinks.handle(url) }
+
     var body: some View {
-        let blocks = MarkdownBlock.parse(text)
+        let blocks = MarkdownBlock.known(text)
         // Where each block's first line stands in the whole text, as `ChatFind` counts them.
         let starts = finding ? blocks.reduce(into: [0]) { $0.append($0.last! + $1.shownLines.count) } : []
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(for: block, line: finding ? starts[index] : 0)
+                // Only the block that is being written is laid out again.
+                Settled(value: block, also: "\(finding) \(finding ? starts[index] : 0) \(quotes ? UUID().uuidString : "")") { view(for: block, line: finding ? starts[index] : 0) }.equatable()
                     .padding(.top, index == 0 ? 0 : Self.gap(after: blocks[index - 1], before: block))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.openURL, OpenURLAction { url in MarkdownLinks.handle(url) })
+        .environment(\.openURL, Self.links)
     }
 
     private var finding: Bool { find?.open == true && !findID.isEmpty }
@@ -63,7 +72,7 @@ struct MarkdownView: View {
         case .quote(let text):
             HStack(alignment: .top, spacing: 14) {
                 Rectangle().fill(Theme.fillStrong).frame(width: 2)
-                let inner = MarkdownBlock.parse(text)
+                let inner = MarkdownBlock.known(text)
                 if inner.count == 1, case .paragraph = inner[0] { ReplyText(source: text, role: .quote, findID: findID, line: line) }
                 else { MarkdownView(text: text) }
             }
@@ -98,6 +107,21 @@ struct MarkdownView: View {
             Text(item.depth % 2 == 0 ? "•" : "◦").font(.system(.body)).foregroundStyle(Theme.inkMuted).frame(minWidth: 18).accessibilityHidden(true)
         }
     }
+}
+
+/// A piece of a page that is made again only when what it shows has changed.
+struct Settled<Value: Equatable & Sendable, Content: View>: View, Equatable {
+    let value: Value
+    var also = ""
+    @ViewBuilder let content: () -> Content
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.also == b.also && a.value == b.value }
+    var body: some View { content() }
+}
+
+/// What this shows and reads is followed here, and not by the view around it, which then stands still when only this changes.
+struct Reading<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }
 
 private extension View {
@@ -187,8 +211,8 @@ enum MarkdownInline {
 
 // MARK: - Block parsing
 
-enum MarkdownBlock {
-    struct Item { let marker: String; var text: String; let depth: Int; let ordered: Bool; var checked: Bool? = nil; var pictures: [Picture] = [] }
+enum MarkdownBlock: Equatable {
+    struct Item: Equatable { let marker: String; var text: String; let depth: Int; let ordered: Bool; var checked: Bool? = nil; var pictures: [Picture] = [] }
     /// A picture a reply shows: what it says about it, and its address or name.
     struct Picture: Equatable, Hashable { let alt: String; let source: String }
     case heading(Int, String)
@@ -200,6 +224,16 @@ enum MarkdownBlock {
     case pictures([Picture])
     case math(String)
     case rule
+
+    private final class Kept { let blocks: [MarkdownBlock]; init(_ blocks: [MarkdownBlock]) { self.blocks = blocks } }
+    nonisolated(unsafe) private static let kept: NSCache<NSString, Kept> = { let cache = NSCache<NSString, Kept>(); cache.countLimit = 400; return cache }()
+    /// `parse`, once for each text.
+    static func known(_ source: String) -> [MarkdownBlock] {
+        if let kept = kept.object(forKey: source as NSString) { return kept.blocks }
+        let blocks = parse(source)
+        kept.setObject(Kept(blocks), forKey: source as NSString)
+        return blocks
+    }
 
     static func parse(_ source: String) -> [MarkdownBlock] {
         let lines = ReplyTags.unescape(source.replacingOccurrences(of: "\r\n", with: "\n")).components(separatedBy: "\n").map(untabbed)

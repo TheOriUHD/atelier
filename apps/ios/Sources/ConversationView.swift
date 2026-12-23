@@ -14,6 +14,8 @@ struct ConversationView: View {
     /// The conversation (`store.opened`) this page has already placed at what is new.
     @State private var placed = 0
     @State private var offer = false
+    /// Counted once a reply, however often it comes and goes.
+    @State private var offered = false
     @State private var modelPicker = false
     @State private var showArtifacts = false
     @State private var sheet: ChatSheet?
@@ -23,8 +25,9 @@ struct ConversationView: View {
     @State private var scrolling = false
     /// The person has moved the page and it is still coasting: where it comes to rest decides whether it follows again.
     @State private var touched = false
-    /// Until then the page is being laid out after opening: it is placed at its end, not moved there.
-    @State private var settled = Date.distantPast
+    @State private var follower = ChatPageFollower()
+    @State private var placing = true
+    @State private var flight = ChatFlight()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far the keyboard reaches up from the bottom of the screen.
     @State private var keyboard: CGFloat = 0
@@ -38,8 +41,8 @@ struct ConversationView: View {
     private var hub: ChatHub { ChatHub.of(store) }
     private var session: Conversation? { ChatNav.session(store) }
     private var modelName: String { ChatModels.name(store.selectedModel, in: store.models) }
-    private var running: Bool { ["running", "waiting"].contains(store.transcript.status) && ChatNav.loaded(store) }
-    private var isEmpty: Bool { store.selected == nil || (store.transcript.messages.isEmpty && !running && store.transcript.pending == .null && store.transcript.snapshot["outbox"].array.isEmpty) }
+    private var running: Bool { ["running", "waiting"].contains(store.head.status) && ChatNav.loaded(store) }
+    private var isEmpty: Bool { store.selected == nil || (store.head.blank && !running) }
     private var wide: Bool { sizeClass == .regular }
     private var coop: JSON { hub.coop[store.selected ?? ""] ?? .null }
     private var shared: Bool { session?.isShared == true || coop != .null }
@@ -61,9 +64,12 @@ struct ConversationView: View {
                 content
             }
             .safeAreaInset(edge: .top, spacing: 0) { if find.open { ChatFindBar(find: find).transition(.move(edge: .top).combined(with: .opacity)) } }
+            // Over the page and behind the message box.
+            .overlay { ChatFlightLayer(flight: flight, homing: follow) }
             .safeAreaInset(edge: .bottom, spacing: 0) { if !(isEmpty && wide) { bottom } }
             .padding(.bottom, keyboard)
         }
+        .onChange(of: keyboard) { old, new in follower.shift(by: new - old) }
         .background { KeyboardProbe(height: $keyboard).allowsHitTesting(false).accessibilityHidden(true) }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .environment(\.keyboardHeight, keyboard)
@@ -91,8 +97,8 @@ struct ConversationView: View {
         .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
         .sheet(item: $editing) { ChatEditSheet(store: store, turn: $0) }
         .sheet(item: Binding(get: { openingArtifact.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.preview, store: store) }
-        .onChange(of: store.selected) { _, _ in follow = true; find.close(); hub.outgoing = nil; hub.retrying = nil }
-        .task(id: "\(store.opened) \(nearBottom && visible && !find.open) \(store.transcript.messages.last?["id"].string ?? "") \(store.transcript.status)") {
+        .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.outgoing = nil; hub.retrying = nil }
+        .task(id: "\(store.opened) \(nearBottom && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
             // Read means: the end of it was on screen for a moment.
             guard nearBottom, visible, !find.open, store.newFrom == nil || placed == store.opened else { return }
             try? await Task.sleep(for: .milliseconds(700))
@@ -235,7 +241,7 @@ struct ConversationView: View {
             case .greeting: (wide ? AnyView(centeredStart) : AnyView(NewConversation(store: store))).transition(.opacity.combined(with: .scale(scale: 0.97)))
             // The first message is shown by the same view that shows the conversation, so when the conversation opens
             // nothing is replaced: the real message simply takes the place of the one that was waiting.
-            case .starting, .chat: transcript.transition(.opacity)
+            case .starting, .chat: Reading { transcript }.transition(.opacity)
             }
         }
         .animation(.smooth(duration: 0.4), value: page)
@@ -282,16 +288,16 @@ struct ConversationView: View {
                     }
                     ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
                         if turn.isNew { ChatNewLine().padding(.top, 14).id(ChatNewLine.place) }
-                        TurnView(turn: turn, store: store, isLast: index == turns.count - 1, running: running, onEdit: { editing = $0 }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, siblings: branch.siblings, lineBelow: line.speaks).id(turn.id)
+                        TurnView(turn: turn, store: store, snapshot: snapshot, isLast: index == turns.count - 1, running: running && index == turns.count - 1, onEdit: { editing = $0 }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, siblings: branch.siblings, lineBelow: line.speaks, flight: turn.role == .user ? flight : nil).equatable().id(turn.id)
                     }
                     if running { line.transition(.opacity) }
-                    if running, offer { NotifyOffer { offer = false }.transition(.opacity) }
+                    if running, offer, !Self.writing(turns.last, snapshot) { NotifyOffer { offer = false }.transition(.opacity).onAppear { if !offered { offered = true; NotifyOffer.noteShown() } } }
                     if store.transcript.pending != .null { InteractionView(store: store, pending: store.transcript.pending).id(store.transcript.pending["id"].string) }
                     ForEach(snapshot["outbox"].array, id: \.self) { item in ChatOutboxRow(store: store, item: item, coop: coop) }
                     if let outgoing = hub.outgoing, !turns.isEmpty {
-                        VStack(alignment: .trailing, spacing: 6) {
-                            ChatStartingBubble(starting: outgoing, store: store)
-                            Text("Sending…").font(.footnote).foregroundStyle(Theme.inkMuted)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            ChatStartingBubble(starting: outgoing, store: store, flight: flight)
+                            ChatSendingNote()
                         }.id("outgoing").transition(.opacity)
                     }
                     if store.transcript.status == "interrupted" {
@@ -301,14 +307,16 @@ struct ConversationView: View {
                         }
                     }
                     if !store.artifacts.isEmpty { artifactsEntry }
-                    // The end of the page is this, so the newest text always has room between it and the box.
-                    Color.clear.frame(height: 24).id("bottom")
                 }
+                .animation(.smooth(duration: 0.3), value: running && offer && !Self.writing(turns.last, snapshot))
+                .background { ChatPageProbe(follower: follower).accessibilityHidden(true) }
                 .frame(maxWidth: Theme.readingWidth, alignment: .leading)
-                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
+                // As much room under the last line as the suggestion has under it.
+                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, ChatSuggestionPill.gap)
                 .frame(maxWidth: .infinity)
             }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            // Only while it opens: left on, the system itself holds the page to its end from then on, one hop for every line.
+            .defaultScrollAnchor(placing ? .bottom : nil, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
@@ -319,6 +327,7 @@ struct ConversationView: View {
                 scrolling = phase == .interacting
                 // Only where the person's own movement ends decides: the page gliding after the text never lets go of it.
                 if phase == .interacting { follow = false; touched = true } else if phase == .idle, touched { touched = false; follow = nearBottom }
+                if phase == .idle { follower.wake() }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY < 56
@@ -326,19 +335,19 @@ struct ConversationView: View {
                 nearBottom = atEnd
                 if atEnd, !scrolling { follow = true }
             }
-            // The page follows the newest text in one even glide each time it grows by a line, instead of hopping with every word.
             .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.containerSize.height, height: $0.contentSize.height) } action: { _, _ in
-                guard follow, !scrolling else { return }
-                if reduceMotion || Date.now < settled { proxy.scrollTo("bottom", anchor: .bottom) }
-                else { withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+                follower.wake()
             }
-            .onChange(of: store.opened, initial: true) { _, _ in settled = .now + 0.8 }
+            .onChange(of: follow && !scrolling, initial: true) { _, on in follower.following = on }
+            .onChange(of: reduceMotion, initial: true) { _, on in follower.reduceMotion = on }
+            .onChange(of: store.opened, initial: true) { _, _ in follower.settled = .now + 0.8; placing = true }
+            .task(id: store.opened) { try? await Task.sleep(for: .seconds(0.8)); if !Task.isCancelled { placing = false } }
             .onChange(of: retried == nil) { _, gone in if gone { hub.retrying = nil } }
             .task(id: store.opened) {
                 guard placed != store.opened else { return }
                 defer { placed = store.opened }
                 guard store.newFrom != nil else { return }
-                follow = false
+                follow = false; follower.following = false
                 // In a long conversation the reply with the line in it has to be laid out first.
                 if let turn = turns.last(where: { $0.isNew || $0.blocks.contains { if case .new = $0 { true } else { false } } }) { proxy.scrollTo(turn.id, anchor: .top) }
                 proxy.scrollTo(ChatNewLine.place, anchor: .top)
@@ -351,14 +360,14 @@ struct ConversationView: View {
                 if !scrolling, nearBottom { follow = true }
             }
             .task(id: "\(store.opened) \(running)") {
-                offer = false
+                offer = false; offered = false
                 if running, await NotifyOffer.due(store) { withAnimation { offer = true } }
             }
             .onChange(of: find.open) { _, open in if open { find.read(turns) } }
             .onChange(of: turns.last?.lastMessageID) { _, _ in if find.open { find.read(turns) } }
             .onChange(of: find.current) { _, spot in
                 guard let spot else { return }
-                follow = false
+                follow = false; follower.following = false
                 // A turn far away isn't laid out yet: first to it, then to the line.
                 proxy.scrollTo(spot.turn, anchor: .center)
                 Task { withAnimation(.snappy) { proxy.scrollTo(turns.first { $0.id == spot.turn }?.role == .user ? spot.turn : ChatFind.anchor(spot.block, spot.line), anchor: .center) } }
@@ -366,7 +375,7 @@ struct ConversationView: View {
             .overlay(alignment: .bottom) {
                 // Only when the page is really away from the end: touching or pulling it at the end does not call for it.
                 if !follow, !nearBottom {
-                    Button { follow = true; withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } } label: {
+                    Button { follow = true } label: {
                         Image(systemName: "arrow.down").font(.system(size: 15, weight: .regular)).foregroundStyle(Theme.ink)
                             .frame(width: 38, height: 38)
                             .background(Theme.surface, in: Circle())
@@ -387,6 +396,13 @@ struct ConversationView: View {
     @ViewBuilder private func transcriptStack<Content: View>(laziness lazy: Bool, @ViewBuilder _ content: () -> Content) -> some View {
         if lazy { LazyVStack(alignment: .leading, spacing: 26) { content() } }
         else { VStack(alignment: .leading, spacing: 26) { content() } }
+    }
+
+    /// Whether the answer itself is on its way: it is as good as done then, and no longer something to be told about later. Once
+    /// the reply goes on to another step it isn't any more.
+    static func writing(_ last: Turn?, _ snapshot: JSON) -> Bool {
+        guard last?.role == .assistant, case .text? = last?.blocks.last else { return false }
+        return snapshot["phase"].string.isEmpty && !snapshot["compacting"].bool && snapshot["queued"] == .null
     }
 
     /// Whether the conversation ends on a reply that finished on its own (not one that stopped for tools or is streaming).
@@ -423,9 +439,22 @@ struct ConversationView: View {
     // MARK: below the page
 
     private var bottom: some View {
-        VStack(spacing: 10) {
-            let snapshot = store.transcript.snapshot
-            let todos = snapshot["todos"].array
+        BoxStack(spacing: 10) {
+            Reading { aboveBox }
+            CodeSessionStrip(store: store)
+            // Its gap is its own, so that nothing is left of it once it is put away.
+            Reading { suggestion }.layoutValue(key: BoxStack.OwnGap.self, value: true)
+            composer
+        }
+        .frame(maxWidth: Theme.readingWidth + 40)
+        .padding(.horizontal, 12).padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var aboveBox: some View {
+        let snapshot = store.transcript.snapshot
+        let todos = snapshot["todos"].array
+        Group {
             if store.selected != nil, !todos.isEmpty, todos.contains(where: { $0["status"].string != "completed" }) || running { TodosCard(todos: todos).transition(.move(edge: .bottom).combined(with: .opacity)) }
             limitBanner
             if coop["hostAway"].bool || hub.hostAway[store.selected ?? ""] == true {
@@ -438,18 +467,32 @@ struct ConversationView: View {
                     Button("Check and send again") { store.perform { try await store.reconcileSend() } }.font(.footnote.weight(.semibold)).tint(Theme.clay)
                 }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            if store.draft.isEmpty, case let suggestion = hub.suggestion[store.selected ?? ""] ?? snapshot["suggestion"].string, !suggestion.isEmpty, !running {
-                Button { store.draft = suggestion } label: {
-                    HStack(spacing: 8) { Image(systemName: "sparkle").font(.system(size: 12)); Text(suggestion).font(.footnote).lineLimit(1) }.foregroundStyle(Theme.inkSecondary).padding(.horizontal, 14).padding(.vertical, 8).background(Theme.fill, in: Capsule())
-                }.buttonStyle(.plain).accessibilityLabel("Suggested reply: \(suggestion)")
-            }
-            CodeSessionStrip(store: store)
-            composer
         }
-        .frame(maxWidth: Theme.readingWidth + 40)
-        .padding(.horizontal, 12).padding(.bottom, 6)
-        .frame(maxWidth: .infinity)
-        .animation(.snappy, value: store.transcript.snapshot["todos"].array.count)
+        .animation(.snappy, value: todos.count)
+    }
+
+    @ViewBuilder private var suggestion: some View {
+        if let id = store.selected {
+            let text = hub.suggestion[id] ?? store.transcript.snapshot["suggestion"].string
+            let stands = store.draft.isEmpty && store.attachments.isEmpty && !text.isEmpty && !running && readOnly == nil && !ChatSuggestions.isPutAway(text, in: id)
+            ChatSuggestionPill(text: stands ? text : nil, send: { sendSuggestion($0, from: $1) }, dismiss: {
+                ChatSuggestions.putAway(text, in: id)
+                hub.suggestion[id] = ""
+            }).id(id)
+        }
+    }
+
+    /// The suggestion goes out as it is, and the pill becomes the message.
+    private func sendSuggestion(_ text: String, from place: CGRect) {
+        guard let id = store.selected else { return }
+        // It can't go now: it waits in the box, like anything written.
+        guard store.connected, !store.uncertainDelivery, !store.busy else { hub.suggestion[id] = ""; store.draft = text; return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if keyboard > 0 { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        if !reduceMotion, !text.hasPrefix("/") { flight.begin(text, from: place, known: Set(store.transcript.messages.map { $0["id"].string })) }
+        hub.suggestion[id] = ""
+        follow = true
+        Task { if !(await ChatSend.submit(store: store, hub: hub, hooks: hooks, words: text)) { flight.end() } }
     }
 
     @ViewBuilder private var limitBanner: some View {
@@ -486,12 +529,16 @@ struct ConversationView: View {
         }
     }
 
+    private var hooks: ChatSend.Hooks {
+        ChatSend.Hooks(newConversation: { ChatNav.newConversation(store, project: session?.projectID) }, openModelPicker: { modelPicker = true }, openSideChats: { sheet = .sideChats }, notify: { store.notify($0) })
+    }
+
     private var composer: some View {
         ChatComposer(
             store: store, hub: hub, session: session, running: running,
             placeholder: store.project.flatMap { id in store.projects.first { $0["id"].string == id }?["name"].stringOrNil }.map { "New chat in \($0)" } ?? "Message Atelier",
             readOnly: readOnly,
-            hooks: ChatSend.Hooks(newConversation: { ChatNav.newConversation(store, project: session?.projectID) }, openModelPicker: { modelPicker = true }, openSideChats: { sheet = .sideChats }, notify: { store.notify($0) }),
+            hooks: hooks,
             onSent: { follow = true },
             modelPicker: $modelPicker
         )
@@ -725,6 +772,7 @@ struct WaitingClock: View {
 struct ChatStartingBubble: View {
     let starting: ChatStarting
     let store: AppStore
+    var flight: ChatFlight?
 
     /// Built exactly as a person's message in the transcript is (same stack, same widths, the same pictures), so when the real
     /// message takes its place nothing moves.
@@ -737,12 +785,51 @@ struct ChatStartingBubble: View {
                 Text(starting.text).font(.system(.body)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .landing(flight, flight?.carries(starting.text) ?? false)
             }
         }
         .frame(maxWidth: 560, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 44)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// What stands over the message box, one under the other. A part that is there but empty takes no gap.
+struct BoxStack: Layout {
+    /// This part brings the gap under it itself.
+    struct OwnGap: LayoutValueKey { static let defaultValue = false }
+    let spacing: CGFloat
+
+    private func gap(after view: LayoutSubview, height: CGFloat) -> CGFloat { view[OwnGap.self] || height < 0.5 ? 0 : spacing }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let each = ProposedViewSize(width: proposal.width, height: nil)
+        var size = CGSize(width: proposal.width ?? 0, height: 0)
+        for (index, view) in subviews.enumerated() {
+            let own = view.sizeThatFits(each)
+            size.width = max(size.width, proposal.width == nil ? own.width : 0)
+            size.height += own.height + (index == subviews.count - 1 ? 0 : gap(after: view, height: own.height))
+        }
+        return size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let each = ProposedViewSize(width: bounds.width, height: nil)
+        var y = bounds.minY
+        for view in subviews {
+            let height = view.sizeThatFits(each).height
+            view.place(at: CGPoint(x: bounds.midX, y: y), anchor: .top, proposal: each)
+            y += height + gap(after: view, height: height)
+        }
+    }
+}
+
+/// Under a message the server hasn't confirmed: only once that takes a moment, so a quick one doesn't flash it.
+struct ChatSendingNote: View {
+    @State private var late = false
+    var body: some View {
+        ZStack { if late { Text("Sending…").font(.footnote).foregroundStyle(Theme.inkMuted).padding(.top, 6).transition(.opacity) } }
+            .task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { withAnimation { late = true } } }
     }
 }
 

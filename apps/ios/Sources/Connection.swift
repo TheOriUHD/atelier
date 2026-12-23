@@ -31,7 +31,8 @@ import Security
                     guard let self, self.generation == generation else { return }
                     let data: Data
                     switch message { case .data(let d): data = d; case .string(let s): data = Data(s.utf8); @unknown default: continue }
-                    let value = try JSONDecoder().decode(JSON.self, from: data)
+                    let value = try await Self.read(data)
+                    guard self.generation == generation else { return }
                     let id = value["id"].string
                     if let continuation = self.pending.removeValue(forKey: id) {
                         if value["error"] != .null {
@@ -86,6 +87,8 @@ import Security
             }
         }
     }
+    /// Away from the main thread, which draws the page meanwhile; one message after the other, so they stay in order.
+    @concurrent private nonisolated static func read(_ data: Data) async throws -> JSON { try JSONDecoder().decode(JSON.self, from: data) }
     func close() {
         generation = UUID(); socket?.cancel(with: .goingAway, reason: nil); socket = nil; failPending()
     }

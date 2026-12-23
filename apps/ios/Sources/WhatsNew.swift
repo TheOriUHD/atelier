@@ -24,6 +24,9 @@ enum WhatsNew {
             WhatsNewItem(symbol: "calendar.badge.clock", title: "Scheduled", body: "Reminders and regular work you asked for, in one list. This device rings for reminders and timers by itself."),
             WhatsNewItem(symbol: "arrow.down.to.line", title: "Pick up where you left off", body: "A chat opens where you last read, with a New line above what came since. A message you started on another device is waiting in the box."),
         ], also: [
+            "The app opens on a new chat, ready for a question.",
+            "Tap a suggested reply to send it, or swipe it down to put it away.",
+            "Scrolling stays smooth while a reply is being written.",
             "Find in this chat searches the open conversation.",
             "Put a chat away until later: it waits under Coming back.",
             "Saved prompts: keep a message and get it back with / in any message box.",

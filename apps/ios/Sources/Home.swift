@@ -103,24 +103,27 @@ struct RootView: View {
     @State private var settings: SettingsRequest?
     @State private var mode: HomeMode
     @State private var column: NavigationSplitViewVisibility = .all
-    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// On a phone the app opens on a new conversation, ready for a question; the list is one step back.
+    @State private var compactColumn: NavigationSplitViewColumn
+    @State private var leftListAt: Date?
     @State private var route: ChatRoute = .conversation
     @State private var openProject: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var phase
 
-    init(store: AppStore, startIn: HomeMode = .chat) {
+    init(store: AppStore, startIn: HomeMode = .chat, onList: Bool = false) {
         self.store = store
         self.startIn = startIn
         _mode = State(initialValue: startIn)
+        _compactColumn = State(initialValue: onList ? .sidebar : .detail)
     }
 
     /// The conversation the person is looking at and its state, once it is there and no reply is running: what tells the server
     /// it was seen, on opening it and again when a reply ends in front of them. On a phone, the list covers it.
     private var seen: String? {
         guard let id = store.selected, store.connected, phase == .active, route == .conversation, sizeClass == .regular || compactColumn == .detail,
-              ChatNav.loaded(store), store.transcript.status != "running" else { return nil }
-        return "\(id) \(store.transcript.status)"
+              ChatNav.loaded(store), store.head.status != "running" else { return nil }
+        return "\(id) \(store.head.status)"
     }
 
     /// Whether a conversation is in front of the person: on a phone the list may cover it.
@@ -161,6 +164,11 @@ struct RootView: View {
                 settings = nil
                 open(id)
             }
+            .onChange(of: phase) { _, now in
+                // The system keeps the app for hours: coming back to the list after a while is opening it, too.
+                if now == .background { leftListAt = sizeClass != .regular && compactColumn == .sidebar ? .now : nil }
+                else if now == .active, let left = leftListAt { leftListAt = nil; if Self.startsAnew(left: left), store.wanted == nil, settings == nil { mode = .chat; compose() } }
+            }
             .onChange(of: visible ? store.selected : nil, initial: true) { _, id in Push.shared.watching = id }
             .task(id: store.connected) { if store.connected { await hub.reloadAll() } }
             .onChange(of: seen, initial: true) { _, now in
@@ -175,7 +183,7 @@ struct RootView: View {
             .onChange(of: store.signedIn) { _, signedIn in if !signedIn { hub.clearCaches(); PhoneNotices.badge(0) } }
             .onAppear {
                 #if DEBUG
-                if Demo.requested == "conversation-root" || Demo.requested == "preview-chat" { showDetail() }
+                if Demo.requested == "conversation-root" || Demo.requested == "stream" || Demo.requested == "preview-chat" { showDetail() }
                 // `--rapid <ms>`: Code, then Chat again after that many milliseconds (a quick switch back and forth, as a person's finger does).
                 if let wait = Launch.value("--rapid").flatMap(Double.init) {
                     Task {
@@ -200,6 +208,8 @@ struct RootView: View {
             }
         } else { SignInView(store: store) }
     }
+
+    static func startsAnew(left: Date, now: Date = .now) -> Bool { now.timeIntervalSince(left) >= 5 * 60 }
 
     private var sidebarActions: ChatSidebarActions {
         ChatSidebarActions(

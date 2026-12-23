@@ -16,8 +16,8 @@ struct WorkRunView: View {
     @State private var open = Theme.expandedForDemo
     @Environment(\.transcriptDetail) private var detail
 
-    private var code: Bool { store.transcript.snapshot["session"]["mode"].string == "code" }
-    private var root: String { store.transcript.snapshot["session"]["root"].string }
+    private var code: Bool { store.head.session["mode"].string == "code" }
+    private var root: String { store.head.session["root"].string }
     /// A chat doesn't show the end-of-turn check that sent the model on (Code does): the reply reads as one.
     private var shown: [WorkStep] { code ? steps : steps.filter { $0.notice?["kind"].string != "continued" } }
     /// In Code a plan, a sub-agent, memory and a command left running in the background keep rows of their own.

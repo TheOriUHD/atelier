@@ -19,7 +19,12 @@ import UniformTypeIdentifiers
     var projects: [JSON] = []
     var artifacts: [JSON] = []
     var selected: String?
-    var transcript = Transcript()
+    var transcript = Transcript() { didSet { let now = TranscriptHead(transcript); if now != head { head = now } } }
+    private(set) var head = TranscriptHead()
+    /// What the server sent since the page was last drawn: words come in many small pieces, and drawing each one alone would
+    /// leave no time for scrolling.
+    @ObservationIgnored private var arrived: [JSON] = []
+    @ObservationIgnored private var showing: Task<Void, Never>?
     var draft = ""
     var attachments: [JSON] = []
     var selectedModel = ""
@@ -268,7 +273,7 @@ import UniformTypeIdentifiers
         if let previous = selected, previous != id { _ = try await rpc.call("sessions.unsubscribe", ["id": .string(previous)]) }
         let previousDraft = draft
         let sameSession = selected == id
-        selected = id; loading = true; buffered = []
+        selected = id; loading = true; buffered = []; arrived = []
         defer { loading = false }
         if !sameSession { newFrom = nil }
         // A server from before this knows nothing: the end, as ever.
@@ -290,12 +295,13 @@ import UniformTypeIdentifiers
     func newConversation() {
         saveDraft()
         if let selected { perform { _ = try await self.rpc.call("sessions.unsubscribe", ["id": .string(selected)]) } }
-        selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; newFrom = nil; draft = loadDraft()
+        arrived = []; selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; newFrom = nil; draft = loadDraft()
         ChatHub.of(self).endedNote = nil
     }
-    func send() async throws {
+    /// Sends the draft, or `words` instead of it (a suggestion), which then never stand in the box.
+    func send(_ words: String? = nil) async throws {
         guard connected, !uncertainDelivery else { throw MobileError.message("Reconnect and check the conversation before sending again.") }
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
+        guard !(words ?? draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
         busy = true; defer { busy = false }
         await ArtifactStates.shared.settle()
         if selected == nil {
@@ -310,8 +316,9 @@ import UniformTypeIdentifiers
             draft = text; attachments = files
         }
         guard let selected else { return }
-        let parts = attachments + (draft.isEmpty ? [] : [.text(draft)])
-        let sent = (text: draft, files: attachments)
+        let text = words ?? draft
+        let parts = attachments + (text.isEmpty ? [] : [.text(text)])
+        let sent = (text: text, files: attachments)
         do {
             var params: [String: JSON] = ["sessionId": .string(selected), "parts": .array(parts)]
             if transcript.status != "running" {
@@ -321,7 +328,8 @@ import UniformTypeIdentifiers
             }
             saveDraft()
             // The box empties at once: what the person writes from here on is their next message.
-            draft = ""; attachments = []
+            if words == nil { draft = "" }
+            attachments = []
             _ = try await rpc.call(transcript.status == "running" ? "chat.queue" : "chat.send", params)
             pendingSend = nil; saveDraft()
             // The person answered: what came before is no longer new.
@@ -485,12 +493,9 @@ import UniformTypeIdentifiers
         if method == "auth.signedOut" { signedIn = false; connected = false; return }
         if method == "session.event", value["sessionId"].string == selected {
             if loading { buffered.append(value) }
-            else if !transcript.apply(value), let selected, reloadTask == nil {
-                reloadTask = Task {
-                    defer { reloadTask = nil }
-                    do { try await Task.sleep(for: .milliseconds(100)); try await open(selected) }
-                    catch { self.error = error.localizedDescription }
-                }
+            else {
+                arrived.append(value)
+                if ["delta", "tool_output", "tool_progress"].contains(value["event"]["type"].string) { showSoon() } else { showArrived() }
             }
         } else if method == "sessions.changed" {
             let session = Conversation(raw: value)
@@ -502,6 +507,29 @@ import UniformTypeIdentifiers
         } else if method == "sessions.removed" {
             sessions.removeAll { $0.id == value["id"].string }
             if selected == value["id"].string { newConversation() }
+        }
+    }
+    private func showSoon() {
+        guard showing == nil else { return }
+        showing = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            if !Task.isCancelled { self?.showArrived() }
+        }
+    }
+    /// Everything that came, in order and as one change.
+    func showArrived() {
+        showing?.cancel(); showing = nil
+        let events = arrived.filter { $0["sessionId"].string == selected }
+        arrived = []
+        guard !events.isEmpty else { return }
+        var next = transcript
+        let complete = events.allSatisfy { next.apply($0) }
+        transcript = next
+        guard !complete, let selected, reloadTask == nil else { return }
+        reloadTask = Task {
+            defer { reloadTask = nil }
+            do { try await Task.sleep(for: .milliseconds(100)); try await open(selected) }
+            catch { self.error = error.localizedDescription }
         }
     }
     /// Connects again without an alert: the banner says it is reconnecting, and this keeps trying.

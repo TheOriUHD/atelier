@@ -3,7 +3,7 @@ import Foundation
 /// A transcript as a person reads it: their messages, and the assistant's turns, each one run of text, thinking and the
 /// tools it used. The server's messages are finer than that (a tool's result is a message of its own, one reply may span
 /// several messages), so this folds them together.
-struct ToolStep: Identifiable {
+struct ToolStep: Identifiable, Equatable {
     let call: JSON
     let result: JSON?
     var id: String { call["id"].string }
@@ -26,7 +26,7 @@ struct ToolStep: Identifiable {
 }
 
 /// One step of a run of work: a tool it used, a thought, or what reached it meanwhile.
-enum WorkStep: Identifiable {
+enum WorkStep: Identifiable, Equatable {
     case tool(String, ToolStep)
     case thinking(String, String)
     /// Another agent's word, a background agent or a terminal's command that ended, or a check that sent the model back to
@@ -39,7 +39,7 @@ enum WorkStep: Identifiable {
     var notice: JSON? { if case .notice(_, let notice, _) = self { notice } else { nil } }
 }
 
-enum TurnBlock: Identifiable {
+enum TurnBlock: Identifiable, Equatable {
     case text(String, String)
     /// A run of tools, the thinking between them and what other agents said: one line that opens into its steps.
     case work(String, [WorkStep])
@@ -66,7 +66,7 @@ enum TurnBlock: Identifiable {
     }
 }
 
-struct Turn: Identifiable {
+struct Turn: Identifiable, Equatable {
     enum Role { case user, assistant, note }
     let id: String
     let role: Role

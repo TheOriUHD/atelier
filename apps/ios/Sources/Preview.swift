@@ -24,7 +24,8 @@ enum Demo {
         store.address = "https://atelier.example.com"
         store.authStatus = .obj(["user": .obj(["id": "u1", "name": "Maya Lindqvist", "username": "maya", "role": .string(Launch.role)]), "local": .bool(false), "setupRequired": .bool(false)])
         store.info = .obj(["name": "Atelier", "version": "0.11.0", "surface": "web", "imageGeneration": .bool(true), "videoGeneration": .bool(true), "audioGeneration": .bool(true), "auditLog": .bool(true), "usageLimits": .bool(true), "unifiedChat": .bool(true), "planAuto": .bool(true), "terminalSignIn": .bool(true)])
-        store.rpc.stub = { method, params in
+        store.rpc.stub = { [weak store] method, params in
+            if let store, let result = ChatStreamDemo.respond(method, params, store: store) { return result }
             let responders: [(String, [String: JSON]) throws -> JSON?] = [ChatExtrasDemo.respond, ChatDemo.respond, PersonalDemo.respond, CustomizeDemo.respond, CodeDemo.respond, AdminModelsDemo.respond, AdminServerDemo.respond]
             for respond in responders { if let result = try respond(method, params) { return result } }
             return nil
@@ -59,7 +60,8 @@ enum Demo {
         switch screen {
         case "home", "settings", "signin": break
         case "code": break
-        case "new": store.selected = nil
+        case "new", "launch": store.selected = nil
+        case "stream": ChatStreamDemo.prepare(store)
         case "preview-list":
             store.sessions = PreviewReel.sessions(selected: false).map(Conversation.init)
             store.models = PreviewReel.models
@@ -145,7 +147,7 @@ struct DemoRoot: View {
     @ViewBuilder private var screen: some View {
         switch Demo.requested ?? "" {
         case "signin": SignInView(store: store)
-        case "home", "split", "conversation-root", "preview-list", "preview-chat": RootView(store: store)
+        case "home", "split", "conversation-root", "preview-list", "preview-chat", "stream", "launch": RootView(store: store, onList: Demo.requested != "launch")
         case "code": RootViewInCode(store: store)
         case "settings": SettingsView(store: store)
         case "extras": ChatExtrasDemoPage(store: store)
@@ -159,6 +161,6 @@ struct DemoRoot: View {
 /// The home list with Code chosen: a thin wrapper so the demo can open it that way.
 struct RootViewInCode: View {
     let store: AppStore
-    var body: some View { RootView(store: store, startIn: .code) }
+    var body: some View { RootView(store: store, startIn: .code, onList: true) }
 }
 #endif

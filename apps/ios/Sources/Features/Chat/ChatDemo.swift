@@ -16,7 +16,7 @@ enum ChatDemo {
     // MARK: setup
 
     @MainActor static func prepare(_ store: AppStore) {
-        guard !prepared, !state.isEmpty else { return }
+        guard !prepared, !state.isEmpty, !ChatStreamDemo.on else { return }
         prepared = true
         let hub = ChatHub.of(store)
         let id = state == "empty" ? nil : "c1"

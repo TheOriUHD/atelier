@@ -31,7 +31,7 @@ struct UsageRing: View {
                 Button { choose(window["key"].string) } label: { Label(window["name"].string, systemImage: selected == window["key"].string ? "checkmark" : "circle") }
             }
         }
-        .task(id: provider + ":" + store.transcript.status) {
+        .task(id: provider + ":" + store.head.status) {
             selected = UserDefaults.standard.string(forKey: key) ?? "context"
             windows = await ChatPlanUsage.windows(store)
         }

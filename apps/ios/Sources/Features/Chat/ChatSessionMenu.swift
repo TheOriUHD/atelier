@@ -6,12 +6,12 @@ import SwiftUI
     static func session(_ store: AppStore) -> Conversation? {
         guard let id = store.selected else { return nil }
         if let listed = store.sessions.first(where: { $0.id == id }) { return listed }
-        let snapshot = store.transcript.snapshot["session"]
-        return snapshot["id"].string == id ? Conversation(raw: snapshot) : nil
+        let head = store.head
+        return head.id == id ? Conversation(raw: head.session) : nil
     }
 
     /// Whether the open conversation's snapshot has arrived (until then the page shows it loading).
-    static func loaded(_ store: AppStore) -> Bool { store.selected == nil || store.transcript.snapshot["session"]["id"].string == store.selected }
+    static func loaded(_ store: AppStore) -> Bool { store.selected == nil || store.head.id == store.selected }
 
     /// Leaving a temporary chat deletes it: it is never kept.
     static func leaveTemporary(_ store: AppStore) async {

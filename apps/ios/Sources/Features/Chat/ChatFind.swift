@@ -19,7 +19,7 @@ import SwiftUI
         lines = turns.flatMap { turn in
             turn.blocks.compactMap { block in
                 guard case .text(let id, let text) = block else { return nil }
-                return (turn.id, id, turn.role == .assistant ? MarkdownBlock.parse(text).flatMap(\.shownLines) : [text])
+                return (turn.id, id, turn.role == .assistant ? MarkdownBlock.known(text).flatMap(\.shownLines) : [text])
             }
         }
         search(keeping: current)

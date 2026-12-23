@@ -69,8 +69,8 @@ extension ChatHub {
 
     /// Sends the draft. Returns false when it was kept (nothing to send, offline, a command that needed a second look).
     @discardableResult
-    static func submit(store: AppStore, hub: ChatHub, hooks: Hooks) async -> Bool {
-        let text = store.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func submit(store: AppStore, hub: ChatHub, hooks: Hooks, words: String? = nil) async -> Bool {
+        let text = (words ?? store.draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !store.attachments.isEmpty else { return false }
         guard store.connected else { store.error = "You're offline. Your draft is kept."; return false }
         if store.attachments.isEmpty, let command = ChatSlash.parse(text), let session = ChatNav.session(store) {
@@ -87,7 +87,7 @@ extension ChatHub {
             } else if store.attachments.allSatisfy({ $0["type"].string != "context" }) {
                 hub.outgoing = ChatStarting(text: text, parts: store.attachments.map(ChatStarting.part(for:)))
             }
-            try await store.send()
+            try await store.send(words)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             return true
         } catch is CancellationError {

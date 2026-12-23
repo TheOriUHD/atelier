@@ -46,6 +46,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only the system's own HTTPS/TLS: no export paperwork per upload.
         ITSAppUsesNonExemptEncryption: false
+        # Motion at the display's full rate on an iPhone Pro; without it an iPhone stops at 60 frames a second.
+        CADisableMinimumFrameDurationOnPhone: true
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIAppFonts: [OpenDyslexic-Regular.otf, OpenDyslexic-Italic.otf, OpenDyslexic-Bold.otf, OpenDyslexic-BoldItalic.otf]
         # The progress of a chat on the lock screen, and taking back a notification seen on another device.

@@ -1,10 +1,15 @@
 import SwiftUI
 
 /// One turn: a person's message as a soft bubble on the right, or the assistant's reply laid out as a page.
-struct TurnView: View {
+struct TurnView: View, Equatable {
     let turn: Turn
     let store: AppStore
+    /// The conversation as the page has it. Read from here and not from the store, a finished reply isn't made again with every
+    /// word of the one being written.
+    let snapshot: JSON
     let isLast: Bool
+    /// The run works on this turn. Older ones stay exactly as they are meanwhile: a page whose replies all lose a row when a run
+    /// starts jumps under the reader.
     let running: Bool
     /// The message the person edits, and the artifact or file the transcript opens: the page provides them.
     var onEdit: ((Turn) -> Void)?
@@ -16,7 +21,6 @@ struct TurnView: View {
     @State private var reacting = false
     @State private var areaItem: JSON?
     private var hub: ChatHub { ChatHub.of(store) }
-    private var snapshot: JSON { store.transcript.snapshot }
     private var sessionID: String { store.selected ?? "" }
     private var coop: JSON { hub.coop[sessionID] ?? .null }
     private var shared: Bool { coop != .null }
@@ -27,7 +31,17 @@ struct TurnView: View {
     var siblings: [String: [String]] = [:]
     /// The page's own running line stands below: the steps then don't say it a second time.
     var lineBelow = false
-    private var busy: Bool { running }
+    /// This message is still on its way from the suggestion it was.
+    var flight: ChatFlight?
+    /// Whether anything runs in the conversation. Read it only inside `Reading`, so that a run starting doesn't make every reply again.
+    private var busy: Bool { ["running", "waiting"].contains(store.head.status) }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        if a.isLast && a.running || b.isLast && b.running { return false }
+        let id = a.turn.lastMessageID
+        return a.isLast == b.isLast && a.running == b.running && a.lineBelow == b.lineBelow && a.store === b.store && a.turn == b.turn
+            && a.siblings[a.turn.id] == b.siblings[b.turn.id] && a.snapshot["reactions"][id] == b.snapshot["reactions"][id]
+    }
 
     var body: some View {
         switch turn.role {
@@ -85,17 +99,18 @@ struct TurnView: View {
                     .font(.system(.body)).foregroundStyle(Theme.ink).textSelection(.enabled)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .landing(flight, flight?.carries(text, id: turn.id) ?? false)
                     .environment(\.layoutDirection, MarkdownInline.isRightToLeft(text) ? .rightToLeft : .leftToRight)
                 default: EmptyView()
                 }
             }
-            ChatReactionPills(store: store, messageID: turn.id, align: .trailing)
+            ChatReactionPills(store: store, messageID: turn.id, before: snapshot["reactions"][turn.id], align: .trailing)
             userActions
         }
         .frame(maxWidth: 560, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 44)
-        .contextMenu { userMenu }
+        .contextMenu { Reading { userMenu } }
         .sheet(isPresented: $editing) { ChatEditSheet(store: store, turn: turn) }
         .sheet(isPresented: $savingPrompt) { SavedPromptSheet(store: store, text: turn.plainText) }
         .accessibilityElement(children: .contain)
@@ -103,10 +118,10 @@ struct TurnView: View {
 
     @ViewBuilder private var userActions: some View {
         let versions = siblings[turn.id] ?? []
-        if versions.count > 1 || (isLast && !busy && mayEdit) {
+        if versions.count > 1 || (isLast && !running && mayEdit) {
             HStack(spacing: 14) {
-                ChatVersionSwitcher(store: store, messageID: turn.id, siblings: versions, disabled: busy)
-                if isLast, !busy, mayEdit, !turn.plainText.isEmpty {
+                Reading { ChatVersionSwitcher(store: store, messageID: turn.id, siblings: versions, disabled: busy) }
+                if isLast, !running, mayEdit, !turn.plainText.isEmpty {
                     Button { startEditing() } label: { Image(systemName: "pencil") }.accessibilityLabel("Edit message")
                 }
                 if isLast, !turn.plainText.isEmpty { Button { UIPasteboard.general.string = turn.plainText; UIImpactFeedbackGenerator(style: .light).impactOccurred() } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy message") }
@@ -138,12 +153,12 @@ struct TurnView: View {
             ForEach(Array(turn.blocks.enumerated()), id: \.element.id) { index, block in
                 blockView(block, last: running && isLast && index == turn.blocks.count - 1)
             }
-            if !running { ReplyFileCards(store: store, messageIDs: turn.messageIDs) }
-            ChatReactionPills(store: store, messageID: turn.lastMessageID, align: .leading)
+            if !running { ReplyFileCards(store: store, messageIDs: turn.messageIDs, messages: snapshot["messages"].array) }
+            ChatReactionPills(store: store, messageID: turn.lastMessageID, before: snapshot["reactions"][turn.lastMessageID], align: .leading)
             if !running, turn.hasReply { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contextMenu { assistantMenu }
+        .contextMenu { Reading { assistantMenu } }
         .fullScreenCover(item: Binding(get: { areaItem.map { AreaBox(item: $0) } }, set: { if $0 == nil { areaItem = nil } })) { ChatAreaEditor(store: store, item: $0.item).environment(\.chatServer, store.address) }
         .accessibilityElement(children: .contain)
     }
@@ -152,7 +167,7 @@ struct TurnView: View {
 
     @ViewBuilder private func blockView(_ block: TurnBlock, last: Bool) -> some View {
         switch block {
-        case .text(let id, let text): MarkdownView(text: text, findID: id)
+        case .text(let id, let text): MarkdownView(text: text, findID: id).equatable()
         case .work(_, let steps):
             WorkRunView(store: store, steps: steps, live: last, telling: !lineBelow, since: ChatRunLine.since(snapshot), output: snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string }, onViewEdit: onViewEdit)
         case .file(_, let part): AttachmentView(part: part, store: store, onReference: reference)
@@ -165,7 +180,7 @@ struct TurnView: View {
         case .visual(let id, let step): ChatInlineVisual(step: step, running: running && !step.finished, partialInput: ChatPartialJSON.input(hub.toolInputs, block: id)) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .shown(_, let step): ShownCardView(step: step, running: running) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)
-        case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !busy ? { areaItem = $0 } : nil)
+        case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !running ? { areaItem = $0 } : nil)
         case .new: ChatNewLine().id(ChatNewLine.place)
         }
     }
@@ -179,7 +194,7 @@ struct TurnView: View {
 
     /// The person's message this turn answers, when it can be edited.
     private var askedTurnID: String? {
-        let messages = store.transcript.messages
+        let messages = snapshot["messages"].array
         guard let first = turn.messageIDs.first, let index = messages.firstIndex(where: { $0["id"].string == first }) else { return nil }
         return messages[..<index].last { $0["role"].string == "user" && !$0["parts"].array.allSatisfy { $0["type"].string == "context" } }?["id"].string
     }
@@ -192,12 +207,12 @@ struct TurnView: View {
     private var actions: some View {
         HStack(spacing: 18) {
             Button { UIPasteboard.general.string = turn.plainText; UIImpactFeedbackGenerator(style: .light).impactOccurred(); store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy reply")
-            if mayEdit { Button { retry(turn.messageIDs.first ?? turn.id) } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Try again") }
+            if mayEdit { Reading { Button { retry(turn.messageIDs.first ?? turn.id) } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Try again").disabled(busy) } }
             ChatReadAloudButton(id: turn.lastMessageID, text: turn.plainText)
-            ChatVersionSwitcher(store: store, messageID: turn.id, siblings: siblings[turn.id] ?? [], disabled: busy || !isHost)
-            ChatReplyStatsButton(messages: store.transcript.messages.filter { turn.messageIDs.contains($0["id"].string) })
+            Reading { ChatVersionSwitcher(store: store, messageID: turn.id, siblings: siblings[turn.id] ?? [], disabled: busy || !isHost) }
+            ChatReplyStatsButton(messages: snapshot["messages"].array.filter { turn.messageIDs.contains($0["id"].string) })
             Menu {
-                assistantMenu
+                Reading { assistantMenu }
             } label: { Image(systemName: "ellipsis") }.accessibilityLabel("More")
             Spacer(minLength: 0)
             if !turn.model.isEmpty { Text(ChatModels.name(turn.model, in: store.models)).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1) }
@@ -373,10 +388,12 @@ struct ChatVersionSwitcher: View {
 struct ChatReactionPills: View {
     let store: AppStore
     let messageID: String
+    /// What the conversation came with; what changed since is in the hub.
+    let before: JSON
     let align: HorizontalAlignment
     private var hub: ChatHub { ChatHub.of(store) }
     private var me: String { hub.coop[store.selected ?? ""]?["me"].string ?? "" }
-    private var live: [JSON] { hub.reactions[store.selected ?? ""]?[messageID] ?? store.transcript.snapshot["reactions"][messageID].array }
+    private var live: [JSON] { hub.reactions[store.selected ?? ""]?[messageID] ?? before.array }
 
     var body: some View {
         if !live.isEmpty {

@@ -11,7 +11,7 @@ import XCTest
     }
 
     /// The signed-in app as wide as an iPad (list and conversation side by side) or a phone (the list covers it).
-    private func show(_ size: UIUserInterfaceSizeClass) throws -> (AppStore, UIWindow) {
+    private func show(_ size: UIUserInterfaceSizeClass, onList: Bool = false) throws -> (AppStore, UIWindow) {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let store = AppStore()
         store.rpc.stub = { [weak self] method, params in
@@ -22,7 +22,7 @@ import XCTest
         store.sessions = [Conversation(raw: ["id": "c1", "mode": "chat", "title": "Trip", "status": "running"])]
         store.selected = "c1"
         store.transcript = Transcript(snapshot: snapshot("running"))
-        let host = UIHostingController(rootView: RootView(store: store).environment(\.scenePhase, .active))
+        let host = UIHostingController(rootView: RootView(store: store, onList: onList).environment(\.scenePhase, .active))
         let window = UIWindow(windowScene: scene)
         window.traitOverrides.horizontalSizeClass = size
         window.rootViewController = host
@@ -55,11 +55,20 @@ import XCTest
     }
 
     func testOnAPhoneTheListInFrontOfTheConversationKeepsItUnseen() async throws {
-        let (store, window) = try show(.compact)
+        let (store, window) = try show(.compact, onList: true)
         defer { window.isHidden = true }
         try await settle()
         store.transcript = Transcript(snapshot: snapshot("idle"))
         try await settle()
         XCTAssertEqual(seen, [])
+    }
+
+    func testAPhoneOpensOnTheConversationAndNotOnTheList() async throws {
+        let (store, window) = try show(.compact)
+        defer { window.isHidden = true }
+        try await settle()
+        store.transcript = Transcript(snapshot: snapshot("idle"))
+        try await settle()
+        XCTAssertEqual(seen, ["c1"])
     }
 }

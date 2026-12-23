@@ -67,6 +67,25 @@ struct Conversation: Identifiable, Sendable, Equatable {
     var mode: String { raw["mode"].string }
 }
 
+/// What most of the screen goes by. It changes when a run starts or ends or a message is added, not with every word, so what
+/// reads this and not the transcript stands still while a reply is written.
+struct TranscriptHead: Equatable, Sendable {
+    var session: JSON = .null
+    var lastMessage = ""
+    /// Nothing was said yet, and nothing waits.
+    var blank = true
+    var id: String { session["id"].string }
+    var status: String { session["status"].string }
+
+    init() {}
+    init(_ transcript: Transcript) {
+        session = transcript.snapshot["session"]
+        let messages = transcript.messages
+        lastMessage = messages.last?["id"].string ?? ""
+        blank = messages.isEmpty && transcript.pending == .null && transcript.snapshot["outbox"].array.isEmpty
+    }
+}
+
 struct Transcript: Sendable {
     var snapshot: JSON = .null
     var messages: [JSON] { snapshot["messages"].array }

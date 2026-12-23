@@ -109,9 +109,11 @@ struct ReplyDraft: View {
 struct ReplyFileCards: View {
     let store: AppStore
     let messageIDs: [String]
+    /// The conversation as the page shows it.
+    let messages: [JSON]
 
     var body: some View {
-        if store.transcript.snapshot["session"]["mode"].string != "code", let workspace = ReplySurface.workspace(store) {
+        if store.head.session["mode"].string != "code", let workspace = ReplySurface.workspace(store) {
             let files = files(in: workspace)
             if !files.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -125,7 +127,7 @@ struct ReplyFileCards: View {
     }
 
     private func files(in workspace: CodeWorkspace) -> [ReplyFile] {
-        let all = store.transcript.messages, own = Set(messageIDs)
+        let all = messages, own = Set(messageIDs)
         // A tool's answer is a message of its own, which the turn doesn't count among its messages.
         return ReplyPaths.files(of: all.filter { own.contains($0["id"].string) }, results: all.filter { $0["role"].string == "tool" }, root: workspace.root)
     }

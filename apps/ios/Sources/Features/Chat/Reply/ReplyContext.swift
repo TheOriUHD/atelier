@@ -338,7 +338,7 @@ struct ReplySurface: ViewModifier {
     private var workspace: CodeWorkspace? { Self.workspace(store) }
 
     static func workspace(_ store: AppStore) -> CodeWorkspace? {
-        let id = store.transcript.snapshot["session"]["workspaceId"].string
+        let id = store.head.session["workspaceId"].string
         guard !id.isEmpty else { return nil }
         return ChatHub.of(store).workspaces.first { $0["id"].string == id }.map(CodeWorkspace.init)
     }
@@ -351,7 +351,7 @@ struct ReplySurface: ViewModifier {
             .environment(\.replyQuote, ReplyQuote { text in quote(text) })
     }
 
-    private var isCode: Bool { store.transcript.snapshot["session"]["mode"].string == "code" }
+    private var isCode: Bool { store.head.session["mode"].string == "code" }
     /// The desktop's panes that a phone has too, by the names replies use.
     static let panes: [String: CodePanel] = ["files": .files, "diff": .changes, "changes": .changes, "git": .git, "terminal": .terminal, "plan": .plan, "tasks": .tasks]
 

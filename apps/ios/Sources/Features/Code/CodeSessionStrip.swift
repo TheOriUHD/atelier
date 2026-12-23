@@ -13,7 +13,7 @@ struct CodeSessionStrip: View {
 
     private var session: CodeSession { CodeSession(store: store) }
     private var running: Int { session.tasks.filter(\.running).count }
-    private var busy: Bool { ["running", "waiting"].contains(store.transcript.status) }
+    private var busy: Bool { ["running", "waiting"].contains(store.head.status) }
     private var moves: CodeMoves { .shared }
 
     private var keepsFiles: Bool {

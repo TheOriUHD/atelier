@@ -39,7 +39,7 @@ struct CodeSettings: View {
                         Text("How Code sessions open: tool calls as usual, with thinking expanded, or with every call's details expanded. Each session can switch in its … menu.")
                             .font(.footnote).foregroundStyle(Theme.inkMuted)
                     }.padding(.vertical, 4)
-                    ToggleRow(title: "Suggested replies", subtitle: "After a reply, a short guess at your next message shows in the message box. Tap it to use it.", isOn: toggle(["code", "suggestions"], default: true))
+                    ToggleRow(title: "Suggested replies", subtitle: "After a reply, a short guess at your next message shows above the message box. A tap sends it, a swipe down puts it away.", isOn: toggle(["code", "suggestions"], default: true))
                 }
                 SettingsSection(title: "Tasks") {
                     ToggleRow(title: "Permanent goal mode", subtitle: "Off by default. Remind the assistant about unfinished todos and carry on automatically while its task list makes progress, up to four times. This can use more tokens, and it stops when the assistant asks you a question.", isOn: toggle(["code", "permanentGoalMode"]))

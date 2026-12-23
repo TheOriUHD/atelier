@@ -83,7 +83,7 @@ extension CodeSession {
     /// What `/goal` set, or empty.
     var goal: String {
         if let summary { return summary.raw["goal"].string }
-        return store.transcript.snapshot["session"]["goal"].string
+        return store.head.session["goal"].string
     }
 }
 

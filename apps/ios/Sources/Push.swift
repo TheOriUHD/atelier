@@ -193,15 +193,19 @@ struct NotifyOffer: View {
         .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.fill, in: Capsule())
     }
 
+    /// It was really there to be seen.
+    static func noteShown() { UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "notifyOffers") + 1, forKey: "notifyOffers") }
+
     /// Waits until the reply has taken a while; false when there is nothing to offer, or it ended before.
     static func due(_ store: AppStore) async -> Bool {
+        #if DEBUG
+        if ChatStreamDemo.on { return ChatDemo.state == "offer" }
+        #endif
         // Three times unanswered is an answer.
         let offers = UserDefaults.standard.integer(forKey: "notifyOffers")
         guard offers < 3, !store.drafts.unsupported, await PhoneNotices.undecided() else { return false }
         try? await Task.sleep(for: .seconds(10))
-        guard !Task.isCancelled else { return false }
-        UserDefaults.standard.set(offers + 1, forKey: "notifyOffers")
-        return true
+        return !Task.isCancelled
     }
 }
 
