@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ProviderConfig } from '@atelier/protocol';
+import { RpcError, RpcErrorCode, type ProviderConfig } from '@atelier/protocol';
 import { TooltipProvider } from '../../components/ui/index.ts';
 import { ProviderWizard } from './provider-wizard.tsx';
-import { callsTo, resetBackend, snapshot } from './test-backend.ts';
+import { backend, callsTo, resetBackend, snapshot } from './test-backend.ts';
 
 vi.mock('../../lib/rpc.ts', async (importOriginal) => {
   const { fakeRpc } = await import('./test-backend.ts');
@@ -65,5 +65,15 @@ describe('Mistral in the provider list', () => {
     fireEvent.change(screen.getByPlaceholderText('Paste your API key'), { target: { value: 'mk-test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
     await waitFor(() => expect(callsTo('providers.save')[0]).toMatchObject({ type: 'mistral', id: 'mistral', baseUrl: 'https://api.mistral.ai', apiKey: 'mk-test' }));
+  });
+
+  it('says so when the server is too old to know the provider, and what to use until then', async () => {
+    await choose('Basalt');
+    backend.handlers['providers.save'] = () => {
+      throw new RpcError(RpcErrorCode.InvalidParams, 'Invalid params', { issues: [{ code: 'invalid_value', path: ['type'] }] });
+    };
+    fireEvent.change(screen.getByRole('textbox', { name: 'Base URL' }), { target: { value: 'http://gpu-box:8080/v1/' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+    expect(await screen.findByText(/doesn’t know Basalt yet\. Update the server to add it\. Until then, add it as OpenAI-compatible with http:\/\/gpu-box:8080\/v1\./)).toBeTruthy();
   });
 });

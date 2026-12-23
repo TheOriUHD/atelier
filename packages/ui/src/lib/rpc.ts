@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { contract, createRpcClient, RpcError, type AppContract, type RpcClient } from '@atelier/protocol';
+import { contract, createRpcClient, PROVIDER_LABELS, RpcError, RpcErrorCode, type AppContract, type ProviderType, type RpcClient } from '@atelier/protocol';
 import type { z } from 'zod';
 import { getTransport } from './platform.ts';
 
@@ -44,4 +44,16 @@ export function describeError(error: unknown): { message: string; fix?: string }
   if (error instanceof RpcError) return { message: error.message, ...(error.data?.fix ? { fix: error.data.fix } : {}) };
   if (error instanceof Error) return { message: error.message };
   return { message: 'Something went wrong.' };
+}
+
+/** Local servers that also speak OpenAI's API: what to use until the Atelier server knows them. */
+const ALSO_COMPATIBLE: readonly ProviderType[] = ['basalt', 'radiance'];
+
+/** Why a provider couldn't be tested or added. A server older than this app doesn't know its newest kinds, and says only "Invalid params". */
+export function describeProviderError(error: unknown, { type, baseUrl }: { type: ProviderType; baseUrl: string }): string {
+  const issues = error instanceof RpcError && error.code === RpcErrorCode.InvalidParams && Array.isArray(error.data?.issues) ? (error.data.issues as { path?: unknown }[]) : [];
+  if (!issues.some((i) => Array.isArray(i.path) && i.path.includes('type'))) return describeError(error).message;
+  const label = PROVIDER_LABELS[type];
+  const instead = ALSO_COMPATIBLE.includes(type) ? ` Until then, add it as OpenAI-compatible with ${baseUrl.trim().replace(/\/+$/, '').replace(/\/v1$/, '')}/v1.` : '';
+  return `Your Atelier server is older than this app and doesn’t know ${label} yet. Update the server to add it.${instead}`;
 }

@@ -362,7 +362,7 @@ struct AMProviderFormView: View {
         do {
             let result = try await AMAPI(store: store).call("providers.test", form.draft())
             if mine == run { test = .done(AMTestOutcome(status: AMProviderStatus(json: result["status"]))) }
-        } catch is CancellationError {} catch { if mine == run { test = .failed(AMFailure.from(error).localizedDescription) } }
+        } catch is CancellationError {} catch { if mine == run { test = .failed(AMFailure.text(error, adding: form.type, at: form.baseURL)) } }
     }
 
     private func save() async {
@@ -374,6 +374,6 @@ struct AMProviderFormView: View {
             let saved = try await AMAPI(store: store).call("providers.save", form.draft())
             let name = saved["name"].stringOrNil ?? form.name
             onSaved(existing != nil ? "Saved \(name)" : "Added \(name)")
-        } catch is CancellationError {} catch { saveError = AMFailure.from(error).localizedDescription }
+        } catch is CancellationError {} catch { saveError = AMFailure.text(error, adding: form.type, at: form.baseURL) }
     }
 }

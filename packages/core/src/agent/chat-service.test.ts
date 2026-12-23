@@ -1069,6 +1069,9 @@ describe('ChatService', () => {
 
   it('sanitizes titles', () => {
     expect(sanitizeTitle('  "Quicksort vs mergesort."\nextra')).toBe('Quicksort vs mergesort');
+    expect(sanitizeTitle('A short plan for the **week**')).toBe('A short plan for the week');
+    expect(sanitizeTitle('**Plan** the week')).toBe('Plan the week');
+    expect(sanitizeTitle('Find src/**/*.ts and **/*.js files')).toBe('Find src/**/*.ts and **/*.js files');
   });
 });
 

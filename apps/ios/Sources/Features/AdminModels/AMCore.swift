@@ -20,6 +20,16 @@ enum AMFailure: LocalizedError, Equatable {
         }
     }
 
+    /// Why a provider couldn't be tested or added. A server older than the app doesn't know its newest kinds, and says only that.
+    static func text(_ error: Error, adding type: AMProviderType, at baseUrl: String) -> String {
+        let text = from(error).localizedDescription
+        guard text == "Invalid params", type == .basalt || type == .radiance else { return text }
+        var url = baseUrl.trimmingCharacters(in: .whitespaces)
+        while url.hasSuffix("/") { url.removeLast() }
+        if url.hasSuffix("/v1") { url.removeLast(3) }
+        return "Your Atelier server may be too old to know \(type.label). Update it, or add \(type.label) as OpenAI-compatible with \(url)/v1."
+    }
+
     /// The kind comes from the server's own codes (`forbidden`, "method not found"); the wording is the fallback for canned data.
     static func from(_ error: Error) -> AMFailure {
         if let failure = error as? AMFailure { return failure }
