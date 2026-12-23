@@ -162,7 +162,8 @@ export function WorkPage() {
                             sessionId={sessionId}
                             live={live}
                             activity={WorkActivity}
-                            status={<LiveStatus sessionId={sessionId} withActivity plain />}
+                            status={<LiveStatus sessionId={sessionId} plain />}
+                      oneLine
                             outbox={sending.actions}
                             newFrom={reading.newFrom}
                             footer={!live.pending && workspace && latestFiles.length > 0 && <OutputFiles files={latestFiles} workspace={workspace} onOpen={open} />}

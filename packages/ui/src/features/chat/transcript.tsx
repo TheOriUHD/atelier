@@ -13,7 +13,7 @@ import { formatTokenCount } from '../code/live-context.ts';
 import { CommandText } from './command-text.tsx';
 import { QuoteBlock } from './quote.tsx';
 import { Markdown } from './markdown.tsx';
-import { MessageError, NoticePhrases, NoticeRows, ProviderStopped, ThinkingBlock, ToolActivity } from './parts.tsx';
+import { MessageError, NoticePhrases, NoticeRows, ProviderStopped, ThinkingBlock, ToolActivity, TranscriptDetail, type RunLine } from './parts.tsx';
 import { PhaseText, usePhaseText } from './run-phase.tsx';
 import { ArtifactCard, artifactVersionOf } from './artifact-card.tsx';
 import { InlineVisual } from './inline-visual.tsx';
@@ -44,7 +44,7 @@ import { groupTurns, isStreaming, stepView, toolResults, turnItems, type Activit
 import { partialField } from '../../lib/partial-json.ts';
 
 /** How a run of tool calls (and the thinking between them) is shown: Chat summarizes it, Code shows a card per call. */
-export type ActivityView = ComponentType<{ steps: ActivityStepView[]; live?: boolean; turnSince?: number }>;
+export type ActivityView = ComponentType<{ steps: ActivityStepView[]; live?: boolean; line?: RunLine; turnSince?: number }>;
 
 /** What goes under a finished reply after its own parts: the files it made, in a chat that has a folder (Claude's file cards). */
 export const ReplyFiles = createContext<((messages: readonly Message[]) => ReactNode) | null>(null);
@@ -61,6 +61,7 @@ export function Transcript({
   footer,
   rewind,
   status,
+  oneLine = false,
   outbox,
   newFrom = null,
 }: {
@@ -70,6 +71,8 @@ export function Transcript({
   footer?: ReactNode;
   rewind?: { messageIds: ReadonlySet<string>; onRewind(messageId: string): void };
   status?: ReactNode;
+  /** A chat: the last run's own line says what goes on, also between its steps, and `status` leaves it to that (LiveStatus `plain`). */
+  oneLine?: boolean;
   /** What the waiting messages' buttons do (messages sent while the agent works). */
   outbox?: OutboxActions;
   /** The first message since the person last read here: the "New" line stands above its turn. */
@@ -90,6 +93,13 @@ export function Transcript({
   const newAt = newPlace(turns, newFrom);
   // The running line counts the whole turn, from the person's message (or a retry's start) to the reply, not from the step it is in.
   const turnSince = busy ? turnStart(live) : undefined;
+  // In a chat the last run's or thought's own line says what goes on. Waiting in line, compacting and reconnecting are
+  // said below, for the whole conversation. Decided here, not in `status`, which follows a moment later: for that
+  // moment both lines would stand there. The verbose view keeps the line below all the time.
+  const verbose = useContext(TranscriptDetail) === 'verbose';
+  const speaks = oneLine && !verbose && live.queued === null && !live.compacting && live.phase !== 'retrying';
+  const tail = speaks && running && last?.kind === 'assistant' ? turnItems(last.messages).at(-1)?.kind : undefined;
+  const said = tail === 'activity' || tail === 'thinking';
   // The person's message being edited; a reply's notice can open it too.
   const [editing, setEditing] = useState<string | null>(null);
   // Two running indicators on screen at once look cheap: only the lowest one is drawn.
@@ -147,6 +157,7 @@ export function Transcript({
             // The dots of an empty reply wait for the run to say more; when the line below says what it waits for, they would be a second one.
             placeholder={!status && live.queued === null && !live.compacting}
             phase={turn === last ? live.phase : null}
+            oneLine={speaks && turn === last}
             turnSince={turn === last ? turnSince : undefined}
           />
         ) : (
@@ -154,7 +165,7 @@ export function Transcript({
         )}
         </Fragment>
       ))}
-      {status ??
+      {said ? null : status ??
         (live.queued !== null ? (
           <div {...LINE} className="flex items-center gap-2 text-body text-fg-muted">
             <ThinkingDots />
@@ -525,6 +536,7 @@ interface AssistantTurnProps {
   placeholder: boolean;
   /** What a local model's server is doing before the reply starts. */
   phase: RunPhase | null;
+  oneLine: boolean;
   /** The running turn's start (the person's message), on the last turn only. */
   turnSince: number | undefined;
   /** Co-op: whom this turn answered, when it isn't the viewer ("for Ben"). */
@@ -560,6 +572,7 @@ const AssistantTurn = memo(function AssistantTurn({
   last,
   placeholder,
   phase,
+  oneLine,
   turnSince,
   forName,
   retryable = true,
@@ -601,10 +614,10 @@ const AssistantTurn = memo(function AssistantTurn({
         case 'text':
           return <Markdown key={item.ref.key} text={item.ref.part.text} streaming={streaming(item.ref)} />;
         case 'thinking':
-          return <ThinkingBlock key={item.ref.key} text={item.ref.part.text} active={streaming(item.ref)} />;
+          return <ThinkingBlock key={item.ref.key} text={item.ref.part.text} active={streaming(item.ref) || (oneLine && running && item === items.at(-1))} turnSince={oneLine && running ? turnSince : undefined} />;
         case 'activity':
           // The run's newest calls are still going while the turn runs and nothing came after them.
-          return <Activity key={item.key} steps={item.steps.map((ref) => stepView(ref, results, run))} live={running && item === items.at(-1)} turnSince={running ? turnSince : undefined} />;
+          return <Activity key={item.key} steps={item.steps.map((ref) => stepView(ref, results, run))} live={running && item === items.at(-1)} line={oneLine ? { phase } : undefined} turnSince={running ? turnSince : undefined} />;
         case 'visual':
           return <InlineVisual key={item.ref.key} call={item.ref.part} result={results.get(item.ref.part.id)} partialInput={toolInputs[item.ref.key]} running={running} />;
         case 'scheduled':

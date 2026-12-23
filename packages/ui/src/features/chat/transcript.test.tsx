@@ -259,6 +259,41 @@ describe('Transcript', () => {
     }
   });
 
+  it('keeps one line for a run at work, from its first thought to its last step', () => {
+    const call = { type: 'tool_call' as const, id: 'c1', name: 'Bash', input: { command: 'ls' } };
+    const thought = { type: 'thinking' as const, text: '' };
+    const result = message('r1', 'tool', { parentId: 'a1', parts: [{ type: 'tool_result', callId: 'c1', content: [{ type: 'text', text: 'ok' }] }] });
+    const reply = message('a1', 'assistant', { parentId: 'u1', createdAt: 1 });
+    const ui = (messages: Message[], status: 'running' | 'idle', more: Partial<LiveSessionState> = {}) => {
+      const state = live(messages);
+      return (
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <TooltipProvider>
+            <Transcript sessionId="s" live={{ ...state, session: { ...state.session!, status }, streamingMessageId: null, ...more }} status={<i>below</i>} oneLine />
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+    };
+    const line = () => screen.getAllByRole('button', { expanded: false }).map((b) => b.textContent!.replace(/\d+[hms ]+/g, '').trim());
+    const { rerender } = render(ui([asked, { ...reply, parts: [thought] }], 'running'));
+    expect(line()).toContain('Thinking…');
+    expect(screen.queryByText('below')).toBeNull();
+    rerender(ui([asked, { ...reply, parts: [thought, call] }], 'running'));
+    expect(line()).toContain('Running a command');
+    // Between two steps the same line says it, not a second one under a summary.
+    rerender(ui([asked, { ...reply, parts: [thought, call] }, result], 'running'));
+    expect(line()).toContain('Thinking…');
+    expect(line()).not.toContain('Ran a command');
+    rerender(ui([asked, { ...reply, parts: [thought, call] }, result], 'running', { phase: 'reading' }));
+    expect(line()).toContain('Reading the conversation…');
+    // Reconnecting is said below: this line rests meanwhile.
+    rerender(ui([asked, { ...reply, parts: [thought, call] }, result], 'running', { phase: 'retrying' }));
+    expect(screen.getByText('below')).toBeTruthy();
+    expect(line()).toContain('Ran a command');
+    rerender(ui([asked, { ...reply, parts: [thought, call] }, result], 'idle'));
+    expect(line()).toContain('Ran a command');
+  });
+
   it('shows no notice for replies that ended normally', () => {
     show([asked, message('a1', 'assistant', { parentId: 'u1', parts: [{ type: 'text', text: 'Done' }], stopReason: 'end' })]);
     expect(screen.queryByText(/The model provider stopped/)).toBeNull();

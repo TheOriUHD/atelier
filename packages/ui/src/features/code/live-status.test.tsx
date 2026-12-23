@@ -59,7 +59,7 @@ const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(150
 
 function Session({ id }: { id: string }) {
   useLiveSession(id);
-  return <LiveStatus sessionId={id} withActivity />;
+  return <LiveStatus sessionId={id} />;
 }
 
 function show(id: string, ctx: ContextUsage | null) {

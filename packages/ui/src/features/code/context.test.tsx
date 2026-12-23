@@ -150,27 +150,20 @@ describe('LiveStatus', () => {
     expect(screen.getByRole('status').textContent).toContain('↓ 100 tokens');
   });
 
-  it('stays out of the way of a compact run of tool calls in Code, and sits under Chat’s summary of them', async () => {
+  it('stays out of the way of a run of tool calls, whose own line says what goes on, between its steps too', async () => {
     const call = message('a1', 'assistant', { parts: [{ type: 'tool_call', id: 'c1', name: 'WebSearch', input: { query: 'x' } }] });
     const result = message('r1', 'tool', { parts: [{ type: 'tool_result', callId: 'c1', content: [{ type: 'text', text: 'ok' }] }] });
     const snap = snapshot('s-between', { messages: [message('u1', 'user', { parts: [{ type: 'text', text: 'Find it' }] }), call, result], streamingMessageId: null });
-    // The model has the result and is thinking about the next step: nothing in the tool summary says so.
-    show('s-between', snap, <LiveStatus sessionId="s-between" />);
+    for (const plain of [false, true]) {
+      show('s-between', snap, <LiveStatus sessionId="s-between" plain={plain} />);
+      await settle();
+      expect(screen.queryByRole('status')).toBeNull();
+      cleanup();
+    }
+    // What holds up the whole conversation is said below, not in the run's line.
+    show('s-held', { ...snapshot('s-held', { messages: snap.messages, streamingMessageId: null }), queued: 2 }, <LiveStatus sessionId="s-held" plain />);
     await settle();
-    expect(screen.queryByRole('status')).toBeNull();
-    cleanup();
-    show('s-between', snap, <LiveStatus sessionId="s-between" withActivity />);
-    await settle();
-    expect(screen.getByRole('status').textContent).toContain('Thinking…');
-    expect(screen.getByRole('status').textContent).toContain('↓');
-  });
-
-  it('leaves a running step to Chat’s summary line, which already says what runs and for how long', async () => {
-    const call = message('a1', 'assistant', { parts: [{ type: 'tool_call', id: 'c1', name: 'Write', input: { file_path: 'notes.md', content: 'x' } }] });
-    const snap = snapshot('s-step', { messages: [message('u1', 'user', { parts: [{ type: 'text', text: 'Fill it in' }] }), call], streamingMessageId: null });
-    show('s-step', snap, <LiveStatus sessionId="s-step" withActivity />);
-    await settle();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Waiting in line');
   });
 
   it('explains a request that waits in line for the model’s server', async () => {

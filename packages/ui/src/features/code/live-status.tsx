@@ -17,7 +17,7 @@ const QUIET_MS = 1500;
  * goes by, unlike the output). Not announced as it changes (it would never stop). In a chat (`plain`) it says what the
  * model is doing and for how long, without tokens or context: those are for Code.
  */
-export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = false, plain = false }: { sessionId: string; withActivity?: boolean; plain?: boolean }) {
+export const LiveStatus = memo(function LiveStatus({ sessionId, plain = false }: { sessionId: string; plain?: boolean }) {
   const status = useThrottledLive(sessionId, liveStatus, SAMPLE_MS);
   const compact = useContext(TranscriptDetail) !== 'verbose';
   const now = useNow(status !== null);
@@ -26,10 +26,9 @@ export const LiveStatus = memo(function LiveStatus({ sessionId, withActivity = f
   // When the count last changed: a silent server (a tool call being written) is extrapolated from there.
   const changed = useRef({ tokens: -1, at: 0 });
   if (status && status.tokens !== changed.current.tokens) changed.current = { tokens: status.tokens, at: Date.now() };
-  // A run of tool calls says what it does in its own live line in Code's compact transcript. Chat's summary line says
-  // it too while a step runs ("Creating notes.md 57s"); between steps it has nothing to say, and this line does.
-  const told = status?.activity && (!withActivity || status.stepRunning);
-  if (!status || status.image || (compact && told && status.phase !== 'retrying')) return null;
+  // A run of tool calls says what it does in its own live line, from its first step to its last. What holds up the whole conversation (waiting in line, compacting, reconnecting) is said here.
+  const held = !!status && (status.phase === 'retrying' || (plain && (status.queued !== null || !status.counts)));
+  if (!status || status.image || (compact && status.activity && !held)) return null;
   const retrying = status.phase === 'retrying';
   const quiet = status.generating && status.rate ? now - changed.current.at - QUIET_MS : 0;
   const estimated = quiet > 0 ? Math.floor((quiet / 1000) * status.rate!) : 0;

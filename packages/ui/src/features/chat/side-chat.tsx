@@ -175,7 +175,7 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
             <p className="px-6 pt-9 text-center text-body text-fg-muted">Ask anything about this session. It reads, and changes nothing.</p>
           ) : (
             <MessageBox.Provider value={toMessage}>
-<Transcript sessionId={chatId} live={live} {...(activity ? { activity } : {})} status={<LiveStatus sessionId={chatId} plain />} outbox={sending.actions} />
+<Transcript sessionId={chatId} live={live} {...(activity ? { activity } : {})} status={<LiveStatus sessionId={chatId} plain />} oneLine outbox={sending.actions} />
 </MessageBox.Provider>
           )}
         </div>

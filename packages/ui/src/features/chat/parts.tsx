@@ -2,7 +2,7 @@ import { createContext, Fragment, memo, useContext, useEffect, useState, type Re
 import { inExtension } from '../../panel/link.ts';
 import { hasThought, resultText, summarize } from '@atelier/client';
 import { ChevronRight, CircleAlert, OctagonX, Pencil, RotateCcw } from 'lucide-react';
-import type { MessageError as MessageErrorData, ToolCallPart, ToolResultPart, TranscriptView } from '@atelier/protocol';
+import type { MessageError as MessageErrorData, RunPhase, ToolCallPart, ToolResultPart, TranscriptView } from '@atelier/protocol';
 import { Button, Icon, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { useOpenSettings } from '../../app/navigation.ts';
 import { blobUrl } from '../../lib/platform.ts';
@@ -11,6 +11,7 @@ import { WithViewedImages, ZoomableImage } from './images.tsx';
 import { MEMORY_TOOLS, MemoryStep, MemoryStepRow, memoryStepLabel, splitMemorySteps } from './memory-steps.tsx';
 import { activityPhrases, joinPhrases } from '@atelier/client/tools.ts';
 import { activityLabel } from '@atelier/client/activity.ts';
+import { usePhaseText } from './run-phase.tsx';
 
 /** The newest thought, as a one-line live summary. */
 export function lastLine(text: string): string {
@@ -79,14 +80,24 @@ export const TRANSCRIPT_VIEWS: { value: TranscriptView; label: string }[] = [
   { value: 'verbose', label: 'Verbose' },
 ];
 
-export const ThinkingBlock = memo(function ThinkingBlock({ text, active }: { text: string; active: boolean }) {
+/**
+ * The run's one line in a chat, kept from its first step to its last: between two steps it says "Thinking…" itself, as a
+ * second line under it, coming and going with every step, would move the whole conversation up and down.
+ */
+export interface RunLine {
+  phase: RunPhase | null;
+}
+
+export const ThinkingBlock = memo(function ThinkingBlock({ text, active, turnSince }: { text: string; active: boolean; turnSince?: number }) {
   const [open, setOpen] = useState(useContext(TranscriptDetail) !== 'normal');
+  const now = useNow(active && turnSince !== undefined);
   if (!active && !hasThought(text)) return null;
   return (
     <div className="flex flex-col">
       <Summary open={open} onToggle={() => setOpen((o) => !o)}>
         {active && <ThinkingDots />}
         <span className="truncate">{active ? lastLine(text) || 'Thinking…' : 'Thought process'}</span>
+        {active && turnSince !== undefined && <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, turnSince)}</span>}
       </Summary>
       {open && <ThinkingText text={text} className="mt-2" />}
     </div>
@@ -129,13 +140,14 @@ export const NoticePhrases = createContext<(steps: readonly ActivityStepView[]) 
  * pages, looked at memories and 2 more") that opens into a bordered list; each 36px row opens to its input and output.
  * Memory and past-chat steps are rows of their own that open to the memories or chats they touched.
  */
-export function ToolActivity({ steps, turnSince }: { steps: ActivityStepView[]; turnSince?: number }) {
+export function ToolActivity({ steps, live = false, line, turnSince }: { steps: ActivityStepView[]; live?: boolean; line?: RunLine; turnSince?: number }) {
+  const between = live && line ? line : undefined;
   // A chat doesn't show the end-of-turn check that sent the model on (Code does): the reply reads as one.
   const shown = steps.filter((s) => !(s.kind === 'notice' && s.notice.kind === 'continued'));
   // Only looks at memory (or one save): that line itself opens to the memories, not to a second line saying the same.
   const [only, ...more] = splitMemorySteps(shown);
-  if (only?.kind === 'memory' && !more.length && !shown.some(isActive)) return <MemoryStep steps={only.steps} />;
-  return shown.length ? <GenericActivity steps={shown} turnSince={turnSince} /> : null;
+  if (only?.kind === 'memory' && !more.length && !between && !shown.some(isActive)) return <MemoryStep steps={only.steps} />;
+  return shown.length ? <GenericActivity steps={shown} line={between} turnSince={turnSince} /> : null;
 }
 
 /** What a running step says: "Searching the web", "Looking at memories", or the thinking's last line. */
@@ -146,11 +158,13 @@ function runningLabel(step: ActivityStepView): string {
 }
 
 /** `turnSince`: when the person's message was sent. The line counts the whole turn from there, not the step it is in. */
-function GenericActivity({ steps, turnSince }: { steps: ActivityStepView[]; turnSince?: number }) {
+function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]; line?: RunLine; turnSince?: number }) {
   const [open, setOpen] = useState(useContext(TranscriptDetail) === 'verbose');
+  const phaseText = usePhaseText(line?.phase ?? null);
   const current = steps.findLast(isActive);
   const since = turnSince ?? (current?.kind === 'tool' ? current.since : undefined);
-  const now = useNow(!!current && since !== undefined);
+  const working = !!current || !!line;
+  const now = useNow(working && since !== undefined);
   const tools = steps.filter((s) => s.kind === 'tool');
   const failed = tools.filter((s) => s.result?.isError).length;
   const said = useContext(NoticePhrases)(steps);
@@ -160,11 +174,11 @@ function GenericActivity({ steps, turnSince }: { steps: ActivityStepView[]; turn
     <div className="flex flex-col">
       <WithViewedImages steps={steps}>
         <Summary open={open} onToggle={() => setOpen((o) => !o)}>
-          {current ? (
+          {working ? (
             <>
               <ThinkingDots />
-              <span className="truncate">{runningLabel(current)}</span>
-              {since !== undefined && <span className="text-fg-muted tabular-nums">{elapsed(now, since)}</span>}
+              <span className="truncate">{current ? runningLabel(current) : `${phaseText ?? 'Thinking'}…`}</span>
+              {since !== undefined && <span className="shrink-0 text-fg-muted tabular-nums">{elapsed(now, since)}</span>}
             </>
           ) : (
             <span className="truncate">
