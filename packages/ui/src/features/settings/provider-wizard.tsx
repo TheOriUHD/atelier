@@ -50,7 +50,7 @@ import { OpenRouterConnect, useOpenRouterStatus } from './openrouter-connect.tsx
 import { detectKey, useSecrets } from './provider-queries.ts';
 import { SecretField } from './secret-field.tsx';
 
-const TYPES: ProviderType[] = ['ollama', 'llamacpp', 'openai-compatible', 'anthropic', 'openai', 'mistral', 'mistral-vibe'];
+const TYPES: ProviderType[] = ['ollama', 'llamacpp', 'basalt', 'openai-compatible', 'anthropic', 'openai', 'mistral', 'mistral-vibe'];
 const HOSTED = new Set<ProviderType>(['anthropic', 'openai', 'chatgpt', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
 
 export interface WizardRequest {

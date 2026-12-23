@@ -206,7 +206,7 @@ Admins only.
 | Setting | What it does |
 |---|---|
 | **Detected on this machine** | Local servers on their default ports and API keys in the environment. |
-| **Add provider** | Connect Ollama, llama.cpp, LM Studio, Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, a ChatGPT or Mistral Vibe plan or any OpenAI-compatible endpoint. |
+| **Add provider** | Connect Ollama, llama.cpp, Basalt, LM Studio, Anthropic, OpenAI, Mistral, GitHub Copilot, OpenRouter, a ChatGPT or Mistral Vibe plan or any OpenAI-compatible endpoint. |
 
 ## Settings › Admin › Media
 

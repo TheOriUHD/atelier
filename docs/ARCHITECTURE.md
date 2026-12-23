@@ -4,7 +4,7 @@
 
 ## 0. Context
 
-The goal is a self-hosted, cross-platform AI workspace (Chat, Cowork, Code) running on any model backend: Ollama, llama.cpp, Anthropic, OpenAI, Mistral (its API and a Le Chat plan's Vibe key), OpenAI-compatible endpoints (OpenRouter and others), GitHub Copilot and a ChatGPT plan. One pnpm monorepo ships two surfaces:
+The goal is a self-hosted, cross-platform AI workspace (Chat, Cowork, Code) running on any model backend: Ollama, llama.cpp, Basalt, Anthropic, OpenAI, Mistral (its API and a Le Chat plan's Vibe key), OpenAI-compatible endpoints (OpenRouter and others), GitHub Copilot and a ChatGPT plan. One pnpm monorepo ships two surfaces:
 - an Electron desktop app
 - a Docker-hosted web app (a few people, behind a reverse proxy such as Caddy, on a LAN or tailnet)
 
@@ -510,6 +510,7 @@ A sub-agent gets the file and shell tools, TodoWrite, SendMessage (to its parent
 |---|---|---|
 | **Ollama** (native) | `POST /api/chat` (NDJSON), `GET /api/tags`, `POST /api/show`, `GET /api/ps`, `GET /api/version` | Always sends `options.num_ctx` (see below). |
 | **llama.cpp** | `/v1/chat/completions` (SSE), `/props`, `/health`, `/tokenize`, `/v1/models`; router mode: `GET /models`, `GET /props?model=` | Jinja handling, router mode and reasoning (see below). |
+| **Basalt** | `/v1/chat/completions` (SSE), `/v1/models`, `/props`, `/health`, `/tokenize` | Models, swaps and effort levels (see below). |
 | **Anthropic** | `POST /v1/messages` (SSE), `POST /v1/messages/count_tokens`, `GET /v1/models`; header `anthropic-version: 2023-06-01` | Capabilities, thinking, caching and request rules (see below). |
 | **OpenAI** | **Responses API** `POST /v1/responses` (SSE), `GET /v1/models` | The only OpenAI path Atelier uses: it carries tool calls together with reasoning. |
 | **OpenAI-compatible** | `/v1/chat/completions`, `/v1/models` (+ OpenRouter `/api/v1/models`) | Stream and reasoning parsing (see below). |
@@ -535,6 +536,12 @@ A sub-agent gets the file and shell tools, TodoWrite, SendMessage (to its parent
 - A model is listed as `prompted` when `/props` has `chat_template_caps` without tool support. When a tool request fails with a 400 or 500 mentioning jinja/template, the run shows the error `llamacpp_no_jinja` ("Start llama-server with `--jinja` (or a tool-capable `--chat-template-file`), or switch this model to prompted tools") with a link to the model settings; nothing switches the model by itself.
 - Router mode is detected when `/models` answers with a status per model. It lists the models; `/props?model=` is asked only for loaded ones, so listing never triggers a load.
 - Reasoning arrives in `delta.reasoning_content`. tok/s comes from `timings.predicted_per_second`. Thinking is sent as `chat_template_kwargs` (`enable_thinking` for a switch, `reasoning_effort` for levels), whichever the chat template in `/props` reads.
+
+**Basalt** (`providers/basalt.ts`)
+- `/v1/models` lists every model of its config, loaded or not, with `context_length`, `architecture.input_modalities` and `reasoning.supported_efforts`; one level plus `none` is a switch. A request that names another model makes Basalt swap to it. Engine settings (context, KV format) are fixed at its start and only read.
+- Each request first looks at `/v1/models` (1 second at most), to say `loading` or `reading` and to know the model's effort levels. No effort sends `none` where the model has it.
+- Slots come from `/props` `total_slots`, the models held at once from `/health` `loaded_models` (there only when the config allows several).
+- It shares llama-server's default port and paths: detection goes by `service: "basalt"` in `/health`.
 
 **Anthropic**
 - Capabilities and context limits come from `/v1/models` (`capabilities`, `max_input_tokens`, `max_tokens`); a small built-in table (`providers/catalog.ts`) fills in what an entry lacks and gives each model's recommended effort.

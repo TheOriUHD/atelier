@@ -39,6 +39,7 @@ export type ProviderFormErrors = Partial<Record<'name' | 'id' | 'baseUrl' | 'api
 export const PROVIDER_DESCRIPTIONS: Record<ProviderType, string> = {
   ollama: 'Local models served by Ollama.',
   llamacpp: 'A llama.cpp server (llama-server).',
+  basalt: 'A Basalt server, for fast local models on NVIDIA Blackwell GPUs.',
   'openai-compatible': 'LM Studio, vLLM, OpenRouter or any OpenAI-compatible API.',
   anthropic: 'Claude models through the Anthropic API.',
   openai: 'GPT models through the OpenAI API.',

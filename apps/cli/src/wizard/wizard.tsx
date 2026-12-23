@@ -754,7 +754,7 @@ function Wizard({ paths, config: initial, start, shade, afterwards, onDone }: Pr
       case 'providers':
         return { title: 'Which models?', keys: keys(), content: <Providers paint={paint} rpc={client!} note={step.note} onAdd={(type) => setStep({ s: 'provider-key', type })} onCode={(sign) => setStep({ s: 'provider-code', ...sign })} onNext={() => void toModel()} onBack={() => (start === 'providers' ? finish(config) : setStep({ s: 'start' }))} /> };
       case 'provider-key': {
-        const keyless = step.type === 'ollama' || step.type === 'llamacpp' || step.type === 'openai-compatible';
+        const keyless = step.type === 'ollama' || step.type === 'llamacpp' || step.type === 'basalt' || step.type === 'openai-compatible';
         return {
           title: `Add ${PROVIDER_LABELS[step.type]}`,
           keys: keys(),
@@ -947,7 +947,7 @@ function Providers({ paint, rpc, note, onAdd, onCode, onNext, onBack }: { paint:
     // Plans already added aren't offered again.
     ...(state.configured.some((c) => c.id === 'chatgpt') ? [] : [{ value: 'chatgpt', label: 'Sign in with a ChatGPT plan' }]),
     ...(state.configured.some((c) => c.id === 'copilot') ? [] : [{ value: 'copilot', label: 'Sign in with GitHub Copilot' }]),
-    ...(['anthropic', 'openai', 'mistral', 'mistral-vibe', 'openai-compatible', 'ollama'] as ProviderType[]).map((t) => ({ value: `add:${t}`, label: `Add ${PROVIDER_LABELS[t]}${t === 'openai-compatible' ? ' (OpenRouter, LM Studio, …)' : ''}` })),
+    ...(['anthropic', 'openai', 'mistral', 'mistral-vibe', 'openai-compatible', 'ollama', 'basalt'] as ProviderType[]).map((t) => ({ value: `add:${t}`, label: `Add ${PROVIDER_LABELS[t]}${t === 'openai-compatible' ? ' (OpenRouter, LM Studio, …)' : ''}` })),
     { value: 'next', label: state.configured.length ? 'Continue' : 'Continue without models', ...(state.configured.length ? {} : { hint: 'add one later with atelier setup' }) },
   ];
   return (

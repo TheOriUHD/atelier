@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - Types
 
 enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
-    case ollama, llamacpp, anthropic, openai
+    case ollama, llamacpp, basalt, anthropic, openai
     case openaiCompatible = "openai-compatible"
     case chatgpt
     case copilot, mistral
@@ -18,6 +18,7 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .ollama: "Ollama"
         case .llamacpp: "llama.cpp"
+        case .basalt: "Basalt"
         case .anthropic: "Anthropic"
         case .openai: "OpenAI"
         case .openaiCompatible: "OpenAI-compatible"
@@ -32,6 +33,7 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .ollama: "Local models served by Ollama."
         case .llamacpp: "A llama.cpp server (llama-server)."
+        case .basalt: "A Basalt server, for fast local models on NVIDIA Blackwell GPUs."
         case .openaiCompatible: "LM Studio, vLLM, OpenRouter or any OpenAI-compatible API."
         case .anthropic: "Claude models through the Anthropic API."
         case .openai: "GPT models through the OpenAI API."
@@ -45,7 +47,7 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     var defaultURL: String {
         switch self {
         case .ollama: "http://localhost:11434"
-        case .llamacpp: "http://localhost:8080"
+        case .llamacpp, .basalt: "http://localhost:8080"
         case .anthropic: "https://api.anthropic.com"
         case .openai: "https://api.openai.com"
         case .openaiCompatible: "http://localhost:1234/v1"
@@ -59,7 +61,7 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     var hosted: Bool {
         switch self {
         case .anthropic, .openai, .chatgpt, .copilot, .mistral, .mistralVibe: true
-        case .ollama, .llamacpp, .openaiCompatible: false
+        case .ollama, .llamacpp, .basalt, .openaiCompatible: false
         }
     }
 
@@ -72,7 +74,7 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     var symbol: String { hosted ? "cloud" : "server.rack" }
 
     /// The types the wizard offers on a phone.
-    static let choosable: [AMProviderType] = [.ollama, .llamacpp, .openaiCompatible, .anthropic, .openai, .mistral, .mistralVibe]
+    static let choosable: [AMProviderType] = [.ollama, .llamacpp, .basalt, .openaiCompatible, .anthropic, .openai, .mistral, .mistralVibe]
 }
 
 /// Hosted services the wizard offers by name: each is an OpenAI-compatible provider at the service's address.

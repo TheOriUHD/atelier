@@ -86,7 +86,7 @@ export function flattenPrompt(request: Pick<ChatRequest, 'system' | 'messages' |
 }
 
 /** Per-message template overhead (role markers, separators) not present in the flattened text. */
-const MESSAGE_OVERHEAD = 4;
+export const MESSAGE_OVERHEAD = 4;
 
 /**
  * What a request tells the model's template, from its effort: a thinking switch is set either way (off when no level

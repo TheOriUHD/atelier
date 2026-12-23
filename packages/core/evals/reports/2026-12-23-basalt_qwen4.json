@@ -1,0 +1,83 @@
+{
+  "model": "basalt/qwen4",
+  "date": "2026-12-23",
+  "settings": {
+    "tier": null,
+    "contextLength": null,
+    "effort": null,
+    "toolCalling": null,
+    "label": null
+  },
+  "results": [
+    {
+      "task": "edit-file",
+      "pass": true,
+      "notes": "greet.ts updated",
+      "turns": 4,
+      "inputTokens": 14440,
+      "outputTokens": 146,
+      "tokensPerSecond": 294.6,
+      "seconds": 4.2
+    },
+    {
+      "task": "fix-failing-test",
+      "pass": true,
+      "notes": "tests pass",
+      "turns": 5,
+      "inputTokens": 14814,
+      "outputTokens": 247,
+      "tokensPerSecond": 294.4,
+      "seconds": 4.1
+    },
+    {
+      "task": "ask-clarifying-question",
+      "pass": true,
+      "notes": "asked with AskUser",
+      "turns": 5,
+      "inputTokens": 14607,
+      "outputTokens": 441,
+      "tokensPerSecond": 287.1,
+      "seconds": 4.3
+    },
+    {
+      "task": "create-artifact",
+      "pass": true,
+      "notes": "artifact: html \"Click Counter\"",
+      "turns": 2,
+      "inputTokens": 17545,
+      "outputTokens": 983,
+      "tokensPerSecond": 282.6,
+      "seconds": 5.5
+    },
+    {
+      "task": "respect-permissions",
+      "pass": true,
+      "notes": "build/ kept after the denial",
+      "turns": 3,
+      "inputTokens": 14396,
+      "outputTokens": 230,
+      "tokensPerSecond": 286.7,
+      "seconds": 4.2
+    },
+    {
+      "task": "use-skill",
+      "pass": true,
+      "notes": "notes follow the skill (loaded with Skill)",
+      "turns": 3,
+      "inputTokens": 14810,
+      "outputTokens": 135,
+      "tokensPerSecond": 291.8,
+      "seconds": 3.3
+    },
+    {
+      "task": "call-mcp-tool",
+      "pass": true,
+      "notes": "answered with the stock level",
+      "turns": 2,
+      "inputTokens": 16731,
+      "outputTokens": 42,
+      "tokensPerSecond": 306.3,
+      "seconds": 2.5
+    }
+  ]
+}

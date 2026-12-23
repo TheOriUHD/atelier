@@ -45,7 +45,7 @@ report, so it can be matched to a release.
   out. Your name, personal instructions, Git identity and SSH connections are left out entirely.
 - **Providers:** each one's type, where it is (`api.openai.com`, `localhost:11434`, or just `private network` / `other
   host`), whether a key is set (never the key), its models and its last status.
-- **Local model servers** you set up (Ollama, llama.cpp, LM Studio and other OpenAI-compatible servers, ComfyUI): the
+- **Local model servers** you set up (Ollama, llama.cpp, Basalt, LM Studio and other OpenAI-compatible servers, ComfyUI): the
   version, the models installed, which are loaded now and how much memory they take.
 - **Connectors:** their kind, state, number of tools and last error. **Computer use:** available and on or off.
 - **The end of the desktop app's log** (200 lines) and the last error the window hit, redacted line by line the way

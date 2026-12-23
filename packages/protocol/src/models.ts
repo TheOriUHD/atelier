@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ProviderType = z.enum(['ollama', 'llamacpp', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
+export const ProviderType = z.enum(['ollama', 'llamacpp', 'basalt', 'anthropic', 'openai', 'openai-compatible', 'chatgpt', 'copilot', 'claude-code', 'shared', 'mistral', 'mistral-vibe']);
 export type ProviderType = z.infer<typeof ProviderType>;
 
 /**
@@ -13,6 +13,7 @@ export const RETIRED_PROVIDER_TYPES: readonly string[] = ['chatgpt-chat'];
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
   ollama: 'Ollama',
   llamacpp: 'llama.cpp',
+  basalt: 'Basalt',
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   'openai-compatible': 'OpenAI-compatible',
@@ -36,6 +37,8 @@ export function chatGptPlanLabel(plan: string): string {
 export const DEFAULT_BASE_URLS: Record<ProviderType, string> = {
   ollama: 'http://localhost:11434',
   llamacpp: 'http://localhost:8080',
+  // llama-server's default port too: detection tells them apart (core providers/local-servers.ts).
+  basalt: 'http://localhost:8080',
   anthropic: 'https://api.anthropic.com',
   openai: 'https://api.openai.com',
   'openai-compatible': 'http://localhost:1234/v1',

@@ -1,5 +1,5 @@
 /**
- * Model servers on this computer's default ports (Ollama, llama.cpp, LM Studio), found the same way by the backend's
+ * Model servers on this computer's default ports (Ollama, llama.cpp, Basalt, LM Studio), found the same way by the backend's
  * "Detected" list and by a desktop app asked about its own computer for a server (device services, ARCHITECTURE §21).
  */
 import { DEFAULT_BASE_URLS, PROVIDER_LABELS, type LocalServer } from '@atelier/protocol';
@@ -11,8 +11,10 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** Default local ports and the response that proves the expected server is behind them. */
 const PORT_PROBES: { type: LocalServer['type']; label: string; path: string; accepts(status: number, body: unknown): boolean }[] = [
   { type: 'ollama', label: PROVIDER_LABELS.ollama, path: '/api/version', accepts: (s, b) => s === 200 && isObject(b) && typeof b.version === 'string' },
+  // Basalt listens on llama-server's port and answers its paths; `service` tells them apart.
+  { type: 'basalt', label: PROVIDER_LABELS.basalt, path: '/health', accepts: (s, b) => isObject(b) && b.service === 'basalt' && (s === 200 || s === 503) },
   // llama-server answers 503 {"error":…} while it is still loading the model.
-  { type: 'llamacpp', label: PROVIDER_LABELS.llamacpp, path: '/health', accepts: (s, b) => isObject(b) && ((s === 200 && b.status === 'ok') || (s === 503 && 'error' in b)) },
+  { type: 'llamacpp', label: PROVIDER_LABELS.llamacpp, path: '/health', accepts: (s, b) => isObject(b) && b.service !== 'basalt' && ((s === 200 && b.status === 'ok') || (s === 503 && 'error' in b)) },
   { type: 'openai-compatible', label: 'LM Studio', path: '/models', accepts: (s, b) => s === 200 && isObject(b) && Array.isArray(b.data) },
 ];
 

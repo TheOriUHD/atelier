@@ -43,7 +43,7 @@ export function usePersonalProviders() {
 }
 
 type ServerType = PersonalProvider['type'];
-const SERVER_TYPES: readonly ServerType[] = ['ollama', 'llamacpp', 'openai-compatible'];
+const SERVER_TYPES: readonly ServerType[] = ['ollama', 'llamacpp', 'basalt', 'openai-compatible'];
 
 /** A model server found or entered here: its address is lent to the server, which checks it through this computer and saves it. */
 async function addServer(server: { type: ServerType; name: string; baseUrl: string; apiKey?: string }): Promise<PersonalProvider> {

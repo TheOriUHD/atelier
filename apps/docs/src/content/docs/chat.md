@@ -181,7 +181,7 @@ Limits:
   Anthropic, Claude Plan, a shared provider, GitHub Copilot and OpenAI-compatible endpoints take images up to 8,000
   pixels and 5 MB each, 100 per request and 24 MB in all (and 2,000 pixels each past 20); the OpenAI API and ChatGPT Plan
   take 20 MB each, 500 per request and 40 MB in all;
-  Mistral and Mistral Vibe take 8 per request, up to 10,000 pixels and 10 MB each; Ollama and llama.cpp have no count limit
+  Mistral and Mistral Vibe take 8 per request, up to 10,000 pixels and 10 MB each; Ollama, llama.cpp and Basalt have no count limit
   and get images up to 4,096 pixels and 25 MB each.
 
 ### Reply to a passage
