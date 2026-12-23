@@ -209,6 +209,8 @@ struct Turn: Identifiable, Equatable {
                         let step = ToolStep(call: part, result: results[part["id"].string])
                         switch part["name"].string {
                         case "artifact" where !step.failed: blocks.append(.artifact(key, step))
+                        // Asking whether an offer would be welcome is no step of the work.
+                        case "Widget" where part["input"]["action"].string == "offer": break
                         case "inline_visual": blocks.append(.visual(key, step))
                         // A card that didn't work out, and looking at the list, are steps like any other.
                         case "Show" where !step.failed: blocks.append(.shown(key, step))

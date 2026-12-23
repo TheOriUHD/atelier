@@ -29,12 +29,15 @@ enum ChatArtifactKind {
 }
 
 /// The transcript's card for an `artifact` tool call: it opens the document, says how far it has got while it is being
-/// written, and says so when that failed.
+/// written, and says so when that failed. A finished widget shows itself instead.
 struct ArtifactCard: View {
+    var store: AppStore?
     let step: ToolStep
     let artifacts: [JSON]
     let writing: Bool
     var partialInput: String?
+    /// A later step of the same reply changed it once more: that one shows it.
+    var superseded = false
     let open: (JSON) -> Void
 
     private var input: JSON { step.call["input"] }
@@ -57,6 +60,13 @@ struct ArtifactCard: View {
         return id.isEmpty ? "file" : id
     }
 
+    /// Whether a later, finished step of the same reply made another version of what this one made.
+    static func superseded(_ id: String, _ step: ToolStep, in blocks: [TurnBlock]) -> Bool {
+        func name(_ step: ToolStep) -> String { let input = step.call["input"]; return input["identifier"].string.isEmpty ? input["file_path"].string : input["identifier"].string }
+        guard let at = blocks.firstIndex(where: { $0.id == id }) else { return false }
+        return blocks[(at + 1)...].contains { if case .artifact(_, let later) = $0 { later.finished && !later.failed && name(later) == name(step) } else { false } }
+    }
+
     /// "42 lines", or the size for a page some models write as one long line.
     static func progress(_ written: String) -> String? {
         guard !written.isEmpty else { return nil }
@@ -66,11 +76,16 @@ struct ArtifactCard: View {
 
     /// The version this call left, from what it reported: an earlier card keeps its own number after later edits.
     static func version(_ result: String) -> Int? {
-        guard let match = result.range(of: #"\(version \d+\)\.?\s*$"#, options: .regularExpression) else { return nil }
+        guard let match = result.range(of: #"(?m)\(version \d+\)\.?\s*$"#, options: .regularExpression) else { return nil }
         return Int(result[match].filter(\.isNumber))
     }
 
     var body: some View {
+        if let store, let artifact, type == "widget", !isWriting, !failed, !superseded { WidgetCard(store: store, artifact: artifact, version: Self.version(step.resultText)) { open(artifact) } }
+        else { row }
+    }
+
+    private var row: some View {
         Button { if let artifact { open(artifact) } } label: {
             HStack(spacing: 14) {
                 Image(systemName: failed ? "exclamationmark.triangle" : ChatArtifactKind.symbol(type)).font(.system(size: 20, weight: .light)).foregroundStyle(failed ? Theme.danger : Theme.inkSecondary)
@@ -299,6 +314,8 @@ struct ArtifactsPage: View {
         .onChange(of: model.type) { _, _ in Task { await model.load(store: store) } }
         .refreshable { await model.load(store: store) }
         .task { if model.state == .idle { await model.load(store: store) } }
+        // A widget can be changed on its own page.
+        .onChange(of: content == nil) { _, closed in if closed { Task { await model.load(store: store) } } }
         .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store) }
     }
 

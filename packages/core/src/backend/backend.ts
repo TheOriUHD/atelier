@@ -1610,6 +1610,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     mayRead: () => settings.effective.capabilities.webFetch,
     ask: (userId, sessionId, prompt, system, signal) => chat.answerWidget(userId, sessionId, prompt, system, signal),
     changed: (userId) => emitToUser(userId, 'widgets.changed', {}),
+    here: platform.surface === 'desktop' && process.platform === 'darwin',
   });
   const chat: ChatService = new ChatService({
     widgets,

@@ -1466,6 +1466,12 @@ view })`. `view` returns a tree of a few kinds of elements, and each device draw
 - **State** is kept by the server (`widget_states`), the later change wins, and `widgets.changed` tells the other devices.
   A device keeps its own copy (`WidgetShelf`), so taps count without a connection and are sent later. `feed` is what the
   assistant put in with the Widget tool's `data`; it is how a scheduled run fills a widget from a connector.
+- **Offers are the server's decision.** The model may think a widget fits, but has to ask with the Widget tool's `offer`.
+  `WidgetService.mayOffer` says yes only in a normal chat of someone with a device for it, once a chat, 14 days apart, and
+  twice as long after each offer in a row that led to no widget (`widget_offers`). The call isn't shown in the transcript.
+  The eval suite `widgets` checks that ordinary chats stay quiet.
+- **On the iPhone** a `WidgetStage` runs one version of a widget; its card in the chat and its own page (`WidgetBench`) share
+  it. A new version replaces the drawing only when it is ready.
 - **The web:** devices load over HTTPS, only from the hosts the script names, without cookies, and follow no move to another
   host. The preview's requests go through the server (`widgets.fetch`), with the same rules and its guard against
   addresses inside the network.

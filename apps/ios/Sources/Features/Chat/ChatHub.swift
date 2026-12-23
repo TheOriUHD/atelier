@@ -85,7 +85,7 @@ import UniformTypeIdentifiers
         case "workspaces.changed": workspaces = value.array
         case "models.changed": store?.models = value.array
         case "projects.changed": Task { await reloadProjects() }
-        case "widgets.changed": WidgetCenter.shared.reloadTimelines(ofKind: MadeWidgets.kind)
+        case "widgets.changed": WidgetStage.changed(); WidgetCenter.shared.reloadTimelines(ofKind: MadeWidgets.kind)
         case "practice.changed": if let store { Task { await PracticeHub.shared.load(store) } }
         case "decisions.changed": if let store { Task { await DecideModel.shared.load(store) } }
         case "sideChats.changed": sideChatTick[value["sessionId"].string, default: 0] += 1

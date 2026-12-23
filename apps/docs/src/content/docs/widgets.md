@@ -18,8 +18,18 @@ Ask in a chat:
 - "Put the headlines from this morning's summary on my Home Screen."
 
 Atelier tries every version in all sizes before it answers, and corrects what doesn't fit. The preview beside the chat
-shows your widget as it stands: a tap there counts on your devices too. To change it, say so in the same chat ("bigger
+shows your widget as it stands: a tap there counts on your devices too. On an iPhone it stands in the chat itself. Tap it
+for a page of its own, where you see it at every size and can say what should change right under it: the widget turns into
+the new version in its place.
+
+To change it from the chat, say so in the same chat ("bigger
 numbers", "add a week view"): your devices take the new version by themselves, and what you counted stays.
+
+When a chat shows that you come back to the same small thing day after day, a habit you report or a date you count down to,
+Atelier may offer to make a widget of it. It does so once in a chat, at most every two weeks, and less often each time you
+don't take it up.
+
+Models that run with the **Light** prompt size don't make widgets.
 
 A widget is an [artifact](/artifacts/), so it has versions and is listed on the **Artifacts** page.
 

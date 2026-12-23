@@ -96,7 +96,7 @@ struct ConversationView: View {
         }
         .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
         .sheet(item: $editing) { ChatEditSheet(store: store, turn: $0) }
-        .sheet(item: Binding(get: { openingArtifact.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.preview, store: store) }
+        .sheet(item: Binding(get: { openingArtifact.map { ArtifactBox(artifact: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.artifact, store: store) }
         .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.outgoing = nil; hub.retrying = nil }
         .task(id: "\(store.opened) \(nearBottom && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
             // Read means: the end of it was on screen for a moment.
@@ -138,6 +138,8 @@ struct ConversationView: View {
     }
 
     private struct ChatFileBox: Identifiable { let preview: JSON; let id = UUID() }
+    /// The same page for as long as it is open, whatever the conversation behind it does.
+    private struct ArtifactBox: Identifiable { let artifact: JSON; var id: String { artifact["id"].string } }
 
     // MARK: toolbar
 
@@ -306,7 +308,8 @@ struct ConversationView: View {
                             Button { Task { do { try await ChatActions.carryOn(store) } catch { store.error = ChatError.text(error) } } } label: { Label("Continue", systemImage: "arrow.clockwise") }.buttonStyle(.bordered).tint(Theme.clay)
                         }
                     }
-                    if !store.artifacts.isEmpty { artifactsEntry }
+                    // A lone widget shows itself above: a row that counts it says nothing.
+                    if store.artifacts.count > 1 || store.artifacts.first.map({ $0["type"].string != "widget" }) == true { artifactsEntry }
                 }
                 .animation(.smooth(duration: 0.3), value: running && offer && !Self.writing(turns.last, snapshot))
                 .background { ChatPageProbe(follower: follower).accessibilityHidden(true) }

@@ -1,6 +1,6 @@
 /**
  * `pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>]
- * [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|all] [--tools native|prompted] [--scripted]`: runs the eval tasks
+ * [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|widgets|all] [--tools native|prompted] [--scripted]`: runs the eval tasks
  * against one model on a throwaway backend (same code as the app, desktop surface, the runner from runner/bin) and
  * writes a JSON and a Markdown report to packages/core/evals/reports/. `--tier`, `--context` and `--tools` become the
  * model's override (Settings › Admin › Models), `--effort` the sessions' level. The core suite (the default) checks the work;
@@ -59,7 +59,7 @@ const contextLength = values.context === undefined ? undefined : Number(values.c
 const toolCalling = values.tools === undefined ? undefined : values.tools === 'native' || values.tools === 'prompted' ? values.tools : null;
 if (!ref || !type.success || tier?.success === false || effort?.success === false || toolCalling === null || (contextLength !== undefined && !(contextLength > 0))) {
   console.error(
-    'Usage: pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>] [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|all] [--tools native|prompted] [--scripted]\nProviders: ' +
+    'Usage: pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>] [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|widgets|all] [--tools native|prompted] [--scripted]\nProviders: ' +
       ProviderType.options.join(', '),
   );
   process.exit(2);

@@ -37,6 +37,8 @@ struct ArtifactView: View {
     private var current: Int { version > 0 ? version : shown["version"].int }
     private var title: String { shown["title"].string.isEmpty ? "Untitled" : shown["title"].string }
     private var fileName: String { ArtifactFiles.fileName(title: title, type: kind, language: shown["language"].stringOrNil) }
+    /// The version its conversation has by now, when that is newer than the one here.
+    private var newer: Int { store?.artifacts.first { $0["id"] == artifact["id"] }.map { $0["version"].int }.flatMap { $0 > current ? $0 : nil } ?? 0 }
     private var codeOnly: Bool { kind == "code" || !["markdown", "html", "react", "svg", "mermaid", "widget"].contains(kind) }
     private var showsSource: Bool { source || codeOnly }
     private var theme: CodeSyntaxTheme { CodeAppearance.shared.theme(dark: scheme == .dark) }
@@ -68,6 +70,8 @@ struct ArtifactView: View {
         .tint(Theme.clay)
         .environment(\.replyContext, context)
         .onDisappear { ArtifactStates.shared.flush() }
+        // Changed while it is open: it goes along, unless an older version was picked.
+        .onChange(of: newer, initial: true) { _, number in if number > 0, version == 0 { select(number, picked: false) } }
     }
 
     @ViewBuilder private var content: some View {
@@ -78,7 +82,7 @@ struct ArtifactView: View {
                     colored = await CodeHighlighting.lines(lines, language: CodeSyntax.language(fence: language), theme: theme)
                 }
         } else if kind == "widget" {
-            WidgetPreviewPage(id: shown["id"].string, code: text, newest: current == versions, store: store).id("\(current)|\(attempt)")
+            if let store { WidgetBench(store: store, artifact: shown, version: current).id("\(version > 0)|\(attempt)") }
         } else if kind == "markdown" {
             ScrollView { MarkdownView(text: text).padding(20).frame(maxWidth: Theme.readingWidth).frame(maxWidth: .infinity) }
         } else {
@@ -138,14 +142,14 @@ struct ArtifactView: View {
 
     private func restart() { problem = nil; drawn = false; attempt += 1 }
 
-    private func select(_ number: Int) {
+    private func select(_ number: Int, picked: Bool = true) {
         guard let store, number != current else { return }
-        loadingVersion = true
+        loadingVersion = picked
         Task {
             defer { loadingVersion = false }
             do {
                 loaded = try await store.rpc.call("artifacts.get", ["id": shown["id"], "version": .number(Double(number))])
-                version = number
+                version = number == versions ? 0 : number
                 problem = nil
                 drawn = false
             } catch { store.error = ChatError.text(error) }

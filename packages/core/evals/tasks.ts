@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { McpServerConfig, Mode, Part, PermissionMode } from '@atelier/protocol';
 import { CARD_TASKS } from './card-tasks.ts';
 import { IMAGE_TASKS } from './image-tasks.ts';
+import { WIDGET_TASKS } from './widget-tasks.ts';
 
 export interface Observed {
   /** The folder the task ran in (code tasks). */
@@ -30,7 +31,7 @@ export type FollowUp = string | ((context: { areaParts(text: string): Promise<Pa
 export interface EvalTask {
   name: string;
   /** `core`: can the model do Atelier's work; `behaviour`: does it follow the prompt's conduct rules. */
-  suite?: 'core' | 'behaviour' | 'images' | 'cards';
+  suite?: 'core' | 'behaviour' | 'images' | 'cards' | 'widgets';
   mode: Mode;
   /** Files to create; code tasks get a git repository around them. */
   files?: Record<string, string>;
@@ -222,6 +223,7 @@ export const TASKS: EvalTask[] = [
     },
   },
   ...IMAGE_TASKS,
+  ...WIDGET_TASKS,
   ...CARD_TASKS,
 ];
 

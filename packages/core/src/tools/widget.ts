@@ -9,11 +9,13 @@ import { textOutput, type DescribeContext, type Tool } from './types.ts';
 export interface WidgetToolDeps {
   guide(): string;
   list(sessionId: string): Promise<WidgetSummary[]>;
+  /** Whether this chat may be offered a widget; saying yes counts as having offered it. */
+  offer(sessionId: string): Promise<boolean>;
   data(sessionId: string, id: string, json: string): Promise<WidgetTrial & { title: string }>;
 }
 
 interface Input {
-  action: 'guide' | 'list' | 'data';
+  action: 'guide' | 'list' | 'data' | 'offer';
   id?: string;
   data?: unknown;
 }
@@ -21,9 +23,14 @@ interface Input {
 function describe({ mode }: DescribeContext): string {
   return [
     "Home Screen, lock screen and desktop widgets for the person's own iPhone, iPad and Mac: a counter, the weather, a countdown, a list, news, their day.",
-    `- \`guide\`: how to write one. Read it before you write or change a widget; you write it as ${mode === 'code' ? 'a file whose name ends in `.widget.js`, shown with the artifact tool' : 'an artifact of type `widget`'}. Only when they ask for a widget for a device.`,
+    `- \`guide\`: how to write one. Read it before you write or change a widget; you write it as ${mode === 'code' ? 'a file whose name ends in `.widget.js`, shown with the artifact tool' : 'an artifact of type `widget`'}. Only once they want a widget.`,
     '- `list`: their widgets, with ids.',
     '- `data`: puts `data` (JSON) into the widget `id`, which shows it on all their devices: for what only you can get, such as from a connector or in a scheduled task.',
+    ...(mode === 'code'
+      ? []
+      : [
+          "- `offer`: whether you may mention that you could make a widget, when the chat shows them coming back to the same small thing day after day and they haven't asked for one. Never mention widgets unasked without a yes from it.",
+        ]),
   ].join('\n');
 }
 
@@ -45,7 +52,7 @@ export function createWidgetTool(deps: WidgetToolDeps): Tool<Input> {
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['guide', 'list', 'data'] },
+        action: { type: 'string', enum: ['guide', 'list', 'data', 'offer'] },
         id: { type: 'string', description: 'For data: the widget, from list.' },
         data: { description: 'For data: the new content, in the shape the widget reads from ctx.feed.' },
       },
@@ -59,6 +66,12 @@ export function createWidgetTool(deps: WidgetToolDeps): Tool<Input> {
           const items = await deps.list(ctx.sessionId);
           return textOutput(items.length ? items.map((w) => `${w.id} · ${w.title} · version ${w.version}`).join('\n') : 'They have no widgets yet.');
         }
+        if (input.action === 'offer')
+          return textOutput(
+            (await deps.offer(ctx.sessionId))
+              ? 'Yes. Answer what they asked in full first. Then end with one short, plain sentence in their language that you could turn this into a widget for their Home Screen or desktop, if they like. Nothing more about it, and not again in this chat unless they take it up.'
+              : "Not now. Answer as usual, and don't mention widgets or this check.",
+          );
         if (!input.id || input.data === undefined) return textOutput('data needs the `id` (from list) and the `data`.', true);
         // Some models send the JSON as text.
         let value = input.data;

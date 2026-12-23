@@ -66,6 +66,32 @@ final class WidgetEngineTests: XCTestCase {
         XCTAssertNil(gone); XCTAssertNil(kept)
     }
 
+    /// What the widget's own page says of the conversation while it is worked on.
+    @MainActor func testSaysHowTheChangeIsGoing() {
+        func talk(_ status: String, _ messages: [JSON], pending: JSON = .null) -> Transcript { Transcript(snapshot: ["session": ["status": .string(status)], "messages": .array(messages), "pending": pending]) }
+        func said(_ id: String, _ text: String) -> JSON { ["id": .string(id), "role": "assistant", "parts": [["type": "text", "text": .string(text)]]] }
+        let old = said("a1", "Here it is."), ask: JSON = ["id": "u2", "role": "user", "parts": [["type": "text", "text": "Green"]]]
+        let writes: JSON = ["id": "a2", "role": "assistant", "parts": [["type": "tool_call", "name": "artifact"]]]
+        XCTAssertNil(WidgetBench.says(talk("idle", [old]), here: true, after: nil), "what was said before the page was used is not an answer")
+        XCTAssertNil(WidgetBench.says(talk("idle", [old]), here: true, after: "a1"))
+        XCTAssertEqual(WidgetBench.says(talk("running", [old, ask]), here: true, after: "a1"), .works("Thinking"))
+        XCTAssertEqual(WidgetBench.says(talk("running", [old, ask, writes]), here: true, after: "a1"), .works("Working on the widget"))
+        XCTAssertEqual(WidgetBench.says(talk("waiting", [old, ask], pending: ["kind": "question"]), here: true, after: "a1"), .asks)
+        XCTAssertEqual(WidgetBench.says(talk("idle", [old, ask, writes, said("a3", "It is **green** now.")]), here: true, after: "a1"), .answered("It is green now."))
+        XCTAssertNil(WidgetBench.says(talk("running", [old]), here: false, after: "a1"), "another conversation is open")
+    }
+
+    /// Of several changes in one reply, only the last shows the widget; the version is read from the tool's first line.
+    @MainActor func testOneCardForAReplyThatCorrectedItself() {
+        func step(_ id: String, _ name: String, failed: Bool = false) -> ToolStep { ToolStep(call: ["id": .string(id), "name": "artifact", "input": ["identifier": .string(name)]], result: ["isError": .bool(failed), "content": []]) }
+        let first = step("1", "water"), other = step("2", "steps"), second = step("3", "water"), broken = step("4", "steps", failed: true)
+        let blocks = [first, other, second, broken].map { TurnBlock.artifact($0.id, $0) }
+        XCTAssertTrue(ArtifactCard.superseded("1", first, in: blocks)); XCTAssertFalse(ArtifactCard.superseded("3", second, in: blocks))
+        XCTAssertFalse(ArtifactCard.superseded("2", other, in: blocks), "a change that failed made nothing")
+        XCTAssertEqual(ArtifactCard.version("Updated artifact \"water\" (version 2).\n\nTried in every size: it works and fits."), 2)
+        XCTAssertEqual(ArtifactCard.version("Created artifact \"water\" (version 1)."), 1)
+    }
+
     func testEveryIconHasASymbol() {
         XCTAssertGreaterThan(WidgetIcons.symbols.count, 100)
         for (name, symbol) in WidgetIcons.symbols { XCTAssertNotNil(UIImage(systemName: symbol), "\(name): \(symbol)") }

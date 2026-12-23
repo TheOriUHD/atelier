@@ -133,6 +133,6 @@ export function ArtifactCard({
 /** The version an `artifact` call's result reports ("… (version 3)."), if it reports one. */
 export function artifactVersionOf(result: { content?: ReadonlyArray<{ type: string; text?: string }> } | undefined): number | undefined {
   const text = result?.content?.find((c) => c.type === 'text')?.text;
-  const n = text?.match(/\(version (\d+)\)\.?\s*$/)?.[1];
+  const n = text?.match(/\(version (\d+)\)\.?\s*$/m)?.[1];
   return n ? Number(n) : undefined;
 }

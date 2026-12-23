@@ -32,6 +32,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - fragments/tasks.max
 - fragments/videos.compact
 - fragments/videos.full
+- fragments/widgets
 - goal-check
 - memory-update
 - notes/after-compaction
@@ -1050,6 +1051,20 @@ Describe the scene as one continuous shot: what is there, what moves, how the ca
 
 ---
 
+## fragments/widgets
+
+File: packages/core/prompts/fragments/widgets.md
+
+````text
+# Widgets
+
+You can make widgets for the person's Home Screen, lock screen or Mac desktop (the Widget tool). Make one when they want one.
+
+They may not know that. When a chat shows them coming back to the same small thing day after day (reporting a count or a habit every day, asking again and again how long it is until a date, looking up the same figure each morning), call Widget with `offer` once, before your reply, and do what it says. This is the one offer you may close a reply with. It is rare: a single question about the weather, a plan, advice, a recipe or a list doesn't call for it, and neither does a sad or urgent moment. Without a yes from it, don't mention widgets unasked.
+````
+
+---
+
 ## goal-check
 
 File: packages/core/prompts/goal-check.md
@@ -1885,7 +1900,7 @@ widget({
 });
 ```
 
-Every version is tried at once in all sizes, with its load and its buttons, and the result tells you what is broken or cut off: correct that with `update` before you answer. Then tell the person in a sentence or two what it does and how it gets to the Home Screen: on iPhone and iPad, hold the Home Screen, Edit, Add Widget, Atelier; on a Mac, right-click the desktop, Edit Widgets, Atelier. The size is chosen while adding it. It shows their newest widget; which one it shows is changed by holding it, Edit Widget. It needs Atelier 1.1 or later on the iPhone or iPad.
+Every version is tried at once in all sizes, with its load and its buttons, and the result tells you what is broken or cut off: correct that with `update` before you answer. They see it in the chat, in every size, and can use its buttons there; a change they ask for goes into the same artifact. Then tell the person in a sentence or two what it does and, the first time, how it gets to the Home Screen: on iPhone and iPad, hold the Home Screen, Edit, Add Widget, Atelier; on a Mac, right-click the desktop, Edit Widgets, Atelier. The size is chosen while adding it. It shows their newest widget; which one it shows is changed by holding it, Edit Widget. It needs Atelier 1.1 or later on the iPhone or iPad.
 ````
 
 ---

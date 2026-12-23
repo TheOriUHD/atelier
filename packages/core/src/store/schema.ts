@@ -506,6 +506,20 @@ export const widgetStates = sqliteTable('widget_states', {
   asked: integer('asked').notNull().default(0),
 });
 
+/** When the assistant offered to make a widget of a chat, so that it stays rare (packages/core/src/widgets/service.ts). */
+export const widgetOffers = sqliteTable(
+  'widget_offers',
+  {
+    /** The chat; it may be gone while the offer still counts. */
+    sessionId: text('session_id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    at: integer('at').notNull(),
+  },
+  (t) => [index('widget_offers_user').on(t.userId, t.at)],
+);
+
 export const usageEvents = sqliteTable(
   'usage_events',
   {

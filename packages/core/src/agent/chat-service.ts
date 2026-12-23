@@ -757,6 +757,11 @@ export class ChatService {
     this.widget = createWidgetTool({
       guide: () => template('strings/widget-guide', this.deps.promptOverrides()),
       list: async (sessionId) => this.deps.widgets!.list((await this.requireSession(sessionId)).userId!),
+      offer: async (sessionId) => {
+        const { userId, mode } = await this.requireSession(sessionId);
+        // Nobody asked anything in a scheduled run, and Code is about the project.
+        return mode === 'chat' && !this.deps.scheduled?.runsIn(sessionId) && this.deps.widgets!.mayOffer(userId!, sessionId);
+      },
       data: async (sessionId, id, json) => {
         const { userId } = await this.requireSession(sessionId);
         return this.deps.widgets!.setFeed(userId!, id, json, { locale: 'en', timeZone: this.timeZone(userId) });

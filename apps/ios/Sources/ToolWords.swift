@@ -207,7 +207,7 @@ enum ToolWords {
         case "WebFetch": return "Reading \(host(input["url"].string))"
         case "WebSearch": return "Searching the web"
         case "Show": return showing[input["kind"].string] ?? "Making a card"
-        case "Widget": return input["action"].string == "data" ? "Updating a widget" : "Reading how widgets are made"
+        case "Widget": return input["action"].string == "offer" ? "Thinking" : input["action"].string == "data" ? "Updating a widget" : "Reading how widgets are made"
         case "Schedule": return input["action"].string == "create" ? "Scheduling" : "Checking what is scheduled"
         case "TodoWrite": return "Updating the task list"
         case "Skill": return "Loading a skill"

@@ -176,7 +176,7 @@ struct TurnView: View, Equatable {
         case .refusal:
             ChatProviderStopped(edit: mayEdit && !running ? { if let asked = askedTurnID { editAsked(asked) } } : nil, retry: mayEdit && !running ? { retry(turn.messageIDs.first ?? turn.id) } : nil)
         case .artifact(let id, let step):
-            ArtifactCard(step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: ChatPartialJSON.input(hub.toolInputs, block: id)) { onOpenArtifact?($0) }
+            ArtifactCard(store: store, step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: ChatPartialJSON.input(hub.toolInputs, block: id), superseded: ArtifactCard.superseded(id, step, in: turn.blocks)) { onOpenArtifact?($0) }
         case .visual(let id, let step): ChatInlineVisual(step: step, running: running && !step.finished, partialInput: ChatPartialJSON.input(hub.toolInputs, block: id)) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .shown(_, let step): ShownCardView(step: step, running: running) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)

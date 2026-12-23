@@ -322,5 +322,12 @@ export const migrations: { name: string; statements: string[] }[] = [
     "statements": [
       "CREATE TABLE `widget_states` (\n\t`artifact_id` text PRIMARY KEY,\n\t`state` text,\n\t`state_at` integer DEFAULT 0 NOT NULL,\n\t`feed` text,\n\t`feed_at` integer DEFAULT 0 NOT NULL,\n\t`asked_on` text,\n\t`asked` integer DEFAULT 0 NOT NULL,\n\tCONSTRAINT `fk_widget_states_artifact_id_artifacts_id_fk` FOREIGN KEY (`artifact_id`) REFERENCES `artifacts`(`id`) ON DELETE CASCADE\n);"
     ]
+  },
+  {
+    "name": "20261223180407_daffy_slyde",
+    "statements": [
+      "CREATE TABLE `widget_offers` (\n\t`session_id` text PRIMARY KEY,\n\t`user_id` text NOT NULL,\n\t`at` integer NOT NULL,\n\tCONSTRAINT `fk_widget_offers_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE\n);",
+      "CREATE INDEX `widget_offers_user` ON `widget_offers` (`user_id`,`at`);"
+    ]
   }
 ];
