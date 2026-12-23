@@ -3,11 +3,13 @@ import { ipcRenderer } from 'electron';
 
 const MIN = 6;
 let from: { x: number; y: number } | null = null;
+/** The pointer is on the question's bar. macOS tells this page of its moves there too. */
+let covered = false;
 const el = (id: string) => document.getElementById(id)!;
 
 function hintAt(x: number, y: number): void {
   const hint = el('hint');
-  hint.hidden = !!from || x < 0 || y < 0 || x > innerWidth || y > innerHeight;
+  hint.hidden = !!from || covered || x < 0 || y < 0 || x > innerWidth || y > innerHeight;
   if (hint.hidden) return;
   // Beside the pointer, on its other side at the edges.
   const left = x + 14 + hint.offsetWidth > innerWidth ? x - 14 - hint.offsetWidth : x + 14;
@@ -49,7 +51,10 @@ addEventListener('DOMContentLoaded', () => {
   });
 });
 
-ipcRenderer.on('snip:pointer', (_e, at: { x: number; y: number }) => void (from || hintAt(at.x, at.y)));
+ipcRenderer.on('snip:pointer', (_e, at: { x: number; y: number } | null) => {
+  covered = !at;
+  if (!from) hintAt(at?.x ?? -1, at?.y ?? -1);
+});
 ipcRenderer.on('snip:start', (_e, picture: string | null) => {
   from = null;
   el('area').hidden = true;

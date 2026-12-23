@@ -31,7 +31,7 @@ import { useMode, useNewChat, useNewTemporaryChat, useOpenSettings } from './nav
 import { Sidebar, SidebarDrawer } from './sidebar.tsx';
 
 /** The quick question's chat: a card floating in its see-through window (quick-box.ts `QUICK_MARGIN`). */
-const QUICK_CHAT = 'fixed inset-x-6 top-4 bottom-7 rounded-2xl bg-bg shadow-[0_0_0_1px_var(--at-color-border),0_10px_24px_rgba(0,0,0,0.28)]';
+const QUICK_CHAT = 'fixed inset-6 rounded-2xl bg-bg shadow-[0_0_0_1px_var(--at-color-border),0_4px_16px_rgba(0,0,0,0.24)]';
 
 export function AppShell() {
   useLiveQueries();

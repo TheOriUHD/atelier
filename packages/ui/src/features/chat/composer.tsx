@@ -456,7 +456,7 @@ export function Composer({
         data-temporary={temporary || undefined}
         className={cn(
           'flex flex-col overflow-hidden rounded-composer bg-raised transition-[box-shadow,background-color] duration-(--at-duration-base) ease-standard',
-          bar ? 'rounded-2xl shadow-[0_0_0_1px_var(--at-color-border),0_10px_24px_rgba(0,0,0,0.28)]' : 'shadow-composer',
+          bar ? 'rounded-2xl shadow-[0_0_0_1px_var(--at-color-border),0_4px_16px_rgba(0,0,0,0.24)]' : 'shadow-composer',
           temporary && 'border-[1.5px] border-dashed border-line-stronger shadow-none',
         )}
       >

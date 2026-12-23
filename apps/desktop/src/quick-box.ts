@@ -1,14 +1,15 @@
 /**
  * The quick question (Settings › Shortcuts): a slim bar floating low on the screen, opened with keys that work in every app.
  * It is a window of Atelier on its `/quick` page, which turns into the chat once something was asked. While it is open,
- * dragging anywhere attaches a screenshot (snip.ts). Esc, a click elsewhere or the keys again put it away; it stays loaded,
- * so it is there at once the next time.
+ * dragging anywhere else attaches a screenshot (snip.ts), whose layer lies under it: the bar itself always takes the mouse,
+ * and can be dragged to another place. Esc, a click elsewhere or the keys again put it away; it stays loaded, so it is
+ * there at once the next time.
  */
 import type { BrowserWindow, Display, Rectangle } from 'electron';
 import { overlaps } from './snip.ts';
 
 /** See-through room around the bar for its shadow. X11 has none: the window is the bar, cut to its corners. */
-export const QUICK_MARGIN = { top: 16, side: 24, bottom: 28 } as const;
+export const QUICK_MARGIN = 24;
 const BAR = { width: 680, height: 56 } as const;
 const CHAT_HEIGHT = 560;
 /** Between the bar and the Dock, the taskbar or the edge of the screen. */
@@ -16,11 +17,11 @@ const GAP = 12;
 /** Put away for longer than this, the next time starts with an empty box. */
 const FRESH_AFTER_MS = 5 * 60_000;
 
-export const quickSize = (flat = false) => (flat ? BAR : { width: BAR.width + 2 * QUICK_MARGIN.side, height: BAR.height + QUICK_MARGIN.top + QUICK_MARGIN.bottom });
+export const quickSize = (flat = false) => (flat ? BAR : { width: BAR.width + 2 * QUICK_MARGIN, height: BAR.height + 2 * QUICK_MARGIN });
 
 /** Centered, just above the Dock or taskbar; as wide and tall as the screen allows. */
 export function quickPlace(area: Rectangle, height: number, flat = false): Rectangle {
-  const under = flat ? 0 : QUICK_MARGIN.bottom;
+  const under = flat ? 0 : QUICK_MARGIN;
   const width = Math.min(quickSize(flat).width, area.width);
   const fits = Math.min(height, area.height - GAP + under);
   return { x: Math.round(area.x + (area.width - width) / 2), y: area.y + area.height - GAP + under - fits, width, height: fits };
@@ -28,8 +29,8 @@ export function quickPlace(area: Rectangle, height: number, flat = false): Recta
 
 export interface QuickBoxDeps {
   create(): BrowserWindow;
-  /** The display the pointer is on: where the person is looking. */
-  display(): Pick<Display, 'workArea'>;
+  /** The display `at` is on, else the one the pointer is on: where the person is looking. */
+  display(at?: Rectangle): Pick<Display, 'workArea'>;
   now?(): number;
   /** X11: no see-through margin. */
   flat?: boolean;
@@ -47,6 +48,15 @@ export class QuickBox {
   private hiddenAt = 0;
   /** A screenshot is being taken: losing the focus meanwhile doesn't put it away. */
   private busy = false;
+  /** How tall what is in the box is, also while it is put away. */
+  private wanted = 0;
+  /** Where its lower edge belongs; near the top of the screen a tall box reaches below it. */
+  private bottom = 0;
+  /** Where the person dragged it to: it opens there again on that display. */
+  private spot: { x: number; bottom: number } | null = null;
+  /** Where it was last put, to notice that the system moved it (the chat's header, the bar's mark). */
+  private placed: Rectangle | null = null;
+  private drag: { x: number; y: number; from: Rectangle } | null = null;
 
   constructor(private readonly deps: QuickBoxDeps) {}
 
@@ -61,25 +71,68 @@ export class QuickBox {
     if (!this.win || this.win.isDestroyed()) return;
     this.tall(on ? CHAT_HEIGHT : quickSize(this.deps.flat).height, true);
     if (on) this.deps.snip?.hide();
-    else if (this.win.isVisible()) void this.deps.snip?.show();
+    else if (this.win.isVisible()) this.takeDrags();
   }
 
   /** The box grows upwards with what is typed into it and the lists over it: where the person types stays put. */
   resize(height: number): void {
     if (this.asked || !this.win || this.win.isDestroyed()) return;
-    this.tall(Math.round(Math.max(quickSize(this.deps.flat).height, Math.min(height, CHAT_HEIGHT))));
+    this.wanted = Math.round(Math.max(quickSize(this.deps.flat).height, Math.min(height, CHAT_HEIGHT)));
+    this.tall(this.wanted);
+  }
+
+  /** The person drags the bar: `at` is the pointer on the screen, null once it is let go. */
+  move(at: { x: number; y: number } | null): void {
+    const win = this.win;
+    if (!win || win.isDestroyed()) return;
+    if (at) {
+      this.drag ??= { ...at, from: win.getBounds() };
+      const { from } = this.drag;
+      // The size too: Windows changes it when a window is only moved between screens of different scales.
+      return this.place({ ...from, x: Math.round(from.x + at.x - this.drag.x), y: Math.round(from.y + at.y - this.drag.y) });
+    }
+    if (!this.drag) return;
+    this.drag = null;
+    // Let go half outside, it comes back in; its see-through margin may reach over the edge.
+    const now = win.getBounds();
+    const { workArea: area } = this.deps.display(now);
+    const over = this.deps.flat ? 0 : QUICK_MARGIN;
+    const x = Math.max(area.x - over, Math.min(now.x, area.x + area.width + over - now.width));
+    const y = Math.max(area.y - over, Math.min(now.y, area.y + area.height + over - now.height));
+    this.bottom = y + now.height;
+    this.spot = { x, bottom: this.bottom };
+    if (x !== now.x || y !== now.y) this.place({ ...now, x, y });
+  }
+
+  /** Whether a point of the screen is on it. */
+  covers({ x, y }: { x: number; y: number }): boolean {
+    if (!this.win || this.win.isDestroyed() || !this.win.isVisible()) return false;
+    return overlaps({ x, y, width: 1, height: 1 }, this.win.getBounds());
+  }
+
+  /** Moved by the system: that is its place now. Scaled screens round by a pixel. */
+  private settle(): void {
+    if (!this.placed) return;
+    const { x, y, height } = this.win!.getBounds();
+    if (Math.abs(x - this.placed.x) <= 2 && Math.abs(y + height - this.placed.y - this.placed.height) <= 2) return;
+    this.bottom = y + height;
+    this.spot = { x, bottom: this.bottom };
   }
 
   private tall(height: number, animate = false): void {
     const win = this.win!;
+    this.settle();
     const bounds = win.getBounds();
-    const bottom = bounds.y + bounds.height;
-    // On a small screen, or where the person moved it to, it doesn't grow past the top.
-    const next = Math.min(height, Math.max(quickSize(this.deps.flat).height, bottom - this.deps.display().workArea.y));
-    if (next !== bounds.height) this.place({ ...bounds, height: next, y: bottom - next }, animate);
+    const { workArea: area } = this.deps.display(bounds);
+    const over = this.deps.flat ? 0 : QUICK_MARGIN;
+    const next = Math.min(height, area.height + 2 * over);
+    // Upwards; where the person moved it close to the top, what doesn't fit there goes below.
+    const y = Math.max(area.y - over, this.bottom - next);
+    if (next !== bounds.height || y !== bounds.y) this.place({ ...bounds, height: next, y }, animate);
   }
 
   private place(bounds: Rectangle, animate = false): void {
+    this.placed = bounds;
     this.win!.setBounds(bounds, animate);
     this.deps.shape?.(this.win!, bounds);
   }
@@ -98,6 +151,8 @@ export class QuickBox {
       });
       if (win.isDestroyed()) return;
       win.webContents.send('quick:shot', result);
+      // What the system asks now, and its settings, are under the layer that takes the drags.
+      if ('problem' in result && result.problem === 'permission') this.deps.snip?.hide();
       if (!this.deps.unseen && win.isVisible()) win.focus();
     } finally {
       this.busy = false;
@@ -106,6 +161,8 @@ export class QuickBox {
 
   hide(): void {
     if (!this.win || this.win.isDestroyed() || !this.win.isVisible()) return;
+    this.move(null);
+    this.settle();
     this.win.hide();
     this.deps.snip?.hide();
     this.hiddenAt = this.now();
@@ -121,6 +178,7 @@ export class QuickBox {
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
     this.win = null;
     this.asked = false;
+    this.drag = null;
   }
 
   private show(): void {
@@ -129,6 +187,8 @@ export class QuickBox {
       const win = this.deps.create();
       this.win = win;
       this.asked = false;
+      this.placed = null;
+      this.wanted = quickSize(this.deps.flat).height;
       win.on('blur', () => {
         if (!this.asked && !this.busy) this.hide();
       });
@@ -141,7 +201,15 @@ export class QuickBox {
       this.asked = false;
       win.webContents.send('quick:fresh');
     }
-    if (!this.asked) this.place(quickPlace(this.deps.display().workArea, quickSize(this.deps.flat).height, this.deps.flat));
+    if (!this.asked) {
+      const { workArea: area } = this.deps.display();
+      const place = quickPlace(area, quickSize(this.deps.flat).height, this.deps.flat);
+      const spot = this.spot && overlaps({ x: this.spot.x, y: this.spot.bottom - place.height, width: place.width, height: place.height }, area) ? this.spot : null;
+      this.bottom = spot?.bottom ?? place.y + place.height;
+      this.place({ ...place, x: spot?.x ?? place.x, y: this.bottom - place.height });
+      // A picture or a longer text may still be in it from the last time.
+      this.tall(this.wanted);
+    }
     const reveal = () => {
       if (win.isDestroyed()) return;
       if (!this.deps.unseen) {
@@ -149,11 +217,20 @@ export class QuickBox {
         win.focus();
       }
       win.webContents.send('quick:shown');
-      if (!this.asked) void this.deps.snip?.show();
+      if (!this.asked) this.takeDrags();
     };
     // Before its first paint it would be an empty white box.
     if (fresh) win.once('ready-to-show', reveal);
     else reveal();
+  }
+
+  /** The layer for screenshots, and the bar over it: only macOS keeps an order between windows that stay on top. */
+  private takeDrags(): void {
+    const { snip } = this.deps;
+    if (!snip) return;
+    void snip.show().then(() => {
+      if (this.win && !this.win.isDestroyed() && this.win.isVisible()) this.win.moveTop();
+    });
   }
 
   private now(): number {

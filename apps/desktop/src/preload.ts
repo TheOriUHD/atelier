@@ -137,6 +137,7 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
   setBadge: (count: number) => ipcRenderer.send('window:badge', count),
   quick: {
     resize: (height: number) => ipcRenderer.send('quick:resize', height),
+    move: (at: { x: number; y: number } | null) => ipcRenderer.send('quick:move', at),
     conversation: (on: boolean) => ipcRenderer.send('quick:conversation', on),
     hide: () => ipcRenderer.send('quick:hide'),
     openInApp: (sessionId: string) => ipcRenderer.send('quick:open', sessionId),

@@ -148,6 +148,7 @@ any other app. Type a question and press Enter: the bar becomes the chat, and th
   to your question. macOS asks once to let Atelier record the screen. On Linux this needs an X11 session; under Wayland the
   bar works without it.
 - **Go on with another chat.** **New chat ▾** in the bar lists your latest chats.
+- **Move it.** Drag the bar by any part that isn't a button or text you typed. It opens there again until you quit Atelier.
 - Esc or the shortcut puts the bar away. Change the shortcut in **Settings › Keyboard shortcuts**. Atelier has to be
   running.
 
