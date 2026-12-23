@@ -19,7 +19,7 @@ xcodegen generate --quiet
 CONFIG="${CONFIG:-Release}"
 BUILD="${TMPDIR:-/tmp}/atelier-ios-device-$CONFIG"
 scripts/build-lock.sh xcodebuild -jobs 3 COMPILER_INDEX_STORE_ENABLE=NO -project Atelier.xcodeproj -scheme Atelier -configuration "$CONFIG" -destination 'generic/platform=iOS' \
-  -derivedDataPath "$BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build | tail -3
+  -derivedDataPath "$BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic -skipMacroValidation -allowProvisioningUpdates build | tail -3
 APP="$BUILD/Build/Products/$CONFIG-iphoneos/Atelier.app"
 xcrun devicectl device install app --device "$DEVICE" "$APP"
 xcrun devicectl device process launch --device "$DEVICE" dev.atelierhq.mobile
