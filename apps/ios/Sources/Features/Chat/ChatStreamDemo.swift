@@ -6,6 +6,7 @@ import UIKit
 /// with a meter in the log. Sending works: every message is answered by the next streamed reply. For looking at the scrolling,
 /// the pills over the message box and the way a suggestion becomes a message.
 ///   --turns <n>      how many answered questions stand above (default 14)
+///   --length <n>     how many times as long the reply is (default 2)
 ///   --state idle     starts with the reply finished and a suggestion offered
 ///   --state offer    shows "Tell me when it's done" right away
 @MainActor enum ChatStreamDemo {
@@ -82,13 +83,13 @@ import UIKit
         emit(store, ["type": "status", "status": "running", "runStartedAt": .number(Date.now.timeIntervalSince1970 * 1000)])
         emit(store, ["type": "message", "message": message("q\(round)", "user", "").setting("parts", parts ?? [["type": "text", "text": "Tell me again, in full."]])])
         emit(store, ["type": "phase", "phase": "thinking"])
-        try? await Task.sleep(for: .seconds(ChatDemo.state == "offer" ? 6 : 2.5))
+        try? await Task.sleep(for: .seconds(Launch.value("--think").flatMap(Double.init) ?? (ChatDemo.state == "offer" ? 6 : 2.5)))
         emit(store, ["type": "message", "message": message(id, "assistant", "")])
         emit(store, ["type": "phase", "phase": .null])
         StreamMeter.shared.phase = "streaming"
         // Words in uneven bursts, as they come from a network: about 45 pieces a second.
         var generator = SystemRandomNumberGenerator()
-        for piece in (answer + "\n\n" + answer).split(separator: " ", omittingEmptySubsequences: false) {
+        for piece in Array(repeating: answer, count: Launch.value("--length").flatMap(Int.init) ?? 2).joined(separator: "\n\n").split(separator: " ", omittingEmptySubsequences: false) {
             emit(store, ["type": "delta", "messageId": .string(id), "index": 0, "kind": "text", "text": .string(piece + " ")])
             if Int.random(in: 0..<3, using: &generator) > 0 { try? await Task.sleep(for: .milliseconds(Int.random(in: 8...50, using: &generator))) }
         }

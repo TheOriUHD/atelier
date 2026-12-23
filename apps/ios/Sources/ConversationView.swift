@@ -323,10 +323,11 @@ struct ConversationView: View {
             // Soft at both ends: the hard style fills the top with the system's black on some iPadOS versions (a black bar across the
             // page once the keyboard pushes the text under the bar), where the soft one fades like the page.
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .onScrollPhaseChange { _, phase in
+            .onScrollPhaseChange { before, phase in
                 scrolling = phase == .interacting
                 // Only where the person's own movement ends decides: the page gliding after the text never lets go of it.
-                if phase == .interacting { follow = false; touched = true } else if phase == .idle, touched { touched = false; follow = nearBottom }
+                if phase == .interacting { follow = false; touched = true } else if phase == .idle, touched { touched = false; follow = follow || nearBottom }
+                if phase == .interacting { follower.touched() } else if before == .interacting { follower.released() }
                 if phase == .idle { follower.wake() }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -340,6 +341,7 @@ struct ConversationView: View {
             }
             .onChange(of: follow && !scrolling, initial: true) { _, on in follower.following = on }
             .onChange(of: reduceMotion, initial: true) { _, on in follower.reduceMotion = on }
+            .onChange(of: self.running, initial: true) { _, on in follower.live = on; follower.cameHome = { follow = true } }
             .onChange(of: store.opened, initial: true) { _, _ in follower.settled = .now + 0.8; placing = true }
             .task(id: store.opened) { try? await Task.sleep(for: .seconds(0.8)); if !Task.isCancelled { placing = false } }
             .onChange(of: retried == nil) { _, gone in if gone { hub.retrying = nil } }

@@ -5,11 +5,31 @@ import UIKit
 /// cuts off the one before, which shows as little hops. Here one movement goes on for as long as there is a way to go: it
 /// keeps its speed when the end moves on, and it never touches the page while a finger does.
 @MainActor final class ChatPageFollower: NSObject {
-    fileprivate(set) weak var scroll: UIScrollView? { didSet { if scroll !== oldValue { velocity = 0; wake() } } }
+    fileprivate(set) weak var scroll: UIScrollView? {
+        didSet {
+            guard scroll !== oldValue else { return }
+            velocity = 0
+            watching = scroll?.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.fingerMoved() } }
+            wake()
+        }
+    }
     var following = true { didSet { if following { wake() } else { stop() } } }
     /// Until then the page is being laid out: it is placed at its end, not moved there.
     var settled = Date.distantPast
     var reduceMotion = false
+    /// A reply is on its way, so the end keeps moving.
+    var live = false
+    /// The person brought the page back to its end: it follows again.
+    var cameHome: (() -> Void)?
+
+    private var watching: NSKeyValueObservation?
+    /// Where the finger met the end of the page, until it goes back up.
+    private var met: CGFloat?
+    /// The finger let go and the page still glides by itself.
+    private var gliding = false
+    /// It was let go on its way to the end.
+    private var homeward = false
+    private var glideFrom: CGFloat = 0
 
     private var link: CADisplayLink?
     /// Finer than the pixels the page can stand on.
@@ -27,10 +47,7 @@ import UIKit
         if Date.now < settled || reduceMotion { place() }
         guard link == nil else { return }
         position = scroll.contentOffset.y
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        start()
     }
 
     /// The keyboard moves the box: the page goes with it, step for step.
@@ -46,9 +63,74 @@ import UIKit
         scroll.contentOffset.y = Self.end(of: scroll)
     }
 
-    private func stop() { link?.invalidate(); link = nil; velocity = 0 }
+    private func stop() { link?.invalidate(); link = nil; velocity = 0; gliding = false }
+
+    private func start() {
+        guard link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    // MARK: back to the end by hand
+
+    private func fingerMoved() {
+        guard let scroll, scroll.isTracking else { return }
+        let y = scroll.contentOffset.y
+        if Self.end(of: scroll) - y < 2 { met = max(met ?? y, y) }
+        else if let was = met, y < was - 24 { met = nil }
+    }
+
+    func touched() { met = nil; gliding = false }
+
+    /// The finger left the page. While a reply is on its way the end moves on, so where the page comes to rest says little: what
+    /// counts is whether it was on its way there.
+    func released() {
+        guard live, let scroll else { return }
+        // Upwards is away from the end, however near it still is.
+        let speed = -scroll.panGestureRecognizer.velocity(in: scroll).y
+        guard met != nil || speed > -120 else { return }
+        homeward = met != nil || Self.reaches(distance: Self.end(of: scroll) - scroll.contentOffset.y, speed: speed)
+        gliding = true; still = 0
+        glideFrom = scroll.contentOffset.y; velocity = speed
+        start()
+    }
+
+    /// Whether a page let go at this speed gets to its end by itself (it loses 0.2 % of its speed each millisecond).
+    static func reaches(distance: CGFloat, speed: CGFloat) -> Bool { distance < 56 || speed > 0 && speed / 2 > distance - 56 }
+
+    /// The moment to go over from gliding to following: when the glide is as fast as following would be from here, so that the one
+    /// goes on where the other ends.
+    static func joins(distance: CGFloat, speed: CGFloat, homeward: Bool, resting: Bool) -> Bool {
+        distance <= 1 || speed > 0 && speed >= pace * distance || homeward && abs(speed) < 240 || resting && (homeward || distance < 56)
+    }
+
+    private func glide(_ link: CADisplayLink, _ scroll: UIScrollView) {
+        let y = scroll.contentOffset.y, away = Self.end(of: scroll) - y, resting = !scroll.isDecelerating
+        let time = max(0.004, min(0.05, link.targetTimestamp - link.timestamp))
+        still += 1
+        // On the first frame the page may not have moved yet.
+        if still > 1 { velocity = (y - glideFrom) / time }
+        glideFrom = y
+        if still > 1 || resting, Self.joins(distance: away, speed: velocity, homeward: homeward, resting: resting) {
+            scroll.stopScrollingAndZooming()
+            // Stopped this way its scroll bar would stay; this lets it fade.
+            scroll.flashScrollIndicators()
+            gliding = false; met = nil; still = 0
+            position = y
+            velocity = away > 0 ? min(max(0, velocity), Self.pace * away) : 0
+            following = true
+            cameHome?()
+        } else if resting { stop() }
+    }
 
     @objc private func tick(_ link: CADisplayLink) {
+        if gliding {
+            guard let scroll, scroll.window != nil, !scroll.isTracking else { stop(); return }
+            glide(link, scroll)
+            return
+        }
         guard following, let scroll, scroll.window != nil, !scroll.isTracking, !scroll.isDecelerating else { stop(); return }
         let end = Self.end(of: scroll)
         // The page was moved by something else (the system keeps it inside its content).
@@ -72,8 +154,11 @@ import UIKit
         max(start(of: scroll), scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
     }
 
+    /// How fast following closes in on the end.
+    static let pace: CGFloat = 18
+
     /// One step of a spring that settles without swinging, and doesn't run past an end it was moving towards.
-    static func step(_ position: CGFloat, _ velocity: CGFloat, to end: CGFloat, after time: CGFloat, stiffness: CGFloat = 18) -> (CGFloat, CGFloat) {
+    static func step(_ position: CGFloat, _ velocity: CGFloat, to end: CGFloat, after time: CGFloat, stiffness: CGFloat = pace) -> (CGFloat, CGFloat) {
         let away = position - end, pull = velocity + stiffness * away, fade = exp(-stiffness * time)
         let next = end + (away + pull * time) * fade
         if away < 0, next > end { return (end, 0) }

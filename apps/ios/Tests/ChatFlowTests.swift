@@ -31,6 +31,25 @@ import XCTest
         XCTAssertGreaterThan(steps.dropFirst(60).min() ?? 0, 0.3)
     }
 
+    func testAFlingTowardsTheEndGoesOverIntoFollowing() {
+        XCTAssertTrue(ChatPageFollower.reaches(distance: 900, speed: 3000))
+        XCTAssertFalse(ChatPageFollower.reaches(distance: 3000, speed: 1000), "it comes to rest on the way, where the person wants to read")
+        XCTAssertFalse(ChatPageFollower.reaches(distance: 300, speed: -2000))
+        func joins(_ distance: CGFloat, _ speed: CGFloat, home: Bool = false, resting: Bool = false) -> Bool { ChatPageFollower.joins(distance: distance, speed: speed, homeward: home, resting: resting) }
+        XCTAssertFalse(joins(900, 3000, home: true), "far away it still glides by itself")
+        XCTAssertTrue(joins(100, 3000))
+        XCTAssertTrue(joins(-30, 0), "pulled past the end")
+        XCTAssertTrue(joins(200, 100, home: true), "the text went on while the page came")
+        XCTAssertFalse(joins(200, 100), "a slow drag that ends above the end stays there")
+        XCTAssertFalse(joins(200, 0, resting: true))
+        XCTAssertTrue(joins(40, 0, resting: true))
+    }
+
+    func testGoingOverKeepsTheSpeedOfTheFling() {
+        let speed: CGFloat = 1800, first = ChatPageFollower.step(0, speed, to: speed / ChatPageFollower.pace, after: 1 / 120)
+        XCTAssertEqual(first.0 * 120, speed, accuracy: speed * 0.1)
+    }
+
     // MARK: words in pieces
 
     private func store() -> AppStore {
