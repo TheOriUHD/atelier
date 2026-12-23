@@ -103,6 +103,18 @@ import XCTest
         XCTAssertFalse(ChatSuggestions.isPutAway("Why?", in: "a", defaults: defaults))
     }
 
+    func testABoldWordInASuggestionIsDrawnBoldAndSentWithoutItsStars() {
+        let text = "Make a short plan for the **week**"
+        XCTAssertEqual(ChatSuggestions.plain(text), "Make a short plan for the week")
+        let styled = ChatSuggestions.styled(text)
+        XCTAssertEqual(String(styled.characters), "Make a short plan for the week")
+        XCTAssertEqual(styled.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.map { String(styled[$0.range].characters) }, ["week"])
+        for other in ["check src/**/*.ts and **/*.js", "fix __init__.py", "Yes"] {
+            XCTAssertEqual(ChatSuggestions.plain(other), other)
+            XCTAssertEqual(String(ChatSuggestions.styled(other).characters), other)
+        }
+    }
+
     func testOnlyTheNewMessageIsTheOneOnItsWay() {
         let flight = ChatFlight()
         XCTAssertFalse(flight.carries("Yes"))

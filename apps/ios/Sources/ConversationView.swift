@@ -488,8 +488,9 @@ struct ConversationView: View {
     }
 
     /// The suggestion goes out as it is, and the pill becomes the message.
-    private func sendSuggestion(_ text: String, from place: CGRect) {
+    private func sendSuggestion(_ suggestion: String, from place: CGRect) {
         guard let id = store.selected else { return }
+        let text = ChatSuggestions.plain(suggestion)
         // It can't go now: it waits in the box, like anything written.
         guard store.connected, !store.uncertainDelivery, !store.busy else { hub.suggestion[id] = ""; store.draft = text; return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()

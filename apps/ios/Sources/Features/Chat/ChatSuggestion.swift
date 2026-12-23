@@ -58,7 +58,7 @@ struct ChatSuggestionPill: View {
                     .scaleEffect(0.92 + 0.08 * min(1, max(0, open)))
                     .opacity(sent ? 0 : Double(min(1, max(0, open * 1.5 - 0.2))))
                     .simultaneousGesture(swipe)
-                    .accessibilityLabel("Suggested reply: \(shown)").accessibilityHint("Sends it")
+                    .accessibilityLabel("Suggested reply: \(ChatSuggestions.plain(shown))").accessibilityHint("Sends it")
                     .accessibilityAction(named: "Dismiss") { putAway() }
             }
         }
@@ -97,7 +97,7 @@ struct ChatSuggestionPill: View {
 private struct SuggestionWords: View {
     let text: String
     var body: some View {
-        HStack(spacing: 8) { Image(systemName: "sparkle").font(.system(size: 12)); Text(text).font(.footnote).lineLimit(1) }
+        HStack(spacing: 8) { Image(systemName: "sparkle").font(.system(size: 12)); Text(ChatSuggestions.styled(text)).font(.footnote).lineLimit(1) }
             .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 14).padding(.vertical, 8)
     }
 }
@@ -111,6 +111,23 @@ private struct SuggestionPress: ButtonStyle {
 /// The suggestions put away, so that they stay away when the app starts again before the server has another.
 enum ChatSuggestions {
     private static let key = "suggestionsPutAway"
+
+    /// Its bold words. No other Markdown is read in it: a suggestion may name files such as `src/**/*.ts` or `__init__.py`.
+    private static var bold: Regex<(Substring, Substring)> { /\*\*(?=\S)(.*?\S)\*\*/ }
+    /// As it goes out: messages show what was written, stars too.
+    static func plain(_ text: String) -> String { text.replacing(bold) { $0.output.1 } }
+    /// As the pill shows it.
+    static func styled(_ text: String) -> AttributedString {
+        var styled = AttributedString(), end = text.startIndex
+        for match in text.matches(of: bold) {
+            var word = AttributedString(match.output.1)
+            word.inlinePresentationIntent = .stronglyEmphasized
+            styled += AttributedString(text[end..<match.range.lowerBound]) + word
+            end = match.range.upperBound
+        }
+        return styled + AttributedString(text[end...])
+    }
+
     static func putAway(_ text: String, in session: String, defaults: UserDefaults = .standard) {
         var list = (defaults.array(forKey: key) as? [String] ?? []).filter { !$0.hasPrefix("\(session) ") }
         list.append("\(session) \(text)")
