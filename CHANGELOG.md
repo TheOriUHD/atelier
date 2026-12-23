@@ -4,6 +4,9 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **One steady line while a chat works.** Between two steps the finished summary and a separate "Thinking…" line stood under each other, and the conversation jumped by a row each time. One line now says what is going on from the first thought to the last step, and becomes the summary at the end.
+- **Ask Atelier about its own prompt.** The assistant no longer hides its system prompt: it answers openly, says that all of Atelier's prompts are public, and links to them in the docs.
+
 ## [0.11.0] — 2026-12-22
 
 - **Quick question from anywhere.** In the desktop app, ⌥⇧Space (Alt+Shift+Space) opens a slim bar at the bottom of the screen, over any app. Type and press Enter; the answer grows above it. Drag anywhere on the screen to attach a picture of that part (macOS, Windows, and Linux with X11).

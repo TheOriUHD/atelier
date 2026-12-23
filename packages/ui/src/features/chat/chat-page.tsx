@@ -194,7 +194,8 @@ export function ChatPage() {
 <Transcript
                       sessionId={sessionId}
                       live={live}
-                      status={<LiveStatus sessionId={sessionId} withActivity plain />}
+                      status={<LiveStatus sessionId={sessionId} plain />}
+                      oneLine
                       outbox={sending.actions}
                       newFrom={reading.newFrom}
                       footer={

@@ -427,11 +427,11 @@ describe('assembled prompts', () => {
       };
     };
     // docs/PROMPTS.md §1.8, with its 10% tolerance.
-    expect((await size({ mode: 'code' })).prefix).toBeLessThan(18_000 * 1.1);
+    expect((await size({ mode: 'code' })).prefix).toBeLessThan(18_500 * 1.1);
     expect((await size({ mode: 'code' })).tools).toBeLessThan(18_000 * 1.1);
     expect((await size({ mode: 'chat' })).prefix).toBeLessThan(14_000 * 1.1);
     // A chat with its sandbox carries the task part too.
-    expect((await size({ mode: 'chat', sandbox: true })).prefix).toBeLessThan(20_000 * 1.1);
+    expect((await size({ mode: 'chat', sandbox: true })).prefix).toBeLessThan(20_500 * 1.1);
     // Max: the full tier's parts, each followed by its long companion.
     expect((await size({ mode: 'code', max: true })).prefix).toBeLessThan(32_000 * 1.1);
     expect((await size({ mode: 'chat', sandbox: true, max: true })).prefix).toBeLessThan(42_000 * 1.1);
