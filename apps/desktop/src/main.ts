@@ -1475,13 +1475,13 @@ function startMacWidgets(): void {
   const group = process.env.ATELIER_WIDGETS_GROUP;
   if (process.platform !== 'darwin' || !app.isPackaged || (process.env.ATELIER_CONFIG_DIR && !group) || !existsSync(join(contents, 'PlugIns', 'AtelierWidgets.appex'))) return;
   macWidgets = new MacWidgets({
-    folder: join(app.getPath('home'), 'Library', 'Group Containers', group ?? 'WG7XM5NA8P.dev.atelier'),
-    reloader: join(contents, 'MacOS', 'atelier-widgets-reload'),
+    group: group ?? 'WG7XM5NA8P.dev.atelier',
+    helper: join(contents, 'MacOS', 'atelier-widgets-reload'),
     open: openPanel,
     signedIn: () => !!token,
     log: logMain,
   });
-  macWidgets.start();
+  void macWidgets.start();
 }
 
 async function startApp(): Promise<void> {

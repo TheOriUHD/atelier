@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, rmSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { contract, createRpcClient, type AppContract, type RpcClient, type RpcMessage } from '@atelier/protocol';
@@ -16,15 +16,15 @@ export interface WidgetLinkPort {
 }
 
 export interface MacWidgetsOptions {
-  /** The folder the app and its extension share. */
-  folder: string;
-  /** The small program that tells macOS to draw the widgets again: only one inside the app's bundle may. */
-  reloader: string;
+  /** The app group whose folder the app and its extension share. */
+  group: string;
+  /** The small program that has macOS make that folder and draw the widgets again: only one inside the app's bundle may. */
+  helper: string;
   /** A connection to the backend, signed in as this app is; or, in words, why there is none. */
   open(deliver: (message: unknown) => void, ended: () => void): WidgetLinkPort | string;
   signedIn(): boolean;
   log(line: string): void;
-  reload?: () => void;
+  run?: (args: string[]) => Promise<string>;
 }
 
 const CALLS = ['widgets.list', 'widgets.sync', 'widgets.ask'] as const;
@@ -35,15 +35,22 @@ export class MacWidgets {
   private server: Server | null = null;
   private link: { rpc: RpcClient<AppContract>; port: WidgetLinkPort } | null = null;
   private soon: NodeJS.Timeout | null = null;
+  private stopped = false;
 
   constructor(private readonly options: MacWidgetsOptions) {}
 
-  start(): void {
-    const path = join(this.options.folder, 'app.sock');
+  private run(args: string[]): Promise<string> {
+    if (this.options.run) return this.options.run(args);
+    return new Promise((resolve, reject) => execFile(this.options.helper, args, { timeout: 10_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout.trim()))));
+  }
+
+  async start(): Promise<void> {
+    const folder = await this.run(['folder', this.options.group]).catch(() => '');
+    if (!folder || this.stopped) return this.options.log('widgets: no shared folder');
+    const path = join(folder, 'app.sock');
     // The system allows 103 bytes for a socket's path.
     if (Buffer.byteLength(path) > 103) return this.options.log('widgets: the path to the shared folder is too long');
     try {
-      mkdirSync(this.options.folder, { recursive: true, mode: 0o700 });
       rmSync(path, { force: true });
       this.server = createServer((socket) => this.serve(socket));
       this.server.on('error', (error) => this.options.log(`widgets: ${error.message}`));
@@ -65,6 +72,7 @@ export class MacWidgets {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.soon) clearTimeout(this.soon);
     this.drop();
     this.server?.close();
@@ -104,8 +112,7 @@ export class MacWidgets {
     if (this.soon) return;
     this.soon = setTimeout(() => {
       this.soon = null;
-      if (this.options.reload) return this.options.reload();
-      if (existsSync(this.options.reloader)) execFile(this.options.reloader, { timeout: 10_000 }, () => {});
+      this.run([]).catch(() => {});
     }, 400);
   }
 

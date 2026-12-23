@@ -89,8 +89,8 @@ function Draw({ n, dark, inside, tap, size }: { n: Node; dark: boolean; inside: 
     case 'Time':
       return <Clock at={p.at as number} kind={p.style} style={{ lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', ...style }} />;
     case 'Icon': {
-      const Glyph = icon(p.name as string);
-      return <Glyph aria-label={label} aria-hidden={!label} size={own * 1.15} strokeWidth={p.weight === 'bold' || p.weight === 'heavy' ? 2.75 : 2} fill={p.fill ? 'currentColor' : 'none'} style={{ ...style, flexShrink: 0 }} />;
+      const heavy = p.weight === 'bold' || p.weight === 'heavy';
+      return React.createElement(icon(p.name as string), { 'aria-label': label, 'aria-hidden': !label, size: own * 1.15, strokeWidth: heavy ? 2.75 : 2, fill: p.fill ? 'currentColor' : 'none', style: { ...style, flexShrink: 0 } });
     }
     case 'Image':
       // The frame loads nothing from the web: the picture itself shows on the device.
@@ -166,7 +166,7 @@ function Draw({ n, dark, inside, tap, size }: { n: Node; dark: boolean; inside: 
 }
 
 function Clock({ at, kind, style }: { at: number; kind: unknown; style: React.CSSProperties }) {
-  const [now, setNow] = React.useState(Date.now());
+  const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
     if (kind !== 'timer') return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -258,21 +258,27 @@ const SHOWN: { size: WidgetSize; name: string }[] = [
   { size: 'circular', name: 'Lock screen, round' },
 ];
 
+interface Kept {
+  state: object;
+  data: unknown;
+  feed: unknown;
+}
+
 function Preview({ script, dark }: { script: Script; dark: boolean }) {
-  const [state, setState] = React.useState<object>({});
-  const [data, setData] = React.useState<unknown>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const latest = React.useRef<{ state: object; data: unknown; feed: unknown }>({ state, data, feed: null });
+  const [kept, setKept] = React.useState<Kept>({ state: {}, data: null, feed: null });
   const [ready, setReady] = React.useState(false);
-  const context = (size: WidgetSize, more: object = {}) => {
-    const now = new Date();
-    return { state: latest.current.state, data: latest.current.data, feed: latest.current.feed, size, ...WIDGET_SIZES[size], now: now.getTime(), locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, error, ...more };
+  const [error, setError] = React.useState<string | null>(null);
+  // What the script gets next, also between two drawings: quick taps all count.
+  const latest = React.useRef(kept);
+  const put = (more: Partial<Kept>) => {
+    latest.current = { ...latest.current, ...more };
+    setKept(latest.current);
   };
+  const context = (from: Kept, size: WidgetSize) => ({ ...from, size, ...WIDGET_SIZES[size], now: new Date().getTime(), locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, error });
   const load = () =>
-    script.start<{ data: unknown }>('load', () => context('medium')).then(
+    script.start<{ data: unknown }>('load', () => context(latest.current, 'medium')).then(
       (r) => {
-        latest.current.data = r.data;
-        setData(r.data);
+        put({ data: r.data });
         setError(null);
       },
       (e: Error) => setError(e.message),
@@ -284,21 +290,21 @@ function Preview({ script, dark }: { script: Script; dark: boolean }) {
       .effect('copy', {})
       .then((copy) => {
         const { state, feed } = copy as { state?: string | null; feed?: string | null };
-        latest.current.state = parsed(state) ?? {};
-        latest.current.feed = parsed(feed);
+        put({ state: parsed(state) ?? {}, feed: parsed(feed) });
       })
       .catch(() => {})
       .then(() => {
         setReady(true);
         if (script.loads) void load();
       });
+    // Once for each script: a new version is a new page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const tap = (size: WidgetSize) => (name: string, arg: unknown) => {
-    void script.start<{ state: object; reload: boolean }>('action', () => context(size), name, arg).then(
+    void script.start<{ state: object; reload: boolean }>('action', () => context(latest.current, size), name, arg).then(
       (r) => {
-        latest.current.state = r.state;
+        put({ state: r.state });
         script.effect('copy', { state: JSON.stringify(r.state) }).catch((e: Error) => setError(e.message));
-        setState(r.state);
         setError(null);
         if (r.reload) void load();
       },
@@ -314,7 +320,7 @@ function Preview({ script, dark }: { script: Script; dark: boolean }) {
         let tree: Node | null = null;
         let broken: string | null = null;
         try {
-          tree = script.view(context(size));
+          tree = script.view(context(kept, size));
         } catch (e) {
           broken = e instanceof Error ? e.message : String(e);
         }

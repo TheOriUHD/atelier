@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Widgets you ask for.** "Make me a widget to track my push-ups", "the weather in Vienna, now and the next hours": Atelier makes it in the chat, and you put it on the Home Screen or lock screen of your iPhone or iPad (app version 1.1) or on your Mac's desktop. Its buttons work right there, and what you tap is the same on all your devices. It can load data from the web, and scheduled work can keep it filled from your calendar or a connector. Ask for a change in the same chat and your devices take it.
+
 ## [0.11.0] — 2026-12-22
 
 - **Quick question from anywhere.** In the desktop app, ⌥⇧Space (Alt+Shift+Space) opens a slim bar at the bottom of the screen, over any app. Type and press Enter; the answer grows above it. Drag anywhere on the screen to attach a picture of that part (macOS, Windows, and Linux with X11).

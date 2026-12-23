@@ -1451,6 +1451,30 @@ it from that; it never runs code or HTML of the model's.
 - **State stays with the client**: a timer, cooking step, servings, order of stops or voice goes on while the card is
   scrolled away, and is gone after a reload.
 
+## 31. Widgets
+
+A widget is an artifact of type `widget`: one script that calls `widget({ hosts, refresh, state, load, actions, times,
+view })`. `view` returns a tree of a few kinds of elements, and each device draws it with its own controls.
+
+- **One runtime, four hosts.** `protocol/widget-runtime.ts` is plain JavaScript that the iPhone, iPad and Mac run in
+  JavaScriptCore, the preview in its sandboxed frame, and the server in QuickJS (`core/widgets/sandbox.ts`). A script has
+  no network, files or timers: it can only ask its host (`fetch`, `ask`). The Swift side takes its copy and Apple's name for
+  each icon from `node apps/ios/scripts/build-widget-files.mjs`; a test keeps them the same.
+- **The assistant knows whether it works.** The Widget tool gives it the guide; every version is run in all sizes, with its
+  load and buttons, and the result says what is broken or cut off. While it is tried, an address is read only if `WebFetch`
+  could read it in that chat without asking.
+- **State** is kept by the server (`widget_states`), the later change wins, and `widgets.changed` tells the other devices.
+  A device keeps its own copy (`WidgetShelf`), so taps count without a connection and are sent later. `feed` is what the
+  assistant put in with the Widget tool's `data`; it is how a scheduled run fills a widget from a connector.
+- **The web:** devices load over HTTPS, only from the hosts the script names, without cookies, and follow no move to another
+  host. The preview's requests go through the server (`widgets.fetch`), with the same rules and its guard against
+  addresses inside the network.
+- **iPhone and iPad:** the extension (`apps/ios/Widgets`, `apps/ios/Shared/Widgets`) opens a connection of its own with the
+  app's sign-in from the shared keychain.
+- **Mac:** `native/widgets-macos` builds the extension from the same Swift files. It is sandboxed and knows no sign-in: it
+  asks the open app over a socket in their app group's folder, and the app passes on `widgets.list`, `widgets.sync` and
+  `widgets.ask` only (`desktop/mac-widgets.ts`). macOS takes widgets from signed apps only, so only `package:mac` has them.
+
 ## 20. Decisions
 
 - **Q1 Repo, CI and updates.** The source is a GitHub repository; releases are published from it.

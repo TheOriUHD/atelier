@@ -29,11 +29,11 @@ beforeEach(async () => {
   posted = [];
   reload.mockClear();
   widgets = new MacWidgets({
-    folder: dir,
-    reloader: '',
+    group: 'g',
+    helper: '',
     signedIn: () => signedIn,
     log: () => {},
-    reload,
+    run: async (args) => (args.length ? dir : (reload(), '')),
     open: (to) => {
       deliver = to;
       return {
@@ -46,7 +46,7 @@ beforeEach(async () => {
       };
     },
   });
-  if (process.platform !== 'win32') widgets.start();
+  if (process.platform !== 'win32') await widgets.start();
   await vi.waitFor(async () => process.platform === 'win32' || expect((await stat(join(dir, 'app.sock'))).mode & 0o777).toBe(0o600));
 });
 afterEach(async () => {

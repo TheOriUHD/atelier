@@ -28,5 +28,6 @@ sed "s/WG7XM5NA8P.dev.atelier/$group/" Extension/Extension.entitlements > "$buil
 identity="${ATELIER_SIGN_IDENTITY:--}"
 stamp="--timestamp"; [ "$identity" = "-" ] && stamp="--timestamp=none"
 codesign --force --options runtime $stamp --entitlements "$build/entitlements.plist" --sign "$identity" "$out/AtelierWidgets.appex"
-codesign --force --options runtime $stamp --identifier "$bundle.reload" --sign "$identity" "$out/atelier-widgets-reload"
+sed "s/WG7XM5NA8P.dev.atelier/$group/" Reload/Reload.entitlements > "$build/reload.plist"
+codesign --force --options runtime $stamp --entitlements "$build/reload.plist" --identifier "$bundle.reload" --sign "$identity" "$out/atelier-widgets-reload"
 echo "built $out/AtelierWidgets.appex ($version, $(lipo -archs "$out/AtelierWidgets.appex/Contents/MacOS/AtelierWidgets"))"

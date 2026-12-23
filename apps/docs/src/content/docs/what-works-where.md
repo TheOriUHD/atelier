@@ -31,6 +31,7 @@ The iPhone and iPad app is a further client of a server: it signs in to yours an
 | The extension's side panel | Chats through the desktop app | Chats through the desktop app, or on the server itself | Chats on the server, with the extension signed in to it | — |
 | [Browser pane and Preview](/code/#browser) | ✓ | ✓ | — | — |
 | [Artifacts](/artifacts/) and inline visuals | ✓ | ✓ | ✓ | — |
+| [Widgets](/widgets/) on the desktop | On a Mac | On a Mac | Made there, shown on your iPhone, iPad or Mac | — |
 | [Co-op](/co-op/) | With other computers, through the relay | With teammates on the server, and through the relay with people elsewhere | With teammates on the server, and through the relay with people elsewhere | — |
 | [Dictation](/dictation/#where-your-words-are-turned-into-text) | ✓, on a Mac by macOS itself, else Atelier's speech model here | ✓, on a Mac by macOS itself, else on the server | ✓, on the server | — |
 | [Images](/image-generation/), [video](/video-generation/) and [sound](/audio-generation/) | ✓ | ✓ | ✓ | With a server that has them set up; the terminal shows no pictures |

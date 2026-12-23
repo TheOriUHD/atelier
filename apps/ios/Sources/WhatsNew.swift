@@ -17,6 +17,7 @@ enum WhatsNew {
     static let versions: [WhatsNewVersion] = [
         WhatsNewVersion(version: "1.1", intro: "Atelier on iPhone and iPad now reaches you when it is closed, and does much more of what the desktop app does.", highlights: [
             WhatsNewItem(symbol: "bell.badge", title: "Notifications with the app closed", body: "When a reply is done, or Atelier needs you. Allow or deny a permission right from the notification. What it says is encrypted: only this device can read it."),
+            WhatsNewItem(symbol: "square.grid.2x2", title: "Widgets you ask for", body: "Say what you want to see, and Atelier makes a widget for your Home Screen or lock screen. Its buttons work right there."),
             WhatsNewItem(symbol: "lock.iphone", title: "Progress on the lock screen", body: "Leave the app while a reply is running and watch it from the lock screen."),
             WhatsNewItem(symbol: "square.and.arrow.up", title: "Share from any app", body: "Send text, links, pictures and files to Atelier from the share menu."),
             WhatsNewItem(symbol: "rectangle.on.rectangle.angled", title: "Replies that show things", body: "Maps, weather, quizzes, timers, recipes and more are drawn as cards in the conversation."),
