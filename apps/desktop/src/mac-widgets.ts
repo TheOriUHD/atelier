@@ -1,0 +1,141 @@
+import { execFile } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { createServer, type Server, type Socket } from 'node:net';
+import { join } from 'node:path';
+import { contract, createRpcClient, type AppContract, type RpcClient, type RpcMessage } from '@atelier/protocol';
+
+/**
+ * The person's widgets on a Mac's desktop. They are drawn by an extension of their own (native/widgets-macos), which
+ * macOS keeps in a sandbox and which knows no sign-in: it asks this app over a socket in the folder the two share, and
+ * the app passes on the few calls widgets need, as whoever is signed in here. With the app closed, a widget goes on with
+ * the copy it has.
+ */
+export interface WidgetLinkPort {
+  post(message: unknown): void;
+  close(): void;
+}
+
+export interface MacWidgetsOptions {
+  /** The folder the app and its extension share. */
+  folder: string;
+  /** The small program that tells macOS to draw the widgets again: only one inside the app's bundle may. */
+  reloader: string;
+  /** A connection to the backend, signed in as this app is; or, in words, why there is none. */
+  open(deliver: (message: unknown) => void, ended: () => void): WidgetLinkPort | string;
+  signedIn(): boolean;
+  log(line: string): void;
+  reload?: () => void;
+}
+
+const CALLS = ['widgets.list', 'widgets.sync', 'widgets.ask'] as const;
+type Call = (typeof CALLS)[number];
+const MOST = 1_000_000;
+
+export class MacWidgets {
+  private server: Server | null = null;
+  private link: { rpc: RpcClient<AppContract>; port: WidgetLinkPort } | null = null;
+  private soon: NodeJS.Timeout | null = null;
+
+  constructor(private readonly options: MacWidgetsOptions) {}
+
+  start(): void {
+    const path = join(this.options.folder, 'app.sock');
+    // The system allows 103 bytes for a socket's path.
+    if (Buffer.byteLength(path) > 103) return this.options.log('widgets: the path to the shared folder is too long');
+    try {
+      mkdirSync(this.options.folder, { recursive: true, mode: 0o700 });
+      rmSync(path, { force: true });
+      this.server = createServer((socket) => this.serve(socket));
+      this.server.on('error', (error) => this.options.log(`widgets: ${error.message}`));
+      this.server.listen(path, () => {
+        chmodSync(path, 0o600);
+        this.follow();
+      });
+    } catch (error) {
+      this.options.log(`widgets: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Someone signed in or out, or the app went to another server. */
+  follow(): void {
+    this.drop();
+    if (!this.server) return;
+    if (this.options.signedIn()) this.connect();
+    this.redraw();
+  }
+
+  stop(): void {
+    if (this.soon) clearTimeout(this.soon);
+    this.drop();
+    this.server?.close();
+    this.server = null;
+  }
+
+  private drop(): void {
+    const link = this.link;
+    this.link = null;
+    link?.port.close();
+  }
+
+  private connect(): RpcClient<AppContract> | null {
+    if (this.link) return this.link.rpc;
+    let deliver: (message: RpcMessage) => void = () => {};
+    let closed: () => void = () => {};
+    const port = this.options.open(
+      (message) => deliver(message as RpcMessage),
+      () => {
+        closed();
+        if (this.link?.port === port) this.link = null;
+      },
+    );
+    if (typeof port === 'string') return null;
+    const rpc = createRpcClient(contract, {
+      send: (message) => port.post(message),
+      onMessage: (handler) => ((deliver = handler), () => (deliver = () => {})),
+      onClose: (handler) => ((closed = handler), () => (closed = () => {})),
+    });
+    rpc.on('widgets.changed', () => this.redraw());
+    this.link = { rpc, port };
+    return rpc;
+  }
+
+  /** Several changes in a row are one redrawing. */
+  private redraw(): void {
+    if (this.soon) return;
+    this.soon = setTimeout(() => {
+      this.soon = null;
+      if (this.options.reload) return this.options.reload();
+      if (existsSync(this.options.reloader)) execFile(this.options.reloader, { timeout: 10_000 }, () => {});
+    }, 400);
+  }
+
+  /** One question and one answer for each connection, each a line of JSON. */
+  private serve(socket: Socket): void {
+    let text = '';
+    socket.setTimeout(30_000, () => socket.destroy());
+    socket.on('error', () => {});
+    socket.setEncoding('utf8');
+    const read = (chunk: string) => {
+      text += chunk;
+      if (text.length > MOST) return void socket.destroy();
+      const end = text.indexOf('\n');
+      if (end < 0) return;
+      socket.off('data', read);
+      void this.answer(text.slice(0, end)).then((answer) => socket.end(`${JSON.stringify(answer)}\n`));
+    };
+    socket.on('data', read);
+  }
+
+  private async answer(line: string): Promise<{ result: unknown } | { error: string }> {
+    try {
+      const { method, params } = JSON.parse(line) as { method: string; params?: never };
+      if (method === 'signedIn') return { result: this.options.signedIn() };
+      if (!CALLS.includes(method as Call)) return { error: 'Widgets can not ask for that.' };
+      const rpc = this.connect();
+      if (!rpc) return { error: 'Atelier is not ready.' };
+      return { result: await rpc.call(method as Call, params ?? ({} as never)) };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+}

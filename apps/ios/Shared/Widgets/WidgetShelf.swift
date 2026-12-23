@@ -25,7 +25,7 @@ struct KeptWidget: Codable, Sendable {
 /// How a widget reaches the person's server: on the iPhone and iPad by itself, on a Mac through the open app.
 protocol WidgetServer: Sendable {
     /// False only when it is certain that nobody is signed in: what is kept is theirs then, and goes.
-    var signedOut: Bool { get }
+    var signedOut: Bool { get async }
     func call(_ method: String, _ params: [String: JSON], timeout: Double) async throws -> JSON
 }
 
@@ -40,7 +40,7 @@ actor WidgetShelf {
         try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
     }
 
-    nonisolated var signedOut: Bool { server.signedOut }
+    var signedOut: Bool { get async { await server.signedOut } }
 
     private func file(_ id: String) -> URL { folder.appending(path: id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" } + ".json") }
     func kept(_ id: String) -> KeptWidget? { (try? Data(contentsOf: file(id))).flatMap { try? JSONDecoder().decode(KeptWidget.self, from: $0) } }
@@ -48,15 +48,15 @@ actor WidgetShelf {
     private func all() -> [KeptWidget] {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).compactMap { (try? Data(contentsOf: $0)).flatMap { try? JSONDecoder().decode(KeptWidget.self, from: $0) } }
     }
-    private func forgetIfSignedOut() -> Bool {
-        guard server.signedOut else { return false }
+    private func forgetIfSignedOut() async -> Bool {
+        guard await server.signedOut else { return false }
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: file) }
         return true
     }
 
     /// What can be chosen: the server's list, or what is kept here when it can't be reached.
     func list() async -> [(id: String, title: String)] {
-        if forgetIfSignedOut() { return [] }
+        if await forgetIfSignedOut() { return [] }
         if let found = try? await server.call("widgets.list", [:], timeout: 8) { return found.array.map { ($0["id"].string, $0["title"].string) } }
         return all().map { ($0.id, $0.title) }
     }
@@ -67,7 +67,7 @@ actor WidgetShelf {
         var params: [String: JSON] = ["id": .string(id)]
         if let before, before.unsent { params["state"] = .string(before.state.text); params["stateAt"] = .number(before.stateAt) }
         guard let copy = try? await server.call("widgets.sync", params, timeout: 8) else { return before }
-        func json(_ value: JSON) -> JSON { value.stringOrNil.flatMap { try? JSONDecoder().decode(JSON.self, from: Data($0.utf8)) } ?? .null }
+        let json = Self.json
         // A tap may have come while the answer was on its way.
         var widget = kept(id) ?? KeptWidget(id: id, title: copy["title"].string, code: copy["code"].string)
         let tapped = widget.unsent && widget.stateAt != before?.stateAt
@@ -77,6 +77,9 @@ actor WidgetShelf {
         keep(widget)
         return widget
     }
+
+    /// What the server keeps as text.
+    static func json(_ value: JSON) -> JSON { value.stringOrNil.flatMap { try? JSONDecoder().decode(JSON.self, from: Data($0.utf8)) } ?? .null }
 
     static func context(_ widget: KeptWidget, size: String, width: Double, height: Double, at date: Date = .now) -> JSON {
         .object(["state": widget.state == .null ? .object([:]) : widget.state, "data": widget.data, "feed": widget.feed, "size": .string(size), "width": .number(width), "height": .number(height), "now": .number((date.timeIntervalSince1970 * 1000).rounded()), "locale": .string(Locale.current.identifier(.bcp47)), "timeZone": .string(TimeZone.current.identifier), "error": widget.error.map { .string($0) } ?? .null])
@@ -93,7 +96,7 @@ actor WidgetShelf {
 
     /// The widget as it should be drawn now, with new data when what it has is old.
     func ready(_ id: String, size: String, width: Double, height: Double) async -> (widget: KeptWidget, engine: WidgetEngine?)? {
-        if forgetIfSignedOut() { return nil }
+        if await forgetIfSignedOut() { return nil }
         guard var widget = await synced(id) else { return nil }
         let made: WidgetEngine
         do { made = try await engine(widget) } catch { widget.error = error.localizedDescription; return (widget, nil) }

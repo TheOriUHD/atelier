@@ -78,7 +78,7 @@ struct ArtifactView: View {
                     colored = await CodeHighlighting.lines(lines, language: CodeSyntax.language(fence: language), theme: theme)
                 }
         } else if kind == "widget" {
-            WidgetPreviewPage(id: shown["id"].string, code: text, store: store).id("\(current)|\(attempt)")
+            WidgetPreviewPage(id: shown["id"].string, code: text, newest: current == versions, store: store).id("\(current)|\(attempt)")
         } else if kind == "markdown" {
             ScrollView { MarkdownView(text: text).padding(20).frame(maxWidth: Theme.readingWidth).frame(maxWidth: .infinity) }
         } else {

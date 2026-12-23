@@ -232,9 +232,13 @@ private struct NodeView: View {
         else { Button(intent: WidgetTap(widget: drawing.widget, action: p["do"].string, argument: p["with"].text)) { label }.buttonStyle(.plain) }
     }
 
+    /// A photo stays a photo on a tinted Home Screen.
+    @ViewBuilder private static func coloured(_ image: Image) -> some View {
+        if #available(iOS 18, macOS 15, *) { image.widgetAccentedRenderingMode(.fullColor) } else { image }
+    }
     @ViewBuilder private var picture: some View {
         if let image = drawing.pictures[p["url"].string] {
-            Color.clear.overlay { Image(decorative: image, scale: 1).resizable().widgetAccentedRenderingMode(.fullColor).aspectRatio(contentMode: p["fit"].string == "contain" ? .fit : .fill) }
+            Color.clear.overlay { Self.coloured(Image(decorative: image, scale: 1).resizable()).aspectRatio(contentMode: p["fit"].string == "contain" ? .fit : .fill) }
                 .frame(minWidth: 0, maxWidth: p["width"] == .null ? .infinity : nil).clipped()
         } else { Rectangle().fill(faint) }
     }

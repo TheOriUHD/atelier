@@ -131,6 +131,8 @@ async function submit(archs) {
     run('node', ['scripts/build.mjs']);
     // The computer use helper (native/computer-macos), for both architectures in one file; electron-builder signs it with the app.
     run('pnpm', ['--workspace-root', 'computer:build']);
+    // The desktop widgets, signed here: electron-builder leaves them as they are.
+    run('sh', [join(root, '../../native/widgets-macos/build.sh')], { env: { ...process.env, ATELIER_SIGN_IDENTITY: `Developer ID Application: ${identity}` } });
     // Electron's and Chromium's license files go into the app (electron-builder.yml). They come with Electron's own
     // download, which a fresh install (pnpm doesn't run Electron's install script) hasn't made yet.
     if (!existsSync(join(root, 'node_modules/electron/dist/LICENSES.chromium.html'))) run('node', ['node_modules/electron/install.js']);

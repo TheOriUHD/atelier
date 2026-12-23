@@ -31,6 +31,7 @@ import { KeepAwake } from './keep-awake.ts';
 import { windowsSystemAwake } from './system-awake.ts';
 import { FileReads, PAGES_PRIVILEGES, PAGES_SCHEME, WorkspacePages } from './workspace-pages.ts';
 import { loginItem } from './login-item.ts';
+import { MacWidgets } from './mac-widgets.ts';
 import { applyLending, changeLending, LendingChange, readLending } from '@atelier/core/device';
 import { backendSystem } from '@atelier/core/device';
 import { capturedPicture, clientSystem } from './report-info.ts';
@@ -176,7 +177,10 @@ function loadUpdater(): Updater {
   }
 }
 /** Updates come from the server this app is signed in to (updater.ts). */
-const followConnection = () => updates.setServer(connection?.mode === 'server' ? { url: connection.serverUrl, token } : null);
+const followConnection = () => {
+  updates.setServer(connection?.mode === 'server' ? { url: connection.serverUrl, token } : null);
+  macWidgets?.follow();
+};
 // A check reads one small latest*.yml, so a new version reaches people within minutes at no real cost.
 const CHECK_EVERY_MS = 5 * 60_000;
 
@@ -1463,6 +1467,23 @@ function startBrowser(): void {
   }
 }
 
+/** The Mac's desktop widgets, in a build that has their extension (`package:mac`; macOS takes them from signed apps only). */
+let macWidgets: MacWidgets | null = null;
+function startMacWidgets(): void {
+  const contents = join(process.resourcesPath, '..');
+  // A test run with a config folder of its own leaves the person's widgets alone, unless it names a group of its own.
+  const group = process.env.ATELIER_WIDGETS_GROUP;
+  if (process.platform !== 'darwin' || !app.isPackaged || (process.env.ATELIER_CONFIG_DIR && !group) || !existsSync(join(contents, 'PlugIns', 'AtelierWidgets.appex'))) return;
+  macWidgets = new MacWidgets({
+    folder: join(app.getPath('home'), 'Library', 'Group Containers', group ?? 'WG7XM5NA8P.dev.atelier'),
+    reloader: join(contents, 'MacOS', 'atelier-widgets-reload'),
+    open: openPanel,
+    signedIn: () => !!token,
+    log: logMain,
+  });
+  macWidgets.start();
+}
+
 async function startApp(): Promise<void> {
   // A packaged app has its icon in the bundle; run from the bare Electron binary (development), the Dock would show
   // Electron's.
@@ -1477,6 +1498,7 @@ async function startApp(): Promise<void> {
   registerProtocols();
   buildMenu();
   startBrowser();
+  startMacWidgets();
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
     callback(permission === 'media' ? dictationMicrophone(details as Electron.MediaAccessPermissionRequest) : ALLOWED_PERMISSIONS.has(permission)),
   );
@@ -1570,6 +1592,7 @@ app.on('before-quit', () => {
   logMain('quitting');
   quitting = true;
   keepAwake.stop();
+  macWidgets?.stop();
   // Gives back the mouse and keyboard and shows the apps it hid.
   void computer.dispose();
   macSpeech.closeAll();

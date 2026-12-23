@@ -20,6 +20,9 @@ test-results/
 /native/bin/
 /native/computer-macos/.build/
 /native/computer-macos/.swiftpm/
+/native/widgets-macos/.build/
+/native/widgets-macos/*.xcodeproj/
+/native/widgets-macos/Extension/Info.plist
 /setup/bin/
 *.tsbuildinfo
 .explore/

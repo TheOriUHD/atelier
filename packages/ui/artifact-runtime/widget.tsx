@@ -212,7 +212,7 @@ class Script {
   private queue: Promise<unknown> = Promise.resolve();
   loads = false;
 
-  constructor(code: string, private readonly effect: (kind: string, payload: unknown) => Promise<unknown>) {
+  constructor(code: string, readonly effect: (kind: string, payload: unknown) => Promise<unknown>) {
     const G = this.G as Record<string, unknown>;
     G.__emit = (id: number, kind: string, json: string) => {
       if (id === 0) return this.ended?.({ ok: kind === 'done', value: JSON.parse(json) });
@@ -262,10 +262,11 @@ function Preview({ script, dark }: { script: Script; dark: boolean }) {
   const [state, setState] = React.useState<object>({});
   const [data, setData] = React.useState<unknown>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const latest = React.useRef({ state, data });
+  const latest = React.useRef<{ state: object; data: unknown; feed: unknown }>({ state, data, feed: null });
+  const [ready, setReady] = React.useState(false);
   const context = (size: WidgetSize, more: object = {}) => {
     const now = new Date();
-    return { state: latest.current.state, data: latest.current.data, feed: null, size, ...WIDGET_SIZES[size], now: now.getTime(), locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, error, ...more };
+    return { state: latest.current.state, data: latest.current.data, feed: latest.current.feed, size, ...WIDGET_SIZES[size], now: now.getTime(), locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, error, ...more };
   };
   const load = () =>
     script.start<{ data: unknown }>('load', () => context('medium')).then(
@@ -276,13 +277,27 @@ function Preview({ script, dark }: { script: Script; dark: boolean }) {
       },
       (e: Error) => setError(e.message),
     );
+  // It starts where the person's own widget stands, and a tap here counts there too.
   React.useEffect(() => {
-    if (script.loads) void load();
+    const parsed = (text: unknown) => (typeof text === 'string' ? (JSON.parse(text) as object) : null);
+    void script
+      .effect('copy', {})
+      .then((copy) => {
+        const { state, feed } = copy as { state?: string | null; feed?: string | null };
+        latest.current.state = parsed(state) ?? {};
+        latest.current.feed = parsed(feed);
+      })
+      .catch(() => {})
+      .then(() => {
+        setReady(true);
+        if (script.loads) void load();
+      });
   }, []);
   const tap = (size: WidgetSize) => (name: string, arg: unknown) => {
     void script.start<{ state: object; reload: boolean }>('action', () => context(size), name, arg).then(
       (r) => {
         latest.current.state = r.state;
+        script.effect('copy', { state: JSON.stringify(r.state) }).catch((e: Error) => setError(e.message));
         setState(r.state);
         setError(null);
         if (r.reload) void load();
@@ -290,6 +305,7 @@ function Preview({ script, dark }: { script: Script; dark: boolean }) {
       (e: Error) => setError(e.message),
     );
   };
+  if (!ready) return <main className="shelf" aria-busy />;
   return (
     <main className="shelf">
       {SHOWN.map(({ size, name }) => {

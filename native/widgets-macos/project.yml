@@ -1,0 +1,37 @@
+# The Mac's desktop widgets (docs/ARCHITECTURE.md, Widgets): the extension that draws them, with the iPhone's own engine
+# and drawing (apps/ios/Shared/Widgets), and the program that asks macOS to draw them again. Build: native/widgets-macos/build.sh.
+name: AtelierWidgets
+options: { bundleIdPrefix: dev.atelier, deploymentTarget: { macOS: '14.0' }, createIntermediateGroups: true }
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    ARCHS: arm64 x86_64
+    ONLY_ACTIVE_ARCH: NO
+    MARKETING_VERSION: $(ATELIER_VERSION)
+    CURRENT_PROJECT_VERSION: $(ATELIER_VERSION)
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  AtelierWidgets:
+    type: app-extension
+    platform: macOS
+    sources: [Extension, ../../apps/ios/Shared/Widgets, ../../apps/ios/Sources/Wire.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(ATELIER_BUNDLE).widgets
+        PRODUCT_NAME: AtelierWidgets
+        SKIP_INSTALL: NO
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: Atelier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AtelierGroup: $(ATELIER_GROUP)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  atelier-widgets-reload:
+    type: tool
+    platform: macOS
+    sources: [Reload]
+schemes:
+  Widgets:
+    build: { targets: { AtelierWidgets: all, atelier-widgets-reload: all } }

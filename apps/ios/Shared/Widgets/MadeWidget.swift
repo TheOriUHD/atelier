@@ -70,7 +70,7 @@ struct MadeProvider: AppIntentTimelineProvider {
         let soon = Date.now.addingTimeInterval(15 * 60)
         func words(_ title: String, _ more: String) -> ([MadeEntry], Date) { ([MadeEntry(date: .now, shows: .words(title, more))], soon) }
         let shelf = WidgetShelf.shared
-        if shelf.signedOut { return words("Sign in", "Open Atelier and sign in to see your widgets.") }
+        if await shelf.signedOut { return words("Sign in", "Open Atelier and sign in to see your widgets.") }
         var chosen = choice.widget?.id
         if chosen == nil { chosen = await shelf.list().first?.id }
         guard let id = chosen else { return words("No widgets yet", "Ask for one in a chat in Atelier.") }

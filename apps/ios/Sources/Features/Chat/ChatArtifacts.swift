@@ -347,7 +347,7 @@ struct ArtifactTile: View {
             VStack(alignment: .leading, spacing: 8) {
                 Theme.surface.frame(height: 150).overlay(alignment: .topLeading) {
                     switch look {
-                    case .picture(let image): Image(uiImage: image).resizable().scaledToFill()
+                    case .picture(let image): Image(uiImage: image).resizable().scaledToFill().frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: type == "widget" ? .center : .topLeading)
                     case .words(let text): Text(text).font(.system(size: 9.5, design: type == "code" ? .monospaced : .default)).lineSpacing(2).foregroundStyle(Theme.inkSecondary).padding(12).frame(maxWidth: .infinity, alignment: .topLeading).fixedSize(horizontal: false, vertical: true)
                     case nil: Image(systemName: ChatArtifactKind.symbol(type)).font(.system(size: 26, weight: .light)).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -398,7 +398,7 @@ struct ArtifactTile: View {
     private func draw(_ key: String, _ artifact: JSON, dark: Bool, store: AppStore) async {
         guard let full = try? await store.rpc.call("artifacts.get", ["id": artifact["id"], "version": artifact["version"]]) else { tried.remove(key); return }
         let content = full["content"]["content"].string, type = artifact["type"].string
-        if type == "widget" { if let image = await WidgetLook.small(content, dark: dark) { looks[key] = .picture(image) }; return }
+        if type == "widget" { if let image = await WidgetLook.small(artifact["id"].string, content, dark: dark, store: store) { looks[key] = .picture(image) }; return }
         guard ["html", "react", "svg", "mermaid"].contains(type) else { looks[key] = .words(String(content.prefix(900))); return }
         let images = SandboxImages.references(content).isEmpty ? ReplyImages() : await SandboxImages.known(store)
         let filled = await SandboxImages.resolve(content, images: images, server: store.address)

@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// A widget in the app: every size, drawn as on the Home Screen, with its real data. Taps work and are forgotten here, as in
-/// the desktop's preview; what is counted for good is what is tapped on the Home Screen.
+/// A widget in the app: every size, drawn as on the Home Screen, where the person's own widget stands. A tap here counts
+/// there too, unless this is an older version, which is only looked at.
 struct WidgetPreviewPage: View {
     let id: String
     let code: String
+    let newest: Bool
     var store: AppStore?
     @State private var engine: WidgetEngine?
     @State private var kept: KeptWidget
@@ -15,8 +16,8 @@ struct WidgetPreviewPage: View {
 
     private static let sizes: [(id: String, name: String, width: Double, height: Double)] = [("small", "Small", 158, 158), ("medium", "Medium", 338, 158), ("large", "Large", 338, 354), ("rectangular", "Lock screen", 160, 72), ("circular", "Lock screen, round", 72, 72)]
 
-    init(id: String, code: String, store: AppStore?) {
-        self.id = id; self.code = code; self.store = store
+    init(id: String, code: String, newest: Bool, store: AppStore?) {
+        self.id = id; self.code = code; self.newest = newest; self.store = store
         _kept = State(initialValue: KeptWidget(id: id, title: "", code: code))
     }
 
@@ -59,6 +60,7 @@ struct WidgetPreviewPage: View {
                 return try await store.rpc.call("widgets.ask", ["id": .string(id), "prompt": .string(prompt)].merging(system.map { ["system": .string($0)] } ?? [:]) { a, _ in a })["text"].string
             }
             engine = made; problem = nil
+            if let store, let copy = try? await store.rpc.call("widgets.sync", ["id": .string(id)]) { kept.state = WidgetShelf.json(copy["state"]); kept.feed = WidgetShelf.json(copy["feed"]) }
             await draw()
             if made.loads { await load() }
         } catch { problem = error.localizedDescription }
@@ -88,6 +90,7 @@ struct WidgetPreviewPage: View {
             do {
                 let result = try await engine.act(context(size), name, with: argument)
                 kept.state = result.state
+                if newest, let store { _ = try await store.rpc.call("widgets.sync", ["id": .string(id), "state": .string(result.state.text), "stateAt": .number((Date.now.timeIntervalSince1970 * 1000).rounded())]) }
                 await draw()
                 if result.reload { await load() }
             } catch { problem = error.localizedDescription }
@@ -115,11 +118,15 @@ private struct WidgetHowTo: View {
     }
 }
 
-/// A widget's picture on the Artifacts page: the small size, before its first data.
+/// A widget's picture on the Artifacts page: the small size, as it stands.
 @MainActor enum WidgetLook {
-    static func small(_ code: String, dark: Bool) async -> UIImage? {
-        guard let engine = try? await WidgetEngine(code: code, ask: { _, _ in throw MobileError.message("") }), let tree = try? await engine.view(WidgetShelf.context(KeptWidget(id: "", title: "", code: code), size: "small", width: 158, height: 158)).tree else { return nil }
-        let picture = ImageRenderer(content: WidgetCanvas(tree: tree, tap: { _, _ in }).frame(width: 158, height: 158).background { WidgetGround(tree: tree) }.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(20).background(Theme.sunken).environment(\.colorScheme, dark ? .dark : .light))
+    static func small(_ id: String, _ code: String, dark: Bool, store: AppStore) async -> UIImage? {
+        guard let engine = try? await WidgetEngine(code: code, ask: { _, _ in throw MobileError.message("") }) else { return nil }
+        var kept = KeptWidget(id: id, title: "", code: code)
+        if let copy = try? await store.rpc.call("widgets.sync", ["id": .string(id)]) { kept.state = WidgetShelf.json(copy["state"]); kept.feed = WidgetShelf.json(copy["feed"]) }
+        if engine.loads { kept.data = (try? await engine.load(WidgetShelf.context(kept, size: "small", width: 158, height: 158))) ?? .null }
+        guard let tree = try? await engine.view(WidgetShelf.context(kept, size: "small", width: 158, height: 158)).tree else { return nil }
+        let picture = ImageRenderer(content: WidgetCanvas(tree: tree, tap: { _, _ in }).frame(width: 158, height: 158).background { WidgetGround(tree: tree) }.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.vertical, 20).padding(.horizontal, 70).background(Theme.sunken).environment(\.colorScheme, dark ? .dark : .light))
         picture.scale = 3
         return picture.uiImage
     }
