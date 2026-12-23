@@ -91,7 +91,7 @@ Never paste API keys, tokens or invite codes into an issue.
 
 ### Which models and providers can I use?
 
-Local servers (**Ollama**, **llama.cpp**, and **LM Studio**, vLLM or any other server with an OpenAI-compatible API),
+Local servers (**Ollama**, **llama.cpp**, **Basalt**, and **LM Studio**, vLLM or any other server with an OpenAI-compatible API),
 hosted APIs (**Anthropic**, **OpenAI**, **Mistral**, **OpenRouter**, **OpenCode Zen**), and subscriptions you already have
 (**GitHub Copilot**, **ChatGPT Plan**, **Claude Plan** and **Mistral Vibe**). You can connect several at once; the model
 picker groups models by provider. A hosted provider you pay per use can also be shared with another Atelier by a one-time
@@ -99,7 +99,7 @@ code. See [Providers](/providers/) and [Models](/models/).
 
 ### Do I need an API key?
 
-Not for local models: Ollama and llama.cpp need none. A hosted API needs a key from that provider, and ChatGPT Plan,
+Not for local models: Ollama, llama.cpp and Basalt need none. A hosted API needs a key from that provider, and ChatGPT Plan,
 Claude Plan and GitHub Copilot use a sign-in instead. Mistral Vibe takes the key your Le Chat plan gives for Vibe. Keys are stored
 encrypted, and only a masked ending is shown after you save one.
 

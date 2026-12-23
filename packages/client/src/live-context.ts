@@ -30,7 +30,7 @@ function streamedChars(state: LiveSessionState, m: Message): number {
 const charsPerToken = (state: LiveSessionState) => state.context?.charsPerToken ?? 4;
 
 /** Providers whose streamed reasoning is the whole reasoning, so its characters match the tokens counted for it. */
-const FULL_REASONING = new Set(['ollama', 'llamacpp']);
+const FULL_REASONING = new Set(['ollama', 'llamacpp', 'basalt']);
 
 /**
  * Whether a finished reply's characters stand for all its output tokens: not when reasoning was hidden, summarized or

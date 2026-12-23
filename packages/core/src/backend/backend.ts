@@ -3341,7 +3341,9 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'personalProviders.list': (_input, ctx) => registry.personalProviders(me(ctx).id),
     'personalProviders.detect': async (_input, ctx) => {
       const deviceId = personalDevice(ctx, 'http');
-      const found = z.array(LocalServer).parse(await links.request(me(ctx).id, deviceId, { op: 'providers.detect' }).catch(deviceRefusal));
+      const answer = z.array(z.unknown()).parse(await links.request(me(ctx).id, deviceId, { op: 'providers.detect' }).catch(deviceRefusal));
+      // A newer desktop may find a kind of server this one doesn't know yet: the others still count.
+      const found = answer.flatMap((s) => LocalServer.safeParse(s).data ?? []);
       const added = new Set((await registry.personalProviders(me(ctx).id)).filter((p) => p.deviceId === deviceId).map((p) => `${p.type}|${p.baseUrl}`));
       return found.filter((s) => !added.has(`${s.type}|${s.baseUrl}`));
     },

@@ -1,6 +1,6 @@
 ---
 title: Local models
-description: Run models on your own hardware with Ollama, llama.cpp or LM Studio, size their context from your VRAM, and know what to expect from small models.
+description: Run models on your own hardware with Ollama, llama.cpp, Basalt or LM Studio, size their context from your VRAM, and know what to expect from small models.
 ---
 
 Atelier works with models that run on your own computer or network, so your prompts stay on hardware you control. This page
@@ -16,13 +16,14 @@ an 8B model is not a 400B one. The measurements at the end show the range.
 |---|---|---|---|
 | Ollama | **Ollama** | `http://localhost:11434` | Models, their abilities and context, whether one is loaded |
 | llama.cpp | **llama.cpp** (`llama-server`) | `http://localhost:8080` | Running context size, vision, tool and thinking support, parallel slots, token counts |
+| Basalt (NVIDIA Blackwell GPUs) | **Basalt** | `http://localhost:8080` | Every configured model with its context, vision and effort levels, whether one is loaded, parallel slots, token counts |
 | LM Studio | **OpenAI-compatible** | `http://localhost:1234/v1` | A model list; context, vision and tools only if its metadata says so |
 | vLLM or any other OpenAI-style server | **OpenAI-compatible** | Your server's address | Same as LM Studio |
 
 Use the **Ollama** provider for Ollama rather than pointing **OpenAI-compatible** at its `/v1` address: only the Ollama
 provider sets the context size per request, reads each model's abilities and passes its `think` setting.
 
-On a server, `localhost` means the server (or its container), not your computer. All three default addresses are detected
+On a server, `localhost` means the server (or its container), not your computer. All these default addresses are detected
 automatically when they answer on the backend's own machine (see [Providers](/providers/#detection)). For a model server on
 your own computer, see [Your computer's models on a server](#your-computers-models-on-a-server).
 
@@ -111,7 +112,7 @@ it calculates a context size for each Ollama model from the model's weights and 
 - **Where:** **Add provider › Ollama** (or **Edit**), section **Memory budget**, field **Available VRAM (GB)**. Optional;
   empty means "Server defaults". On Apple Silicon enter the unified memory you can spare for Ollama.
 - **Units:** the field takes **decimal GB**, as GPUs are sold (a 24 GB card is `24`). Atelier stores it as GiB.
-- **Only Ollama.** For llama.cpp, LM Studio and the rest the field says: "Automatic memory-based context is currently
+- **Only Ollama.** For llama.cpp, Basalt, LM Studio and the rest the field says: "Automatic memory-based context is currently
   supported for Ollama only. Other servers keep their reported context limits; configure context and GPU memory on the
   server itself."
 - Saving refreshes the model list.
@@ -204,6 +205,24 @@ Start `llama-server` with a model and add **Add provider › llama.cpp** at its 
   message, so they approximate what the model's template really sends. Atelier asks for a count when the conversation is
   within 15% of the point where it compacts, and the count also corrects its own estimate for later requests.
 
+## Basalt
+
+[Basalt](https://github.com/jesdga95/basalt) needs an NVIDIA Blackwell GPU. Set it up with its own
+[installation guide](https://github.com/jesdga95/basalt/blob/main/docs/install.md), start it with
+`basalt serve --config basalt_config.json`, and add **Add provider › Basalt** at its address (default
+`http://localhost:8080`). Basalt answers only its own computer unless its config sets another `host`; if you open it to your
+network, start it with `--api-key` and enter that key in Atelier.
+
+- **Models:** every model in Basalt's config is listed, loaded or not. Picking another one is enough: Basalt loads it with your
+  next message, and the chat says that the model is loading.
+- **Context:** Atelier reads each model's `max-context`. It can't change it, or any other engine setting: edit Basalt's config,
+  restart it, then **Test connection**.
+- **Thinking:** each model has the effort levels Basalt lists for it. A level it doesn't have moves to the next lower one. A
+  model with one level gets a Thinking switch.
+- **Images:** a model reads images when Basalt runs it with vision on.
+- **Slots:** Atelier uses the model's `max-running` as **Requests at once**. If your config allows several loaded models
+  (`max-loaded-models`), set **Models at once** to the same number.
+
 ## LM Studio and other OpenAI-compatible servers
 
 LM Studio is detected at `http://localhost:1234/v1`; or choose **Add provider › OpenAI-compatible** and enter any server's
@@ -223,7 +242,7 @@ once** if your server cannot take that.
 With the desktop app signed in to an Atelier server, that server can use the model servers on your
 computer, for you alone. It reaches them through the app.
 
-1. In the desktop app on that computer, open **Settings › Your models**. Ollama, llama.cpp and LM Studio answering on their
+1. In the desktop app on that computer, open **Settings › Your models**. Ollama, llama.cpp, Basalt and LM Studio answering on their
    default ports are listed under **Found on this computer**: choose **Add**. For another address, on this computer or its
    network, choose **Add model server**.
 2. The app allows the server to reach that address through it, and the server checks the address through the app before it

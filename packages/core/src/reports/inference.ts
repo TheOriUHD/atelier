@@ -107,9 +107,18 @@ async function comfyui(fetch: Fetch, baseUrl: string): Promise<Partial<ReportInf
   });
 }
 
+/** Basalt answers llama-server's paths; its model list also says which are loaded. */
+async function basalt(fetch: Fetch, baseUrl: string): Promise<Partial<ReportInference>> {
+  const [base, list] = await Promise.all([llamacpp(fetch, baseUrl), getJson(fetch, rootUrl(baseUrl, '/v1/models')).catch(() => null)]);
+  const rows = arr(rec(list?.body).data).slice(0, 100).map(rec);
+  const model = (r: Record<string, unknown>) => defined({ name: fileName(r.id) ?? 'unknown', contextLength: num(r.context_length) });
+  return { ...base, ...(rows.length ? { models: rows.map(model), loaded: rows.filter((r) => rec(r.status).value === 'loaded').map(model) } : {}) };
+}
+
 const PROBES: Record<string, (fetch: Fetch, baseUrl: string) => Promise<Partial<ReportInference>>> = {
   ollama,
   llamacpp,
+  basalt,
   'openai-compatible': openaiCompatible,
   comfyui,
 };

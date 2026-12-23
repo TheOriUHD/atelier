@@ -649,7 +649,7 @@ export const personalProviders = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     deviceId: text('device_id').notNull(),
-    type: text('type', { enum: ['ollama', 'llamacpp', 'openai-compatible'] }).notNull(),
+    type: text('type', { enum: ['ollama', 'llamacpp', 'basalt', 'openai-compatible'] }).notNull(),
     name: text('name').notNull(),
     baseUrl: text('base_url').notNull(),
     /** parallelRequests, modelsAtOnce, vramGiB. */

@@ -12,7 +12,7 @@
  * Claude Code settings on this computer neither reach the model nor change the results.
  *
  * The provider comes from the model ref: `anthropic/…` and `openai/…` read ANTHROPIC_API_KEY / OPENAI_API_KEY;
- * `ollama/…` and `llamacpp/…` use --base-url (default: their local port); `openai-compatible/…` needs
+ * `ollama/…`, `llamacpp/…` and `basalt/…` use --base-url (default: their local port); `openai-compatible/…` needs
  * --base-url and reads OPENAI_COMPATIBLE_API_KEY when set. Keys are never written anywhere.
  */
 import { existsSync } from 'node:fs';
@@ -30,6 +30,7 @@ const TASK_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_URLS: Partial<Record<ProviderType, string>> = {
   ollama: 'http://localhost:11434',
   llamacpp: 'http://localhost:8080',
+  basalt: 'http://localhost:8080',
   anthropic: 'https://api.anthropic.com',
   openai: 'https://api.openai.com',
   mistral: 'https://api.mistral.ai',

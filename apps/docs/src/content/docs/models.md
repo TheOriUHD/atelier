@@ -147,6 +147,7 @@ built-in **catalog** (for Anthropic, OpenAI and Mistral ids, which do not descri
 |---|---|---|---|---|---|
 | Ollama | The model's own `context_length`, at most 32,768, unless a memory budget calculates one | The smaller of the context and 32,768 | Native if the model lists `tools`; prompted if it lists capabilities without it; native assumed if the server lists none | `vision` capability | `thinking` capability: levels if Ollama lists them (gpt-oss: low, medium, high), otherwise an on/off switch |
 | llama.cpp | The server's running `n_ctx` from `/props`; else the model's training context; else 32,768 | The smaller of the context and 32,768 | Native if the chat template supports tools; prompted if it does not; native assumed if the server does not say | `/props` modalities | A switch if the template reads `enable_thinking`; levels if it reads `reasoning_effort` |
+| Basalt | The model's context from `/v1/models`, else 32,768 | The smaller of the context and 32,768 | Native | `/v1/models` input types | The levels `/v1/models` lists; a switch if there is only one |
 | OpenAI-compatible | The server's metadata fields, else 32,768 | The metadata's maximum, else the smaller of the context and 8,192 | Native if the metadata lists `tools` or says nothing; prompted if it lists parameters without `tools`; **No tools** on OpenRouter | The metadata's image and file input; off if there is no metadata | Levels (low, medium, high) if the metadata lists `reasoning` |
 | Anthropic | `/v1/models` `max_input_tokens`, else the catalog, else 200,000 | `/v1/models` `max_tokens`, else the catalog, else 32,000 | Native | `/v1/models` capabilities, else the catalog | Effort levels, or thinking budgets on 4.5 and older |
 | OpenAI | The catalog by id (for example 1,050,000 for GPT-6 and GPT-5.5, 400,000 for GPT-5.2), else 128,000 | The catalog, else 16,384 | Native | The catalog | The catalog's levels, none for GPT-4.x and GPT-4o |
@@ -169,7 +170,7 @@ The context length is the number of tokens Atelier believes the model can hold. 
 - the context ring in Chat and Code, whose popover (**Context window**) reads, for example, `25k / 32k (78%)`;
 - for **Ollama**, the `num_ctx` Atelier sends with every request, which is how a bigger window is actually requested.
 
-For llama.cpp, LM Studio, vLLM and other servers Atelier only **reads** the window; it cannot change it. If you set a bigger
+For llama.cpp, Basalt, LM Studio, vLLM and other servers Atelier only **reads** the window; it cannot change it. If you set a bigger
 number than the server loaded the model with, requests that fill it can be refused or cut off by the server. When the server
 says a request is too long, Atelier fits the conversation tighter and sends it once more; if that is refused too, the turn
 ends with "The conversation is too long for this model". Raise the window where the model is loaded, then use **Test
@@ -284,7 +285,7 @@ and to running ones at their next message, is never cut by the compact budget, a
 - A model without vision is told "[An image was attached, but this model cannot view images.]" instead of receiving the image.
   If a model can see but Atelier thinks it cannot (common with LM Studio and other servers that report nothing), set **Vision**
   to **Supported**.
-- Images are shrunk to what each provider takes (for example 4,096 pixels and 25 MB for Ollama and llama.cpp, 8,000 pixels
+- Images are shrunk to what each provider takes (for example 4,096 pixels and 25 MB for Ollama, llama.cpp and Basalt, 8,000 pixels
   and 5 MB for Anthropic, 10,000 pixels and 10 MB for Mistral), and the oldest are left out beyond a provider's image count
   (8 a request for Mistral), with a note to the model.
 - **PDFs** go to the model as files when it supports them (for example Anthropic and OpenAI models, Mistral models that
@@ -307,7 +308,7 @@ The warnings at Max and Ultracode are on [Effort](/effort/).
 
 ## Temperature
 
-A **Temperature** override applies only where the provider lets Atelier set it. Ollama, llama.cpp and OpenAI-compatible
+A **Temperature** override applies only where the provider lets Atelier set it. Ollama, llama.cpp, Basalt and OpenAI-compatible
 servers take it. Anthropic accepts it only on models 4.6 and older and only with thinking off. OpenAI accepts it only for known
 models that do not reason. Mistral takes it up to 1.5, its maximum. ChatGPT Plan's backend sets sampling itself, so it is
 dropped, and so is **Max output**. Leave it empty unless you have a reason.

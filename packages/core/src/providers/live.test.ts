@@ -5,6 +5,7 @@
  *   OPENAI_API_KEY     [ATELIER_LIVE_OPENAI_MODEL=gpt-5-mini]
  *   ATELIER_LIVE_OLLAMA_URL        [ATELIER_LIVE_OLLAMA_MODEL, else the first listed]
  *   ATELIER_LIVE_LLAMACPP_URL
+ *   ATELIER_LIVE_BASALT_URL        [ATELIER_LIVE_BASALT_MODEL, else the first listed; one that thinks]
  *   ATELIER_LIVE_COMPAT_URL [ATELIER_LIVE_COMPAT_KEY] [ATELIER_LIVE_COMPAT_MODEL]
  *   MISTRAL_API_KEY       [ATELIER_LIVE_MISTRAL_MODEL=mistral-small-2603]
  *   MISTRAL_VIBE_API_KEY  [ATELIER_LIVE_MISTRAL_VIBE_MODEL=mistral-vibe-cli-latest] (a Vibe key: spends the plan's allowance)
@@ -136,6 +137,7 @@ const targets: Target[] = [
   { name: 'OpenAI', type: 'openai', url: 'https://api.openai.com', key: env('OPENAI_API_KEY'), model: env('ATELIER_LIVE_OPENAI_MODEL') ?? 'gpt-5-mini', thinking: true, vision: true },
   { name: 'Ollama', type: 'ollama', url: env('ATELIER_LIVE_OLLAMA_URL'), model: env('ATELIER_LIVE_OLLAMA_MODEL'), thinking: false, vision: false },
   { name: 'llama.cpp', type: 'llamacpp', url: env('ATELIER_LIVE_LLAMACPP_URL'), thinking: false, vision: false },
+  { name: 'Basalt', type: 'basalt', url: env('ATELIER_LIVE_BASALT_URL'), model: env('ATELIER_LIVE_BASALT_MODEL'), thinking: true, vision: false },
   { name: 'OpenAI-compatible', type: 'openai-compatible', url: env('ATELIER_LIVE_COMPAT_URL'), key: env('ATELIER_LIVE_COMPAT_KEY'), model: env('ATELIER_LIVE_COMPAT_MODEL'), thinking: false, vision: false },
   { name: 'Mistral', type: 'mistral', url: 'https://api.mistral.ai', key: env('MISTRAL_API_KEY'), model: env('ATELIER_LIVE_MISTRAL_MODEL') ?? 'mistral-small-2603', thinking: true, vision: true },
   { name: 'Mistral Vibe', type: 'mistral-vibe', url: 'https://api.mistral.ai', key: env('MISTRAL_VIBE_API_KEY'), model: env('ATELIER_LIVE_MISTRAL_VIBE_MODEL') ?? 'mistral-vibe-cli-latest', thinking: true, vision: true },
@@ -177,7 +179,7 @@ for (const t of targets) {
     }));
 
     // Mistral's own rules: nine-letter call ids, a tool message for every call, the tool's name with its result.
-    it.skipIf(t.type !== 'mistral' && t.type !== 'mistral-vibe')('calls a tool and answers from its result, with a call id from another provider', live_(async () => {
+    it.skipIf(t.type !== 'mistral' && t.type !== 'mistral-vibe' && t.type !== 'basalt')('calls a tool and answers from its result, with a call id from another provider', live_(async () => {
       const tool = { name: 'lookup_capital', description: 'The capital of a country.', inputSchema: { type: 'object', properties: { country: { type: 'string' } }, required: ['country'] } };
       const ask = userMessage([{ type: 'text', text: 'Use lookup_capital to find the capital of France, then answer with just the city.' }]);
       const first: StreamEvent[] = [];

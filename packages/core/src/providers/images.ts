@@ -50,6 +50,7 @@ export const IMAGE_POLICIES: Record<ProviderType, ImagePolicy> = {
   'openai-compatible': { maxSide: 8000, maxBytes: 5 * MB, maxCount: 100, many: { above: 20, side: 2000 }, totalBytes: 24 * MB },
   ollama: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
   llamacpp: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
+  basalt: { maxSide: 4096, maxBytes: 25 * MB, maxCount: null, many: null, totalBytes: null },
 };
 
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
