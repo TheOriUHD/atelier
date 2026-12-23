@@ -69,4 +69,4 @@ widget({
 });
 ```
 
-Every version is tried at once in all sizes, with its load and its buttons, and the result tells you what is broken or cut off: correct that with `update` before you answer. Then tell the person in a sentence or two what it does and how it gets to the Home Screen: on iPhone and iPad, hold the Home Screen, Edit, Add Widget, Atelier; on a Mac, right-click the desktop, Edit Widgets, Atelier. After placing it, they choose it under Edit Widget. It needs Atelier 1.1 or later on the iPhone or iPad.
+Every version is tried at once in all sizes, with its load and its buttons, and the result tells you what is broken or cut off: correct that with `update` before you answer. Then tell the person in a sentence or two what it does and how it gets to the Home Screen: on iPhone and iPad, hold the Home Screen, Edit, Add Widget, Atelier; on a Mac, right-click the desktop, Edit Widgets, Atelier. The size is chosen while adding it. It shows their newest widget; which one it shows is changed by holding it, Edit Widget. It needs Atelier 1.1 or later on the iPhone or iPad.

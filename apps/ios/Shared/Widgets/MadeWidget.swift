@@ -27,7 +27,8 @@ struct ChooseWidget: WidgetConfigurationIntent {
 }
 
 struct MadeChoice: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Widget"
+    /// Shown while nothing is chosen, and that is what the widget does then.
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "The newest"
     static let defaultQuery = Choices()
     let id: String
     let title: String

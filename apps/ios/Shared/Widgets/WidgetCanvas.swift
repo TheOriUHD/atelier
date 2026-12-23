@@ -146,7 +146,7 @@ private struct NodeView: View {
         switch kind {
         case "Text": words
         case "Time": moment
-        case "Icon": Image(systemName: WidgetIcons.symbols[p["name"].string] ?? "circle").symbolVariant(p["fill"].bool ? .fill : .none).font(font)
+        case "Icon": Image(systemName: WidgetIcons.symbols[p["name"].string] ?? "circle").symbolVariant(p["fill"].bool ? .fill : .none).font(font).frame(height: CGFloat(own.size * 1.15))
         case "Image": picture
         case "Spacer": Spacer(minLength: CGFloat(p["min"].double))
         case "Divider": Rectangle().fill(faint).frame(maxWidth: .infinity).frame(height: 1)
