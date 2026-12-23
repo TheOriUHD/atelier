@@ -512,7 +512,9 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
   const asked = useRef<string | null>(null);
   const previous = useRef(session.workspaceId);
   const busy = session.status === 'running' || session.status === 'waiting';
-  const menuOpen = useUi((s) => s.folderMenuFor === session.id);
+  // Opened by its chip, or from the note under a reply.
+  const [opened, setOpened] = useState(false);
+  const askedOpen = useUi((s) => s.folderMenuFor === session.id);
   const setFolderMenuFor = useUi((s) => s.setFolderMenuFor);
   const targets = recentWorkspaces(workspaces.filter((w) => w.id !== workspace.id && !w.scratch && sameMachine(w, workspace)));
   // Adding a folder works where the composer's folder chip adds one: on this computer, or the SSH host from here.
@@ -596,7 +598,14 @@ function FolderMenu({ session, workspace, children }: { session: SessionSummary;
 
   return (
     <>
-      <Menu open={menuOpen || undefined} onOpenChange={(open) => !open && menuOpen && setFolderMenuFor(null)}>
+      <Menu
+        // Always true or false: given `undefined` after `true`, it stays open for good and blocks the page.
+        open={opened || askedOpen}
+        onOpenChange={(open) => {
+          setOpened(open);
+          if (!open && askedOpen) setFolderMenuFor(null);
+        }}
+      >
         <MenuTrigger
           render={
             <button

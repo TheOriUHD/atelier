@@ -762,6 +762,36 @@ describe('the folder badge of a session', () => {
     expect(screen.queryByRole('button', { name: 'Move to a folder…' })).toBeNull();
   });
 
+  it('closes again when the note opened it: with Esc, with a click elsewhere, with a pick, and with its chip', async () => {
+    resetBackend({ 'workspaces.list': () => folders, 'sessions.move': () => ({ pending: false }) });
+    localStorage.clear();
+    const s = session({ workspaceId: 'scratch-1' });
+    render(
+      <>
+        {header(s)}
+        <KeepFilesOffer sessionId={s.id} />
+      </>,
+    );
+    const offer = await screen.findByRole('button', { name: 'Move to a folder…' });
+    const gone = () => waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.click(offer);
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' });
+    await gone();
+    fireEvent.click(offer);
+    await screen.findByRole('menu');
+    fireEvent.pointerDown(document.body);
+    fireEvent.mouseDown(document.body);
+    fireEvent.click(document.body);
+    await gone();
+    fireEvent.click(offer);
+    fireEvent.click(await within(await screen.findByRole('menu')).findByRole('menuitem', { name: 'app' }));
+    await gone();
+    // The chip itself still opens and closes it.
+    fireEvent.click(screen.getByRole('button', { name: /^No folder/ }));
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' });
+    await gone();
+  });
+
   it('while a reply runs, says the move waits for it and offers to stay', async () => {
     resetBackend({ 'workspaces.list': () => folders, 'sessions.move': () => ({ pending: true }) });
     render(header(session({ status: 'running' })));

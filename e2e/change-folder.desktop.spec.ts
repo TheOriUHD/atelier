@@ -114,3 +114,36 @@ test('desktop Code: the person moves the session from the header, and Rewind res
     await app.close();
   }
 });
+
+test('desktop Code: the folder menu opened from the note under a reply closes again, and the window works on', async () => {
+  test.setTimeout(120_000);
+  const app = await launchDesktop(await tempConfigDir());
+  try {
+    const page = await app.firstWindow();
+    await setUpLocal(page);
+    await page.getByRole('radio', { name: 'Code' }).click();
+    const box = page.getByRole('textbox', { name: 'Message', exact: true });
+    await box.fill(call('Write', { file_path: 'index.html', content: '<h1>Hi</h1>\n' }));
+    await box.press('Enter');
+    const allow = page.getByRole('button', { name: 'Allow once' });
+    const offer = page.getByRole('button', { name: 'Move to a folder…' });
+    await expect(allow.or(offer).first()).toBeVisible({ timeout: 30_000 });
+    if (await allow.isVisible()) await allow.click();
+    const menu = page.getByRole('menu');
+    await offer.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await offer.click();
+    await expect(menu).toBeVisible();
+    // Anywhere else on the page.
+    await page.mouse.click(700, 500);
+    await expect(menu).toHaveCount(0);
+    // Nothing lies over the page any more.
+    await page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: 'Scripted demo chat' }).click({ timeout: 5_000 });
+    await box.fill('still here');
+    await expect(box).toHaveValue('still here');
+  } finally {
+    await app.close();
+  }
+});

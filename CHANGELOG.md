@@ -13,6 +13,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **Basalt as a provider.** [Basalt](https://github.com/jesdga95/basalt) runs large models fast on NVIDIA Blackwell GPUs. Add it in Settings › Admin › Providers, or let Atelier find it. Its models come with their context, vision and effort levels, and picking another one loads it. A Basalt server used to be offered as llama.cpp.
 - **Radiance as a provider.** [Radiance](https://codeberg.org/StillDeadcode/radiance) is the same kind of engine for AMD GPUs. Add it in Settings › Admin › Providers, or let Atelier find it. Its models come with their context, vision and effort levels, and picking another one loads it.
 - **A clear message when your server is too old for a provider.** Adding a provider that the Atelier server doesn't know yet only said "Invalid params". It now says to update the server, and what to use until then.
+- **The folder menu closes again.** Opened with **Move to a folder…** under a reply, it stayed open and blocked the whole window.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22
