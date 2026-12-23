@@ -32,8 +32,8 @@ struct FoundServer: Identifiable, Equatable {
         if Demo.requested == "signin" {
             try? await Task.sleep(for: .milliseconds(600))
             found = [
-                FoundServer(host: "192.168.1.20", name: "Studio Mac", version: "0.10.1", url: URL(string: "http://192.168.1.20:7340")!, compatible: true),
-                FoundServer(host: "192.168.1.44", name: "Home server", version: "0.10.1", url: URL(string: "https://atelier.example.com")!, compatible: true),
+                FoundServer(host: "192.168.1.20", name: "Studio Mac", version: "0.11.0", url: URL(string: "http://192.168.1.20:7340")!, compatible: true),
+                FoundServer(host: "192.168.1.44", name: "Home server", version: "0.11.0", url: URL(string: "https://atelier.example.com")!, compatible: true),
             ]
             state = .finished
             return

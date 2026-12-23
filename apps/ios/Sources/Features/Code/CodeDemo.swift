@@ -216,6 +216,7 @@ enum CodeDemo {
 
     /// Background tasks of the demo session (the demo conversation carries none of its own).
     static var tasks: [JSON] {
+        if ChatExtrasDemo.clean { return [] }
         if state == "empty" || state == "clean" { return [] }
         var list: [JSON] = [
             ["id": "k1", "kind": "command", "title": "Run the dev server", "command": "pnpm dev --host", "sessionId": nil, "background": true, "loop": nil, "startedAt": .number(ago(1500)), "endedAt": nil, "status": "running", "exitCode": nil],
