@@ -51,12 +51,21 @@ function clock(at: number, style: unknown, now: number): string {
   return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(at < now ? -(n as number) : (n as number), unit as Intl.RelativeTimeFormatUnit);
 }
 
+/** As on the device: what holds something that takes all the room takes it too, unless it has a size of its own. */
+function grows(n: Node, way: 'width' | 'height'): boolean {
+  if (n.p[way] !== undefined || n.t === 'Ring') return false;
+  if (n.p.grow === true || n.p.grow === way) return true;
+  if (way === 'width' && ['Bar', 'Chart', 'Grid', 'Image'].includes(n.t)) return true;
+  const along = way === 'width' ? n.t === 'HStack' || n.t === 'Button' || n.t === 'Link' : n.t === 'VStack';
+  return n.c.some((c) => (c.t === 'Spacer' ? along : grows(c, way)));
+}
+
 function Draw({ n, dark, inside, tap, size }: { n: Node; dark: boolean; inside: 'row' | 'column' | 'stack'; tap(name: string, arg: unknown): void; size: number }) {
   const p = n.p;
   const own = n.t === 'Ring' ? size : ((p.size as number) ?? size);
   const { h, v } = sides(p.align);
-  const wide = p.grow === true || p.grow === 'width';
-  const tall = p.grow === true || p.grow === 'height';
+  const wide = grows(n, 'width');
+  const tall = grows(n, 'height');
   const row = n.t === 'HStack';
   const style: React.CSSProperties = {
     boxSizing: 'border-box',
@@ -325,7 +334,7 @@ function Preview({ script, dark }: { script: Script; dark: boolean }) {
           broken = e instanceof Error ? e.message : String(e);
         }
         const night = dark || lock;
-        const root = tree && { ...tree, p: { ...tree.p, grow: true, background: undefined, radius: undefined, ...(tree.p.padding || lock ? {} : { padding: { top: 16, bottom: 16, left: 16, right: 16 } }) } };
+        const root = tree && { ...tree, p: { ...tree.p, ...(tree.c.length && tree.t !== 'Ring' ? { grow: true } : {}), background: undefined, radius: undefined, ...(tree.p.padding || lock ? {} : { padding: { top: 16, bottom: 16, left: 16, right: 16 } }) } };
         return (
           <figure key={size}>
             <div className={lock ? 'lock' : 'widget'} data-size={size} style={{ width, height, color: lock ? '#fff' : one('ink', night), background: lock ? undefined : paint(tree?.p.background ?? 'paper', night), ...(size === 'circular' ? { borderRadius: 99 } : {}) }}>
@@ -345,8 +354,9 @@ const STYLE = `
   :root[data-theme='dark'] body { background: linear-gradient(160deg, #1d2530, #2a2320 55%, #251f2b); }
   .shelf { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 28px 24px; max-width: 760px; margin: 0 auto; padding: 32px 16px; font-size: 15px; }
   figure { margin: 0; } figcaption { margin-top: 8px; text-align: center; font-size: 12px; opacity: .6; }
-  .widget { display: flex; flex-direction: column; border-radius: 24px; overflow: hidden; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
-  .lock { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: rgb(60 66 78); filter: grayscale(1); }
+  .widget { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 24px; overflow: hidden; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+  .lock { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px; overflow: hidden; background: rgb(60 66 78); filter: grayscale(1); }
+  .lock[data-size='rectangular'] { box-sizing: content-box; padding: 0 10px; }
   .broken { margin: 16px; font-size: 12px; overflow-wrap: anywhere; } .error { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .8; }
   button:focus-visible { outline: 2px solid currentColor !important; outline-offset: 2px; } button:active { opacity: .6; }
   @media (max-width: 370px) { .shelf { zoom: .8; } }

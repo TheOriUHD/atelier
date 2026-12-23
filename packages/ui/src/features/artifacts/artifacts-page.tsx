@@ -13,6 +13,7 @@ import { useResolvedTheme } from '../../lib/theme.ts';
 import { useUi } from '../../lib/ui-store.ts';
 import { ARTIFACT_TYPES } from '../chat/artifact-card.tsx';
 import { ArtifactFrame } from './artifact-frame.tsx';
+import { askForWidget } from './artifact-panel.tsx';
 
 const PAGE = 60;
 
@@ -164,8 +165,9 @@ export function ArtifactThumbnail({ artifact, className }: { artifact: ArtifactL
     >
       {content === undefined ? null : drawn ? (
         // Four times the tile's size, shrunk to a quarter: the page lays out as on a wide screen and fills the tile.
-        <div className="pointer-events-none absolute top-0 left-0 flex size-[400%] origin-top-left scale-25">
-          <ArtifactFrame type={artifact.type} content={content} theme={theme} />
+        // A widget is small itself: half its size shows the first two.
+        <div className={cn('pointer-events-none absolute top-0 left-0 flex origin-top-left', artifact.type === 'widget' ? 'size-[200%] scale-50' : 'size-[400%] scale-25')}>
+          <ArtifactFrame type={artifact.type} content={content} theme={theme} {...(artifact.type === 'widget' ? { onAsk: (kind: string, payload: unknown) => (kind === 'ask' ? Promise.reject(new Error('Not asked for a small picture.')) : askForWidget(artifact.id, false, kind, payload)) } : {})} />
         </div>
       ) : (
         <pre

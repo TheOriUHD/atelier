@@ -20,3 +20,12 @@ it('loads, draws every size and answers taps', async () => {
   // Where the person's own widget stood, and what was tapped is kept for it.
   expect(kept.mock.calls.map(([p]) => p)).toEqual([{}, { state: '{"taps":5}' }, { state: '{"taps":7}' }]);
 });
+
+it('lets a button take the room its text asks for, as on the device', async () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  const code = `widget({ actions: { go() {} }, view: () => HStack(Button({ do: 'go' }, Text('Wide', { grow: true })), Button({ do: 'go' }, Text('Small'))) })`;
+  act(() => void renderWidget(code, root, false, async () => ({ state: null, feed: null })));
+  const [wide] = await screen.findAllByRole('button', { name: 'Wide' });
+  expect(wide!.style.flexGrow).toBe('1');
+  expect(screen.getAllByRole('button', { name: 'Small' })[0]!.style.flexGrow).not.toBe('1');
+});

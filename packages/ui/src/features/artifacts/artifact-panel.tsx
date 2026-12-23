@@ -99,7 +99,7 @@ function ArtifactPreview({ data, theme }: { data: LoadedArtifact; theme: 'light'
 }
 
 /** What a widget's preview may ask for: the server checks the address against the hosts its script names. */
-function askForWidget(id: string, newest: boolean, kind: string, payload: unknown): Promise<unknown> {
+export function askForWidget(id: string, newest: boolean, kind: string, payload: unknown): Promise<unknown> {
   const p = payload as { url: string; method: 'GET' | 'POST'; headers: Record<string, string>; body?: string; prompt: string; system?: string; state?: string };
   // An older version is only looked at: what is tapped in it stays there.
   if (kind === 'copy') return rpc().call('widgets.sync', { id, ...(p.state !== undefined && newest ? { state: p.state, stateAt: Date.now() } : {}) });
