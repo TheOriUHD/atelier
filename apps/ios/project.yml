@@ -130,10 +130,13 @@ targets:
   AtelierWidgets:
     type: app-extension
     platform: iOS
-    sources: [Widgets, Shared/LiveTask.swift, Sources/Theme.swift]
+    sources: [Widgets, Shared/LiveTask.swift, Shared/Widgets, Shared/WidgetLink.swift, Sources/Theme.swift, Sources/Wire.swift, Sources/Connection.swift]
     info:
       path: Widgets/Info.plist
       properties:
+        NSLocalNetworkUsageDescription: Reach your Atelier server on this network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         CFBundleDisplayName: Atelier
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -141,6 +144,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: Extension.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: dev.atelierhq.mobile.widgets
   AtelierTests:
     type: bundle.unit-test

@@ -207,6 +207,7 @@ enum ToolWords {
         case "WebFetch": return "Reading \(host(input["url"].string))"
         case "WebSearch": return "Searching the web"
         case "Show": return showing[input["kind"].string] ?? "Making a card"
+        case "Widget": return input["action"].string == "data" ? "Updating a widget" : "Reading how widgets are made"
         case "Schedule": return input["action"].string == "create" ? "Scheduling" : "Checking what is scheduled"
         case "TodoWrite": return "Updating the task list"
         case "Skill": return "Loading a skill"
@@ -330,6 +331,7 @@ enum ToolWords {
             return ("Messaged \(sent?.kind ?? recipient(input["to"].string))", "", sent?.title ?? "")
         case "ListSessions": return ("Looked up sessions", input["query"].string, "")
         case "ArtifactState": return ("Checked", "the artifact", "")
+        case "Widget": return input["action"].string == "data" ? ("Updated", "a widget", "") : ("Checked", input["action"].string == "list" ? "the widgets" : "how widgets are made", "")
         case "Schedule":
             guard let verb = ["create": "Scheduled", "update": "Changed", "delete": "Deleted"][input["action"].string] else { return ("Checked", "what is scheduled", "") }
             return (verb, input["title"].string.isEmpty ? "a scheduled item" : input["title"].string, "")

@@ -37,7 +37,7 @@ struct ArtifactView: View {
     private var current: Int { version > 0 ? version : shown["version"].int }
     private var title: String { shown["title"].string.isEmpty ? "Untitled" : shown["title"].string }
     private var fileName: String { ArtifactFiles.fileName(title: title, type: kind, language: shown["language"].stringOrNil) }
-    private var codeOnly: Bool { kind == "code" || !["markdown", "html", "react", "svg", "mermaid"].contains(kind) }
+    private var codeOnly: Bool { kind == "code" || !["markdown", "html", "react", "svg", "mermaid", "widget"].contains(kind) }
     private var showsSource: Bool { source || codeOnly }
     private var theme: CodeSyntaxTheme { CodeAppearance.shared.theme(dark: scheme == .dark) }
 
@@ -77,6 +77,8 @@ struct ArtifactView: View {
                 .task(id: "\(theme.id)|\(text)") {
                     colored = await CodeHighlighting.lines(lines, language: CodeSyntax.language(fence: language), theme: theme)
                 }
+        } else if kind == "widget" {
+            WidgetPreviewPage(id: shown["id"].string, code: text, store: store).id("\(current)|\(attempt)")
         } else if kind == "markdown" {
             ScrollView { MarkdownView(text: text).padding(20).frame(maxWidth: Theme.readingWidth).frame(maxWidth: .infinity) }
         } else {
@@ -122,6 +124,7 @@ struct ArtifactView: View {
         case "html", "svg": "html"
         case "react": "tsx"
         case "markdown": "markdown"
+        case "widget": "javascript"
         default: shown["language"].string
         }
     }
@@ -196,6 +199,7 @@ enum ArtifactFiles {
         case "svg": ext = "svg"
         case "mermaid": ext = "mmd"
         case "markdown": ext = "md"
+        case "widget": ext = "widget.js"
         default: ext = language.flatMap(extensionFor) ?? "txt"
         }
         return "\(name).\(ext)"

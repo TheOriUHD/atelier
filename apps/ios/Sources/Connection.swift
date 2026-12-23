@@ -123,6 +123,11 @@ enum CredentialStore {
         guard let server = read(currentServer), let token = read(server) else { return nil }
         return (server, token)
     }
+    /// Certain that nobody is signed in: a locked phone keeps its answer to itself, which isn't that.
+    static var nobody: Bool {
+        var query = base(currentServer); query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecItemNotFound
+    }
     static func setCurrent(_ server: String?) { if let server { try? save(server, server: currentServer) } else { remove(currentServer) } }
     private static let currentServer = "current server"
     private static func base(_ server: String) -> [String: Any] {

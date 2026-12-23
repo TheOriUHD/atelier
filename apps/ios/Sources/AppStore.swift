@@ -1,3 +1,4 @@
+import WidgetKit
 import Foundation
 import Observation
 import UniformTypeIdentifiers
@@ -173,7 +174,7 @@ import UniformTypeIdentifiers
         info = offered ?? .null
         signedIn = true; connected = true
         needsCheck = false
-        if CredentialStore.read(url.absoluteString) != nil { CredentialStore.setCurrent(url.absoluteString) }
+        if CredentialStore.read(url.absoluteString) != nil { CredentialStore.setCurrent(url.absoluteString); WidgetCenter.shared.reloadTimelines(ofKind: MadeWidgets.kind) }
         DeveloperOptions.shared.noteAttempt(reset: true)
         startPolling()
         try await refresh()
@@ -459,7 +460,7 @@ import UniformTypeIdentifiers
     }
     func logout() async throws {
         _ = try await rpc.call("auth.logout")
-        PhoneKey.forget(); CredentialStore.setCurrent(nil)
+        PhoneKey.forget(); CredentialStore.setCurrent(nil); WidgetCenter.shared.reloadAllTimelines()
         CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false; ScheduledHub.shared.clear()
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
     }

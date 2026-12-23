@@ -244,5 +244,4 @@ struct Turn: Identifiable {
 }
 
 extension JSON {
-    var double: Double { if case .number(let n) = self { n } else { 0 } }
 }

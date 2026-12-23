@@ -44,7 +44,7 @@ const lazy = {
   setup(b) {
     b.onLoad({ filter: /artifact-runtime\/runtime\.ts$/ }, ({ path }) => {
       let source = readFileSync(path, 'utf8');
-      for (const [from, to] of [["import('./react.ts')", "load('react')"], ["import('@tailwindcss/browser')", "load('tailwind')"], ["import('mermaid')", "load('mermaid')"], ["import('marked')", "load('marked')"]]) {
+      for (const [from, to] of [["import('./widget.tsx')", "Promise.reject(new Error('The app draws widgets itself.'))"], ["import('./react.ts')", "load('react')"], ["import('@tailwindcss/browser')", "load('tailwind')"], ["import('mermaid')", "load('mermaid')"], ["import('marked')", "load('marked')"]]) {
         if (!source.includes(from)) throw new Error(`runtime.ts no longer has ${from}`);
         source = source.replaceAll(from, to);
       }

@@ -97,7 +97,6 @@ extension JSON {
         }
     }
 
-    var doubleOrNil: Double? { if case .number(let n) = self { n } else { nil } }
     var isNull: Bool { self == .null }
     var strings: [String] { array.compactMap(\.stringOrNil) }
 }

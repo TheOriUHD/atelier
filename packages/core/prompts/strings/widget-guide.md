@@ -58,10 +58,12 @@ widget({
     const n = drunk(ctx);
     if (ctx.size === "circular") return Ring(n / GOAL, { size: 60, line: 6 }, Text(n, { size: 22, weight: "bold" }));
     if (ctx.size === "rectangular") return VStack({ align: "left", gap: 4 }, Text(`${n} of ${GOAL} glasses`, { weight: "semibold" }), Bar(n / GOAL));
-    const ring = Ring(n / GOAL, { size: 84, line: 10, color: "blue" }, VStack({ gap: 0 }, Text(n, { size: 28, weight: "bold", font: "rounded" }), Text(`of ${GOAL}`, { size: 11, color: "muted" })));
+    const big = ctx.size === "large" || ctx.size === "extraLarge";
+    const ring = Ring(n / GOAL, { size: big ? 190 : 84, line: big ? 20 : 10, color: "blue" }, VStack({ gap: 0 }, Text(n, { size: big ? 60 : 28, weight: "bold", font: "rounded" }), Text(`of ${GOAL}`, { size: big ? 17 : 11, color: "muted" })));
     const add = Button({ do: "add", grow: "width", height: 34, radius: "round", background: "blue", color: "white", label: "Add a glass" }, Icon("plus", { size: 15, weight: "bold" }));
     const undo = n > 0 && Button({ do: "undo", width: 34, height: 34, radius: "round", background: "faint", label: "Take one back" }, Icon("minus", { size: 15 }));
     if (ctx.size === "small") return VStack({ gap: 8 }, ring, HStack({ gap: 8 }, undo, add));
+    if (big) return VStack({ gap: 20 }, Text("Water", { size: 20, weight: "semibold" }), ring, HStack({ gap: 8 }, undo, add));
     return HStack({ gap: 18 }, ring, VStack({ align: "left", gap: 4, grow: true }, Text(n >= GOAL ? "Done for today" : `${GOAL - n} to go`, { size: 20, weight: "semibold" }), Text("glasses of water", { size: 14, color: "muted" }), Spacer(), HStack({ gap: 8 }, undo, add)));
   },
 });

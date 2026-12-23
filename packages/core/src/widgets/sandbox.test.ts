@@ -30,12 +30,14 @@ describe('trying a widget', () => {
   }, 30_000);
   it('reports unknown props, icons, actions and what is cut off', async () => {
     const { problems } = await tryWidget(
-      `widget({ view: (ctx) => VStack({ fontSize: 3 }, Icon('sunn'), Button({ do: 'go' }, Text('Go')), Text('A very long line that never fits into a small widget at all', { lines: 1, size: 20 }), Box({ height: 500 })) })`,
+      `widget({ view: (ctx) => VStack({ fontSize: 3 }, Icon('sunn'), Bar({ height: 4 }), Ring(0.5, Text('ok')), Button({ do: 'go' }, Text('Go')), Text('A very long line that never fits into a small widget at all', { lines: 1, size: 20 }), Box({ height: 500 })) })`,
       host,
     );
     const all = problems.join('\n');
     expect(all).toContain('VStack has no "fontSize"');
     expect(all).toContain('no icon "sunn"');
+    expect(all).toContain('Bar needs a share');
+    expect(all).not.toContain('Ring');
     expect(all).toContain('no action "go"');
     expect(all).toContain('is cut off');
     expect(all).toContain('points of height');

@@ -27,6 +27,8 @@ indirect enum JSON: Codable, Sendable, Equatable {
     var stringOrNil: String? { if case .string(let s) = self { s } else { nil } }
     var array: [JSON] { if case .array(let a) = self { a } else { [] } }
     var int: Int { if case .number(let n) = self { Int(n) } else { 0 } }
+    var doubleOrNil: Double? { if case .number(let n) = self { n } else { nil } }
+    var double: Double { if case .number(let n) = self { n } else { 0 } }
     var bool: Bool { self == .bool(true) }
     var pretty: String { (try? String(data: JSONEncoder.pretty.encode(self), encoding: .utf8)) ?? "" }
     func setting(_ key: String, _ value: JSON) -> JSON {

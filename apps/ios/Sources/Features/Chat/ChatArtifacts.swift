@@ -10,6 +10,7 @@ enum ChatArtifactKind {
         case "react": "atom"
         case "svg": "photo"
         case "mermaid": "point.3.connected.trianglepath.dotted"
+        case "widget": "square.grid.2x2"
         default: "doc"
         }
     }
@@ -21,6 +22,7 @@ enum ChatArtifactKind {
         case "mermaid": "Diagram"
         case "markdown": "Document"
         case "code": "Code"
+        case "widget": "Widget"
         default: type.capitalized
         }
     }
@@ -303,7 +305,7 @@ struct ArtifactsPage: View {
     private var types: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(["", "markdown", "html", "react", "svg", "mermaid", "code"], id: \.self) { type in
+                ForEach(["", "markdown", "html", "react", "svg", "mermaid", "widget", "code"], id: \.self) { type in
                     let on = model.type == type
                     Button { model.type = type } label: {
                         Text(type.isEmpty ? "All" : ChatArtifactKind.label(type)).font(.subheadline.weight(.medium)).foregroundStyle(on ? Theme.background : Theme.ink)
@@ -396,6 +398,7 @@ struct ArtifactTile: View {
     private func draw(_ key: String, _ artifact: JSON, dark: Bool, store: AppStore) async {
         guard let full = try? await store.rpc.call("artifacts.get", ["id": artifact["id"], "version": artifact["version"]]) else { tried.remove(key); return }
         let content = full["content"]["content"].string, type = artifact["type"].string
+        if type == "widget" { if let image = await WidgetLook.small(content, dark: dark) { looks[key] = .picture(image) }; return }
         guard ["html", "react", "svg", "mermaid"].contains(type) else { looks[key] = .words(String(content.prefix(900))); return }
         let images = SandboxImages.references(content).isEmpty ? ReplyImages() : await SandboxImages.known(store)
         let filled = await SandboxImages.resolve(content, images: images, server: store.address)

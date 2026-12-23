@@ -3,7 +3,10 @@ import SwiftUI
 import WidgetKit
 
 @main struct AtelierWidgets: WidgetBundle {
-    var body: some Widget { LiveTaskWidget() }
+    var body: some Widget {
+        MadeWidget()
+        LiveTaskWidget()
+    }
 }
 
 /// A chat at work, on the lock screen and in the Dynamic Island.

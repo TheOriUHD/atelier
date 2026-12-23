@@ -76,6 +76,7 @@ function make(type, lead) {
       p.padding = { top: side('top', 'y'), bottom: side('bottom', 'y'), left: side('left', 'x'), right: side('right', 'x') };
     }
     if (type === 'Icon') { p.name = String(p.name); if (icons && icons.indexOf(p.name) < 0) note('There is no icon "' + p.name + '". ' + near(p.name)); }
+    if ((type === 'Ring' || type === 'Bar') && p.value === undefined) note(type + ' needs a share from 0 to 1 first.');
     if (type === 'Chart') {
       p.values = (Array.isArray(p.values) ? p.values : []).slice(0, 200).map(function (v) { return v === null ? null : number(v, 'Chart values', 0); });
       if (p.labels) p.labels = p.labels.slice(0, 200).map(String);
@@ -95,7 +96,7 @@ function near(name) {
   var close = icons.filter(function (i) { return part.some(function (w) { return i.indexOf(w) >= 0; }); }).slice(0, 6);
   return close.length ? 'Close: ' + close.join(', ') + '.' : 'All: ' + icons.join(', ') + '.';
 }
-Object.keys(OWN).forEach(function (t) { G[t] = make(t, { Text: 'text', Time: 'at', Icon: 'name', Image: 'url', Link: 'url' }[t]); });
+Object.keys(OWN).forEach(function (t) { G[t] = make(t, { Text: 'text', Time: 'at', Icon: 'name', Image: 'url', Link: 'url', Ring: 'value', Bar: 'value' }[t]); });
 
 function effect(kind, payload) {
   return new Promise(function (resolve, reject) { var id = next++; waiting[id] = [resolve, reject]; emit(id, kind, JSON.stringify(payload)); });
