@@ -624,7 +624,7 @@ function CodeSession({ sessionId, titled = true }: { sessionId: string; titled?:
                                 }}
                               />
                             </div>
-                            <div className="composer-dock pb-5">
+                            <div className="composer-dock pb-3">
                               <TodoWidget todos={live.todos} running={busy} />
                               <PlanLimitWarning provider={providerType} providerId={model?.providerId} busy={busy} />
                               <UsageLimitWarning warning={live.limitWarning} />

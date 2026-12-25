@@ -107,6 +107,10 @@ test('the message box covers the text that goes behind it, evenly on both sides'
       if (process.env.ATELIER_SHOTS) console.log(width, past, scrollbar);
       expect(Math.min(...past), `${width}px`).toBeGreaterThanOrEqual(8);
       expect(Math.abs(past[0] - past[1]), `${width}px`).toBeLessThanOrEqual(1);
+      // The buttons under the box keep clear of the window's edge; they once stuck out of their row and touched it.
+      const gap = await page.evaluate(() => innerHeight - Math.max(...[...document.querySelectorAll('.composer-dock button')].map((b) => b.getBoundingClientRect().bottom)));
+      if (process.env.ATELIER_SHOTS) console.log('below the buttons', gap);
+      expect(gap, `${width}px`).toBeGreaterThanOrEqual(10);
       if (process.env.ATELIER_SHOTS && [1280, 390].includes(width)) await page.screenshot({ path: `${process.env.ATELIER_SHOTS}/composer-${width}.png` });
     }
   } finally {

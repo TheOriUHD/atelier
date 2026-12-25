@@ -188,7 +188,7 @@ export function WorkPage() {
                 composer.current?.focus();
               }} />
                 </div>
-                <div className="composer-dock pb-5">
+                <div className="composer-dock pb-3">
                   <PlanLimitWarning provider={providerType} providerId={model?.providerId} busy={busy} />
                   <UsageLimitWarning warning={live.limitWarning} />
                   <CoopBanner coop={coop} live={live} />
