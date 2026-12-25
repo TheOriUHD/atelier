@@ -616,8 +616,9 @@ export function Composer({
         )}
         </div>
       </div>
-      {/* Narrow screens drop the centered notice; both sides shrink, their labels truncating. */}
-      {!bar && <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 pt-2 max-md:flex max-md:justify-between">
+      {/* Narrow screens drop the centered notice; both sides shrink, their labels truncating.
+          As tall as its buttons and the space over them (8 + 32px), or they stick out into the space kept below. */}
+      {!bar && <div className="grid h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 pt-2 max-md:flex max-md:justify-between">
         <div className="flex min-w-0 items-center gap-1">
           {variant === 'reply' && attachButton}
           {footerStart}

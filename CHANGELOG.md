@@ -15,6 +15,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **Sources no longer stand in for words.** A link inside a sentence ("available on GitHub") stays a link; only a source after a sentence is a chip.
 - **Shorter answers to "how does this work?".** Next to a visual, the assistant could still write a page of sections that explained everything again. It now keeps to a few short paragraphs and offers to go deeper.
 - **The folder menu closes again.** Opened with **Move to a folder…** under a reply, it stayed open and blocked the whole window.
+- **Room under the reply box.** The buttons below it touched the window's bottom edge.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22
