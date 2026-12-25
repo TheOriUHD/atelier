@@ -22,7 +22,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | Note | When it is sent |
 |---|---|
 | [`after-compaction`](#after-compaction) | On every compaction summary: the announced state restated, the approved plan, recently loaded skills and the files read most recently. |
-| [`answer-shape`](#answer-shape) | The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Rides on that tool result. |
+| [`answer-shape`](#answer-shape) | The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step. |
 | [`artifact-state`](#artifact-state) | An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state. |
 | [`audio-models`](#audio-models) | A session with GenerateAudio: the first turn, and when the sound models it can use, their voices or the person’s choices change. |
 | [`background-agent`](#background-agent) | Code, and a chat working as a task: a sub-agent started with run_in_background ended. Carries its task, how it ended and its result. |
@@ -74,7 +74,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`ultracode-on`](#ultracode-on) | Code: Ultracode started, on the first turn of a branch that runs at Ultracode, and on the first turn after a compaction. |
 | [`ultracode-still-on`](#ultracode-still-on) | Code: after ten person turns without an Ultracode note while it stays on. |
 | [`video-models`](#video-models) | A session with GenerateVideo: the first turn, and when the video models it can use, or their order, change. |
-| [`visual-shown`](#visual-shown) | A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Rides on that tool result. |
+| [`visual-shown`](#visual-shown) | A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Follows the results of that step. |
 | [`workspace-settings-changed`](#workspace-settings-changed) | Safeguards were turned off (neutral wording; it does not claim anything is lifted). |
 
 ## Long conversations
@@ -151,7 +151,7 @@ Atelier restarted while you were working, which cut off your last reply. What yo
 
 ### `answer-shape`
 
-The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Rides on that tool result.
+The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step.
 
 Source: [`packages/core/prompts/notes/answer-shape.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/answer-shape.md)
 
@@ -262,7 +262,7 @@ The person asked for the whole task, so keep working through them now; don't sto
 
 ### `visual-shown`
 
-A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Rides on that tool result.
+A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Follows the results of that step.
 
 Source: [`packages/core/prompts/notes/visual-shown.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/visual-shown.md)
 

@@ -1818,6 +1818,13 @@ export class ChatService {
         // Before each request, so a long turn (and its sub-agents) stops soon after a limit is reached.
         ...(this.deps.limits ? { admit: () => this.deps.limits!.admit(actor.payer) } : {}),
         afterTool: (call, output) => this.afterTool(session, hooks ?? null, call, output, signal, looked),
+        // On the person's side, not on the tool's result: models are taught (by us too) not to take orders from tool output,
+        // and GPT Astra left out the length rule there but kept to it here.
+        afterStep: async () => {
+          const text = looked.note;
+          looked.note = null;
+          if (text) await this.addContextMessage(sessionId, { type: 'context', text, notice: { kind: 'nudge' } });
+        },
         onOutputCut: () => this.addContextMessage(sessionId, renderNote('notes/output-cut', {}, this.deps.promptOverrides(), [...offered])),
         onUsage: (usage) => {
           this.observeUsage(run, usage);
@@ -2541,7 +2548,12 @@ export class ChatService {
     }
     const navigator = output.isError ? null : await this.navigatorNote(session, call, signal).catch(() => null);
     if (navigator) notes.push(navigator);
-    const updates = [output.isError ? null : await this.nestedInstructions(session, call), await this.todoNudge(session, call), looked && !session.parentSessionId ? answerShapeNote(looked, call.name, this.deps.promptOverrides()) : null].filter((n): n is string => !!n);
+    if (looked && !session.parentSessionId) {
+      const shape = output.isError && call.name === 'inline_visual' ? null : answerShapeNote(looked, call.name, this.deps.promptOverrides());
+      // Calls of one step can end in any order; the visual's note is the stricter one and stays.
+      if (shape && !(looked.note && call.name !== 'inline_visual')) looked.note = shape;
+    }
+    const updates = [output.isError ? null : await this.nestedInstructions(session, call), await this.todoNudge(session, call)].filter((n): n is string => !!n);
     if (updates.length) notes.push(`<context-update>\n${updates.join('\n\n')}\n</context-update>`);
     return notes.length ? { ...output, content: [...output.content, { type: 'text', text: notes.join('\n') }] } : output;
   }
@@ -4704,10 +4716,12 @@ export interface LookUps {
   changed: boolean;
   /** The names of the tools the model has: the reminder names one only when it is there. */
   tools?: readonly string[];
+  /** What to say once the step's results are in (afterStep). */
+  note?: string | null;
 }
 
 /**
- * A reminder, on a look-up's result, of how an answer to a question is shaped (prompts/notes/answer-shape.md): after a
+ * A reminder, after a look-up, of how an answer to a question is shaped (prompts/notes/answer-shape.md): after a
  * few searches a model forgets the length rule from the top of its prompt and writes a report of everything it read.
  * Not once the turn has changed something. A visual brings its own (prompts/notes/visual-shown.md): it is the
  * explanation, and without a word at that point a model goes on to explain everything again in sections.
