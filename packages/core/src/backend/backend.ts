@@ -175,6 +175,7 @@ import { isPersonalSecret, SecretStore, type Cipher } from '../secrets/secret-st
 import { createExcerptReader } from '../search/excerpt.ts';
 import { resolveSearchConfig, SearchService } from '../search/service.ts';
 import { MapService } from '../shown/places.ts';
+import { LinkCards } from '../shown/link-cards.ts';
 import { ChatGptAuth } from '../providers/chatgpt-auth.ts';
 import { CopilotAuth } from '../providers/copilot-auth.ts';
 import { ClaudeCode } from '../claude-code/service.ts';
@@ -1331,6 +1332,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const decisionHelpers = () => settings.effective.decisions.helpers && !!decisions.ready;
   /** The map and place names of `Show`'s places card, shared by the tool and the windows that draw it. */
   const maps = new MapService(httpFetch);
+  const linkCards = new LinkCards(httpFetch);
   const search = new SearchService({
     fetch: httpFetch,
     webFetch: platform.webFetch,
@@ -4230,6 +4232,8 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await terminals.resize(ctx.connection(), terminalId, cols, rows);
       return { ok: true as const };
     },
+    // Reading pages turned off by the admin covers this too: then a link shows what the conversation knows.
+    'links.card': async ({ url }) => ({ card: settings.effective.capabilities.webFetch ? await linkCards.card(url) : null }),
     'maps.tile': async ({ z, x, y }) => ({ dataBase64: await maps.tile(z, x, y) }),
     'panes.able': (_input, ctx) => {
       ctx.connection().panes = true;

@@ -31,6 +31,7 @@ export * from './browser.ts';
 export * from './preview.ts';
 export * from './panes.ts';
 export * from './shown.ts';
+export * from './link-card.ts';
 export * from './session-state.ts';
 export * from './personal.ts';
 export * from './remind-times.ts';

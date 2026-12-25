@@ -21,6 +21,7 @@ import remarkMath from 'remark-math';
 import { protectCurrency } from './currency.ts';
 import { PANE_LINK, unescapeTags } from '@atelier/protocol';
 import {
+  defaultRehypePlugins,
   defaultRemarkPlugins,
   Streamdown,
   useIsCodeFenceIncomplete,
@@ -36,9 +37,10 @@ import { useResolvedTheme } from '../../lib/theme.ts';
 import { CodeBlock, CodeFrame, CodePre, useHighlightedLines } from './code-block.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { ZoomableImage } from './images.tsx';
-import { isSourceLink } from './source-link.ts';
+import { linkTarget } from '@atelier/protocol';
+import { citationPlaces, isSourceLink } from './source-link.ts';
 import { fileLinkPath } from '../work/folder-paths.ts';
-import { SourceChip } from './source-chip.tsx';
+import { LinkWithCard, SourceChip } from './source-chip.tsx';
 import './markdown.css';
 
 const Katex = lazy(() => import('./katex.tsx'));
@@ -331,7 +333,10 @@ function Link({ node: _node, href, children, ...props }: ComponentProps<'a'> & E
   const external = !!href && /^(https?:|mailto:)/i.test(href);
   // While a reply streams, its words are wrapped in spans for the fade, so read the text from the tree.
   const label = textOf(_node as HastNode | undefined);
-  if (href && isSourceLink(label, href)) return <SourceChip href={href} label={label} />;
+  // A link that is a word of its sentence stays text (citationPlaces); what it leads to still shows on pointing at it.
+  const word = (_node as { properties?: Record<string, unknown> } | undefined)?.properties?.dataWord === true;
+  if (href && !word && isSourceLink(label, href)) return <SourceChip href={href} label={label} />;
+  if (href && linkTarget(href)) return <LinkWithCard href={href}>{children}</LinkWithCard>;
   return (
     <a
       {...props}
@@ -445,6 +450,7 @@ function remarkUnescapeTags() {
 
 const verbatimPlugins = [...Object.values(defaultRemarkPlugins), remarkMath];
 const remarkPlugins = [...verbatimPlugins, remarkUnescapeTags];
+const rehypePlugins = [...Object.values(defaultRehypePlugins), citationPlaces];
 
 /** remark-math only treats `$$` on its own line as display math; models often write `$$ … $$` on one line. */
 export function displayMathLines(text: string): string {
@@ -544,6 +550,7 @@ export const Markdown = memo(function Markdown({
       className="atelier-prose"
       components={components}
       remarkPlugins={verbatim ? verbatimPlugins : remarkPlugins}
+      rehypePlugins={rehypePlugins}
       animated={animated}
       isAnimating={streaming && !joinedMidway}
       parseIncompleteMarkdown={streaming}

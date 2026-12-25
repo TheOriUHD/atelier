@@ -4649,7 +4649,7 @@ export async function collectText(
 /** Calls that only look something up; after a few, the answer that follows is easily a report. */
 const LOOK_UPS = new Set(['WebSearch', 'WebFetch', 'Read', 'Grep', 'Glob', 'Bash', 'ChatSearch', 'ChatRead', 'MemorySearch', 'MemoryView', 'ToolSearch']);
 /** Calls that change something: such a turn reports work, and its own rules apply. */
-const CHANGES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'artifact', 'inline_visual', 'GenerateImage', 'GenerateVideo', 'GenerateAudio']);
+const CHANGES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'artifact', 'GenerateImage', 'GenerateVideo', 'GenerateAudio']);
 /** The reminder rides on every look-up from the third on. */
 const SHAPE_FIRST = 3;
 
@@ -4663,11 +4663,14 @@ export interface LookUps {
 /**
  * A reminder, on a look-up's result, of how an answer to a question is shaped (prompts/notes/answer-shape.md): after a
  * few searches a model forgets the length rule from the top of its prompt and writes a report of everything it read.
- * Not once the turn has changed something.
+ * Not once the turn has changed something. A visual brings its own (prompts/notes/visual-shown.md): it is the
+ * explanation, and without a word at that point a model goes on to explain everything again in sections.
  */
 export function answerShapeNote(looked: LookUps, tool: string, overrides: Partial<Record<string, string>>): string | null {
   if (CHANGES.has(tool)) looked.changed = true;
-  if (looked.changed || !LOOK_UPS.has(tool)) return null;
+  if (looked.changed) return null;
+  if (tool === 'inline_visual') return renderNote('notes/visual-shown', {}, overrides, looked.tools ?? []);
+  if (!LOOK_UPS.has(tool)) return null;
   looked.count++;
   // On every look-up from the third on: the answer follows the last one, and a note further back (before a long page) is ignored.
   return looked.count >= SHAPE_FIRST ? renderNote('notes/answer-shape', {}, overrides, looked.tools ?? []) : null;

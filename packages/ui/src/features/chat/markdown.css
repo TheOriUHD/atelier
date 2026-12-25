@@ -130,6 +130,10 @@
   cursor: pointer;
   outline: none;
 }
+/* Its name is cut at its box when it is long: the box has room for the letters' lower ends. */
+.atelier-prose .atelier-source-chip > .truncate {
+  line-height: 18px;
+}
 .atelier-prose .atelier-source-chip:is(:hover, [data-popup-open], :focus-visible) {
   color: var(--at-color-text-primary);
   background: var(--at-color-fill-ghost-selected);

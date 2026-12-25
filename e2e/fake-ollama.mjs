@@ -251,6 +251,8 @@ async function chat(req, res) {
     ? MARKDOWN
     : /\bcited\b/i.test(lastUser)
       ? CITED
+    : /\bsitelinks\b/i.test(lastUser)
+      ? 'A list of known names is publicly available on [GitHub](https://github.com/OpenIV-Team/RAGE-StringsDatabase). [OpenIV](https://openiv.com/)\n\nThe calls go through a hook library [GitHub](https://github.com/TsudaKageyu/minhook). A talk shows it at work. [YouTube](https://www.youtube.com/watch?v=dQw4w9WgXcQ) The method has a name. [Wikipedia](https://en.wikipedia.org/wiki/Reverse_engineering)'
     : /\bshellblock\b/i.test(lastUser)
       ? 'Run this:\n\n```bash\necho from-the-block\n```\n'
     : /slow/i.test(lastUser)
