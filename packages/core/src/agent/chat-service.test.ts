@@ -187,7 +187,9 @@ describe('ChatService', () => {
     await chat.settle(s.id);
     const parts = (await chat.snapshot(s.id)).messages.flatMap((m) => m.parts);
     expect(parts.filter((p) => p.type === 'tool_call')).toEqual([{ type: 'tool_call', id: 'visual-1', name: 'inline_visual', input }]);
-    expect(parts.find((p) => p.type === 'tool_result')).toMatchObject({ content: [{ type: 'text', text: 'Inline visual shown.' }, { type: 'text', text: expect.stringContaining('it is the explanation') }] });
+    expect(parts.find((p) => p.type === 'tool_result')).toMatchObject({ content: [{ type: 'text', text: 'Inline visual shown.' }] });
+    // The reminder is on the person's side: in the result, GPT Astra took it for tool output and left it out.
+    expect(parts.filter((p) => p.type === 'context')).toMatchObject([{ text: expect.stringContaining('it is the explanation'), notice: { kind: 'nudge' } }]);
     expect(events.some((e) => e.event.type === 'pending' && e.event.pending?.kind === 'permission')).toBe(false);
   });
 

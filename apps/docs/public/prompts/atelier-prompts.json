@@ -101,7 +101,7 @@
     },
     "answer-shape": {
       "group": "Tool loops",
-      "when": "The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Rides on that tool result.",
+      "when": "The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step.",
       "text": "Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, under 300 words in all. No headings, no tables and no estimates nobody asked for; offer the details in one line instead. <!-- if:Show -->If the answer is places, products or how things look, call `Show` with them first.<!-- endif --> Ignore this if they asked for a full write-up or you are changing files.\n"
     },
     "artifact-state": {
@@ -361,7 +361,7 @@
     },
     "visual-shown": {
       "group": "Tool loops",
-      "when": "A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Rides on that tool result.",
+      "when": "A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Follows the results of that step.",
       "text": "The person sees the visual now, and it is the explanation. If they asked a question, what is left to write is short: the answer in a sentence or two, then at most three or four points the visual can't show, under 200 words in all. No headings, tables, code blocks or numbered sections, and no second walk through what the visual shows; offer in one line to go deeper into one named part. Ignore this if they asked for a full write-up, or if the visual is only a part of other work.\n"
     },
     "workspace-settings-changed": {
