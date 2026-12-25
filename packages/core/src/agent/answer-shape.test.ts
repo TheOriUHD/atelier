@@ -17,6 +17,13 @@ describe('answerShapeNote', () => {
   it('stops once the turn changes something', () => {
     expect(run(['Read', 'Edit', 'Read', 'Read', 'Read', 'Read']).every((n) => n === null)).toBe(true);
   });
+  it('says after a visual how short the text beside it is, also after look-ups, but not in the middle of changes', () => {
+    const [, , visual, after] = run(['WebSearch', 'WebFetch', 'inline_visual', 'WebSearch']);
+    expect(visual).toMatch(/it is the explanation/);
+    expect(visual).toMatch(/under 200 words/);
+    expect(after).toMatch(/verdict/);
+    expect(run(['Write', 'inline_visual']).every((n) => n === null)).toBe(true);
+  });
   it('ignores tools that are not look-ups', () => {
     expect(run(['TodoWrite', 'Time', 'Skill', 'TodoWrite', 'Read']).every((n) => n === null)).toBe(true);
   });

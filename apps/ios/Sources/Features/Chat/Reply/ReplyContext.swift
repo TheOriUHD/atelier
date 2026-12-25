@@ -160,6 +160,23 @@ struct ReplySources: Equatable {
         return host.replacingOccurrences(of: #"^www\d?\."#, with: "", options: .regularExpression)
     }
 
+    /// Small words a link's text completes: "available on [GitHub](…)" (packages/protocol/src/link-card.ts has the same).
+    private static let leadsIn = Set("a an the this that its their his her our your my on at in by from via see to of per and or with using for into like through under as is are called named visit check both auf bei beim von vom im ins am aus über laut siehe und oder mit für zu zum zur nach wie der die das den dem des ein eine einem einen einer ist sind heißt sur dans chez par selon voir et ou avec le la les du de un une en el los las y o con según ver por para nel nella su da e il lo gli".split(separator: " ").map(String.init))
+
+    /// Whether a link reads as a word of its sentence ("is on [GitHub](…).") rather than as a source after a claim: such a
+    /// link stays text, because a chip in its place tears the sentence.
+    static func isWord(before: String, after: String) -> Bool {
+        let lead = before.trimmingCharacters(in: .whitespacesAndNewlines)
+        let goesOn = after.range(of: #"^\s*(?:['’]s\b|\p{Ll})"#, options: .regularExpression) != nil
+        if lead.isEmpty || lead.range(of: #"[.!?:;…]["”’)]*$"#, options: .regularExpression) != nil {
+            return goesOn && after.range(of: #"^\s*(?:and|or|und|oder|et|ou|y|e)\s"#, options: .regularExpression) == nil
+        }
+        if let last = lead.last, ",–—".contains(last) { return goesOn }
+        guard let range = lead.range(of: #"[\p{L}\p{N}'’-]+$"#, options: .regularExpression) else { return false }
+        let last = lead[range].lowercased()
+        return leadsIn.contains(last) || last.hasSuffix("'s") || last.hasSuffix("’s")
+    }
+
     /// Whether a link is a citation: its text names the site it goes to ("[sony.de](https://www.sony.de/…)").
     static func isSource(_ text: String, _ address: String) -> Bool {
         guard let site = site(address) else { return false }

@@ -70,6 +70,11 @@ import XCTest
         XCTAssertEqual(pages.page("https://example.com/a#part"), ReplySource(url: "https://www.example.com/a/", title: "The title", snippet: "What it says."))
     }
 
+    func testALinkInASentenceStaysText() {
+        for (before, after) in [("strings, publicly available on ", ". "), ("laut ", " kostet er mehr."), ("OpenIV's ", " repository."), ("", " hosts the code."), ("npm, PyPI, ", " and more")] { XCTAssertTrue(ReplySources.isWord(before: before, after: after), before) }
+        for (before, after) in [("There is no PC version yet. ", ""), ("There is no PC version yet ", ". And"), ("It ships in May. IGN ", ""), ("It ships in May. ", " and CNBC"), ("", "")] { XCTAssertFalse(ReplySources.isWord(before: before, after: after), before) }
+    }
+
     // MARK: files and pictures
 
     func testLinksToFiles() {

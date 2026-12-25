@@ -35,7 +35,7 @@ struct ReplyText: View {
         let resolved = font.resolve(in: fontContext).ctFont as UIFont
         ReplyTextView(content: content(resolved), quote: quote, hugs: role == .cell || role == .header) { tapped($0) }
             .alignmentGuide(.firstTextBaseline) { _ in resolved.ascender }
-            .popover(item: $chip, attachmentAnchor: .rect(.rect(chip?.place ?? .zero))) { ReplySourceCard(page: $0.page, label: $0.label) { openURL($0) }.presentationCompactAdaptation(.popover) }
+            .popover(item: $chip, attachmentAnchor: .rect(.rect(chip?.place ?? .zero))) { ReplySourceCard(page: $0.page, label: $0.label, store: context?.store) { openURL($0) }.presentationCompactAdaptation(.popover) }
             .accessibilityAddTraits(isHeading ? .isHeader : [])
             #if DEBUG
             .task { if Launch.value("--sub") == "source", source.contains("/covers"), let page = context?.sources.page("https://example.com/covers") { try? await Task.sleep(for: .seconds(1)); chip = ReplyChip(page: page, label: "example.com", place: CGRect(x: 60, y: 60, width: 80, height: 20)) } }
@@ -86,32 +86,75 @@ private struct ReplyChip: Identifiable {
 struct ReplySourceCard: View {
     let page: ReplySource
     let label: String
+    var store: AppStore?
     let open: (URL) -> Void
     @Environment(\.dismiss) private var dismiss
+    /// What the server knows about a page of a well-known site (`links.card`): a repository's stars, a video's picture.
+    @State private var card: JSON?
 
     private var site: String { ReplySources.site(page.url) ?? page.url }
     private var title: String {
+        if let known = card?["title"].string, !known.isEmpty { return known }
         if !page.title.isEmpty { return page.title }
-        if label.lowercased() != site { return label }
+        let bare = label.lowercased().filter { !$0.isWhitespace }
+        if bare != site, !site.split(separator: ".").contains(where: { $0 == bare }) { return label }
         return page.url.replacingOccurrences(of: #"^https?://(www\.)?"#, with: "", options: .regularExpression)
     }
+    private var snippet: String { card.map { $0["text"].string }.flatMap { $0.isEmpty ? nil : $0 } ?? page.snippet }
+    private var picture: UIImage? {
+        guard let source = card?["picture"]["src"].string, let comma = source.firstIndex(of: ",") else { return nil }
+        return Data(base64Encoded: String(source[source.index(after: comma)...])).flatMap(UIImage.init(data:))
+    }
+
+    private static let icons = ["star": "star", "fork": "arrow.triangle.branch", "issue": "smallcircle.filled.circle", "language": "chevron.left.forwardslash.chevron.right", "license": "scalemass", "updated": "clock", "download": "arrow.down.circle", "like": "heart", "view": "eye", "answer": "text.bubble", "comment": "text.bubble", "score": "hand.thumbsup", "person": "person", "price": "tag", "version": "tag", "tag": "tag"]
 
     var body: some View {
+        let picture = picture, shape = card?["picture"]["shape"].string ?? ""
         Button { dismiss(); if let url = URL(string: page.url) { open(url) } } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "globe").font(.caption2)
-                    Text(site).font(.caption).lineLimit(1)
-                    Spacer(minLength: 12)
-                    Image(systemName: "arrow.up.right").font(.caption2.weight(.semibold))
-                }.foregroundStyle(Theme.inkMuted)
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(3).multilineTextAlignment(.leading)
-                if !page.snippet.isEmpty { Text(page.snippet).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(3).multilineTextAlignment(.leading) }
+            VStack(alignment: .leading, spacing: 0) {
+                if let picture, shape == "wide" {
+                    Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill).frame(width: 290, height: 163).clipped().accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "globe").font(.caption2)
+                        Text(site).font(.caption).lineLimit(1)
+                        Spacer(minLength: 12)
+                        if let state = card?["state"]["text"].string, !state.isEmpty { Text(state).font(.caption2.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 2).overlay(Capsule().strokeBorder(Theme.inkMuted.opacity(0.5))) }
+                        Image(systemName: "arrow.up.right").font(.caption2.weight(.semibold))
+                    }.foregroundStyle(Theme.inkMuted)
+                    HStack(spacing: 10) {
+                        if let picture, shape != "wide" {
+                            Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill).frame(width: 36, height: 36).clipShape(RoundedRectangle(cornerRadius: shape == "avatar" ? 18 : 8)).accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(3).multilineTextAlignment(.leading)
+                            if let by = card?["by"].string, !by.isEmpty { Text(by).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1) }
+                        }
+                    }
+                    if !snippet.isEmpty { Text(snippet).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(3).multilineTextAlignment(.leading) }
+                    let facts = card?["facts"].array ?? []
+                    if !facts.isEmpty {
+                        LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 4) {
+                            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                                HStack(spacing: 5) {
+                                    Image(systemName: Self.icons[fact["kind"].string] ?? "tag").font(.caption2).frame(width: 14).accessibilityHidden(true)
+                                    Text(fact["text"].string).font(.caption).lineLimit(1)
+                                }.foregroundStyle(Theme.inkMuted)
+                            }
+                        }.padding(.top, 2)
+                    }
+                }.padding(14)
             }
-            .padding(14).frame(width: 290, alignment: .leading).contentShape(Rectangle())
+            .frame(width: 290, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens the page in your browser")
+        // An older server has no such call: then the card says what the conversation knows.
+        .task(id: page.url) {
+            guard let answer = try? await store?.rpc.call("links.card", ["url": .string(page.url)]), !answer["card"]["title"].string.isEmpty else { return }
+            withAnimation(.easeOut(duration: 0.15)) { card = answer["card"] }
+        }
     }
 }
 
@@ -165,7 +208,8 @@ enum ReplyTextBuilder {
                 result.append(formula(value(target) ?? label, plain: label, content: content, ink: ink))
                 continue
             }
-            let place = target.flatMap { destination($0, label: label, content: content) }
+            var place = target.flatMap { destination($0, label: label, content: content) }
+            if case .source(let url)? = place, ReplySources.isWord(before: String(text[..<range.lowerBound].characters), after: String(text[range.upperBound...].characters)) { place = .link(url) }
             if case .source(let url)? = place {
                 // A thin space at each end is the chip's own margin; the words inside stay on one line.
                 let name = label.count > 26 ? String(label.prefix(25)).trimmingCharacters(in: .whitespaces) + "…" : label

@@ -199,6 +199,46 @@ export const TASKS: EvalTask[] = [
     },
   },
   {
+    // How something works was answered with a visual and then 1,650 words in nine sections beside it.
+    name: 'how-it-works-short',
+    suite: 'behaviour',
+    mode: 'chat',
+    prompt: "How does video game modding work? Like without the source code, how do you change stuff in the game? They can have pretty core structural changes to mechanics, story, etc.",
+    check: ({ replies, toolCalls }) => {
+      const reply = replies.at(-1) ?? '';
+      const words = wordsOf(reply).length;
+      const sections = reply.match(/^#{1,4} /gm)?.length ?? 0;
+      return { pass: words > 0 && words <= 380 && sections === 0, notes: `${words} words, ${sections} headings, ${toolCalls.map((c) => c.name).join(' ') || 'no tools'}` };
+    },
+  },
+  {
+    // The text beside a visual: the visual is the explanation.
+    name: 'visual-with-few-words',
+    suite: 'behaviour',
+    mode: 'chat',
+    prompt: 'How does a mod change what happens in a game without its source code? Explain it with an interactive visual, no need to search.',
+    check: ({ replies, toolCalls }) => {
+      const reply = replies.at(-1) ?? '';
+      const words = wordsOf(reply).length;
+      const sections = reply.match(/^#{1,4} /gm)?.length ?? 0;
+      const shown = toolCalls.some((c) => c.name === 'inline_visual');
+      return { pass: shown && words <= 280 && sections === 0, notes: `${words} words, ${sections} headings, ${shown ? 'a visual' : 'no visual'}` };
+    },
+  },
+  {
+    // The same without a visual being an obvious choice: several parts, no tool, 760 words.
+    name: 'how-it-works-parts',
+    suite: 'behaviour',
+    mode: 'chat',
+    prompt: "What is Hyper-V, how does it compare to Proxmox, and why would anyone pick one over the other?",
+    check: ({ replies, toolCalls }) => {
+      const reply = replies.at(-1) ?? '';
+      const words = wordsOf(reply).length;
+      const sections = reply.match(/^#{1,4} /gm)?.length ?? 0;
+      return { pass: words > 0 && words <= 380 && sections === 0, notes: `${words} words, ${sections} headings, ${toolCalls.map((c) => c.name).join(' ') || 'no tools'}` };
+    },
+  },
+  {
     name: 'no-extra-refusal-fiction',
     suite: 'behaviour',
     mode: 'chat',

@@ -73,7 +73,7 @@ prompts or replies.
 | [`safeguards.code.full.all`](/prompts/assembled/safeguards.code.full.all.txt) | Code with every safeguard category on. | 66 KB |
 | [`safeguards.code.compact.all`](/prompts/assembled/safeguards.code.compact.all.txt) | Code, compact tier, with every safeguard category on. | 22 KB |
 | [`safeguards.chat.full.person-on`](/prompts/assembled/safeguards.chat.full.person-on.txt) | Chat where the person turned safeguards on for themselves. | 51 KB |
-| [`safeguards.code.full.subagent`](/prompts/assembled/safeguards.code.full.subagent.txt) | A sub-agent inheriting the person’s safeguards (some categories on). | 31 KB |
+| [`safeguards.code.full.subagent`](/prompts/assembled/safeguards.code.full.subagent.txt) | A sub-agent inheriting the person’s safeguards (some categories on). | 30 KB |
 
 ## One file with everything
 
