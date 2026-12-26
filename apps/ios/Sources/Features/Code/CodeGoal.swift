@@ -37,8 +37,8 @@ enum CodeGoal: Equatable {
         return list
     }
 
-    /// Runs `/goal` or `/rewind`. Returns false for a command that is not one of these.
-    @MainActor static func run(_ name: String, args: String, store: AppStore) async -> Bool {
+    /// Runs `/goal` or `/rewind`, which was typed as `typed`. Returns whether it was done, or goes on by itself.
+    @MainActor static func run(_ name: String, args: String, typed: DraftSync.Content, store: AppStore) async -> Bool {
         switch name {
         case "rewind":
             CodeRewind.open(store)
@@ -49,16 +49,17 @@ enum CodeGoal: Equatable {
             switch parse(args) {
             case .show: store.notify(line(session.goal))
             case .clear:
-                if await store.attempt({ try await save(nil, session: id, store: store) }) { store.notify("Goal cleared.") }
+                guard await store.attempt({ try await save(nil, session: id, store: store) }) else { return false }
+                store.notify("Goal cleared.")
             case .set(let goal):
                 // The goal is sent as a message too: the work starts now, not with the next thing the person writes.
                 do {
                     try await save(goal, session: id, store: store)
-                    store.draft = goal
-                    try await store.send()
-                } catch is CancellationError {} catch {
-                    if store.draft.isEmpty { store.draft = "/goal \(args)" }
-                    store.error = error.localizedDescription
+                    try await store.deliver(DraftSync.Content(text: goal), to: id, typed: typed.isBlank ? nil : typed)
+                } catch {
+                    if store.uncertain.contains(id) { return true }
+                    if !(error is CancellationError) { store.error = error.localizedDescription }
+                    return false
                 }
             }
             return true

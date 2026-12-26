@@ -1,7 +1,71 @@
 import WidgetKit
 import Foundation
+import Network
 import Observation
 import UniformTypeIdentifiers
+
+/// A message on its way, until the server has said that it has it. It shows in the page and has left the box. It is kept with
+/// the chat's draft: the app may be ended meanwhile.
+struct PendingSend: Equatable {
+    let session: String
+    let parts: [JSON]
+    /// The server takes a message with the same one only once.
+    let mutation: String
+    /// It went into the line behind a reply at work, where the server can't tell a second one from the first.
+    var queued = false
+    /// The last message and the waiting ones from before it: what comes after them may be this one.
+    var known: [String] = []
+    /// What goes back into the box when it fails for good: as it was typed (`/goal …`), where that isn't the message itself.
+    var typed: DraftSync.Content?
+    /// Sent since the app was started, and no second try has failed on a working connection: it is tried again without asking.
+    var fromHere = true
+
+    var returned: DraftSync.Content { typed ?? .of(parts: parts) }
+
+    var record: JSON {
+        .object(["session": .string(session), "parts": .array(parts), "mutation": .string(mutation), "queued": .bool(queued), "known": .array(known.map(JSON.string)),
+                 "typed": typed?.record ?? .null, "left": .bool(true)])
+    }
+
+    /// Whether the conversation as the server has it holds this message already.
+    func arrived(in snapshot: JSON) -> Bool {
+        func words(_ parts: [JSON]) -> [String] { parts.filter { $0["type"].string == "text" }.map { $0["text"].string.trimmingCharacters(in: .whitespacesAndNewlines) } }
+        func files(_ parts: [JSON]) -> [String] { parts.map { $0["blob"].string }.filter { !$0.isEmpty } }
+        func same(_ other: JSON) -> Bool { words(other["parts"].array) == words(parts) && files(other["parts"].array) == files(parts) }
+        if snapshot["outbox"].array.contains(where: { !known.contains($0["id"].string) && same($0) }) { return true }
+        let messages = snapshot["messages"].array
+        guard let from = messages.lastIndex(where: { known.contains($0["id"].string) }).map({ $0 + 1 }) ?? (known.isEmpty ? messages.lastIndex { $0["role"].string == "user" } ?? 0 : nil) else { return false }
+        return messages[from...].contains { $0["role"].string == "user" && same($0) }
+    }
+}
+
+extension PendingSend {
+    /// As it was kept, also by a version of the app that knew less about it.
+    init?(record: JSON, session: String?) {
+        guard let session, record["session"].string == session, UUID(uuidString: record["mutation"].string) != nil else { return nil }
+        self.init(session: session, parts: record["parts"].array, mutation: record["mutation"].string, queued: record["queued"].bool, known: record["known"].array.map(\.string),
+                  typed: DraftSync.Content(record: record["typed"]), fromHere: false)
+    }
+}
+
+/// When to try again without a connection.
+enum Reconnecting {
+    /// The pause before attempt number `attempt` (from 0): the pauses of the list, then longer ones up to half a minute, for as
+    /// long as the app is in front.
+    static func pause(_ attempt: Int, _ list: [Double]) -> Double {
+        if attempt < list.count { return list[attempt] }
+        let last = list.last ?? 10
+        return max(last, min(30, last * pow(2, Double(min(attempt - list.count + 1, 8)))))
+    }
+
+    enum Step: Equatable { case nothing, check, connect }
+    /// What a change of the network asks for. `before` and `now` name the way out ("en0"), "" when there is none; nil is the
+    /// first look, which is no change.
+    static func step(before: String?, now: String, connected: Bool) -> Step {
+        guard let before, before != now, !now.isEmpty else { return .nothing }
+        return connected ? .check : .connect
+    }
+}
 
 @MainActor @Observable final class AppStore {
     var address = UserDefaults.standard.string(forKey: "server") ?? ""
@@ -37,7 +101,32 @@ import UniformTypeIdentifiers
     /// `auth.status` and `app.info` of the server this device is signed in to: who the person is, and what the server offers.
     var authStatus: JSON = .null
     var info: JSON = .null
-    var uncertainDelivery = false
+    /// Chats whose last message may not have arrived: the connection broke off before the server answered.
+    private(set) var uncertain: Set<String> = []
+    var uncertainDelivery: Bool { selected.map(uncertain.contains) ?? false }
+    /// The boxes whose message is on its way (`box`).
+    private(set) var sending: Set<String> = []
+    var isSending: Bool { sending.contains(box) }
+    /// By box: what has left it and has no chat to be sent to yet (the first message, while its chat is being made), or a
+    /// command at work. Kept with the box, and back in it when nothing comes of it.
+    private(set) var held: [String: DraftSync.Content] = [:]
+    /// The message of the chat on screen that the server hasn't confirmed, for the page to show; nil once the chat has it.
+    var onItsWay: DraftSync.Content? {
+        guard let selected else { return held["new"] }
+        guard let send = pendingSends[selected], head.id != selected || !send.arrived(in: transcript.snapshot) else { return nil }
+        return .of(parts: send.parts)
+    }
+    /// It waits for a connection, or for the person to say what is to become of it.
+    var isStalled: Bool { !isSending && (selected == nil ? held["new"] != nil : uncertainDelivery) }
+    /// It isn't tried again by itself: it is from before the app was started, or that has failed.
+    var asksAboutDelivery: Bool { uncertainDelivery && selected.flatMap { pendingSends[$0] }?.fromHere != true }
+    /// Whether a message from this box can go now. A new chat also waits until its model is known.
+    func isReady(_ box: String) -> Bool {
+        guard connected, !sending.contains(box) else { return false }
+        return box == "new" ? modelsKnown || !selectedModel.isEmpty : !uncertain.contains(String(box.dropFirst(8)))
+    }
+    /// The models and the person's default were read, so a new chat starts with the right one.
+    private(set) var modelsKnown = false
     /// A short confirmation shown over the app for a moment ("Copied", "Saved").
     var toast: String?
     private var toastTask: Task<Void, Never>?
@@ -55,8 +144,13 @@ import UniformTypeIdentifiers
     /// A conversation asked for from outside the app (a notification, the lock screen): opened as soon as there is a connection.
     var wanted: String?
     private var loading = false
+    /// Which opening is the latest: an earlier one that is still under way no longer decides anything.
+    private var opening = 0
     private var buffered: [JSON] = []
+    /// Set for as long as the app keeps trying to connect.
     private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var network: NWPathMonitor?
+    @ObservationIgnored private var networkWay: String?
     private var active = true
     private var restoring = false
     /// A QR sign-in is in progress: nothing else may take the connection (or try to restore an old sign-in) meanwhile.
@@ -65,7 +159,12 @@ import UniformTypeIdentifiers
     private var needsCheck = false
     private var pollTask: Task<Void, Never>?
     private var reloadTask: Task<Void, Never>?
-    private var pendingSend: (session: String, parts: [JSON], mutation: String)?
+    /// By chat: the person may go to another one while a message is on its way.
+    private var pendingSends: [String: PendingSend] = [:]
+    /// The messages this run of the app knows how things went with: what a file still says of them is old.
+    @ObservationIgnored private var followed: Set<String> = []
+    /// Temporary chats started here: their boxes are kept nowhere, also before the server has shown the chat.
+    @ObservationIgnored private var temporaryStarts: Set<String> = []
     private var userID = ""
 
     init() {
@@ -93,6 +192,8 @@ import UniformTypeIdentifiers
             self.connected = false
             self.scheduleReconnect()
         }
+        // What was typed for a new chat before the system ended the app, also without a connection.
+        if signedIn { takeFirstBox() }
     }
     /// Admins have the Admin pages and everything they open; everyone else has their own settings.
     var isAdmin: Bool { authStatus["user"]["role"].string == "admin" }
@@ -119,7 +220,7 @@ import UniformTypeIdentifiers
         busy = true; defer { busy = false }
         pairing = true
         defer { pairing = false }
-        reconnectTask?.cancel()
+        stopReconnecting()
         var failure: Error = MobileError.message("Can't reach the server in this code. Is this phone on the same network as the computer?")
         for candidate in link.addresses {
             guard let url = try? serverURL(candidate) else { continue }
@@ -155,10 +256,12 @@ import UniformTypeIdentifiers
         CredentialStore.setCurrent(nil)
         rpc.close()
         signedIn = false; connected = false
+        forgetBoxes()
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
         userName = ""; authStatus = .null; info = .null
     }
     func restore() async throws {
+        watchNetwork()
         guard !address.isEmpty, !restoring, !pairing, !connected else { return }
         restoring = true; defer { restoring = false }
         let url = try serverURL(address)
@@ -169,27 +272,34 @@ import UniformTypeIdentifiers
         guard status["user"] != .null else { signedIn = false; connected = false; rpc.close(); throw MobileError.message("Sign in again to this server.") }
         userID = status["user"]["id"].string
         UserDefaults.standard.set(userID, forKey: "userID")
-        await announceLaunch()
         userName = status["user"]["name"].string
         UserDefaults.standard.set(userName, forKey: "userName")
         connectionNote = nil
         noteUpdating(nil)
         authStatus = status
-        // What the server offers decides what the app shows: asked twice, since one lost answer would hide features until the next sign-in.
-        var offered = try? await rpc.call("app.info")
-        if offered == nil { offered = try? await rpc.call("app.info") }
-        info = offered ?? .null
+        takeFirstBox()
+        // From here on a message can go: everything below is asked for while the person already writes.
         signedIn = true; connected = true
         needsCheck = false
         if CredentialStore.read(url.absoluteString) != nil { CredentialStore.setCurrent(url.absoluteString); WidgetCenter.shared.reloadTimelines(ofKind: MadeWidgets.kind) }
         DeveloperOptions.shared.noteAttempt(reset: true)
         startPolling()
+        await announceLaunch()
+        // What the server offers decides what the app shows: asked twice, since one lost answer would hide features until the next sign-in.
+        var offered = try? await rpc.call("app.info")
+        if offered == nil { offered = try? await rpc.call("app.info") }
+        // The connection may be gone again: what was known of the server still holds.
+        if let offered { info = offered }
+        await drafts.start()
+        Task { await ScheduledHub.shared.load(self) }
         try await refresh()
         if let selected {
             // A chat the server no longer has (a temporary one after the system ended the app, or after a restart of the server)
             // ends here, said plainly, instead of leaving a screen on which everything fails.
             do { try await open(selected) } catch let error where Self.isGone(error) { conversationEnded() }
         }
+        // What broke off in chats that aren't open goes out, too.
+        for send in pendingSends.values where send.fromHere && !send.queued && send.session != selected { tryAgain(send.session) }
     }
 
     // MARK: temporary chats and the app in the background
@@ -209,11 +319,11 @@ import UniformTypeIdentifiers
     /// minute later, as it does for a window that closed) until the app starts again, which means the system ended the old process.
     /// A server from before this simply does not know the call, and keeps the minute.
     private func announceLaunch() async {
-        _ = try? await rpc.call("app.launch", ["install": .string(Self.installID), "launch": .string(Self.launchID)])
+        let start: [String: JSON] = ["install": .string(Self.installID), "launch": .string(Self.launchID)], zone = TimeZone.current.identifier
+        async let launch = try? rpc.call("app.launch", start)
         // Reminders and "tomorrow" go by the clock of the device in use. An older server does not know the call.
-        _ = try? await rpc.call("account.clock", ["timeZone": .string(TimeZone.current.identifier)])
-        await ScheduledHub.shared.load(self)
-        await drafts.start()
+        async let clock = try? rpc.call("account.clock", ["timeZone": .string(zone)])
+        _ = await (launch, clock)
     }
 
     /// Whether the server says the conversation is not there (any more).
@@ -226,18 +336,26 @@ import UniformTypeIdentifiers
     func conversationEnded() {
         let id = selected
         let temporary = transcript.snapshot["session"]["temporary"] != .null
-        let text = draft, files = attachments
-        selected = nil; project = nil; transcript = Transcript(); artifacts = []; buffered = []
-        pendingSend = nil; uncertainDelivery = false
-        if let id { sessions.removeAll { $0.id == id } }
-        draft = text; attachments = files; modelPicked = false
+        var typed = content
+        if let id, let send = pendingSends[id] { typed = typed.joined(after: send.returned) }
+        opening += 1
+        selected = nil; project = nil; transcript = Transcript(); artifacts = []; buffered = []; loading = false
+        if let id { pendingSends[id] = nil; uncertain.remove(id); sessions.removeAll { $0.id == id } }
+        takeBox()
+        // After what waits there for a new conversation already.
+        let both = typed == content ? typed : typed.joined(after: content)
+        draft = both.text; attachments = both.attachments; modelPicked = false
+        saveDraft()
         ChatHub.of(self).startWithDefault()
         ChatHub.of(self).endedNote = temporary
             ? "That temporary chat has ended and was deleted. This happens when iOS closes the app to free memory or when the server restarts."
             : "That conversation no longer exists."
     }
     private func checkServer(_ url: URL) async throws {
-        let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+        let configuration = URLSessionConfiguration.ephemeral
+        // A network that swallows everything must not hold up the next attempt for a whole minute.
+        configuration.timeoutIntervalForRequest = 15
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (data, response) = try await session.data(from: url.appending(path: "api/health"))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw MobileError.message("This server is unavailable.") }
@@ -263,105 +381,259 @@ import UniformTypeIdentifiers
         }
     }
     func refresh() async throws {
-        let active = try await rpc.call("sessions.list", ["limit": .number(200), "archived": .string("active")]).array.map(Conversation.init)
+        // All at once: over a slow connection each one that waits for the one before keeps the page empty longer.
+        async let listed = rpc.call("sessions.list", ["limit": .number(200), "archived": .string("active")])
         // The ones put away until later wait under "Coming back".
-        let away = (try? await rpc.call("sessions.list", ["limit": .number(200), "archived": .string("archived")]))?.array.map(Conversation.init).filter { $0.remindAt != nil } ?? []
-        sessions = active + away
-        models = try await rpc.call("models.list").array
-        projects = try await rpc.call("projects.list").array
+        async let archived = try? rpc.call("sessions.list", ["limit": .number(200), "archived": .string("archived")])
+        async let offered = rpc.call("models.list")
+        async let every = rpc.call("projects.list")
+        models = try await offered.array
+        sessions = try await listed.array.map(Conversation.init) + (await archived?.array.map(Conversation.init).filter { $0.remindAt != nil } ?? [])
+        projects = try await every.array
         let hub = ChatHub.of(self)
         await hub.loadDefaults()
         hub.startWithDefault()
         if selectedModel.isEmpty { selectedModel = hub.defaultModel(mode: "chat", models: models) }
+        modelsKnown = true
     }
-    func open(_ id: String) async throws {
-        saveDraft()
-        if let previous = selected, previous != id { _ = try await rpc.call("sessions.unsubscribe", ["id": .string(previous)]) }
-        let previousDraft = draft
-        let sameSession = selected == id
-        selected = id; loading = true; buffered = []; arrived = []
-        defer { loading = false }
-        if !sameSession { newFrom = nil }
+    /// Opens a conversation. Its box is there at once, before anything is loaded: what is typed from here on is its own, and a
+    /// reload of the open conversation never touches it. `bringing`: what a chat that was just started has in its box.
+    func open(_ id: String, bringing: DraftSync.Content? = nil) async throws {
+        if selected != id {
+            saveDraft()
+            // Nobody waits for this one: without a connection it is over anyway.
+            if let previous = selected { unsubscribe(previous) }
+            selected = id; newFrom = nil
+            takeBox()
+        }
+        if let bringing {
+            let all = bringing.joined(after: content)
+            draft = all.text; attachments = all.attachments
+            saveDraft()
+        }
+        opening += 1
+        let run = opening
+        loading = true; buffered = []; arrived = []
+        defer { if run == opening { loading = false } }
+        let known = transcript.snapshot["session"]["id"].string == id
         // A server from before this knows nothing: the end, as ever.
-        async let read = sameSession ? nil : (try? rpc.call("reading.get", ["conversation": .string(id)]))?["messageId"].stringOrNil
+        async let read = known ? nil : (try? rpc.call("reading.get", ["conversation": .string(id)]))?["messageId"].stringOrNil
         let snapshot = try await rpc.call("sessions.subscribe", ["id": .string(id)])
         let readTo = await read
         guard selected == id else { return }
+        // It may have been opened twice, with two quick taps.
+        let first = transcript.snapshot["session"]["id"].string != id
         transcript = Transcript(snapshot: snapshot)
-        if !sameSession { newFrom = Following.firstUnread(transcript.messages, readTo: readTo); opened += 1 }
+        if first { newFrom = Following.firstUnread(transcript.messages, readTo: readTo); opened += 1 }
         selectedModel = snapshot["session"]["model"].string
         selectedEffort = snapshot["session"]["effort"].string
         for event in buffered where event["seq"].int > transcript.seq {
-            if !transcript.apply(event) { buffered = []; loading = false; try await open(id); return }
+            if !transcript.apply(event) { if run == opening { buffered = []; loading = false }; try await open(id); return }
         }
-        buffered = []; loading = false
-        artifacts = try await rpc.call("artifacts.list", ["sessionId": .string(id)]).array
-        draft = sameSession ? previousDraft : loadDraft()
+        if run == opening { buffered = []; loading = false }
+        // Without the list the conversation is still open.
+        if let list = try? await rpc.call("artifacts.list", ["sessionId": .string(id)]), selected == id { artifacts = list.array }
+        if pendingSends[id]?.fromHere == true { tryAgain(id) }
     }
+    private func unsubscribe(_ id: String) { Task { _ = try? await rpc.call("sessions.unsubscribe", ["id": .string(id)]) } }
     func newConversation() {
         saveDraft()
-        if let selected { perform { _ = try await self.rpc.call("sessions.unsubscribe", ["id": .string(selected)]) } }
-        arrived = []; selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; newFrom = nil; draft = loadDraft(); modelPicked = false
+        if let selected { unsubscribe(selected) }
+        opening += 1; loading = false; buffered = []
+        arrived = []; selected = nil; project = nil; transcript = Transcript(); artifacts = []; newFrom = nil; modelPicked = false
+        takeBox()
         ChatHub.of(self).startWithDefault()
         ChatHub.of(self).endedNote = nil
     }
-    /// Sends the draft, or `words` instead of it (a suggestion), which then never stand in the box.
-    func send(_ words: String? = nil) async throws {
-        guard connected, !uncertainDelivery else { throw MobileError.message("Reconnect and check the conversation before sending again.") }
-        guard !(words ?? draft).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
-        busy = true; defer { busy = false }
-        await ArtifactStates.shared.settle()
-        if selected == nil {
-            var params: [String: JSON] = ["mode": .string("chat")]
-            if !selectedModel.isEmpty { params["model"] = .string(selectedModel) }
-            if let project { params["projectId"] = .string(project) }
-            if !selectedEffort.isEmpty { params["effort"] = .string(selectedEffort) }
-            let session = try await rpc.call("sessions.create", params)
-            let text = draft
-            let files = attachments
-            try await open(session["id"].string)
-            draft = text; attachments = files
-        }
-        guard let selected else { return }
-        let text = words ?? draft
-        let parts = attachments + (text.isEmpty ? [] : [.text(text)])
-        let sent = (text: text, files: attachments)
+
+    // MARK: sending
+
+    /// Sends what is in the box, or `words` instead of it (a suggestion). `giveBack`: words that are refused go into the box.
+    /// It throws also when the connection breaks off, but then the message goes on by itself (`uncertain`).
+    func send(_ words: String? = nil, giveBack: Bool = true) async throws {
+        let message = words.map { DraftSync.Content(text: $0) } ?? content
+        guard selected != nil || connected, !uncertainDelivery else { throw MobileError.message("Reconnect and check the conversation before sending again.") }
+        guard !message.isBlank else { return }
+        if let selected { return try await deliver(message, to: selected, inBox: words == nil, giveBack: giveBack) }
+        var params: [String: JSON] = ["mode": .string("chat")]
+        if !selectedModel.isEmpty { params["model"] = .string(selectedModel) }
+        if let project { params["projectId"] = .string(project) }
+        if !selectedEffort.isEmpty { params["effort"] = .string(selectedEffort) }
+        hold(message, in: "new", leaving: words == nil)
+        do { _ = try await startChat(params) } catch { self.giveBack("new"); throw error }
+    }
+
+    /// Takes something out of a box while the app works on it. `leaving`: it stands there now.
+    func hold(_ message: DraftSync.Content, in key: String, leaving: Bool = true) {
+        if key == "new" { firstBoxTaken = true }
+        held[key] = held[key].map { message.joined(after: $0) } ?? message
+        if leaving { changeBox(key) { $0.without(message) } } else { saveBox(key) }
+    }
+    /// It is done: nothing of it is kept any more.
+    @discardableResult func release(_ key: String) -> DraftSync.Content? {
+        guard let message = held[key] else { return nil }
+        // Read before it is let go: what the file says of it is old then.
+        let now = contents(of: key)
+        held[key] = nil
+        if key == box { saveDraft() } else if signedIn, isKept(key) { try? keep(key, now) }
+        return message
+    }
+    /// Nothing came of it: it is in the box again, before what was typed meanwhile.
+    func giveBack(_ key: String) {
+        if let message = release(key) { changeBox(key) { $0.joined(after: message) } }
+    }
+
+    /// Makes a chat and sends it what the new-chat page holds. What was typed there since moves along into the chat's box. When
+    /// the person has gone elsewhere meanwhile, they stay where they are. The chat's id, or nil for a temporary chat that was
+    /// left before it began. Until there is a chat, the message stays held unless the server refused. `made`: the chat is about to open.
+    func startChat(_ params: [String: JSON], made: () -> Void = {}) async throws -> String? {
+        guard let message = held["new"] else { return nil }
+        let page = opening
+        sending.insert("new"); defer { sending.remove("new") }
+        let id: String
         do {
-            var params: [String: JSON] = ["sessionId": .string(selected), "parts": .array(parts)]
-            if transcript.status != "running" {
-                let mutation = UUID().uuidString
-                pendingSend = (selected, parts, mutation)
-                params["clientMutationId"] = .string(mutation)
-            }
-            saveDraft()
-            // The box empties at once: what the person writes from here on is their next message.
-            if words == nil { draft = "" }
-            attachments = []
-            _ = try await rpc.call(transcript.status == "running" ? "chat.queue" : "chat.send", params)
-            pendingSend = nil; saveDraft()
-            // The person answered: what came before is no longer new.
-            newFrom = nil
+            id = try await rpc.call("sessions.create", params)["id"].string
+            guard !id.isEmpty else { throw MobileError.rpc(code: 0, appCode: "", message: "The server did not start a chat. Try again.", fix: nil) }
         } catch {
-            // It didn't go: it comes back into the box, before what was written meanwhile.
-            if self.selected == selected {
-                draft = draft.isEmpty || sent.text.isEmpty ? sent.text + draft : sent.text + "\n" + draft
-                attachments = sent.files + attachments
+            if Self.isAnswer(error) { giveBack("new") }
+            throw error
+        }
+        let temporary = params["temporary"]?.bool ?? false, here = selected == nil && page == opening
+        if temporary { temporaryStarts.insert(id) }
+        if temporary, !here {
+            giveBack("new")
+            _ = try? await rpc.call("sessions.leave", ["id": .string(id)])
+            return nil
+        }
+        let send = try register(message, to: id, typed: nil, inBox: false)
+        release("new")
+        var later: DraftSync.Content?
+        if here {
+            if !content.isEmpty { later = content; draft = ""; attachments = []; saveDraft() }
+            made()
+        }
+        try await finish(send, opening: here, bringing: later)
+        return id
+    }
+
+    /// Whether a message has to wait for a reply at work. One that asks something is at work, too.
+    static func waitsInLine(_ status: String) -> Bool { ["running", "waiting"].contains(status) }
+    static func neverLeft(_ error: Error) -> Bool { (error as? MobileError)?.errorDescription == Connection.notConnected }
+    /// The server said no: the message failed for good. Anything else is the connection's doing, and the message is tried again.
+    static func isAnswer(_ error: Error) -> Bool { (error as? MobileError)?.rpcCode != nil }
+
+    /// Brings a message to its chat, open or not. It leaves the box at once and shows in the page; it comes back only when the
+    /// server refuses it. `typed`: what comes back then, if not the message. `inBox`: that stands in the chat's box now.
+    /// `opening`: a chat that was just made is opened first; `before`: what has to be done there before the message goes.
+    func deliver(_ message: DraftSync.Content, to id: String, typed: DraftSync.Content? = nil, inBox: Bool = true, giveBack: Bool = true, opening: Bool = false, before: (@MainActor () async throws -> Void)? = nil) async throws {
+        try await finish(try register(message, to: id, typed: typed, inBox: inBox), giveBack: giveBack, opening: opening, before: before)
+    }
+
+    /// From here on the message is on its way, and written down as that.
+    private func register(_ message: DraftSync.Content, to id: String, typed: DraftSync.Content?, inBox: Bool) throws -> PendingSend {
+        let key = "session:\(id)"
+        guard !sending.contains(key), !uncertain.contains(id) else { throw MobileError.message("The message before this one is still on its way.") }
+        sending.insert(key)
+        let here = head.id == id
+        let status = here ? head.status : sessions.first { $0.id == id }?.status ?? ""
+        let send = PendingSend(session: id, parts: message.parts, mutation: UUID().uuidString, queued: Self.waitsInLine(status),
+                               known: here ? [head.lastMessage].filter { !$0.isEmpty } + transcript.snapshot["outbox"].array.map { $0["id"].string } : [], typed: typed)
+        pendingSends[id] = send; followed.insert(send.mutation)
+        // A command that sends a message (`typed`) has left the box already. Another one at work there is not this message's business.
+        if typed == nil || release(key) == nil, inBox { changeBox(key) { $0.without(send.returned) } } else { saveBox(key) }
+        return send
+    }
+
+    private func finish(_ send: PendingSend, giveBack: Bool = true, opening: Bool = false, bringing: DraftSync.Content? = nil, before: (@MainActor () async throws -> Void)? = nil) async throws {
+        let id = send.session, key = "session:\(id)"
+        defer { sending.remove(key) }
+        if opening {
+            // The message can go all the same. The page opens with the next connection.
+            do { try await open(id, bringing: bringing) } catch { if connected, selected == id { ChatHub.of(self).openError = ChatError.text(error) } }
+        }
+        if let before { do { try await before() } catch { refused(send, giveBack: giveBack); throw error } }
+        if connected { await ArtifactStates.shared.settle() }
+        do {
+            try await post(send)
+            settle(send)
+        } catch {
+            guard Self.isAnswer(error) else {
+                uncertain.insert(id); saveBox(key)
+                // With the connection gone it goes with the next one. One that seems to be there is looked at.
+                if connected { Task { await checkConnection(reason: "send"); tryAgain(id) } }
+                throw error
             }
-            if Self.isGone(error) { conversationEnded(); saveDraft(); return }
-            // The server was installing an update and refused the message before taking it: nothing reached it, so
-            // there is nothing to reconcile; the draft stays and the message says to try again in a few seconds.
-            if (error as? MobileError)?.appCode == "updating" { pendingSend = nil; saveDraft(); throw error }
-            uncertainDelivery = true; saveDraft(); throw error
+            refused(send, giveBack: giveBack, gone: Self.isGone(error))
+            if Self.isGone(error), selected == id { conversationEnded(); return }
+            throw error
         }
     }
-    func reconcileSend() async throws {
-        guard let selected else { return }
-        if let pendingSend, pendingSend.session == selected {
-            _ = try await rpc.call("chat.send", ["sessionId": .string(selected), "parts": .array(pendingSend.parts), "clientMutationId": .string(pendingSend.mutation)])
-            self.pendingSend = nil; draft = ""; attachments = []; saveDraft()
+
+    private func post(_ send: PendingSend) async throws {
+        guard connected else { throw MobileError.message(Connection.notConnected) }
+        let params: [String: JSON] = ["sessionId": .string(send.session), "parts": .array(send.parts)]
+        if !send.queued {
+            do { _ = try await rpc.call("chat.send", params.merging(["clientMutationId": .string(send.mutation)]) { $1 }); return }
+            // The server words it no better when a reply is at work that this device hasn't heard of. In line it can go, and
+            // with nothing at work the line sends at once, or fails for the same reason.
+            catch let error as MobileError where error.rpcCode == -32603 { pendingSends[send.session]?.queued = true }
         }
-        try await open(selected)
-        uncertainDelivery = false
+        _ = try await rpc.call("chat.queue", params)
+    }
+
+    /// The server has it.
+    private func settle(_ send: PendingSend) {
+        pendingSends[send.session] = nil; uncertain.remove(send.session)
+        saveBox("session:\(send.session)")
+        // The person answered: what came before is no longer new.
+        if selected == send.session { newFrom = nil }
+    }
+    /// It failed for good: it is in the box again, before what was typed meanwhile. `gone`: the chat doesn't exist any more, and
+    /// unless it is open (`conversationEnded` moves its box then) the words wait on the new-chat page.
+    private func refused(_ send: PendingSend, giveBack: Bool = true, gone: Bool = false) {
+        pendingSends[send.session] = nil; uncertain.remove(send.session)
+        let key = "session:\(send.session)"
+        guard giveBack else { saveBox(key); return }
+        if gone, selected != send.session { saveBox(key) }
+        changeBox(gone && selected != send.session ? "new" : key) { $0.joined(after: send.returned) }
+    }
+    /// The person wants it back instead of sending it.
+    func takeBack() {
+        guard let selected, uncertain.contains(selected), !isSending else { return }
+        if let send = pendingSends[selected] { refused(send) } else { uncertain.remove(selected); saveDraft() }
+    }
+
+    /// Finds out about a message that may not have arrived, and sends it if it hasn't.
+    func reconcileSend() async throws { if let selected { try await reconcile(selected) } }
+    private func reconcile(_ id: String) async throws {
+        let key = "session:\(id)"
+        // One that waits in line can only be looked for in the conversation that is open.
+        guard uncertain.contains(id), !sending.contains(key), selected == id || pendingSends[id]?.queued == false else { return }
+        sending.insert(key); defer { sending.remove(key) }
+        guard let send = pendingSends[id] else {
+            try await open(id)
+            uncertain.remove(id); saveBox(key)
+            return
+        }
+        do {
+            if send.queued {
+                try await open(id)
+                guard selected == id else { return }
+                if !send.arrived(in: transcript.snapshot) { try await post(send) }
+            } else { try await post(send) }
+            settle(send)
+        } catch {
+            // On a connection that works, a second try that fails isn't followed by a third: the person is asked.
+            if Self.isAnswer(error) { refused(send, gone: Self.isGone(error)) } else if connected { pendingSends[id]?.fromHere = false }
+            if Self.isGone(error), selected == id { conversationEnded(); return }
+            throw error
+        }
+        if !send.queued, selected == id { try? await open(id) }
+    }
+    /// The same without being asked, once there is a connection again.
+    private func tryAgain(_ id: String) {
+        guard connected, uncertain.contains(id), !sending.contains("session:\(id)") else { return }
+        Task { do { try await reconcile(id) } catch { if Self.isAnswer(error) { self.error = ChatError.text(error) } } }
     }
     func respond(_ answer: JSON) async throws {
         guard let selected, transcript.pending != .null, connected else { return }
@@ -390,8 +662,26 @@ import UniformTypeIdentifiers
         return .object(["type": .string(mime.hasPrefix("image/") ? "image" : "document"), "blob": file["blob"], "mime": .string(mime), "name": .string(name)])
     }
 
+    /// The same for a file the person has added already: it waits for a connection, and goes again when that breaks off.
+    func uploadPatiently(_ data: Data, name: String, mime: String) async throws -> JSON {
+        while true {
+            while !connected {
+                guard signedIn else { throw CancellationError() }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            do { return try await uploadFile(data, name: name, mime: mime) } catch { if connected && !Self.neverLeft(error) { throw error } }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+    }
+    /// A file belongs to the box it was added to, whichever is on screen when it is there.
+    func attach(_ file: JSON, to box: String) {
+        changeBox(box) { var next = $0; next.attachments.append(file); return next }
+    }
+
     func upload(_ data: Data, name: String, mime: String) async throws {
-        attachments.append(try await uploadFile(data, name: name, mime: mime))
+        let box = box
+        let file = try await uploadFile(data, name: name, mime: mime)
+        attach(file, to: box)
     }
     func upload(_ url: URL) async throws {
         let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -401,6 +691,7 @@ import UniformTypeIdentifiers
     }
     func lifecycle(active: Bool) {
         self.active = active
+        if active, signedIn, draft.isEmpty, attachments.isEmpty { takeFirstBox() }
         saveDraft()
         if !active, leftAt == nil, let selected, readMark.hasPrefix("\(selected) ") { leftAt = (selected, String(readMark.dropFirst(selected.count + 1))) }
         if active {
@@ -409,7 +700,7 @@ import UniformTypeIdentifiers
         } else {
             // Nothing runs in the background. The socket is left as it is: the system keeps it or closes it, and the app
             // finds out when it comes back, so a short trip to another app never shows a "reconnecting" banner.
-            reconnectTask?.cancel(); reloadTask?.cancel(); pollTask?.cancel(); pollTask = nil
+            stopReconnecting(); reloadTask?.cancel(); pollTask?.cancel(); pollTask = nil
         }
     }
 
@@ -461,7 +752,9 @@ import UniformTypeIdentifiers
 
     func developerOptionsChanged() { startPolling() }
 
+    /// Now, whatever the next attempt was waiting for.
     func reconnectNow() async {
+        stopReconnecting()
         rpc.close()
         connected = false
         await reconnectQuietly()
@@ -477,6 +770,7 @@ import UniformTypeIdentifiers
         _ = try await rpc.call("auth.logout")
         PhoneKey.forget(); CredentialStore.setCurrent(nil); WidgetCenter.shared.reloadAllTimelines()
         CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false; ScheduledHub.shared.clear()
+        stopReconnecting(); forgetBoxes()
         sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
     }
     /// A server that is updating is away for a moment; after its time is up, being away is news again.
@@ -543,28 +837,69 @@ import UniformTypeIdentifiers
     func reconnectQuietly() async {
         do { try await restore() } catch is CancellationError { return } catch {
             connectionNote = error is MobileError ? error.localizedDescription : nil
-            scheduleReconnect()
+        }
+        // Also when another attempt was under way, which may still fail.
+        if !connected { scheduleReconnect() }
+    }
+
+    private func stopReconnecting() { reconnectTask?.cancel(); reconnectTask = nil }
+
+    /// Tries for as long as the app is in front. One that is trying already goes on: an attempt that gets as far as a socket and
+    /// loses it again must not start over with the short pauses.
+    private func scheduleReconnect() {
+        guard active, signedIn, reconnectTask == nil else { return }
+        reconnectTask = Task {
+            var attempt = 0
+            while true {
+                do { try await Task.sleep(for: .seconds(Reconnecting.pause(attempt, DeveloperOptions.shared.backoffDelays))) } catch { return }
+                guard !Task.isCancelled else { return }
+                guard signedIn, !connected else { break }
+                DeveloperOptions.shared.noteAttempt()
+                do { try await restore() } catch { connectionNote = error is MobileError ? error.localizedDescription : nil }
+                // Stopped meanwhile, when the app was left: back in front, the others found this one still under way.
+                guard !Task.isCancelled else { if !connected { scheduleReconnect() }; return }
+                attempt += 1
+            }
+            reconnectTask = nil
         }
     }
 
-    private func scheduleReconnect() {
+    /// The network came back or is another one: looked at now, not at the end of a pause.
+    private func watchNetwork() {
+        guard network == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            let way = path.status == .satisfied ? path.availableInterfaces.first?.name ?? "other" : ""
+            Task { @MainActor in self.networkChanged(way) }
+        }
+        monitor.start(queue: DispatchQueue(label: "dev.atelierhq.mobile.network"))
+        network = monitor
+    }
+    private func networkChanged(_ way: String) {
+        let step = Reconnecting.step(before: networkWay, now: way, connected: connected)
+        networkWay = way
         guard active, signedIn else { return }
-        reconnectTask?.cancel()
-        reconnectTask = Task {
-            for delay in DeveloperOptions.shared.backoffDelays {
-                do { try await Task.sleep(for: .seconds(delay)); try Task.checkCancellation(); DeveloperOptions.shared.noteAttempt(); try await restore(); return }
-                catch is CancellationError { return } catch { self.connectionNote = error is MobileError ? error.localizedDescription : nil }
-            }
+        switch step {
+        case .nothing: break
+        case .check: Task { await checkConnection(reason: "network") }
+        case .connect: stopReconnecting(); Task { await reconnectQuietly() }
         }
     }
     // MARK: drafts
 
-    /// The box on screen, by the name it has on every device: `new` or `session:<id>`. Nil in a temporary chat, which keeps nothing.
-    private var draftKey: String? {
-        guard transcript.snapshot["session"]["temporary"] == .null else { return nil }
-        return selected.map { "session:\($0)" } ?? "new"
+    /// The box on screen, by the name it has on every device: `new` or `session:<id>`.
+    var box: String { selected.map { "session:\($0)" } ?? "new" }
+    /// What is in it.
+    var content: DraftSync.Content { DraftSync.Content(text: draft, attachments: attachments) }
+    /// Nil in a temporary chat, which keeps nothing.
+    private var draftKey: String? { isKept(box) ? box : nil }
+    private func isKept(_ key: String) -> Bool {
+        guard key.hasPrefix("session:") else { return true }
+        let id = String(key.dropFirst(8))
+        if head.id == id { return head.session["temporary"] == .null }
+        return !temporaryStarts.contains(id) && sessions.first { $0.id == id }?.isTemporary != true
     }
-    private var draftURL: URL? { draftKey.map(draftURL(for:)) }
     private static var draftFolder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appending(path: "Drafts") }
     private var draftOwner: String { address + "|" + userID + "|" }
     private func draftURL(for key: String) -> URL {
@@ -574,6 +909,65 @@ import UniformTypeIdentifiers
     /// What each box held when it was last saved, shown or loaded: only a change by the person is news for the other devices.
     @ObservationIgnored private var draftSeen: [String: DraftSync.Content] = [:]
     @ObservationIgnored private var draftDirty: Set<String> = []
+    /// The new-chat page has what was kept for it. Until then its empty box says nothing, and must not replace that.
+    @ObservationIgnored private var firstBoxTaken = false
+
+    /// What is kept for a box, open or not.
+    func contents(of key: String) -> DraftSync.Content { key == box ? content : kept(key) }
+    private func kept(_ key: String) -> DraftSync.Content {
+        guard isKept(key), let data = try? Data(contentsOf: draftURL(for: key)) else { return .init() }
+        guard let record = try? JSONDecoder().decode(JSON.self, from: data) else { return .init(text: String(data: data, encoding: .utf8) ?? "") }
+        var content = DraftSync.Content(text: record["text"].string, attachments: record["attachments"].array)
+        // The app was ended before anything came of it.
+        if held[key] == nil, let left = DraftSync.Content(record: record["held"]) { content = content.joined(after: left); draftDirty.insert(key) }
+        // Earlier versions left a message in the box while it was on its way.
+        if let send = PendingSend(record: record["pending"], session: String(key.dropFirst(8))), !record["pending"]["left"].bool { content = content.without(send.returned) }
+        draftSeen[key] = content
+        if record["dirty"].bool { draftDirty.insert(key) }
+        if key.hasPrefix("session:") {
+            let id = String(key.dropFirst(8))
+            if let send = PendingSend(record: record["pending"], session: id), followed.insert(send.mutation).inserted { pendingSends[id] = send; uncertain.insert(id) }
+        }
+        return content
+    }
+    /// Puts what is kept for the box on screen into it.
+    private func takeBox() {
+        let found = kept(box)
+        attachments = found.attachments; draft = found.text
+    }
+    private func takeFirstBox() {
+        guard !firstBoxTaken, selected == nil else { return }
+        // A locked phone doesn't hand it over: again when the app comes to the front.
+        let url = draftURL(for: "new")
+        guard !FileManager.default.fileExists(atPath: url.path) || (try? Data(contentsOf: url)) != nil else { return }
+        firstBoxTaken = true
+        if content.isEmpty { takeBox() }
+    }
+    /// Another person or server: nothing of this one's boxes is left.
+    private func forgetBoxes() {
+        draftSeen = [:]; draftDirty = []; pendingSends = [:]; held = [:]; uncertain = []; sending = []; temporaryStarts = []; followed = []
+        firstBoxTaken = false; modelsKnown = false
+        ChatHub.of(self).waiting = nil
+    }
+
+    /// Changes one box, whichever is on screen.
+    func changeBox(_ key: String, _ change: (DraftSync.Content) -> DraftSync.Content) {
+        let before = contents(of: key), next = change(before)
+        if key == box {
+            if attachments != next.attachments { attachments = next.attachments }
+            if draft != next.text { draft = next.text }
+            saveDraft()
+            return
+        }
+        guard signedIn, isKept(key) else { return }
+        draftSeen[key] = next
+        if next != before { draftDirty.insert(key); drafts.changed(key, next) }
+        try? keep(key, next)
+        NotificationCenter.default.post(name: .atelierDraftChanged, object: key)
+    }
+    private func saveBox(_ key: String) {
+        if key == box { saveDraft() } else if signedIn, isKept(key) { try? keep(key, kept(key)) }
+    }
 
     /// A box that isn't a conversation's own (the page that starts a Code session).
     func text(ofDraft key: String) -> String {
@@ -586,13 +980,19 @@ import UniformTypeIdentifiers
         guard signedIn, draftSeen[key]?.text ?? "" != text else { return }
         let content = DraftSync.Content(text: text, attachments: draftSeen[key]?.attachments ?? [])
         draftSeen[key] = content; draftDirty.insert(key)
-        writeDraft(key, content)
+        try? keep(key, content)
         drafts.changed(key, content)
     }
-    private func writeDraft(_ key: String, _ content: DraftSync.Content) {
-        try? FileManager.default.createDirectory(at: Self.draftFolder, withIntermediateDirectories: true)
-        let record: [String: JSON] = ["text": .string(content.text), "attachments": .array(content.attachments), "uncertain": .bool(false), "dirty": .bool(draftDirty.contains(key))]
-        try? JSONEncoder().encode(JSON.object(record)).write(to: draftURL(for: key), options: [.atomic, .completeFileProtection])
+    /// Writes a box down, with the message that is on its way from it.
+    private func keep(_ key: String, _ content: DraftSync.Content) throws {
+        try FileManager.default.createDirectory(at: Self.draftFolder, withIntermediateDirectories: true)
+        let id = key.hasPrefix("session:") ? String(key.dropFirst(8)) : nil
+        var record: [String: JSON] = ["text": .string(content.text), "attachments": .array(content.attachments), "uncertain": .bool(id.map(uncertain.contains) ?? false), "dirty": .bool(draftDirty.contains(key))]
+        if let id, let send = pendingSends[id] { record["pending"] = send.record }
+        if let message = held[key] { record["held"] = message.record }
+        try JSONEncoder().encode(JSON.object(record)).write(to: draftURL(for: key), options: [.atomic, .completeFileProtection])
+        var resource = URLResourceValues(); resource.isExcludedFromBackup = true
+        var directory = Self.draftFolder; try directory.setResourceValues(resource)
     }
 
     /// Every draft kept on this device for this person, with whether the server has it.
@@ -602,24 +1002,26 @@ import UniformTypeIdentifiers
             guard let name = Data(base64Encoded: file.lastPathComponent.replacingOccurrences(of: "_", with: "/")).map({ String(decoding: $0, as: UTF8.self) }), name.hasPrefix(draftOwner),
                   let data = try? Data(contentsOf: file), let record = try? JSONDecoder().decode(JSON.self, from: data) else { continue }
             let id = String(name.dropFirst(draftOwner.count)), key = id == "new" || id.contains(":") ? id : "session:\(id)"
-            // One on its way to the server is that message, not a draft.
-            guard record["pending"] == .null, !record["uncertain"].bool else { continue }
-            let content = DraftSync.Content(text: record["text"].string, attachments: record["attachments"].array)
+            // With one on its way that an earlier version left in the box, that is the message, not a draft.
+            guard record["pending"] == .null ? !record["uncertain"].bool : record["pending"]["left"].bool else { continue }
+            var content = DraftSync.Content(text: record["text"].string, attachments: record["attachments"].array)
+            let left = held[key] == nil ? DraftSync.Content(record: record["held"]) : nil
+            if let left { content = content.joined(after: left) }
             // Kept by an earlier version of the app, which told nobody.
-            found[key] = DraftSync.Record(content: content, dirty: record["dirty"] == .null ? !content.isEmpty : record["dirty"].bool)
+            found[key] = DraftSync.Record(content: content, dirty: left != nil || (record["dirty"] == .null ? !content.isEmpty : record["dirty"].bool))
         }
         return found
     }
     /// Typed or sent on another device.
     private func showDraft(_ key: String, _ content: DraftSync.Content) {
-        guard !draftDirty.contains(key) else { return }
+        // Nor while a message from it is on its way.
+        guard !draftDirty.contains(key), !sending.contains(key), held[key] == nil, !(key.hasPrefix("session:") && pendingSends[String(key.dropFirst(8))] != nil) else { return }
         guard key == draftKey else {
             draftSeen[key] = content
-            writeDraft(key, content)
+            try? keep(key, content)
             NotificationCenter.default.post(name: .atelierDraftChanged, object: key)
             return
         }
-        guard pendingSend == nil, !uncertainDelivery, !busy else { return }
         // A passage quoted here stays: it isn't kept elsewhere.
         let quotes = attachments.filter { $0["type"].string == "context" }
         let next = DraftSync.Content(text: content.text, attachments: content.attachments + quotes)
@@ -630,7 +1032,7 @@ import UniformTypeIdentifiers
     }
     private func markDraftPushed(_ key: String) {
         guard draftDirty.remove(key) != nil else { return }
-        if key == draftKey { saveDraft() } else if let content = draftSeen[key] { writeDraft(key, content) }
+        if key == draftKey { saveDraft() } else if let content = draftSeen[key] { try? keep(key, content) }
     }
 
     /// The end of the conversation was on screen: every device opens it from here on.
@@ -645,41 +1047,21 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var readMark = ""
 
     func saveDraft() {
-        guard signedIn, let key = draftKey, let url = draftURL else { return }
-        let content = DraftSync.Content(text: draft, attachments: attachments)
+        guard signedIn, let key = draftKey else { return }
+        let content = content
+        if key == "new", content.isEmpty, !firstBoxTaken, draftSeen[key] == nil { return }
         if draftSeen[key] ?? .init() != content {
             draftSeen[key] = content
             // A temporary chat about to start is nobody else's business.
             if selected != nil || !ChatHub.of(self).newOptions.temporary { draftDirty.insert(key); drafts.changed(key, content) }
         }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            var record: [String: JSON] = ["text": .string(draft), "attachments": .array(attachments), "uncertain": .bool(uncertainDelivery), "dirty": .bool(draftDirty.contains(key))]
-            if let pendingSend, pendingSend.session == selected {
-                record["pending"] = .object(["session": .string(pendingSend.session), "parts": .array(pendingSend.parts), "mutation": .string(pendingSend.mutation)])
-            }
-            try JSONEncoder().encode(JSON.object(record)).write(to: url, options: [.atomic, .completeFileProtection])
-            var resource = URLResourceValues(); resource.isExcludedFromBackup = true
-            var directory = url.deletingLastPathComponent(); try directory.setResourceValues(resource)
-        } catch { self.error = "Could not save the local draft: \(error.localizedDescription)" }
-    }
-    private func loadDraft() -> String {
-        attachments = []; pendingSend = nil; uncertainDelivery = false
-        guard let key = draftKey, let url = draftURL, let data = try? Data(contentsOf: url) else { return "" }
-        guard let record = try? JSONDecoder().decode(JSON.self, from: data) else { return String(data: data, encoding: .utf8) ?? "" }
-        attachments = record["attachments"].array
-        draftSeen[key] = DraftSync.Content(text: record["text"].string, attachments: attachments)
-        if record["dirty"].bool { draftDirty.insert(key) }
-        uncertainDelivery = record["uncertain"].bool
-        let pending = record["pending"]
-        if pending["session"].string == selected, UUID(uuidString: pending["mutation"].string) != nil {
-            pendingSend = (pending["session"].string, pending["parts"].array, pending["mutation"].string)
-            uncertainDelivery = true
+        do { try keep(key, content) } catch {
+            // Locked meanwhile, the phone takes nothing down; the box is still there and is saved with the next change.
+            if active { self.error = "Could not save the local draft: \(error.localizedDescription)" }
         }
-        return record["text"].string
     }
     func clearDrafts() {
-        draftSeen = [:]; draftDirty = []
+        draftSeen = [:]; draftDirty = []; pendingSends = [:]; held = [:]; uncertain = []
         let root = Self.draftFolder
         do { if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) } }
         catch { self.error = error.localizedDescription }

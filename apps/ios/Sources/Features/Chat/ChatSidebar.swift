@@ -83,11 +83,11 @@ struct ChatSidebar: View {
             if !store.connected {
                 // A server that answered and refused is known at once; otherwise the line waits its turn.
                 if let updating = store.updating {
-                    banner(updating.words, symbol: "arrow.down.circle", action: "Retry", soft: true) { store.perform { try await store.restore() } }
+                    banner(updating.words, symbol: "arrow.down.circle", action: "Retry", soft: true) { Task { await store.reconnectNow() } }
                 } else if store.connectionNote != nil || hub.linkStage >= 2 {
-                    banner(store.connectionNote ?? (hub.hasConnected ? "Reconnecting. Your draft stays on this device." : "Can't reach your server. Your draft stays on this device."), symbol: "wifi.slash", action: "Retry") { store.perform { try await store.restore() } }
+                    banner(store.connectionNote ?? (hub.hasConnected ? "Reconnecting. Your draft stays on this device." : "Can't reach your server. Your draft stays on this device."), symbol: "wifi.slash", action: "Retry") { Task { await store.reconnectNow() } }
                 } else if hub.linkStage == 1 {
-                    banner("Still connecting…", symbol: "arrow.triangle.2.circlepath", action: "Retry", soft: true) { store.perform { try await store.restore() } }
+                    banner("Still connecting…", symbol: "arrow.triangle.2.circlepath", action: "Retry", soft: true) { Task { await store.reconnectNow() } }
                 }
             }
             if let error = hub.listError { banner(error, symbol: "exclamationmark.triangle", action: "Try again") { Task { await hub.reloadAll() } } }
@@ -149,6 +149,7 @@ struct ChatSidebar: View {
         .sheet(item: $reporting) { ChatReportSheet(store: store, kind: $0) }
         .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store) }
         .sheet(isPresented: $joining) { ChatJoinCoopSheet(store: store) { actions.open($0) } }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; artifact = nil; joining = false; prompt.remind = nil }
         .onChange(of: search) { _, value in results.schedule(value, store: store, mode: mode) }
         .onChange(of: mode) { _, _ in if isSearching { results.schedule(search, store: store, mode: mode) } }
         .onReceive(NotificationCenter.default.publisher(for: .atelierSearch)) { _ in searching = true }

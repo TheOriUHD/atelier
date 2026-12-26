@@ -20,23 +20,31 @@ import SwiftUI
         store.sessions.removeAll { $0.id == id }
     }
 
+    /// The same without waiting for the server: over a bad connection the next page would take that long to come.
+    static func leaveTemporaryBehind(_ store: AppStore) {
+        guard let id = store.selected, let session = session(store), session.isTemporary else { return }
+        store.sessions.removeAll { $0.id == id }
+        Task { _ = try? await store.rpc.call("sessions.leave", ["id": .string(id)]) }
+    }
+
     static func open(_ store: AppStore, _ id: String) async {
         let hub = ChatHub.of(store)
-        if store.selected != id { ChatSpeech.shared.stop(); await leaveTemporary(store) }
+        if store.selected != id { ChatSpeech.shared.stop(); leaveTemporaryBehind(store) }
         hub.openError = nil
-        do { try await store.open(id) } catch is CancellationError { return } catch { hub.openError = ChatError.text(error) }
+        do { try await store.open(id) } catch is CancellationError { return } catch {
+            // Without a connection it opens with the next one, and shows as loading until then.
+            if store.connected, store.selected == id { hub.openError = ChatError.text(error) }
+        }
     }
 
     static func newConversation(_ store: AppStore, project: String? = nil) {
         let hub = ChatHub.of(store)
         ChatSpeech.shared.stop()
-        Task {
-            await leaveTemporary(store)
-            hub.newOptions.reset()
-            hub.openError = nil
-            store.newConversation()
-            store.project = project
-        }
+        leaveTemporaryBehind(store)
+        hub.newOptions.reset()
+        hub.openError = nil
+        store.newConversation()
+        store.project = project
     }
 }
 

@@ -331,7 +331,7 @@ struct WidgetBench: View {
 
     private func send() {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending, !store.busy else { return }
+        guard !text.isEmpty, !sending else { return }
         guard store.connected else { store.notify("You're offline. Your words stay here."); return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         sending = true; words = ""; writing = false
@@ -343,10 +343,10 @@ struct WidgetBench: View {
             // Which one is meant, when the chat has made several.
             let several = store.artifacts.filter { $0["type"].string == "widget" }.count > 1
             // What waits in the chat's own box is not part of this.
-            let draft = store.draft, files = store.attachments
-            store.attachments = []
-            do { try await store.send(several ? "“\(artifact["title"].string)”: \(text)" : text); store.attachments = files }
-            catch { store.draft = draft; store.attachments = files; words = text; store.notify(ChatError.text(error)) }
+            do { try await store.send(several ? "“\(artifact["title"].string)”: \(text)" : text, giveBack: false) }
+            // Refused, it is here again, before what was written meanwhile. Otherwise the chat has it, and sends it by itself.
+            catch where store.uncertain.contains(session) { store.notify("It goes out once Atelier is connected.") }
+            catch { words = words.isEmpty ? text : text + "\n" + words; store.notify(ChatError.text(error)) }
         }
     }
 

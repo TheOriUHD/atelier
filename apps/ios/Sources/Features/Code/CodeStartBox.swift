@@ -19,7 +19,13 @@ import UniformTypeIdentifiers
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty }
 
-    func clear() { text = ""; attachments = [] }
+    var content: DraftSync.Content { DraftSync.Content(text: text, attachments: attachments) }
+    /// The session has it: what was added since stays.
+    func clear(_ sent: DraftSync.Content) {
+        let rest = content.without(sent)
+        text = rest.text; attachments = rest.attachments
+    }
+    func drop(_ upload: ChatUpload) { withAnimation(.smooth(duration: 0.25)) { uploading.removeAll { $0.id == upload.id } } }
 
     func add(_ original: Data, name originalName: String, mime originalMime: String, store: AppStore) async {
         var data = original, name = originalName, mime = originalMime
@@ -33,13 +39,16 @@ import UniformTypeIdentifiers
         let item = ChatUpload(name: name, thumbnail: thumbnail, bytes: data.count)
         withAnimation(.smooth(duration: 0.25)) { uploading.append(item) }
         do {
-            let file = try await store.uploadFile(data, name: name, mime: mime)
+            let file = try await store.uploadPatiently(data, name: name, mime: mime)
+            guard uploading.contains(where: { $0.id == item.id }) else { return }
             if let thumbnail { ChatHub.of(store).thumbnails[file["blob"].string] = thumbnail }
             if let preview { ChatBlobs.shared.setPreview(preview, sha: file["blob"].string) }
             attachments.append(file)
         } catch is CancellationError {} catch {
-            failures += 1
-            store.error = ChatError.text(error)
+            if uploading.contains(where: { $0.id == item.id }) {
+                failures += 1
+                store.error = ChatError.text(error)
+            }
         }
         uploading.removeAll { $0.id == item.id }
     }
@@ -89,8 +98,9 @@ struct CodeStartBox<Chips: View>: View {
     @State private var camera = false
     @State private var photoPicker = false
     @State private var photos: [PhotosPickerItem] = []
-    /// Start was tapped while files were on their way: it goes by itself when they are there.
+    /// Start was tapped while files were on their way or before there was a connection: it goes by itself.
     @State private var waiting = false
+    @State private var waitingSince = Date.distantPast
     @State private var failuresAtTap = 0
     @Environment(\.scenePhase) private var phase
 
@@ -124,10 +134,12 @@ struct CodeStartBox<Chips: View>: View {
                 .onReceive(NotificationCenter.default.publisher(for: .atelierDraftChanged)) { if $0.object as? String == "new:code", !dictation.active { draft.text = store.text(ofDraft: "new:code") } }
                 .lineLimit(1...8).focused($typing).font(.body)
                 .allowsHitTesting(!dictation.active)
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { return .ignored }
-                    go()
-                    return .handled
+                .onKeyPress(.return, phases: [.down, .repeat]) { press in
+                    switch ReturnKey.meaning(press) {
+                    case .text: return .ignored
+                    case .nothing: return .handled
+                    case .send: if !waiting { go() }; return .handled
+                    }
                 }
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
                 .accessibilityLabel("What the session should do")
@@ -152,8 +164,8 @@ struct CodeStartBox<Chips: View>: View {
         .onChange(of: typing) { _, value in if focused != value { focused = value } }
         .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
         .onChange(of: dictation.heard) { _, words in if dictation.active { draft.heard(words) } }
-        .onChange(of: draft.uploading.isEmpty) { _, none in
-            guard none, waiting else { return }
+        .onChange(of: draft.uploading.isEmpty && store.connected) { _, now in
+            guard now, waiting else { return }
             waiting = false
             if draft.failures == failuresAtTap { start() }
         }
@@ -171,7 +183,7 @@ struct CodeStartBox<Chips: View>: View {
                     ForEach(Array(draft.attachments.enumerated()), id: \.offset) { index, attachment in
                         AttachmentChip(attachment: attachment, thumbnail: hub.thumbnails[attachment["blob"].string]) { draft.attachments.remove(at: index) }
                     }
-                    ForEach(draft.uploading) { UploadingChip(upload: $0).transition(.opacity.combined(with: .scale(scale: 0.9))) }
+                    ForEach(draft.uploading) { upload in UploadingChip(upload: upload) { draft.drop(upload) }.transition(.opacity.combined(with: .scale(scale: 0.9))) }
                 }.padding(.horizontal, 14).padding(.top, 12)
             }
         }
@@ -199,7 +211,7 @@ struct CodeStartBox<Chips: View>: View {
                     Circle().fill(waiting ? Theme.fillStrong : Theme.clay.opacity(ready ? 1 : 0.35))
                     if waiting { ProgressView().tint(Theme.inkSecondary) } else if busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white) }
                 }.frame(width: 36, height: 36)
-            }.buttonStyle(.plain).disabled(!ready && !waiting).accessibilityLabel(waiting ? "Starts when the upload is done. Tap to cancel" : "Start session")
+            }.buttonStyle(.plain).disabled(!ready && !waiting).accessibilityLabel(waiting ? (store.connected ? "Starts when the upload is done. Tap to cancel" : "Starts once Atelier is connected. Tap to cancel") : "Start session")
         }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
 
@@ -219,9 +231,9 @@ struct CodeStartBox<Chips: View>: View {
     }
 
     private func go() {
-        if waiting { waiting = false; return }
+        if waiting { if !ChatWaiting.isDoubleTap(waitingSince) { waiting = false }; return }
         guard ready else { return }
-        if !draft.uploading.isEmpty { failuresAtTap = draft.failures; waiting = true; return }
+        if !draft.uploading.isEmpty || !store.connected { failuresAtTap = draft.failures; waiting = true; waitingSince = .now; return }
         typing = false
         start()
     }
@@ -260,17 +272,24 @@ struct CodeStartBox<Chips: View>: View {
         [CodeGoal.command] + ChatSend.commands(session: nil, mode: "code", hub: hub, folder: folder).filter { $0.kind != .builtIn && $0.name != CodeGoal.command.name }
     }
 
-    /// Opens the new session and sends what was written. What could not be sent stays in the session's own box, with the reason.
-    static func send(_ text: String, attachments: [JSON], session id: String, store: AppStore) async throws {
-        try await store.open(id)
-        store.attachments = attachments
-        store.draft = text
-        do {
-            if let command = ChatSlash.parse(text), command.name == CodeGoal.command.name, case .set(let goal) = CodeGoal.parse(command.args) {
-                try await CodeGoal.save(goal, session: id, store: store)
-                store.draft = goal
-            }
-            try await store.send()
-        } catch is CancellationError {} catch { store.error = ChatError.text(error) }
+    /// Opens the new session, with what was written on its way in the page, and sends it: with the next connection when this one
+    /// breaks off. What the server refuses is in the session's box, with the reason. Either way there is never a second session.
+    static func send(_ typed: DraftSync.Content, session id: String, store: AppStore) async {
+        let hub = ChatHub.of(store)
+        hub.openError = nil
+        var message = typed
+        message.text = typed.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var before: (@MainActor () async throws -> Void)?
+        if let command = ChatSlash.parse(message.text), command.name == CodeGoal.command.name, case .set(let goal) = CodeGoal.parse(command.args) {
+            message.text = goal
+            before = { try await CodeGoal.save(goal, session: id, store: store) }
+        }
+        do { try await store.deliver(message, to: id, typed: typed, inBox: false, opening: true, before: before) } catch {
+            if store.uncertain.contains(id) || error is CancellationError { return }
+            if store.connected { store.error = ChatError.text(error); return }
+            // The goal could not be set without a connection: the command waits in the box.
+            let hooks = ChatSend.Hooks(newConversation: {}, openModelPicker: {}, openSideChats: {}, notify: { store.notify($0) })
+            hub.wait(for: ChatWaiting(box: "session:\(id)", hooks: hooks, failures: hub.uploadFailures))
+        }
     }
 }

@@ -249,6 +249,30 @@ import UniformTypeIdentifiers
     var uploading: [ChatUpload] = []
     /// How many uploads have failed so far: a message waiting for its files checks this before it goes.
     var uploadFailures = 0
+    func uploads(in box: String) -> [ChatUpload] { uploading.filter { $0.box == box } }
+    /// Send was tapped before the message could go: it goes by itself.
+    var waiting: ChatWaiting?
+    /// What to do about it now; nil when nothing waits.
+    var waitingStep: ChatWaiting.Step? {
+        guard let store, let waiting else { return nil }
+        return ChatWaiting.step(box: waiting.box, shown: store.box, uploading: !uploads(in: waiting.box).isEmpty, failed: uploadFailures != waiting.failures, ready: store.isReady(waiting.box))
+    }
+    /// Only one waits. The first message of a new chat that is called off, or makes room for another, is in its box again.
+    func wait(for new: ChatWaiting?) {
+        if waiting?.box == "new", new?.box != "new" { store?.giveBack("new") }
+        waiting = new
+    }
+    /// A message the server hasn't confirmed, for the page to show.
+    var onItsWay: ChatStarting? {
+        store?.onItsWay.map { ChatStarting(text: $0.text, parts: $0.attachments.filter { $0["type"].string != "context" }.map(ChatStarting.part(for:))) }
+    }
+    @ObservationIgnored var lastSend = Date.distantPast
+    /// The box is to take the cursor, with a keyboard on the table: any box, or the one of the chat that is about to open.
+    enum Focus { case any, docked }
+    var focusWanted: Focus?
+    /// Messages being edited, by id, until the server has the new version or the person cancels.
+    @ObservationIgnored var edits: [String: String] = [:]
+    @ObservationIgnored fileprivate var stopping: Set<String> = []
     /// Whether dictation has a speech service on this server (the microphone is hidden when it has none).
     var dictationOn = true
     /// The first message of a conversation that is being created, kept on screen until the conversation shows it.
@@ -291,6 +315,8 @@ import UniformTypeIdentifiers
         thumbnails = [:]
         ChatBlobs.shared.clear()
         presence = [:]; typing = [:]; reactions = [:]; suggestion = [:]; limitWarning = [:]; toolInputs = [:]; stopReasons = [:]; outgoing = nil; retrying = nil
+        // Signed out. Clearing only the pictures takes nothing from the person.
+        if store?.signedIn != true { waiting = nil; edits = [:]; starting = nil }
         PracticeHub.shared.clear(); DecideModel.shared.clear()
         groups = []; savedPrompts = []; listLoaded = false; listError = nil; shellLoaded = false
     }
@@ -471,7 +497,21 @@ enum ChatReactions {
         }
         do { try await store.action("chat.retry", extra: ["messageId": .string(messageId)]) } catch { hub.retrying = nil; throw error }
     }
-    static func stop(_ store: AppStore) async throws { try await store.action("chat.stop") }
+    /// What was waiting in line goes back into the box, as on the desktop: the server hands it to whoever stops.
+    static func stop(_ store: AppStore) async throws {
+        let hub = ChatHub.of(store)
+        guard let id = store.selected, hub.stopping.insert(id).inserted else { return }
+        defer { hub.stopping.remove(id) }
+        let waiting = handedBack(store.transcript.snapshot["outbox"].array, coop: hub.coop[id] ?? .null)
+        _ = try await store.rpc.call("chat.stop", ["sessionId": .string(id)])
+        if !waiting.isEmpty { store.changeBox("session:\(id)") { waiting.joined(after: $0) } }
+    }
+    /// In a shared conversation only one's own: the others' messages stay in line.
+    static func handedBack(_ outbox: [JSON], coop: JSON) -> DraftSync.Content {
+        let me = coop["me"].string, host = coop["role"].string == "host"
+        return outbox.filter { coop == .null || ($0["author"].string.isEmpty ? host : $0["author"].string == me) }
+            .reduce(DraftSync.Content()) { DraftSync.Content.of(parts: $1["parts"].array).joined(after: $0) }
+    }
     static func carryOn(_ store: AppStore) async throws { try await store.action("chat.continue") }
 
     /// The same question answered again by another model, as a new version of the reply.
@@ -516,10 +556,7 @@ enum ChatReactions {
     static func takeBack(_ store: AppStore, id: String) async throws {
         guard let session = store.selected else { return }
         let result = try await store.rpc.call("chat.unqueue", ["sessionId": .string(session), "id": .string(id)])
-        let parts = result["parts"].array
-        let text = parts.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n")
-        if !text.isEmpty { store.draft += (store.draft.isEmpty ? "" : "\n") + text }
-        store.attachments += parts.filter { ["image", "document"].contains($0["type"].string) || ($0["type"].string == "context" && $0["notice"]["kind"].string == "quote") }
+        store.changeBox("session:\(session)") { DraftSync.Content.of(parts: result["parts"].array).joined(after: $0) }
     }
 
     static func contextBreakdown(_ store: AppStore) async throws -> JSON {
@@ -601,6 +638,27 @@ struct ChatStarting: Equatable, Identifiable {
     }
 }
 
+/// Send was tapped while files were on their way or before there was a connection. The tap counts: the message goes as soon as
+/// it can, from the box it was written in.
+struct ChatWaiting {
+    let box: String
+    let hooks: ChatSend.Hooks
+    /// How many uploads had failed by then: a message isn't sent without a file that failed since.
+    let failures: Int
+    let since = Date.now
+
+    /// `elsewhere`: the person has gone to another chat, it goes without them. `stay`: a file failed, they have to look at it.
+    enum Step: Equatable { case wait, go, elsewhere, stay }
+    static func step(box: String, shown: String, uploading: Bool, failed: Bool, ready: Bool) -> Step {
+        if failed { return .stay }
+        if uploading || !ready { return .wait }
+        return box == shown ? .go : .elsewhere
+    }
+
+    /// A second tap this soon belongs to the first: people tap twice, and that must neither call a message off nor stop its reply.
+    static func isDoubleTap(_ first: Date, now: Date = .now) -> Bool { now.timeIntervalSince(first) < 0.6 }
+}
+
 /// A file being uploaded from the message box.
 struct ChatUpload: Identifiable, Equatable {
     let id = UUID()
@@ -608,6 +666,8 @@ struct ChatUpload: Identifiable, Equatable {
     /// Set for a picture: the box shows it right away, with the progress over it.
     let thumbnail: UIImage?
     let bytes: Int
+    /// The box it was added to (`AppStore.box`).
+    var box = ""
     let started = Date()
     /// Set when the server has the file: the ring fills up before the chip makes way for the real one.
     var finished = false

@@ -11,15 +11,8 @@ extension Notification.Name {
     static func show(_ route: ChatRoute) { NotificationCenter.default.post(name: .atelierShowPage, object: nil, userInfo: ["route": route]) }
     /// The new-chat page with the temporary switch on.
     static func newTemporaryChat(_ store: AppStore) {
-        Task {
-            await ChatNav.leaveTemporary(store)
-            let hub = ChatHub.of(store)
-            hub.newOptions.reset()
-            hub.newOptions.temporary = true
-            hub.openError = nil
-            store.newConversation()
-            store.project = nil
-        }
+        ChatNav.newConversation(store)
+        ChatHub.of(store).newOptions.temporary = true
     }
     static func show(project id: String) { NotificationCenter.default.post(name: .atelierShowPage, object: nil, userInfo: ["route": ChatRoute.projects, "project": id]) }
 }

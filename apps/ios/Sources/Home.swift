@@ -143,7 +143,12 @@ struct RootView: View {
             .environment(\.homeMode, HomeModeControl(store: store, mode: mode, set: { switchMode($0) }))
             .tint(Theme.clay)
             .environment(\.chatServer, store.address)
-            .onReceive(NotificationCenter.default.publisher(for: .atelierNewConversation)) { _ in compose() }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierNewConversation)) { _ in
+                // Asked for with ⌘N: the hands are on a keyboard.
+                if mode == .chat { hub.focusWanted = .any }
+                compose()
+            }
+            .modifier(WaitingMessage(store: store))
             .onReceive(NotificationCenter.default.publisher(for: .atelierShowPage)) { note in
                 guard let page = note.userInfo?["route"] as? ChatRoute else { return }
                 route = page; openProject = note.userInfo?["project"] as? String; showDetail()
@@ -162,6 +167,7 @@ struct RootView: View {
                 guard store.connected, let id = store.wanted else { return }
                 store.wanted = nil
                 settings = nil
+                OpenSheets.close()
                 open(id)
             }
             .onChange(of: phase) { _, now in
@@ -271,6 +277,32 @@ struct RootView: View {
     }
 }
 
+/// Sends a message that waited for its files or for the server, also when another page is open by now.
+private struct WaitingMessage: ViewModifier {
+    let store: AppStore
+    func body(content: Content) -> some View {
+        let hub = ChatHub.of(store)
+        content.onChange(of: hub.waitingStep, initial: true) { _, step in if let step { ChatSend.resume(step, store: store, hub: hub) } }
+    }
+}
+
+/// What lies over the app when a notification or the lock screen asks for a chat: the chat would open behind it, as if nothing happened.
+@MainActor enum OpenSheets {
+    static func close() {
+        let before = shown()
+        // The pages take away their own.
+        NotificationCenter.default.post(name: .atelierCloseSheets, object: nil)
+        // One deeper inside (a picture, a file) goes after them. An alert stays: it asks something.
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            for controller in shown() where before.contains(controller) && !(controller is UIAlertController) { controller.dismiss(animated: true) }
+        }
+    }
+    private static func shown() -> [UIViewController] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).compactMap { $0.rootViewController?.presentedViewController }
+    }
+}
+
 /// A request to show Settings, optionally on one page.
 struct SettingsRequest: Identifiable {
     let id = UUID()
@@ -280,5 +312,6 @@ struct SettingsRequest: Identifiable {
 extension Notification.Name {
     static let atelierNewConversation = Notification.Name("atelier.newConversation")
     static let atelierNextSession = Notification.Name("atelier.nextSession")
+    static let atelierCloseSheets = Notification.Name("atelier.closeSheets")
     static let atelierSettings = Notification.Name("atelier.settings")
 }

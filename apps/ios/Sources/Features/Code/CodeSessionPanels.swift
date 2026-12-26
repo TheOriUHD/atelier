@@ -810,7 +810,8 @@ struct CodeCheckpointsPanel: View {
                 let count = answer["restored"].array.count
                 let noun = "\(count) \(count == 1 ? "file" : "files")"
                 store.notify(files && conversation ? "Restored \(noun) and the conversation" : files ? "Restored \(noun)" : "Conversation rewound")
-                if conversation { store.draft = words; dismiss() } else { await points.reload() }
+                // Before what is being written there already.
+                if conversation { store.changeBox("session:\(id)") { words.isEmpty ? $0 : $0.joined(after: DraftSync.Content(text: words)) }; dismiss() } else { await points.reload() }
             } catch is CancellationError { return } catch { problem = error.localizedDescription }
         }
     }

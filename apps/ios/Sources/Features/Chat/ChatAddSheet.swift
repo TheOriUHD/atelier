@@ -61,7 +61,7 @@ struct ChatAddSheet: View {
                         NavigationLink { ChatAddConnectorsPage(store: store, hub: hub, off: $connectorsOff, change: setConnectors) } label: { row("powerplug", "Connectors", value: "\(connectorsOn) on") }
                     }
                     if !skills.isEmpty {
-                        NavigationLink { ChatAddSkillsPage(skills: skills) { name in store.draft = "/\(name) "; dismiss() } } label: { row("text.book.closed", "Skills") }
+                        NavigationLink { ChatAddSkillsPage(skills: skills) { name in store.draft = "/\(name) " + store.draft; dismiss() } } label: { row("text.book.closed", "Skills") }
                     }
                     if hub.imageGenerationOn, !isCode, hub.pictureModels.count >= 2 {
                         ImageModelMenu(store: store, hub: hub, current: session?.imageModel ?? hub.newOptions.imageModel) { ref in setImageModel(ref) }

@@ -133,9 +133,9 @@ struct ConversationView: View {
         .background {
             if store.selected != nil, !isEmpty { Button("") { openFind() }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
             if running {
-                Button("") { Task { try? await ChatActions.stop(store) } }.keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
+                Button("") { stop() }.keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
                 // Esc stops the reply, only while the box is empty.
-                if store.draft.isEmpty, !find.open { Button("") { Task { try? await ChatActions.stop(store) } }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
+                if store.draft.isEmpty, !find.open { Button("") { stop() }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
             }
         }
     }
@@ -201,7 +201,7 @@ struct ConversationView: View {
             Image(systemName: store.updating == nil ? "wifi.slash" : "arrow.down.circle")
             Text(store.updating?.words ?? "Reconnecting. Your draft stays on this device.").font(.footnote)
             Spacer()
-            Button("Retry") { store.perform { try await store.restore() } }.font(.footnote.weight(.semibold)).tint(Theme.clay)
+            Button("Retry") { Task { await store.reconnectNow() } }.font(.footnote.weight(.semibold)).tint(Theme.clay)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(store.updating == nil ? Theme.waiting.opacity(0.16) : Theme.fill)
@@ -232,10 +232,13 @@ struct ConversationView: View {
     private var page: Page {
         if hub.openError != nil, store.selected != nil, !ChatNav.loaded(store) { return .failed }
         // While a conversation is being started the first message stays on screen, so the greeting never comes back for a moment.
-        if hub.starting != nil, isEmpty { return .starting }
+        if starting != nil, isEmpty { return .starting }
         if !ChatNav.loaded(store) { return .loading }
         return isEmpty ? .greeting : .chat
     }
+
+    /// The first message, before the conversation shows it: being sent, or waiting for a connection.
+    private var starting: ChatStarting? { hub.starting ?? hub.onItsWay }
 
     @ViewBuilder private var content: some View {
         Group {
@@ -265,6 +268,11 @@ struct ConversationView: View {
             }
         }
         .animation(.smooth(duration: 0.3), value: hub.endedNote)
+        // Something outside the app asked for a chat: what lies over this page would hide it. An iPad's side panel doesn't.
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in
+            modelPicker = false; sheet = nil; wholeFile = nil; editing = nil; openingArtifact = nil; prompt.remind = nil
+            if !wide { showArtifacts = false }
+        }
         .onChange(of: isEmpty) { _, empty in if !empty { hub.starting = nil } }
         .task(id: hub.starting?.id) {
             // If nothing came of it (the send failed), the greeting returns after a few seconds.
@@ -287,9 +295,9 @@ struct ConversationView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 transcriptStack(laziness: turns.count > 60) {
-                    if turns.isEmpty, let starting = hub.starting {
+                    if turns.isEmpty, let starting {
                         ChatStartingBubble(starting: starting, store: store)
-                        ChatRunLine(snapshot: .null, end: nil)
+                        if store.isStalled { ChatSendingNote().frame(maxWidth: .infinity, alignment: .trailing) } else { ChatRunLine(snapshot: .null, end: nil) }
                     }
                     ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
                         if turn.isNew { ChatNewLine().padding(.top, 14).id(ChatNewLine.place) }
@@ -299,7 +307,7 @@ struct ConversationView: View {
                     if running, offer, !Self.writing(turns.last, snapshot) { NotifyOffer { offer = false }.transition(.opacity).onAppear { if !offered { offered = true; NotifyOffer.noteShown() } } }
                     if store.transcript.pending != .null { InteractionView(store: store, pending: store.transcript.pending).id(store.transcript.pending["id"].string) }
                     ForEach(snapshot["outbox"].array, id: \.self) { item in ChatOutboxRow(store: store, item: item, coop: coop) }
-                    if let outgoing = hub.outgoing, !turns.isEmpty {
+                    if !turns.isEmpty, let outgoing = hub.outgoing ?? hub.onItsWay {
                         VStack(alignment: .trailing, spacing: 0) {
                             ChatStartingBubble(starting: outgoing, store: store, flight: flight)
                             ChatSendingNote()
@@ -470,11 +478,19 @@ struct ConversationView: View {
                 Label("The host's computer is away. What you send waits for it.", systemImage: "moon.zzz").font(.footnote).foregroundStyle(Theme.ink).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             if let line = typingLine { Text(line).font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8) }
-            if store.uncertainDelivery {
+            if hub.waiting?.box == store.box, !store.isReady(store.box) {
+                Text(store.connected ? "Your message goes out in a moment." : "Your message goes out once Atelier is connected.").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
+            }
+            if store.uncertainDelivery, !store.isSending, store.asksAboutDelivery || !store.connected {
+                // The message itself is in the page.
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("The last message may not have arrived.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.ink)
-                    Button("Check and send again") { store.perform { try await store.reconcileSend() } }.font(.footnote.weight(.semibold)).tint(Theme.clay)
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    if store.asksAboutDelivery { Label("The last message may not have arrived.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.ink) }
+                    else { Text("Your message goes out once Atelier is connected.").font(.footnote).foregroundStyle(Theme.ink) }
+                    HStack(spacing: 20) {
+                        if store.connected { Button("Check and send again") { Task { do { try await store.reconcileSend() } catch { store.error = ChatError.text(error) } } } }
+                        Button("Put it back in the box") { store.takeBack() }
+                    }.font(.footnote.weight(.semibold)).tint(Theme.clay)
+                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(store.asksAboutDelivery ? Theme.waiting.opacity(0.16) : Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .animation(.snappy, value: todos.count)
@@ -496,7 +512,7 @@ struct ConversationView: View {
         guard let id = store.selected else { return }
         let text = ChatSuggestions.plain(suggestion)
         // It can't go now: it waits in the box, like anything written.
-        guard store.connected, !store.uncertainDelivery, !store.busy else { hub.suggestion[id] = ""; store.draft = text; return }
+        guard store.connected, !store.uncertainDelivery, !store.isSending else { hub.suggestion[id] = ""; store.draft = text; return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if keyboard > 0 { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         if !reduceMotion, !text.hasPrefix("/") { flight.begin(text, from: place, known: Set(store.transcript.messages.map { $0["id"].string })) }
@@ -556,6 +572,8 @@ struct ConversationView: View {
     }
 
     // MARK: actions
+
+    private func stop() { Task { do { try await ChatActions.stop(store) } catch { store.error = ChatError.text(error) } } }
 
     private func openFind() { withAnimation(.snappy) { find.open = true } }
 

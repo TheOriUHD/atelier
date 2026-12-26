@@ -46,6 +46,29 @@ import XCTest
         XCTAssertNil(ChatHub.of(store).endedNote)
     }
 
+    // MARK: connecting again
+
+    func testItNeverStopsTryingAndTakesItsTimeAfterAWhile() {
+        XCTAssertEqual((0..<9).map { Reconnecting.pause($0, [1, 2, 4, 8, 10]) }, [1, 2, 4, 8, 10, 20, 30, 30, 30])
+        XCTAssertEqual(Reconnecting.pause(500, [1, 2]), 30)
+        XCTAssertEqual(Reconnecting.pause(7, [60]), 60, "a longer pause that was asked for is kept")
+    }
+
+    func testANetworkThatComesBackOrChangesIsLookedAtAtOnce() {
+        XCTAssertEqual(Reconnecting.step(before: nil, now: "en0", connected: true), .nothing, "the first look is no change")
+        XCTAssertEqual(Reconnecting.step(before: "", now: "en0", connected: false), .connect)
+        XCTAssertEqual(Reconnecting.step(before: "en0", now: "pdp_ip0", connected: true), .check)
+        XCTAssertEqual(Reconnecting.step(before: "en0", now: "", connected: true), .nothing, "nowhere to go")
+        XCTAssertEqual(Reconnecting.step(before: "en0", now: "en0", connected: false), .nothing)
+    }
+
+    func testOnlyAnAnswerOfTheServerEndsAMessage() {
+        XCTAssertTrue(AppStore.isAnswer(MobileError.rpc(code: -32000, appCode: "not_found", message: "That attachment no longer exists. Attach it again.", fix: nil)))
+        XCTAssertFalse(AppStore.isAnswer(MobileError.message(Connection.notConnected)))
+        XCTAssertFalse(AppStore.isAnswer(MobileError.message("Connection interrupted. An action may have reached the server; refresh before retrying.")))
+        XCTAssertFalse(AppStore.isAnswer(URLError(.networkConnectionLost)))
+    }
+
     func testTheInstallKeepsItsIDAndTheLaunchIsOnePerProcess() {
         XCTAssertEqual(AppStore.installID, AppStore.installID)
         XCTAssertFalse(AppStore.installID.isEmpty)

@@ -104,7 +104,8 @@ struct NewCodeSessionPage: View {
                     if !Task.isCancelled { focused = true }
                 }
             }
-            .task {
+            // Again with a connection: opened without one, the page would never get its folders and models.
+            .task(id: store.connected) {
                 CodeSshPromptCenter.shared.start(store: store)
                 await folders.load(devices: true)
                 await system.load()
@@ -336,11 +337,14 @@ struct NewCodeSessionPage: View {
     private func start(trusting: CodeWorkspace?) async {
         busy = true
         defer { busy = false }
+        let typed = draft.content
         do {
             if let trusting { _ = try await codeCall(store, "workspaces.trust", ["id": .string(trusting.id)]) }
             let name = branch.trimmingCharacters(in: .whitespaces)
             if let workspace = selectedFolder, branchKnown, !name.isEmpty {
                 _ = try await codeCall(store, "git.checkout", ["workspaceId": .string(workspace.id), "branch": .string(name), "create": .bool(true)])
+                // It is there now: a second try after a failure below must not make it again.
+                branch = ""; currentBranch = name
             }
             var params: [String: JSON] = ["mode": "code", "model": .string(model)]
             if let workspace = selectedFolder { params["workspaceId"] = .string(workspace.id) } else { params["scratch"] = .object([:]) }
@@ -349,9 +353,9 @@ struct NewCodeSessionPage: View {
             let session = try await codeCall(store, "sessions.create", params)
             try? await store.refresh()
             let id = session["id"].string
-            if !draft.isEmpty { try await CodeStart.send(draft.text.trimmingCharacters(in: .whitespacesAndNewlines), attachments: draft.attachments, session: id, store: store) }
-            draft.clear()
-            store.saveDraft("", key: "new:code")
+            if !typed.isBlank { await CodeStart.send(typed, session: id, store: store) }
+            draft.clear(typed)
+            store.saveDraft(draft.text, key: "new:code")
             onCreated(id)
         } catch is CancellationError { return } catch { problem = error.localizedDescription }
     }

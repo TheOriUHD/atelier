@@ -67,59 +67,113 @@ extension ChatHub {
         var notify: (String) -> Void
     }
 
-    /// Sends the draft. Returns false when it was kept (nothing to send, offline, a command that needed a second look).
+    /// Commands that need no server.
+    static func isLocal(_ text: String) -> Bool { ["clear", "model"].contains(ChatSlash.parse(text.trimmingCharacters(in: .whitespacesAndNewlines))?.name ?? "") }
+
+    /// Send was tapped, and it can't go yet: it goes by itself.
+    static func wait(_ store: AppStore, _ hub: ChatHub, _ hooks: Hooks) {
+        hub.wait(for: ChatWaiting(box: store.box, hooks: hooks, failures: hub.uploadFailures))
+    }
+
+    /// What waited can go now, or won't.
+    static func resume(_ step: ChatWaiting.Step, store: AppStore, hub: ChatHub) {
+        guard step != .wait, let waiting = hub.waiting else { return }
+        hub.waiting = nil
+        switch step {
+        case .go: Task { await submit(store: store, hub: hub, hooks: waiting.hooks) }
+        case .elsewhere:
+            // The new-chat page's words wait there; a command belongs to the chat on screen.
+            if waiting.box == "new" { store.giveBack("new") }
+            let typed = store.contents(of: waiting.box)
+            guard waiting.box.hasPrefix("session:"), !typed.isBlank, !typed.text.hasPrefix("/") else { return }
+            let id = String(waiting.box.dropFirst(8))
+            Task {
+                do { try await store.deliver(typed, to: id) } catch { if !store.uncertain.contains(id) { store.error = ChatError.text(error) } }
+            }
+        case .stay: if waiting.box == "new" { store.giveBack("new") }
+        case .wait: break
+        }
+    }
+
+    /// Sends the draft. It leaves the box at once and shows in the page; it is in the box again only when it failed for good.
+    /// Returns false when it didn't get there (yet): nothing to send, a command that failed, no connection.
     @discardableResult
     static func submit(store: AppStore, hub: ChatHub, hooks: Hooks, words: String? = nil) async -> Bool {
-        let text = (words ?? store.draft).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !store.attachments.isEmpty else { return false }
-        guard store.connected else { store.error = "You're offline. Your draft is kept."; return false }
-        if store.attachments.isEmpty, let command = ChatSlash.parse(text), let session = ChatNav.session(store) {
-            let known = builtIns(session: session, mode: session.mode).first { $0.name == command.name }
-            if let known { return await run(known, args: command.args, store: store, hooks: hooks) }
-        } else if store.attachments.isEmpty, let command = ChatSlash.parse(text), store.selected == nil, ["clear", "model"].contains(command.name) {
-            let known = builtIns(session: nil, mode: "chat").first { $0.name == command.name }
-            if let known { return await run(known, args: command.args, store: store, hooks: hooks) }
-        }
-        do {
-            if store.selected == nil {
-                withAnimation(.smooth(duration: 0.4)) { hub.starting = ChatStarting(text: text, parts: store.attachments.map(ChatStarting.part(for:))) }
-                try await start(store: store, hub: hub)
-            } else if store.attachments.allSatisfy({ $0["type"].string != "context" }) {
-                hub.outgoing = ChatStarting(text: text, parts: store.attachments.map(ChatStarting.part(for:)))
+        let home = store.selected, typed = store.content
+        // The first message of a new chat may have been waiting.
+        let held = home == nil ? store.held["new"] : nil
+        let message = held ?? words.map { DraftSync.Content(text: $0) } ?? typed
+        let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isBlank, !store.isSending else { return false }
+        if held == nil, message.attachments.isEmpty, let command = ChatSlash.parse(text) {
+            let session = ChatNav.session(store)
+            let known = builtIns(session: session, mode: session?.mode ?? "chat").first { $0.name == command.name }
+            if let known, session != nil || home == nil {
+                guard store.connected || isLocal(text) else { wait(store, hub, hooks); return false }
+                return await run(known, args: command.args, typed: words == nil ? typed : DraftSync.Content(), store: store, hooks: hooks)
             }
-            try await store.send(words)
+        }
+        hub.lastSend = .now
+        let connected = store.connected
+        do {
+            if home == nil {
+                if held == nil { store.hold(message, in: "new", leaving: words == nil) }
+                guard store.isReady("new") else { wait(store, hub, hooks); return false }
+                withAnimation(.smooth(duration: 0.4)) { hub.starting = ChatStarting(text: text, parts: message.attachments.filter { $0["type"].string != "context" }.map(ChatStarting.part(for:))) }
+                guard try await start(store: store, hub: hub) != nil else { hub.starting = nil; return false }
+            } else {
+                if message.attachments.allSatisfy({ $0["type"].string != "context" }) {
+                    hub.outgoing = ChatStarting(text: text, parts: message.attachments.map(ChatStarting.part(for:)))
+                }
+                try await store.send(words)
+            }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             return true
-        } catch is CancellationError {
-            withAnimation(.smooth) { hub.starting = nil; hub.outgoing = nil }
-            return false
         } catch {
+            // What is still on its way the page shows all the same (`onItsWay`).
             withAnimation(.smooth) { hub.starting = nil; hub.outgoing = nil }
-            store.error = ChatError.text(error)
+            if AppStore.isAnswer(error) { store.error = ChatError.text(error); return false }
+            // With its chat made, the message goes on by itself. Without one, it waits for the connection to make it.
+            guard home == nil, store.held["new"] != nil else { return false }
+            if store.connected { await store.checkConnection(reason: "send") }
+            if connected, store.connected, !AppStore.neverLeft(error) {
+                // The connection is fine, and nothing came back: trying on and on could make one chat after the other.
+                store.giveBack("new")
+                store.error = ChatError.text(error)
+            } else { hub.wait(for: ChatWaiting(box: "new", hooks: hooks, failures: hub.uploadFailures)) }
             return false
         }
     }
 
-    private static func run(_ command: ChatSlashCommand, args: String, store: AppStore, hooks: Hooks) async -> Bool {
-        store.draft = ""
-        store.saveDraft()
+    /// Runs a command that stood in the box as `typed`. It leaves the box at once, and is there again when it failed.
+    private static func run(_ command: ChatSlashCommand, args: String, typed: DraftSync.Content, store: AppStore, hooks: Hooks) async -> Bool {
+        let box = store.box
         switch command.name {
-        case "clear": hooks.newConversation()
-        case "model": hooks.openModelPicker()
-        case "btw":
-            if args.isEmpty { hooks.openSideChats(); return true }
-            do { _ = try await ChatActions.startSideChat(store, question: args); hooks.openSideChats() } catch { store.error = ChatError.text(error) }
-        case "compact":
-            do { try await ChatActions.compact(store, focus: args) } catch { store.error = ChatError.text(error) }
-        case "loop":
-            do { hooks.notify(try await ChatActions.runLoop(store, args: args)) } catch { store.error = ChatError.text(error) }
-        default: return await CodeGoal.run(command.name, args: args, store: store)
+        case "clear": store.changeBox(box) { $0.without(typed) }; hooks.newConversation(); return true
+        case "model": store.changeBox(box) { $0.without(typed) }; hooks.openModelPicker(); return true
+        default: break
         }
-        return true
+        if !typed.isBlank { store.hold(typed, in: box) }
+        do {
+            switch command.name {
+            case "btw":
+                if !args.isEmpty { _ = try await ChatActions.startSideChat(store, question: args) }
+                hooks.openSideChats()
+            case "compact": try await ChatActions.compact(store, focus: args)
+            case "loop": hooks.notify(try await ChatActions.runLoop(store, args: args))
+            default: guard await CodeGoal.run(command.name, args: args, typed: typed, store: store) else { store.giveBack(box); return false }
+            }
+            store.release(box)
+            return true
+        } catch {
+            store.giveBack(box)
+            if !(error is CancellationError) { store.error = ChatError.text(error) }
+            return false
+        }
     }
 
-    /// Creates the conversation with the page's choices, and opens it with the draft and its files carried over.
-    private static func start(store: AppStore, hub: ChatHub) async throws {
+    /// Creates the conversation with the page's choices, opens it and sends it the message the page holds.
+    private static func start(store: AppStore, hub: ChatHub) async throws -> String? {
         let options = hub.newOptions
         var params: [String: JSON] = ["mode": .string("chat")]
         if !store.selectedModel.isEmpty { params["model"] = .string(store.selectedModel) }
@@ -130,19 +184,8 @@ extension ChatHub {
         if !options.imageModel.isEmpty { params["imageModel"] = .string(options.imageModel) }
         if options.temporary { params["temporary"] = .bool(true) }
         if hub.prefs != .null { params["thinking"] = .bool(hub.thinkingDefault) }
-        store.busy = true
-        defer { store.busy = false }
-        let created = try await store.rpc.call("sessions.create", params)
-        let text = store.draft
-        let files = store.attachments
-        // The page for a new conversation keeps no copy of what is now being sent.
-        store.draft = ""
-        store.attachments = []
-        store.saveDraft()
-        try await store.open(created["id"].string)
-        store.draft = text
-        store.attachments = files
-        options.reset()
+        // Gone elsewhere meanwhile, the page's choices are new ones, and stay.
+        return try await store.startChat(params) { options.reset() }
     }
 }
 
@@ -186,6 +229,8 @@ struct ChatComposer: View {
     @State private var dictation = Dictation()
     /// What was in the box when dictation began: the words heard are added after it.
     @State private var voiceBase = ""
+    /// The box the words belong to.
+    @State private var voiceBox = ""
     /// The microphone is being held: where it is, since when, and whether that has started a recording.
     @State private var micFrame = CGRect.zero
     @State private var heldAt: Date?
@@ -194,10 +239,8 @@ struct ChatComposer: View {
     /// The effort panel is open: it covers the box, bottom edges together, until the person taps elsewhere.
     @State private var effortOpen = false
     @State private var afterAdd: ChatAddChoice?
-    @State private var sending = false
-    /// Send was tapped while files were still uploading: the message goes out by itself when they are done.
-    @State private var waitingForUploads = false
-    @State private var failuresAtTap = 0
+    /// A message or a command is on its way.
+    @State private var submitting = false
     /// Skills and commands of the Code session's folder (the server lists them per folder).
     @State private var folderSlash: [JSON]?
     @Environment(\.scenePhase) private var phase
@@ -209,7 +252,10 @@ struct ChatComposer: View {
     private var current: JSON? { store.models.first { $0["ref"].string == store.selectedModel } }
     private var modelName: String { current?["displayName"].string ?? "" }
     private var empty: Bool { store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.attachments.isEmpty }
-    private var uploading: Bool { !hub.uploading.isEmpty }
+    private var uploading: Bool { !hub.uploads(in: store.box).isEmpty }
+    private var sending: Bool { submitting || store.isSending }
+    /// Send was tapped, and the message goes out by itself when its files are there and the server is.
+    private var waiting: Bool { hub.waiting?.box == store.box }
     /// Something to send now, or files on their way that a message can wait for.
     private var canSend: Bool { !empty || uploading }
     private var slashQuery: String? { ChatSlash.menuQuery(store.draft) }
@@ -244,7 +290,7 @@ struct ChatComposer: View {
     // MARK: the box
 
     private var box: some View {
-        composerBox
+        listeningBox
             .modifier(ChatDock(on: docked && !effortOpen))
             .opacity(effortOpen ? 0 : 1)
             .allowsHitTesting(!effortOpen)
@@ -269,6 +315,21 @@ struct ChatComposer: View {
             #endif
     }
 
+    private var listeningBox: some View {
+        composerBox
+        // Another chat is open: what was heard is in the box it was said for, and no more of it comes.
+        .onChange(of: store.box) { _, _ in dictation.cancel() }
+        .task(id: hub.focusWanted) {
+            guard let wanted = hub.focusWanted, wanted == .any || docked else { return }
+            // Not before the box is really there.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            hub.focusWanted = nil
+            focused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in addSheet = false; camera = false; filePicker = false; photoPicker = false; modelPicker = false }
+    }
+
     private var composerBox: some View {
         VStack(alignment: .leading, spacing: 4) {
             attachmentRow
@@ -277,11 +338,14 @@ struct ChatComposer: View {
                 .allowsHitTesting(!dictation.active)
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
                 .submitLabel(.send)
-                .onKeyPress(.return, phases: .down) { press in
-                    // A hardware keyboard: Return sends, Shift+Return and Option+Return start a new line.
-                    if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { return .ignored }
-                    sendTapped()
-                    return .handled
+                .onKeyPress(.return, phases: [.down, .repeat]) { press in
+                    // A hardware keyboard: Return sends, Shift+Return and Option+Return start a new line. It never stops a reply:
+                    // pressed twice, it would stop the one just asked for.
+                    switch ReturnKey.meaning(press) {
+                    case .text: return .ignored
+                    case .nothing: return .handled
+                    case .send: if !stopping, !waiting { go() }; return .handled
+                    }
                 }
                 .onChange(of: store.draft) { _, _ in store.saveDraft() }
                 .accessibilityLabel("Message")
@@ -299,22 +363,25 @@ struct ChatComposer: View {
         }
         .animation(.smooth(duration: 0.4), value: temporaryBox)
         .sheet(isPresented: $addSheet, onDismiss: runAfterAdd) {
-            ChatAddSheet(store: store, hub: hub, mode: mode, folderSlash: folderSlash, choose: { afterAdd = $0 }, upload: { data, name, mime in await uploadData(data, name: name, mime: mime) })
+            ChatAddSheet(store: store, hub: hub, mode: mode, folderSlash: folderSlash, choose: { afterAdd = $0 }, upload: { [box = store.box] data, name, mime in await uploadData(data, name: name, mime: mime, to: box) })
         }
-        .fullScreenCover(isPresented: $camera) { CameraView { data in upload(data, name: "Camera.jpg", mime: "image/jpeg") } }
+        .fullScreenCover(isPresented: $camera) {
+            let box = store.box
+            CameraView { data in Task { await uploadData(data, name: "Camera.jpg", mime: "image/jpeg", to: box) } }
+        }
         .fileImporter(isPresented: $filePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
-            case .success(let urls): for url in urls { Task { await upload(url) } }
+            case .success(let urls): for url in urls { Task { [box = store.box] in await upload(url, to: box) } }
             case .failure(let error): store.error = error.localizedDescription
             }
         }
         .photosPicker(isPresented: $photoPicker, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { _, items in loadPhotos(items) }
         .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
-        .onChange(of: dictation.heard) { _, words in if dictation.active { store.draft = Self.join(voiceBase, words) } }
+        .onChange(of: dictation.heard) { _, words in if dictation.active, voiceBox == store.box { store.draft = Self.join(voiceBase, words) } }
         .onAppear {
             // The server ended it by itself: the words so far stay in the box.
-            dictation.onEnded = { words, message in store.draft = Self.join(voiceBase, words); store.error = message }
+            dictation.onEnded = { words, message in keep(words); store.error = message }
             #if DEBUG
             switch Launch.route("conversation") {
             case "add", "add-large", "add-plugins": addSheet = true
@@ -327,14 +394,14 @@ struct ChatComposer: View {
                     let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
                     context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 160, y: 160), options: [])
                 }
-                hub.uploading = [ChatUpload(name: "Photo.jpg", thumbnail: picture, bytes: 9_000_000), ChatUpload(name: "Report.pdf", thumbnail: nil, bytes: 4_000_000)]
+                hub.uploading = [ChatUpload(name: "Photo.jpg", thumbnail: picture, bytes: 9_000_000, box: store.box), ChatUpload(name: "Report.pdf", thumbnail: nil, bytes: 4_000_000, box: store.box)]
             default: break
             }
             #endif
         }
         .onDisappear { keepDictation() }
         .dropDestination(for: URL.self) { urls, _ in
-            for url in urls { Task { await upload(url) } }
+            for url in urls { Task { [box = store.box] in await upload(url, to: box) } }
             return !urls.isEmpty
         }
     }
@@ -402,71 +469,61 @@ struct ChatComposer: View {
 
     // MARK: send and stop
 
-    private var stopping: Bool { running && empty && !uploading && !waitingForUploads }
+    private var stopping: Bool { running && empty && !uploading && !waiting && !sending }
 
     private var sendButton: some View {
         Button { sendTapped() } label: {
             ZStack {
-                Circle().fill(waitingForUploads ? Theme.fillStrong : Theme.clay.opacity(!stopping && !canSend ? 0.35 : 1))
-                if waitingForUploads { ProgressView().tint(Theme.inkSecondary) }
+                Circle().fill(waiting ? Theme.fillStrong : Theme.clay.opacity(!stopping && !canSend ? 0.35 : 1))
+                if waiting { ProgressView().tint(Theme.inkSecondary) }
                 else if sending { ProgressView().tint(.white) }
                 else { Image(systemName: stopping ? "stop.fill" : "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white) }
             }.frame(width: 36, height: 36)
         }
         .buttonStyle(.plain)
-        .disabled(sending || (!stopping && !waitingForUploads && (!canSend || !store.connected || store.uncertainDelivery)))
-        .animation(.smooth(duration: 0.2), value: waitingForUploads)
-        .accessibilityLabel(waitingForUploads ? "Sends when the upload is done. Tap to cancel" : stopping ? "Stop" : running ? "Send, it joins at the next step" : "Send")
-        .onChange(of: hub.uploading.isEmpty) { _, none in
-            guard none, waitingForUploads else { return }
-            waitingForUploads = false
-            // A file that failed is not sent without: the message stays in the box for the person to look at.
-            if hub.uploadFailures == failuresAtTap { submit() }
-        }
+        .disabled(!waiting && (sending || (!stopping && (!canSend || store.uncertainDelivery))))
+        .animation(.smooth(duration: 0.2), value: waiting)
+        .accessibilityLabel(waiting ? (uploading ? "Sends when the upload is done. Tap to cancel" : "Sends once Atelier is connected. Tap to cancel") : stopping ? "Stop" : running ? "Send, it joins at the next step" : "Send")
     }
 
-    /// The button and the Return key: send now, or, with files still uploading, send as soon as they are done.
     private func sendTapped() {
-        if waitingForUploads { waitingForUploads = false; return }
-        if stopping { stop(); return }
-        if uploading {
-            guard store.connected, !store.uncertainDelivery else { return }
-            failuresAtTap = hub.uploadFailures
-            waitingForUploads = true
+        if let waiting = hub.waiting, self.waiting {
+            if !ChatWaiting.isDoubleTap(waiting.since) { hub.wait(for: nil) }
+            return
+        }
+        if stopping {
+            if !ChatWaiting.isDoubleTap(hub.lastSend) { stop() }
+            return
+        }
+        go()
+    }
+
+    /// Send now, or as soon as the files are there and the server is.
+    private func go() {
+        guard canSend, !sending, !store.uncertainDelivery else { return }
+        // The on-screen keyboard goes down with the message (and the box with it); a hardware keyboard keeps its place, also when
+        // the box moves from the middle of an iPad's page to its foot.
+        if keyboardHeight > 0 { focused = false } else if focused, !docked { hub.focusWanted = .docked }
+        // The page goes to its end with the message, not after the server has answered.
+        onSent()
+        // Only for its files it waits in the box. Without a connection the page shows it, on its way.
+        guard !uploading else {
+            ChatSend.wait(store, hub, hooks)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             return
         }
-        submit()
-    }
-
-    private func submit() {
-        guard !sending, !empty, !store.busy, store.connected, !store.uncertainDelivery else { return }
-        sending = true
-        // The on-screen keyboard goes down with the message (and the box with it); a hardware keyboard keeps its place.
-        if keyboardHeight > 0 { focused = false }
-        // The page goes to its end with the message, not after the server has answered.
-        onSent()
+        submitting = true
         Task {
-            defer { sending = false }
-            _ = await ChatSend.submit(store: store, hub: hub, hooks: hooks)
+            defer { submitting = false }
+            let sent = await ChatSend.submit(store: store, hub: hub, hooks: hooks)
+            // Nothing opened: the box stays where it was.
+            if !sent, hub.focusWanted == .docked { hub.focusWanted = .any }
         }
     }
 
     private func stop() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        Task {
-            do {
-                // What was waiting goes back into the box, as on the desktop.
-                let waiting = store.transcript.snapshot["outbox"].array
-                try await ChatActions.stop(store)
-                for item in waiting {
-                    let parts = item["parts"].array
-                    let text = parts.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n")
-                    if !text.isEmpty { store.draft += (store.draft.isEmpty ? "" : "\n") + text }
-                    store.attachments += parts.filter { ["image", "document"].contains($0["type"].string) }
-                }
-            } catch { store.error = ChatError.text(error) }
-        }
+        Task { do { try await ChatActions.stop(store) } catch { store.error = ChatError.text(error) } }
     }
 
     // MARK: dictation
@@ -528,6 +585,7 @@ struct ChatComposer: View {
     private func startDictation() {
         focused = false
         voiceBase = store.draft
+        voiceBox = store.box
         Task {
             do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
         }
@@ -544,16 +602,18 @@ struct ChatComposer: View {
         guard dictation.active else { return }
         let words = dictation.heard
         dictation.cancel()
-        store.draft = Self.join(voiceBase, words)
+        keep(words)
     }
+    /// Puts what was heard into the box it was said for.
+    private func keep(_ words: String) { store.changeBox(voiceBox) { DraftSync.Content(text: Self.join(voiceBase, words), attachments: $0.attachments) } }
 
     private func finishDictation(send: Bool) {
         guard dictation.active else { return }
         Task {
             do {
                 let words = try await dictation.finish()
-                store.draft = Self.join(voiceBase, words)
-                if send { submit() }
+                keep(words)
+                if send, voiceBox == store.box { go() }
             } catch is CancellationError { return } catch {
                 // What was heard stays in the box.
                 store.error = ChatError.text(error)
@@ -572,13 +632,13 @@ struct ChatComposer: View {
     // MARK: attachments
 
     @ViewBuilder private var attachmentRow: some View {
-        if !store.attachments.isEmpty || !hub.uploading.isEmpty {
+        if !store.attachments.isEmpty || uploading {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(store.attachments.enumerated()), id: \.offset) { index, attachment in
-                        AttachmentChip(attachment: attachment, thumbnail: hub.thumbnails[attachment["blob"].string]) { store.attachments.remove(at: index) }
+                        AttachmentChip(attachment: attachment, thumbnail: hub.thumbnails[attachment["blob"].string]) { if store.attachments.indices.contains(index) { store.attachments.remove(at: index) } }
                     }
-                    ForEach(hub.uploading) { upload in UploadingChip(upload: upload).transition(.opacity.combined(with: .scale(scale: 0.9))) }
+                    ForEach(hub.uploads(in: store.box)) { upload in UploadingChip(upload: upload) { withAnimation(.smooth(duration: 0.25)) { hub.uploading.removeAll { $0.id == upload.id } } }.transition(.opacity.combined(with: .scale(scale: 0.9))) }
                 }.padding(.horizontal, 14).padding(.top, 12)
             }
         }
@@ -587,19 +647,18 @@ struct ChatComposer: View {
     private func loadPhotos(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
         photos = []
+        let box = store.box
         for item in items {
             Task {
                 do {
                     guard let file = try await ChatPhotoFile.load(item) else { store.error = "That photo's format isn't supported."; return }
-                    await uploadData(file.data, name: file.name, mime: file.mime)
+                    await uploadData(file.data, name: file.name, mime: file.mime, to: box)
                 } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
             }
         }
     }
 
-    private func upload(_ data: Data, name: String, mime: String) { Task { await uploadData(data, name: name, mime: mime) } }
-
-    private func uploadData(_ original: Data, name originalName: String, mime originalMime: String) async {
+    private func uploadData(_ original: Data, name originalName: String, mime originalMime: String, to box: String) async {
         var data = original, name = originalName, mime = originalMime
         // A big picture (a camera photo, an image from Files) is scaled down first: it has to cross the network in one piece.
         if mime.hasPrefix("image/"), let prepared = ChatPhotoFile.prepare(original), prepared.data.count < original.count {
@@ -611,25 +670,26 @@ struct ChatComposer: View {
         // The message shows the picture from this copy until the full one has come back from the server.
         let preview = picture.flatMap { $0.preparingThumbnail(of: CGSize(width: 720, height: 720)) ?? $0 }
         let thumbnail = preview.flatMap { $0.preparingThumbnail(of: CGSize(width: 160, height: 160)) ?? $0 }
-        await send(data, name: name, mime: mime, thumbnail: thumbnail, preview: preview)
+        await send(data, name: name, mime: mime, thumbnail: thumbnail, preview: preview, to: box)
     }
 
-    private func upload(_ url: URL) async {
+    private func upload(_ url: URL, to box: String) async {
         do {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             let data = try Data(contentsOf: url)
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            await uploadData(data, name: url.lastPathComponent, mime: mime)
+            await uploadData(data, name: url.lastPathComponent, mime: mime, to: box)
         } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
     }
 
-    /// Adds the file to the message: it shows at once with its progress, and is replaced by the attached file when done.
-    private func send(_ data: Data, name: String, mime: String, thumbnail: UIImage?, preview: UIImage? = nil) async {
-        let item = ChatUpload(name: name, thumbnail: thumbnail, bytes: data.count)
+    /// Adds the file to the message it was picked for: it shows at once with its progress, and is replaced by the attached file when
+    /// done. Without a connection it waits for one.
+    private func send(_ data: Data, name: String, mime: String, thumbnail: UIImage?, preview: UIImage? = nil, to box: String) async {
+        let item = ChatUpload(name: name, thumbnail: thumbnail, bytes: data.count, box: box)
         withAnimation(.smooth(duration: 0.25)) { hub.uploading.append(item) }
         do {
-            let file = try await store.uploadFile(data, name: name, mime: mime)
+            let file = try await store.uploadPatiently(data, name: name, mime: mime)
             if let index = hub.uploading.firstIndex(where: { $0.id == item.id }) { hub.uploading[index].finished = true }
             try? await Task.sleep(for: .milliseconds(220))
             // The ring has filled: the attached file takes the place of the one on its way, in one step, so the two are never both there.
@@ -638,14 +698,18 @@ struct ChatComposer: View {
             var swap = Transaction(animation: nil)
             swap.disablesAnimations = true
             withTransaction(swap) {
-                store.attachments.append(file)
+                // Taken away while it was on its way.
+                guard hub.uploading.contains(where: { $0.id == item.id }) else { return }
+                store.attach(file, to: box)
                 hub.uploading.removeAll { $0.id == item.id }
             }
         } catch is CancellationError {
             hub.uploading.removeAll { $0.id == item.id }
         } catch {
-            hub.uploadFailures += 1
-            store.error = ChatError.text(error)
+            if hub.uploading.contains(where: { $0.id == item.id }) {
+                hub.uploadFailures += 1
+                store.error = ChatError.text(error)
+            }
             withAnimation(.smooth(duration: 0.25)) { hub.uploading.removeAll { $0.id == item.id } }
         }
     }
@@ -658,7 +722,7 @@ struct ChatComposer: View {
         if command.kind == .prompt { store.draft = command.text; focused = true; return }
         if command.kind == .builtIn, command.hint.isEmpty {
             store.draft = "/\(command.name)"
-            submit()
+            go()
         } else {
             store.draft = "/\(command.name) "
             focused = true
@@ -717,6 +781,7 @@ struct AttachmentChip: View {
 /// A file on its way, as it will look once attached; a picture shows its preview with a ring that fills as it goes.
 struct UploadingChip: View {
     let upload: ChatUpload
+    let remove: () -> Void
 
     var body: some View {
         Group {
@@ -732,8 +797,13 @@ struct UploadingChip: View {
                 }.padding(.horizontal, 12).frame(height: 40).background(Theme.fill, in: Capsule())
             }
         }
-        .padding(.top, 6).padding(.trailing, 6)
         .accessibilityElement(children: .ignore).accessibilityLabel("Uploading \(upload.name)")
+        // Without a connection it may wait for long.
+        .overlay(alignment: .topTrailing) {
+            Button(action: remove) { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).symbolRenderingMode(.palette).foregroundStyle(.white, Color.black.opacity(0.55)) }
+                .buttonStyle(.plain).offset(x: 6, y: -6).accessibilityLabel("Remove \(upload.name)")
+        }
+        .padding(.top, 6).padding(.trailing, 6)
     }
 }
 

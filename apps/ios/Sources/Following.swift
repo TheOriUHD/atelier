@@ -202,3 +202,35 @@ struct RemindSheet: View {
         return code == -32601 || app == "unsupported"
     }
 }
+
+extension DraftSync.Content {
+    /// As it is kept on this device; nil when nothing was.
+    init?(record: JSON) {
+        guard record != .null else { return nil }
+        self.init(text: record["text"].string, attachments: record["attachments"].array)
+    }
+    var record: JSON { .object(["text": .string(text), "attachments": .array(attachments)]) }
+
+    /// Nothing that could be sent.
+    var isBlank: Bool { attachments.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// As a message carries it.
+    var parts: [JSON] { attachments + (text.isEmpty ? [] : [.text(text)]) }
+
+    /// What a message leaves in the box when it goes: everything that was added since. Words changed in the middle meanwhile
+    /// are the person's again, and stay whole.
+    func without(_ sent: Self) -> Self {
+        var rest = self
+        if !sent.text.isEmpty, text.hasPrefix(sent.text) { rest.text = String(text.dropFirst(sent.text.count).drop(while: \.isWhitespace)) }
+        for file in sent.attachments { if let at = rest.attachments.firstIndex(of: file) { rest.attachments.remove(at: at) } }
+        return rest
+    }
+    /// Both, the earlier one first.
+    func joined(after earlier: Self) -> Self {
+        Self(text: [earlier.text, text].filter { !$0.isEmpty }.joined(separator: "\n"), attachments: earlier.attachments + attachments)
+    }
+    /// A message back in the box: its words, its files and the passages it quotes.
+    static func of(parts: [JSON]) -> Self {
+        Self(text: parts.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n"),
+             attachments: parts.filter { ["image", "document"].contains($0["type"].string) || ($0["type"].string == "context" && $0["notice"]["kind"].string == "quote") })
+    }
+}

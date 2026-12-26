@@ -451,37 +451,53 @@ struct ChatProviderStopped: View {
     }
 }
 
-/// Editing a person's message: it is sent again as a new version, with its pictures and quotes kept.
+/// Editing a person's message: it is sent again as a new version, with its pictures and quotes kept. The sheet stays until the
+/// server has it, and what was written is there again when it was closed by a swipe or by a notification.
 struct ChatEditSheet: View {
     let store: AppStore
     let turn: Turn
     @State private var text: String
+    @State private var sending = false
+    @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
     init(store: AppStore, turn: Turn) {
         self.store = store; self.turn = turn
         let said = turn.plainText.isEmpty ? turn.source["parts"].array.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n\n") : turn.plainText
-        _text = State(initialValue: said)
+        _text = State(initialValue: ChatHub.of(store).edits[turn.id] ?? said)
+    }
+
+    private func send() {
+        guard !sending else { return }
+        let kept = turn.source["parts"].array.filter { part in
+            let type = part["type"].string
+            return type == "image" || type == "document" || (type == "context" && ["quote", "area"].contains(part["notice"]["kind"].string))
+        }
+        let parts = kept + [JSON.text(text.trimmingCharacters(in: .whitespacesAndNewlines))]
+        sending = true; problem = nil
+        Task {
+            defer { sending = false }
+            do {
+                try await ChatActions.edit(store, messageId: turn.id, parts: parts)
+                ChatHub.of(store).edits[turn.id] = nil
+                dismiss()
+            } catch { problem = ChatError.text(error) }
+        }
     }
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding().background(Theme.background)
+            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding().background(Theme.background).disabled(sending)
+                .safeAreaInset(edge: .bottom) { if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Theme.background) } }
+                .onChange(of: text) { _, new in ChatHub.of(store).edits[turn.id] = new }
                 .navigationTitle("Edit message").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { ChatHub.of(store).edits[turn.id] = nil; dismiss() }.disabled(sending) }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Send") {
-                            let kept = turn.source["parts"].array.filter { part in
-                                let type = part["type"].string
-                                return type == "image" || type == "document" || (type == "context" && ["quote", "area"].contains(part["notice"]["kind"].string))
-                            }
-                            let parts = kept + [JSON.text(text.trimmingCharacters(in: .whitespacesAndNewlines))]
-                            dismiss()
-                            Task { do { try await ChatActions.edit(store, messageId: turn.id, parts: parts) } catch { store.error = ChatError.text(error) } }
-                        }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).tint(Theme.clay)
+                        if sending { ProgressView() } else { Button("Send") { send() }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).tint(Theme.clay) }
                     }
                 }
+                .interactiveDismissDisabled(sending)
         }.presentationDetents([.medium, .large])
     }
 }

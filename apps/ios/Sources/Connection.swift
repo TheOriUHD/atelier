@@ -7,6 +7,8 @@ import Security
     var event: ((String, JSON) -> Void)?
     var disconnected: (() -> Void)?
     private var generation = UUID()
+    /// Said when there is no connection to begin with: nothing was sent.
+    nonisolated static let notConnected = "Not connected. Your draft is kept; reconnect before sending."
     func connect(_ url: URL, token: String?) {
         close()
         let generation = generation
@@ -72,7 +74,7 @@ import Security
         #if DEBUG
         if let stub, let result = try stub(method, params) { return result }
         #endif
-        guard let socket else { throw MobileError.message("Not connected. Your draft is kept; reconnect before sending.") }
+        guard let socket else { throw MobileError.message(Self.notConnected) }
         let id = UUID().uuidString
         let data = try JSONEncoder().encode(JSON.object(["jsonrpc": .string("2.0"), "id": .string(id), "method": .string(method), "params": .object(params)]))
         return try await withCheckedThrowingContinuation { continuation in
