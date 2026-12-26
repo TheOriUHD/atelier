@@ -38,6 +38,35 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.11.1',
+    intro: 'Mostly fixes, first of all for the quick question. Also new: cards that show where a link leads, and two more engines for your own models.',
+    highlights: [
+      {
+        icon: MessageSquareText,
+        title: 'The quick question works from the start',
+        body: 'In 0.11.0 its keys, ⌥⇧Space (Alt+Shift+Space on Windows and Linux), did nothing until you changed them in Settings. They now work right away. The box around the bar is gone, you can use the bar with the mouse, and you can drag it anywhere.',
+      },
+      {
+        icon: Link,
+        title: 'See where a link leads',
+        body: 'Point at a link to GitHub, YouTube, Wikipedia, npm, PyPI, Hugging Face, Stack Overflow, arXiv, Hacker News, Steam or the App Store, and a card tells you what is there.',
+      },
+      {
+        icon: Cpu,
+        title: 'Basalt and Radiance as providers',
+        body: 'Two engines for running large models on your own graphics cards: Basalt for NVIDIA, Radiance for AMD. Add them in Settings › Admin › Providers, or let Atelier find them.',
+      },
+    ],
+    also: [
+      'Product comparisons no longer overlap when a shop has a long name, and more models show what to buy as a comparison.',
+      'Dictation goes on with Atelier’s own speech model, if it is downloaded, when the chosen service is down.',
+      'While a chat works, one steady line says what it is doing.',
+      'An artifact from a newer Atelier server shows its source instead of crashing the window.',
+      'Move to a folder… under a reply no longer leaves a menu open that blocks the window.',
+      'Answers to “how does this work?” are shorter beside a visual.',
+    ],
+  },
+  {
     version: '0.11.0',
     intro: 'Atelier does things later by itself, shows things instead of describing them, and follows you between devices.',
     highlights: [
