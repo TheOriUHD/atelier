@@ -25,7 +25,7 @@ describe('find in this chat', () => {
 });
 
 describe('where a conversation opens', () => {
-  const m = (id: string, role: 'user' | 'assistant') => ({ id, role });
+  const m = (id: string, role: 'user' | 'assistant') => ({ id, role, parts: [] });
   const list = [m('1', 'user'), m('2', 'assistant'), m('3', 'user'), m('4', 'assistant')];
   it('at what came after the last message read', () => {
     expect(firstUnread(list, '2')).toBe('3');
