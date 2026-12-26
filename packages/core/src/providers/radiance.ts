@@ -69,6 +69,56 @@ export function radianceThinking(row: Pick<Row, 'thinks' | 'levels'> | undefined
   return { reasoning_effort: clampEffort(providerEffort(effort), row.levels, LEVELS) };
 }
 
+const TYPES = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
+/** Where a schema holds one schema, a list of them, and named ones. */
+const ONE = new Set(['items', 'contains', 'not', 'if', 'then', 'else', 'propertyNames', 'additionalProperties', 'unevaluatedProperties', 'unevaluatedItems', 'additionalItems']);
+const LISTS = new Set(['prefixItems', 'anyOf', 'oneOf', 'allOf', 'items']);
+const NAMED = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas']);
+const plain = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether Radiance can follow a reference: into this schema, by names that need no unescaping. */
+function follows(ref: unknown, root: unknown): boolean {
+  if (typeof ref !== 'string' || !ref.startsWith('#/') || /[~%]/.test(ref)) return false;
+  let at: unknown = root;
+  for (const key of ref.slice(2).split('/')) {
+    if (typeof at !== 'object' || at === null || !Object.hasOwn(at, key)) return false;
+    at = (at as Record<string, unknown>)[key];
+  }
+  return true;
+}
+
+/**
+ * A tool's arguments as Radiance takes them. It refuses the whole request over one word of a schema it can't hold the model to,
+ * where other servers pass over it, so such words are left out: the tool checks its arguments itself. Tried on a server
+ * (December 2026): `uniqueItems`, `true` for "anything", `items: false`, unknown types, and references to the root, to
+ * other addresses, to nothing or with escaped names.
+ */
+export function radianceSchema(schema: unknown, root: unknown = schema): Record<string, unknown> {
+  if (schema === false) return { not: {} };
+  if (!plain(schema)) return {};
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'uniqueItems') continue;
+    if (key === '$ref' && !follows(value, root)) continue;
+    if (key === 'type') {
+      const types = (Array.isArray(value) ? value : [value]).filter((type) => TYPES.has(type as string));
+      if (types.length > 0) out.type = Array.isArray(value) ? types : types[0];
+    } else if (LISTS.has(key) && Array.isArray(value)) out[key] = value.map((part) => radianceSchema(part, root));
+    else if (NAMED.has(key) && plain(value)) out[key] = Object.fromEntries(Object.entries(value).map(([name, part]) => [name, radianceSchema(part, root)]));
+    else if (ONE.has(key)) {
+      // Switches rather than schemas here, and it knows them; `items: false` it doesn't.
+      if (typeof value === 'boolean' && key !== 'not') { if (key.endsWith('Properties')) out[key] = value; }
+      else out[key] = radianceSchema(value, root);
+    } else out[key] = value;
+  }
+  // What pointed at the whole schema is at least an object.
+  if (schema.$ref === '#') out.type ??= 'object';
+  return out;
+}
+
+const withSchemas = (request: ChatRequest): ChatRequest =>
+  request.tools ? { ...request, tools: request.tools.map((tool) => ({ ...tool, inputSchema: radianceSchema(tool.inputSchema) })) } : request;
+
 export function createRadianceAdapter(instance: ProviderInstance, deps: AdapterDeps): ProviderAdapter {
   const headers = (): Record<string, string> => jsonHeaders(instance, bearer(instance));
   const url = (path: string): string => rootUrl(instance.baseUrl, path);
@@ -92,7 +142,7 @@ export function createRadianceAdapter(instance: ProviderInstance, deps: AdapterD
   async function* stream(request: ChatRequest): AsyncGenerator<StreamEvent> {
     const list = await rows(AbortSignal.any([request.signal, AbortSignal.timeout(STATUS_TIMEOUT_MS)])).catch(() => null);
     yield { type: 'phase', phase: list?.find((r) => r.id === request.model)?.loaded === false ? 'loading' : 'reading' };
-    yield* streamChatCompletions(config, request);
+    yield* streamChatCompletions(config, withSchemas(request));
   }
 
   return {
@@ -135,7 +185,7 @@ export function createRadianceAdapter(instance: ProviderInstance, deps: AdapterD
         body: {
           model: request.model,
           messages: await toChatCompletionsMessages(request, deps, instance.type),
-          ...(request.tools?.length ? { tools: request.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) } : {}),
+          ...(request.tools?.length ? { tools: request.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: radianceSchema(t.inputSchema) } })) } : {}),
         },
         ...(request.signal ? { signal: request.signal } : {}),
       });

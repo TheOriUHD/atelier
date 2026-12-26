@@ -32,10 +32,10 @@ export function deferConnectors(tools: DescribedTool[], history: Message[]): { t
       'Load the full description and argument schema of connector tools before calling them. Pick up to three exact names from this catalog. Loaded tools become callable in the next reply. Loading does not run them or grant permission.',
       ...connectors.map(tool => `${tool.name}: ${tool.description.replace(/\s+/g, ' ').trim().slice(0, 140)}`),
     ].join('\n'),
-    inputSchema: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3, uniqueItems: true } }, required: ['names'], additionalProperties: false },
+    inputSchema: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 } }, required: ['names'], additionalProperties: false },
     readOnly: true,
     async run(input) {
-      const names = (input as { names: string[] }).names;
+      const names = [...new Set((input as { names: string[] }).names)];
       const selected = names.map(name => connectors.find(tool => tool.name === name));
       if (selected.some(tool => !tool)) return textOutput('Unknown connector tool. Use exact names from the ToolSearch catalog.', true);
       for (const tool of selected) loaded.add(tool!.name);
