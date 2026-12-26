@@ -109,6 +109,7 @@ declare namespace chrome {
   export namespace webNavigation {
     const onCommitted: Event<(details: { tabId: number; frameId: number; url: string }) => void>;
     const onDOMContentLoaded: Event<(details: { tabId: number; frameId: number; url: string }) => void>;
+    const onErrorOccurred: Event<(details: { tabId: number; frameId: number; url: string; error: string }) => void>;
   }
 
   export namespace alarms {

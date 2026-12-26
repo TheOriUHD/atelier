@@ -47,7 +47,8 @@ import type { Kit } from './kit/index.ts';
 import type { Modifiers, PageChord } from './kit/input.ts';
 import type { OverlayView, Point } from './kit/overlay.ts';
 import type { Snapshot } from './kit/read.ts';
-import { actHere, giveFiles, keepInThisTab, whatHappened } from './main-world.ts';
+import { fileName, isFile, kindOf, namedIn } from './files.ts';
+import { actHere, fetchHere, giveFiles, handedOut, keepInThisTab, saveHere, whatHappened } from './main-world.ts';
 
 /** The extension APIs: Firefox's `browser` (promises everywhere), else Chrome's `chrome`. */
 const ext: typeof chrome = (globalThis as { browser?: typeof chrome }).browser ?? chrome;
@@ -565,6 +566,7 @@ if (!firefox) {
   });
   ext.debugger.onEvent.addListener((source, method, params) => {
     if (source.tabId === undefined) return;
+    if (method === 'Fetch.requestPaused') return void answered(source.tabId, params as PausedAnswer);
     if (method === 'Input.dragIntercepted') return dragging.get(source.tabId)?.((params as { data: unknown }).data);
     const log = logs.get(source.tabId);
     if (log) noteEvent(log, method, params as never);
@@ -701,7 +703,7 @@ async function moveTo(tab: number, to: Point, ms?: number): Promise<void> {
 const pressed = (tab: number, down: boolean) => void inPage(tab, 'pressCursor', [down]).catch(() => undefined);
 
 /** From here on for a moment, what the page asks is answered by Atelier (main-world.ts `actHere`). */
-async function acting(tab: number, { accept = false, catching = false, ms = 6_000 } = {}): Promise<void> {
+async function acting(tab: number, { accept = false, catching = null as Parameters<typeof actHere>[2], ms = 6_000 } = {}): Promise<void> {
   await ext.scripting.executeScript({ target: { tabId: tab, allFrames: true }, world: 'MAIN', func: actHere, args: [ms, accept, catching] }).catch(() => undefined);
 }
 
@@ -721,15 +723,15 @@ interface ClickOptions {
   button?: 'left' | 'right' | 'middle' | undefined;
   modifiers?: string[] | undefined;
   accept?: boolean | undefined;
-  catching?: boolean;
+  catching?: Parameters<typeof actHere>[2];
 }
 
-async function clickAt(target: BrowserTarget, { count = 1, button = 'left', modifiers = [], accept = false, catching = false }: ClickOptions = {}): Promise<Landing> {
+async function clickAt(target: BrowserTarget, { count = 1, button = 'left', modifiers = [], accept = false, catching = null }: ClickOptions = {}): Promise<Landing> {
   const tab = target.tab;
   const held = modifiers.map((m) => MODIFIERS[m.toLowerCase()] ?? fail(`"${m}" isn't a modifier: use alt, ctrl, meta or shift.`));
   const at = await aim(target);
   typingIn.set(tab, at.frameId);
-  await acting(tab, { accept, catching });
+  await acting(tab, { accept, catching, ...(catching === 'download' ? { ms: DOWNLOAD_WAIT } : {}) });
   if (button === 'right') await inPage(tab, 'noBrowserMenu', [], at.frameId);
   pressed(tab, true);
   try {
@@ -757,8 +759,22 @@ function fail(message: string): never {
 }
 
 async function click(target: BrowserTarget, options?: ClickOptions): Promise<BrowserTab> {
-  const { note } = await clickAt(target, options);
-  return settle(target.tab, note);
+  // A page load that ends in nothing is a file the browser saves: the page stays, and nothing on it says so.
+  const before = (await describe(target.tab)).url;
+  let dropped = '';
+  const onError = (d: { tabId: number; frameId: number; url: string; error: string }) => {
+    if (d.tabId === target.tab && /ABORTED|2152398850/.test(d.error)) dropped = d.url;
+  };
+  ext.webNavigation.onErrorOccurred.addListener(onError);
+  try {
+    const { note } = await clickAt(target, options);
+    const after = await settle(target.tab, note);
+    if (!dropped || after.url !== before) return after;
+    const saved = `That loaded a file (${dropped.slice(0, 200)}), which the browser saves on the person's computer. To have it in this chat, use download with the same ref.`;
+    return { ...after, note: after.note ? `${after.note}\n${saved}` : saved };
+  } finally {
+    ext.webNavigation.onErrorOccurred.removeListener(onError);
+  }
 }
 
 /** Drags with the mouse, or a finger: at a hand's pace, the cursor along with it. */
@@ -864,6 +880,113 @@ const uploads = new Map<string, { name: string; mime: string; data: string; at: 
 /** Of base64: 25 MB of file. */
 const MAX_UPLOAD = 35_000_000;
 const MAX_WAIT = 30_000;
+
+// ---------------------------------------------------------------- downloads
+
+interface Got {
+  name: string;
+  mime: string;
+  bytes: Uint8Array;
+}
+/** Files got for a chat, until the app has taken them. */
+const got = new Map<string, Got & { at: number }>();
+/** Clicks waiting for the file they load, by tab, and the tabs where one is being read. */
+const waiting = new Map<number, (file: Got | Error) => void>();
+const paused = new Set<number>();
+const MAX_DOWNLOAD = 40_000_000;
+/** A multiple of three, so the pieces' base64 can be put together. */
+const DOWNLOAD_PIECE = 3_000_000;
+/** How long a click may take to bring its file: some are made on the server first. */
+const DOWNLOAD_WAIT = 25_000;
+
+const tooLarge = (size: number) => new Error(`It is ${Math.round(size / 1_000_000)} MB, more than the ${MAX_DOWNLOAD / 1_000_000} MB that fit in a chat: with to: "downloads" the browser saves it on the person's computer.`);
+
+function decode(data: string): Uint8Array {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
+function encode(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+  return btoa(text);
+}
+
+/** The file at an address, with the person's sign-in there. `perhaps`: null when it turns out to be a page. */
+async function fetchFile(tab: number, url: string): Promise<Got>;
+async function fetchFile(tab: number, url: string, perhaps: true): Promise<Got | null>;
+async function fetchFile(tab: number, url: string, perhaps = false): Promise<Got | null> {
+  const page = (await describe(tab)).url;
+  // From the page when it is its own site (some sites look where a request comes from), else from here.
+  if (/^https?:/.test(page) && new URL(page).origin === new URL(url).origin) {
+    const [here] = await ext.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', func: fetchHere, args: [url, MAX_DOWNLOAD] }).catch(() => []);
+    const answer = here?.result;
+    if (answer && 'data' in answer) {
+      const mime = kindOf(answer.mime);
+      if (perhaps && !isFile(mime, answer.disposition)) return null;
+      return { name: fileName(namedIn(answer.disposition), answer.url, mime), mime: mime || 'application/octet-stream', bytes: decode(answer.data) };
+    }
+  }
+  const answer = await fetch(url, { credentials: 'include' }).catch((e: unknown) => fail(`The file didn't load: ${e instanceof Error ? e.message : String(e)}.`));
+  if (!answer.ok) throw new Error(`The site answered ${answer.status} instead of a file.`);
+  const mime = kindOf(answer.headers.get('content-type'));
+  const disposition = answer.headers.get('content-disposition');
+  if (perhaps && !isFile(mime, disposition)) return null;
+  const said = Number(answer.headers.get('content-length') ?? 0);
+  if (said > MAX_DOWNLOAD) throw tooLarge(said);
+  const bytes = new Uint8Array(await answer.arrayBuffer());
+  if (bytes.length > MAX_DOWNLOAD) throw tooLarge(bytes.length);
+  return { name: fileName(namedIn(disposition), answer.url, mime), mime: mime || 'application/octet-stream', bytes };
+}
+
+interface PausedAnswer {
+  requestId: string;
+  request: { url: string };
+  responseStatusCode?: number;
+  responseHeaders?: { name: string; value: string }[];
+}
+
+/** Chrome: a page load a waited-for click began. A page goes on as usual; a file is read here instead of saved. */
+async function answered(tab: number, { requestId, request, responseStatusCode = 0, responseHeaders = [] }: PausedAnswer): Promise<void> {
+  const header = (name: string) => responseHeaders.find((h) => h.name.toLowerCase() === name)?.value ?? null;
+  const mime = kindOf(header('content-type'));
+  const disposition = header('content-disposition');
+  const done = waiting.get(tab);
+  const redirect = responseStatusCode >= 300 && responseStatusCode < 400;
+  if (!done || redirect || responseStatusCode >= 400 || !isFile(mime, disposition)) return void (await cdp(tab, 'Fetch.continueRequest', { requestId }).catch(() => undefined));
+  paused.add(tab);
+  try {
+    const said = Number(header('content-length') ?? 0);
+    if (said > MAX_DOWNLOAD) throw tooLarge(said);
+    const { stream } = (await cdp(tab, 'Fetch.takeResponseBodyAsStream', { requestId })) as { stream: string };
+    const pieces: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { data, base64Encoded, eof } = (await cdp(tab, 'IO.read', { handle: stream, size: 1_000_000 })) as { data: string; base64Encoded?: boolean; eof: boolean };
+      const piece = base64Encoded ? decode(data) : new TextEncoder().encode(data);
+      pieces.push(piece);
+      size += piece.length;
+      if (size > MAX_DOWNLOAD) throw tooLarge(size);
+      if (eof) break;
+    }
+    await cdp(tab, 'IO.close', { handle: stream }).catch(() => undefined);
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const piece of pieces) {
+      bytes.set(piece, at);
+      at += piece.length;
+    }
+    done({ name: fileName(namedIn(disposition), request.url, mime), mime: mime || 'application/octet-stream', bytes });
+  } catch (error) {
+    done(error instanceof Error ? error : new Error(String(error)));
+  } finally {
+    paused.delete(tab);
+    // Read already: the browser needn't save it too, and the page stays where it is.
+    await cdp(tab, 'Fetch.failRequest', { requestId, errorReason: 'Aborted' }).catch(() => undefined);
+  }
+}
 
 async function handle<M extends keyof BrowserMethods>(method: M, params: Params<M>, from: Source): Promise<Result<M>> {
   const call = calls[method] as ((params: Params<M>, from: Source) => Promise<Result<M>>) | undefined;
@@ -1097,7 +1220,7 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) =>
     }
     // A button that opens the file picker, or an area that only takes clicks: clicked, and the picker's field gets the files.
     if (kind === 'opens' || (kind === 'area' && 'problem' in answer)) {
-      await clickAt(target, { catching: true });
+      await clickAt(target, { catching: 'picker' });
       answer = { problem: 'clicking it opened no file picker: read the page again, there may be a file field or an area to drop files on now' };
       for (let i = 0; i < 15 && 'problem' in answer; i++) {
         await sleep(100);
@@ -1111,6 +1234,76 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) =>
     }
     if ('problem' in answer) throw new Error(`The page didn't take the file${files.length > 1 ? 's' : ''}: ${answer.problem}.`);
     return { ...(await settle(tab, answer.note)), how: answer.how };
+  },
+
+  'page.download': async ({ tab, url, pdf, to = 'chat', ...asked }, source) => {
+    await own(tab, source);
+    const keep = async (file: Got): Promise<Result<'page.download'>> => {
+      const id = crypto.randomUUID();
+      got.set(id, { ...file, at: Date.now() });
+      for (const [k, f] of got) if (Date.now() - f.at > 10 * 60_000) got.delete(k);
+      return { ...(await describe(tab)), file: { id, name: file.name, mime: file.mime, size: file.bytes.length } };
+    };
+    if (pdf) {
+      if (firefox) throw new Error('Firefox lets no extension make a PDF of a page: take a screenshot of the whole page (full), or ask the person to print it.');
+      const { data } = (await cdp(tab, 'Page.printToPDF', { printBackground: true, preferCSSPageSize: true })) as { data: string };
+      const { title } = await describe(tab);
+      return keep({ name: `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'page'}.pdf`, mime: 'application/pdf', bytes: decode(data) });
+    }
+    if (url) {
+      if (!/^https?:/i.test(url)) throw new Error('Only http and https addresses can be downloaded.');
+      if (to === 'chat') return keep(await fetchFile(tab, url));
+      await acting(tab, { catching: 'let' });
+      await ext.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', func: saveHere, args: [url] });
+      await sleep(1_200);
+      return { ...(await describe(tab)), saving: fileName(null, url, '') };
+    }
+    const target = await onScreen({ tab, ...asked });
+    if (target.ref === undefined && target.x === undefined) throw new Error('Name the link or button (ref) that downloads it, or its address (url).');
+    if (to === 'downloads') {
+      const { note } = await clickAt(target, { catching: 'let' });
+      return { ...(await settle(tab, note)), saving: '' };
+    }
+    const before = (await describe(tab)).url;
+    const href = target.ref !== undefined ? await inPage(tab, 'linkOf', [inFrame(tab, target.ref).ref], inFrame(tab, target.ref).frameId) : null;
+    // Firefox can't be asked what a click would load: what a plain link leads to is fetched instead of clicked.
+    if (firefox && href) {
+      const file = await fetchFile(tab, href, true);
+      if (file) return keep(file);
+    }
+    const caught = new Promise<Got | Error>((resolve) => waiting.set(tab, resolve));
+    let answer: Got | Error | undefined;
+    void caught.then((a) => (answer = a));
+    if (!firefox) await cdp(tab, 'Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] });
+    try {
+      const { note } = await clickAt(target, { catching: 'download' });
+      for (const until = Date.now() + DOWNLOAD_WAIT; !answer && Date.now() < until; ) {
+        await sleep(150);
+        const handed = (await ext.scripting.executeScript({ target: { tabId: tab, allFrames: true }, world: 'MAIN', func: handedOut, args: [MAX_DOWNLOAD] }).catch(() => [])).find((h) => h.result)?.result;
+        if (handed && 'tooLarge' in handed) throw tooLarge(handed.tooLarge);
+        if (handed && 'data' in handed) return await keep({ name: fileName(handed.name, '', kindOf(handed.mime)), mime: kindOf(handed.mime) || 'application/octet-stream', bytes: decode(handed.data) });
+        if (handed) return await keep({ ...(await fetchFile(tab, handed.url)), ...(handed.name ? { name: handed.name } : {}) });
+        const now = await ext.tabs.get(tab);
+        // It went to a page: no file is coming.
+        if (now.status === 'complete' && now.url !== before && !paused.has(tab)) break;
+      }
+      if (answer instanceof Error) throw answer;
+      if (answer) return await keep(answer);
+      const now = await settle(tab, note);
+      throw new Error(`No file came of it${now.url !== before ? `: it opened ${now.url}. Read that page, the download may be there` : ': read the page, it may ask something first'}.${now.note ? ` ${now.note}` : ''}`);
+    } finally {
+      waiting.delete(tab);
+      if (!firefox) await cdp(tab, 'Fetch.disable').catch(() => undefined);
+    }
+  },
+
+  'page.downloaded': async ({ tab, file, at }, source) => {
+    await own(tab, source);
+    const known = got.get(file) ?? fail('That file isn’t here any more: download it again.');
+    const piece = known.bytes.subarray(at, at + DOWNLOAD_PIECE);
+    const last = at + piece.length >= known.bytes.length;
+    if (last) got.delete(file);
+    return { data: encode(piece), last };
   },
 
   'page.wait': async ({ tab, text, gone: away, url, ms = 10_000 }, source) => {

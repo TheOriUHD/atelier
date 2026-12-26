@@ -186,6 +186,22 @@ describe('Browser tool with Atelier for Chrome 0.2.0', () => {
     expect(text(await tool.run({ action: 'tabs' }, ctx))).toContain('Closed after an earlier reply, as you only looked something up there');
   });
 
+  it('closes a tab it only fetched a file from, though it was to stay when it was opened', async () => {
+    const { call, calls } = modern({
+      'page.download': ({ tab }) => ({ tab, url: page.url, title: page.title, file: { id: 'f', name: 'bill.txt', mime: 'text/plain', size: 3 } }),
+      'page.downloaded': () => ({ data: Buffer.from('abc').toString('base64'), last: true }),
+    });
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() }, save: async () => 'bill.txt' });
+    const first = nextTab;
+    await tool.run({ action: 'open', url: 'https://shop.example/orders', keep: true }, ctx);
+    await tool.run({ action: 'download', tab: first, ref: 4 }, ctx);
+    await tool.run({ action: 'open', url: 'https://shop.example/form', keep: true }, ctx);
+    await tool.run({ action: 'type', tab: first + 1, ref: 4, text: 'Ada' }, ctx);
+    await tool.run({ action: 'download', tab: first + 1, ref: 4 }, ctx);
+    await tool.endTurn('s', false);
+    expect(calls.filter((c) => c.method === 'tabs.close').map((c) => (c.params as { tab: number }).tab)).toEqual([first]);
+  });
+
   it('never closes a tab the person has in front of them', async () => {
     const { call, calls } = fake({
       status: () => ({ connected: true, extensionVersion: '0.6.0' }),
@@ -220,6 +236,21 @@ describe('Browser tool with Atelier for Chrome 0.2.0', () => {
     expect(Buffer.from(pieces.map((p) => p.data).join(''), 'base64').equals(Buffer.from(bytes))).toBe(true);
     expect(calls.find((c) => c.method === 'page.upload')!.params).toEqual({ tab: 3, ref: 4, files: ['c-0'] });
     expect(text(out)).toMatch(/^Dropped: big\. The page may still be taking it in[^\n]*\nThe field asks for \.pdf/);
+  });
+
+  it('puts a downloaded file together from its pieces, into the chat’s folder', async () => {
+    const bytes = Buffer.from('abcdefghij'.repeat(3));
+    const { call } = fake({
+      status: () => ({ connected: true, extensionVersion: '0.6.0' }),
+      'overlay.step': () => ({}),
+      'page.download': ({ tab, to }) => ({ tab, url: page.url, title: page.title, ...(to === 'downloads' ? { saving: 'big.iso' } : { file: { id: 'f', name: 'list.csv', mime: 'text/csv', size: 30 } }) }),
+      'page.downloaded': ({ at }) => ({ data: bytes.subarray(at, at + 12).toString('base64'), last: at + 12 >= 30 }),
+    });
+    const save = vi.fn(async (_file: { name: string; bytes: Uint8Array }) => 'list (2).csv');
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() }, save });
+    expect(text(await tool.run({ action: 'download', tab: 3, ref: 4 }, ctx))).toBe('Downloaded list.csv (1 KB, text/csv) to list (2).csv in this chat’s folder.');
+    expect(Buffer.from(save.mock.calls[0]![0].bytes).equals(bytes)).toBe(true);
+    expect(text(await tool.run({ action: 'download', tab: 3, url: 'https://x.example/big.iso', to: 'downloads' }, ctx))).toContain('The browser saves big.iso where it saves all downloads');
   });
 
   it('asks before a file of the folder goes to a website, not for a picture of the chat', () => {

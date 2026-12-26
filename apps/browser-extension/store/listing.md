@@ -31,7 +31,8 @@ is doing right now ("Reading page…").
 
 How it works
 • The assistant opens a page in its own tab, reads its text and its links, buttons and fields, and clicks, types, chooses
-  from lists and scrolls by name. It hovers, drags, swipes, and uploads files you give it in the chat.
+  from lists and scrolls by name. It hovers, drags, swipes, uploads files you give it in the chat, and downloads
+  the ones you ask for into the chat.
 • Everything it reads goes to the Atelier desktop app on the same computer, through Chrome's native messaging, or, if
   you sign the browser in to your own Atelier server in its settings, to that server. It makes no other network
   requests, has no analytics and loads no code from anywhere.
@@ -62,8 +63,8 @@ act in that tab and in tabs of the extension's own, for tasks the person gives A
 | `tabs` | Opens its own background tabs, reads their title, address and loading state, navigates them and closes them when the task ends. Of the person's own tabs it uses only the one they share from the side panel (shown in the panel's header), and never closes it. |
 | `sidePanel` | Shows Atelier's chat in Chrome's side panel when the person clicks the toolbar button. The panel's code highlighter runs WebAssembly, which is why the manifest's extension-page policy allows `'wasm-unsafe-eval'`; the extension loads no code from anywhere. Artifacts and visuals in a chat (pages the model wrote) are shown in sandboxed iframes whose pages the Atelier desktop app serves on `http://127.0.0.1`, as in its own window; they never run in the extension's pages. Dictating in the panel first opens the extension's microphone page in a tab, because a side panel can't show Chrome's microphone question. |
 | `tabGroups` | Keeps each chat's tabs together in an orange group named after the chat, apart from the person's tabs. The tab the person uses the side panel in goes in such a group too ("Atelier", then the chat's name); it is taken out again if they close the panel without sending anything. |
-| `debugger` | Sends trusted clicks, typing, dragging and scrolling to pages in its own tabs and takes screenshots of those tabs while they are in the background (the DevTools Protocol's Input and Page domains). When the person asks about a site they build, it also reads that page's console and requests and shows it in a phone's size (Runtime, Log, Network, Emulation). Only in its own tabs and the tab shared from the side panel; Chrome shows its "started debugging" bar meanwhile. |
-| `scripting` | Reads a page's text and its links, buttons and fields in its own tabs and the tab shared from the side panel, makes links there that would open a new tab open in the same tab, so nothing comes to the front, gives a page's file field the files the person asked to upload, answers a page's alert or confirm that would block the tab while it acts, and shows the orange glow, its cursor and the label with its current step in the tab it works in. |
+| `debugger` | Sends trusted clicks, typing, dragging and scrolling to pages in its own tabs and takes screenshots of those tabs while they are in the background (the DevTools Protocol's Input and Page domains). When the person asks about a site they build, it also reads that page's console and requests and shows it in a phone's size (Runtime, Log, Network, Emulation). For a download the person asked for, it reads the file the click loads (Fetch, IO). Only in its own tabs and the tab shared from the side panel; Chrome shows its "started debugging" bar meanwhile. |
+| `scripting` | Reads a page's text and its links, buttons and fields in its own tabs and the tab shared from the side panel, makes links there that would open a new tab open in the same tab, so nothing comes to the front, gives a page's file field the files the person asked to upload, takes a file the person asked to download, answers a page's alert or confirm that would block the tab while it acts, and shows the orange glow, its cursor and the label with its current step in the tab it works in. |
 | `webNavigation` | Notices a new page loading in one of its own tabs, to apply that same-tab rule and show the glow and the label again. |
 | `storage` | Remembers which tabs are its own and which chat each shared tab belongs to (session storage, which the browser clears when it closes), so it keeps track after its service worker restarts. Signed in to a server: that server's address, the browser's name, its sign-in token and a random installation id (local storage, until the person signs out). |
 | `alarms` | Tries to reach the desktop app, and the server it is signed in to, again once a minute while they can't be reached. |
@@ -96,11 +97,12 @@ keeps its own id. Google reviews every update; 0.4.0 adds `sidePanel` (Chrome sh
 they are so updates stay on the quick review
 (broad host access already means an in-depth review for the first one).
 
-**0.6.0 (cursor, uploads, dragging, embedded pages, tabs that close by themselves):** no new permission and no new host
+**0.6.0 (cursor, uploads, downloads, dragging, embedded pages, tabs that close by themselves):** no new permission and no new host
 access. What changed for the review: `scripting` now puts one packaged script (`kit.js`) into its own tabs' frames, and
-runs a few functions in the page's own world there, to give a file field its files and to answer a page's alert or
-confirm while it acts; `debugger` also uses the Emulation, Runtime, Log and Network domains, only when the person's task
-is about their own site's console, requests or phone layout. Update the description, and in **Permission
+runs a few functions in the page's own world there, to give a file field its files, to take a file the page
+hands out, and to answer a page's alert or confirm while it acts; no `downloads` permission: a file is fetched with the
+host access it has; `debugger` also uses the Emulation, Runtime, Log and Network domains, only when the person's task
+is about their own site's console, requests or phone layout, and Fetch and IO for a file the person asked to download. Update the description, and in **Permission
 justifications** the rows for `debugger` and `scripting`. Test instructions as for 0.5.0; for uploads: attach a text
 file in the chat and ask to put it on a page with a file field.
 

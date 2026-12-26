@@ -2,10 +2,22 @@
 // can't be done from outside it. Each is sent as its source text, so it must be self-contained: no imports, no closures
 // over this module, only its arguments.
 
+interface Acting {
+  until: number;
+  accept: boolean;
+  said: string[];
+  /** What a click is waited for: a file picker, or a file the page hands out itself; `let`: the person wants that file saved. */
+  catching: 'picker' | 'download' | 'let' | null;
+  field: HTMLInputElement | null;
+  pick: ((files: File[]) => void) | null;
+  /** A file the page meant for the Downloads folder: its address (or its content), and the name it gave it. */
+  given: { url?: string; blob?: Blob; name: string } | null;
+}
+
 interface Shared {
   __atelierKept?: boolean;
   /** Until when what the page asks the person (alert, confirm, a file picker) is answered here, as Atelier is acting. */
-  __atelierActing?: { until: number; accept: boolean; said: string[]; catching: boolean; field: HTMLInputElement | null; pick: ((files: File[]) => void) | null };
+  __atelierActing?: Acting;
 }
 
 /**
@@ -41,14 +53,14 @@ export function keepInThisTab(): void {
 /**
  * For the next few seconds Atelier is at work here: a page's alert, confirm or prompt would hold up the whole tab with
  * nobody there to answer, and a "leave this page?" too. They are answered (Cancel, unless `accept`) and noted. With
- * `catching`, a button that would open the file picker gives its field instead. After that everything is as it was, for
+ * `catching`, a button that would open the file picker gives its field instead, or one that would save a file gives that. After that everything is as it was, for
  * the person who uses the tab.
  */
-export function actHere(ms: number, accept: boolean, catching: boolean): void {
+export function actHere(ms: number, accept: boolean, catching: Acting['catching']): void {
   const w = window as unknown as Shared;
   const known = w.__atelierActing;
-  if (known) return void Object.assign(known, { until: Date.now() + ms, accept, catching, field: catching ? null : known.field, pick: catching ? null : known.pick, said: [] });
-  const acting = (w.__atelierActing = { until: Date.now() + ms, accept, said: [], catching, field: null, pick: null } as NonNullable<Shared['__atelierActing']>);
+  if (known) return void Object.assign(known, { until: Date.now() + ms, accept, catching, field: catching ? null : known.field, pick: catching ? null : known.pick, given: catching ? null : known.given, said: [] });
+  const acting: Acting = (w.__atelierActing = { until: Date.now() + ms, accept, said: [], catching, field: null, pick: null, given: null });
   const on = () => Date.now() < acting.until;
   const { alert, confirm, prompt } = window;
   const short = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -67,7 +79,7 @@ export function actHere(ms: number, accept: boolean, catching: boolean): void {
   // The file picker: a click on a file field, in the page or made by a script and never put there.
   const isPicker = (el: unknown): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === 'file';
   const caught = (el: HTMLInputElement) => {
-    if (!on() || !acting.catching) return false;
+    if (!on() || acting.catching !== 'picker') return false;
     acting.field = el;
     return true;
   };
@@ -87,9 +99,101 @@ export function actHere(ms: number, accept: boolean, catching: boolean): void {
   const open = files.showOpenFilePicker;
   if (open)
     files.showOpenFilePicker = (options) =>
-      on() && acting.catching
+      on() && acting.catching === 'picker'
         ? new Promise((resolve) => (acting.pick = (chosen) => resolve(chosen.map((f) => ({ kind: 'file', name: f.name, getFile: async () => f, queryPermission: async () => 'granted', requestPermission: async () => 'granted' })))))
         : open.call(window, options);
+  // A file the page made or names itself: a link with `download`, in the page or never put there, or one to a blob.
+  const hands = (a: HTMLAnchorElement) => {
+    if (!on() || acting.catching === 'let' || !a.href || !(a.hasAttribute('download') || (acting.catching === 'download' && /^(blob|data):/.test(a.href)))) return false;
+    if (acting.catching !== 'download') {
+      // A plain click: nothing lands in the person's Downloads unasked, and whoever clicked learns how to get it.
+      acting.said.push(`This saves a file${a.download ? `, "${short(a.download)}"` : ''}. It was held back: use download with the same ref to get it into the chat (or, if the person wants it on their computer, with to: "downloads").`);
+      return true;
+    }
+    acting.given = { url: a.href, name: a.download };
+    // A page often lets go of its blob right after the click.
+    if (a.href.startsWith('blob:')) void fetch(a.href).then((r) => r.blob()).then((blob) => (acting.given = { blob, name: a.download }), () => undefined);
+    return true;
+  };
+  window.addEventListener(
+    'click',
+    (e) => {
+      const link = (e.composedPath().find((el) => el instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined) ?? null;
+      if (link && !e.defaultPrevented && hands(link)) e.preventDefault();
+    },
+    false,
+  );
+  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    if (hands(this)) return;
+    click.call(this);
+  };
+  const { dispatchEvent } = EventTarget.prototype;
+  HTMLAnchorElement.prototype.dispatchEvent = function (this: HTMLAnchorElement, event: Event) {
+    if (event.type === 'click' && !this.isConnected && hands(this)) return true;
+    return dispatchEvent.call(this, event);
+  };
+  type Save = (options?: { suggestedName?: string }) => Promise<unknown>;
+  const saving = window as unknown as { showSaveFilePicker?: Save };
+  const save = saving.showSaveFilePicker;
+  if (save)
+    saving.showSaveFilePicker = async (options) => {
+      if (!on() || acting.catching !== 'download') return save.call(window, options);
+      const pieces: BlobPart[] = [];
+      const name = options?.suggestedName ?? 'file';
+      return {
+        kind: 'file',
+        name,
+        createWritable: async () => ({
+          write: async (piece: BlobPart | { type: string; data?: BlobPart }) => void pieces.push(piece && typeof piece === 'object' && 'type' in piece && 'data' in piece ? (piece.data as BlobPart) : (piece as BlobPart)),
+          close: async () => void (acting.given = { blob: new Blob(pieces), name }),
+        }),
+      };
+    };
+}
+
+/** The file the page handed out since `actHere`: where it is, or its content (base64) when only the page can reach it. */
+export async function handedOut(max: number): Promise<{ url: string; name: string } | { data: string; mime: string; name: string } | { tooLarge: number; name: string } | null> {
+  const acting = (window as unknown as { __atelierActing?: Acting }).__atelierActing;
+  const given = acting?.given;
+  if (!acting || !given) return null;
+  if (!given.blob && given.url && !given.url.startsWith('blob:')) {
+    acting.given = null;
+    return { url: given.url, name: given.name };
+  }
+  // The blob is still being read.
+  if (!given.blob) return null;
+  acting.given = null;
+  if (given.blob.size > max) return { tooLarge: given.blob.size, name: given.name };
+  const bytes = new Uint8Array(await given.blob.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+  return { data: btoa(text), mime: given.blob.type, name: given.name };
+}
+
+/** Fetches from the page itself, as it would: its own address says where the request comes from. */
+export async function fetchHere(url: string, max: number): Promise<{ data: string; mime: string; disposition: string | null; url: string } | { problem: string }> {
+  try {
+    const answer = await fetch(url, { credentials: 'include' });
+    if (!answer.ok) return { problem: `the site answered ${answer.status}` };
+    const blob = await answer.blob();
+    if (blob.size > max) return { problem: `it is ${Math.round(blob.size / 1_000_000)} MB` };
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+    return { data: btoa(text), mime: answer.headers.get('content-type') ?? blob.type, disposition: answer.headers.get('content-disposition'), url: answer.url };
+  } catch (error) {
+    return { problem: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Has the browser save an address as a file, as a click on a link with `download` does. */
+export function saveHere(url: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '';
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
 
 /** What the page said or asked since `actHere`, and whether a file picker was caught. */

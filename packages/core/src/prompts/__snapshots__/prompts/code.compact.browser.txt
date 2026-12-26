@@ -82,7 +82,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 21, 19131 characters of JSON
+# Tools: 21, 19482 characters of JSON
 
 [
   {
@@ -768,7 +768,7 @@ Recent commit subjects:
   },
   {
     "name": "Browser",
-    "description": "Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, drag, upload files, screenshot. Tabs you only looked in close after your reply; keep: true leaves one open for the person. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.",
+    "description": "Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, drag, upload and download files, screenshot. Tabs you only looked in close after your reply; keep: true leaves one open for the person. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -789,6 +789,7 @@ Recent commit subjects:
             "hover",
             "drag",
             "upload",
+            "download",
             "wait",
             "screenshot",
             "console",
@@ -805,7 +806,7 @@ Recent commit subjects:
         },
         "url": {
           "type": "string",
-          "description": "open, navigate: the address."
+          "description": "open, navigate, download: the address. wait: until the tab’s holds this."
         },
         "tab": {
           "type": "integer",
@@ -828,7 +829,7 @@ Recent commit subjects:
         },
         "keep": {
           "type": "boolean",
-          "description": "Leave this tab open for the person when your turn ends (they asked for the page, or something in it is theirs)."
+          "description": "Leave this tab open for the person when your turn ends: they asked to see the page, or something you did in it is theirs. Not for a price, an answer or a file you get there."
         },
         "replace": {
           "type": "boolean",
@@ -878,6 +879,18 @@ Recent commit subjects:
             "type": "string"
           },
           "description": "upload: img_ ids, attached files’ names, or paths in this chat’s folder."
+        },
+        "pdf": {
+          "type": "boolean",
+          "description": "download: the page itself, as a PDF."
+        },
+        "to": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "downloads"
+          ],
+          "description": "download: into this chat’s folder (the default), or the person’s Downloads."
         },
         "gone": {
           "type": "string",

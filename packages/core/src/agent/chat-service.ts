@@ -829,7 +829,7 @@ export class ChatService {
       where: async (sessionId) => (this.deps.computer?.where ? this.deps.computer.where(await this.requireSession(sessionId)) : null),
     });
     this.browserTool = this.deps.browser
-      ? createBrowserTool({ call: this.deps.browser.call, ...(this.deps.browser.browsers ? { browsers: this.deps.browser.browsers } : {}), blobs: this.deps.blobs, title: async (id) => (await this.deps.repo.getRow(id))?.title ?? '', file: (name, ctx) => this.uploadFile(name, pictures, ctx) })
+      ? createBrowserTool({ call: this.deps.browser.call, ...(this.deps.browser.browsers ? { browsers: this.deps.browser.browsers } : {}), blobs: this.deps.blobs, title: async (id) => (await this.deps.repo.getRow(id))?.title ?? '', file: (name, ctx) => this.uploadFile(name, pictures, ctx), save: (file, ctx) => this.keepDownload(file, ctx.sessionId) })
       : null;
     this.addConnector = createAddConnectorTool({
       approve: (sessionId, request, signal) => this.interactions.ask<PermissionAnswer>(sessionId, 'permission', request, signal, { behavior: 'deny', message: 'The response was stopped.' }),
@@ -4319,6 +4319,28 @@ export class ChatService {
     if (attached?.type === 'document' && given) return { name: attached.name, mime: attached.mime, bytes: given };
     const name = ref.split(/[\\/]/).at(-1)!;
     return { name, mime: fileMime(name), bytes: await folderFile(deps, ref, ctx) };
+  }
+
+  /** A file from a web page (Browser `download`), put where attached files go: the folder, or a chat's sandbox, made for it. */
+  private async keepDownload({ name, mime, bytes }: { name: string; mime: string; bytes: Uint8Array }, sessionId: string): Promise<string> {
+    const session = await this.requireSession(sessionId);
+    const folder =
+      (session.workspaceId ? await this.deps.attachmentFolder?.(session) : null) ??
+      (this.deps.chatSandbox && this.deps.chatSandboxAvailable?.(session) ? { workspace: await this.sandboxWithFiles(sessionId), scratch: true } : null);
+    if (!folder) throw new Misuse('This chat has no folder to put a file in.');
+    const [placed] = await placeAttachments(
+      folder.workspace,
+      {
+        scratch: folder.scratch,
+        read: async () => bytes,
+        onError: (_name, e) => {
+          throw e;
+        },
+      },
+      [{ type: 'document', name, mime, blob: '' }],
+    );
+    if (placed?.type !== 'document' || !placed.path) throw new Error(`${name} couldn't be put into the chat's folder.`);
+    return placed.path;
   }
 
   /** Ends a session's control of the computer, if it has it, as its turn ends or waits on the person; best-effort. */

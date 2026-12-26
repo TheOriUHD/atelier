@@ -170,7 +170,8 @@ when you delete or archive the chat.
   address), and your choice whether its chats are on. Signed in to a server, also the server's address, this browser's
   name and its sign-in token, until you sign out.
 - **Files:** when you ask for an upload, the file you named (from the chat or its folder) goes to that website and nowhere
-  else. A file from the folder is asked about first.
+  else. A file from the folder is asked about first. A file it downloads is fetched with your sign-in on that site and
+  kept with the chat, in its folder.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.
@@ -206,7 +207,8 @@ archive the chat.
   random id for this installation, which it gives the desktop app and a server you sign it in to. Signed in to a server,
   also the server's address, this browser's name and its sign-in token, until you sign out.
 - **Files:** when you ask for an upload, the file you named (from the chat or its folder) goes to that website and nowhere
-  else. A file from the folder is asked about first.
+  else. A file from the folder is asked about first. A file it downloads is fetched with your sign-in on that site and
+  kept with the chat, in its folder.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.

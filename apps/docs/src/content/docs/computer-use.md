@@ -154,6 +154,10 @@ browser itself instead of its pictures:
 - **It uploads files.** Attach a file or a picture in the chat, or name one in the chat's folder, and ask for it to go to
   a site: it uses the page's file field, the button that opens the file picker, or the area that says to drop files
   there. A file from the folder is asked about first (in Auto the reviewer decides), and a file can have at most 25 MB.
+- **It downloads files.** An invoice behind your sign-in, a CSV export, a file a button makes in the page, or the page
+  itself as a PDF (Chrome): the file goes into the chat's folder, where the assistant can read it, convert it or put it
+  somewhere else, and the reply links to it. Ask for it in your **Downloads** and the browser saves it there; files over
+  40 MB go only there. It doesn't run what it downloaded.
 - **It answers a page's own questions with Cancel.** A "Really delete?" that would hold up the tab is answered for it and
   told to the assistant, which says OK only when that is what you asked for.
 - **It looks things up properly.** For a question, it opens and reads several results rather than the first, follows
@@ -206,7 +210,7 @@ The server needs a version that knows browser sign-ins (the settings page says w
 0.5.0 or later. Atelier for Firefox has it; Atelier for Chrome gets it once the Chrome Web Store has approved 0.5.0. The extension's sign-in may only do what the side panel may: it can't change settings, providers or
 the account.
 
-The cursor, uploads, dragging, embedded pages, waiting, the console and tabs that close by themselves while you aren't
+The cursor, uploads, downloads, dragging, embedded pages, waiting, the console and tabs that close by themselves while you aren't
 looking at them need extension 0.6.0 or later, and a desktop app or server that knows them. The chat tab groups, the glow and the label need Atelier for Chrome 0.2.0 or later; with 0.1.0 the tabs go in one
 orange **Atelier** group, and nothing shows in the page. Chrome updates extensions from the store
 by itself within a few hours, or at once with **Update** on `chrome://extensions` (Developer mode).
@@ -253,7 +257,7 @@ What is different in Firefox:
   input can ignore it: some canvas-based editors and anti-bot checks. The assistant then tells you, and you can do that step
   yourself or use Chrome.
 - **Screenshots** of its tabs come from Firefox itself, also while the tab is in the background.
-- **No console, requests or phone view**: Firefox shows those to no extension.
+- **No console, requests, phone view or pages as PDF**: Firefox gives those to no extension.
 - **On Linux**, Firefox from a Snap package (Ubuntu's) reaches the Atelier app through the desktop portal Ubuntu ships;
   Firefox from a Flatpak can't reach programs outside its sandbox, so use Firefox from your distribution's packages or
   Mozilla's there.
