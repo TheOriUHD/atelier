@@ -322,7 +322,8 @@ extension JSON {
 
 extension Date {
     /// "3 min ago", "yesterday".
-    var relative: String { formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }
+    /// Never "in 0s": the server's clock may be a moment ahead of this one.
+    var relative: String { min(self, .now).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }
 }
 
 // MARK: - Toasts
