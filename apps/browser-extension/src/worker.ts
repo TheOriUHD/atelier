@@ -4,12 +4,13 @@
 //
 // In Chrome, input goes through its debugger on that tab (trusted clicks and typing that work while the tab is in the
 // background); Chrome shows its "started debugging this browser" bar while it is attached, and it is detached again
-// after 20 idle seconds. Firefox has no debugger for extensions: there input happens inside the page (page-input.ts) and
-// screenshots come from its own tabs.captureTab. Reading goes through a script in the page in both.
+// after 20 idle seconds. Firefox has no debugger for extensions: there input happens inside the page (kit/input.ts) and
+// screenshots come from its own tabs.captureTab. Reading goes through a script in the page in both: the page kit
+// (kit/index.ts, built as kit.js), put into each frame the first time it is needed there.
 //
 // Each chat's tabs are in a tab group of their own, named after the chat; they stay open after a reply and close when the
-// chat is deleted (or when the model closes them). The tab a chat works in glows orange and shows, bottom left, what it is
-// doing this moment (overlay.ts).
+// chat is deleted (or when the app closes them). The tab a chat works in glows orange, shows, bottom left, what it is
+// doing this moment, and has a cursor that glides to each click, drag and word (kit/overlay.ts).
 //
 // The toolbar button opens Atelier's side panel (Chrome's side panel, Firefox's sidebar: panel.ts), the chat next to the
 // page. Each open panel gets a connection of its own to the desktop app through the same native messaging connection
@@ -28,7 +29,9 @@ import {
   BROWSER_PROTOCOL_VERSION,
   PANEL_BLOB_MAX,
   PANEL_BLOB_METHOD,
+  type BrowserElement,
   type BrowserHostInfo,
+  type BrowserLogEntry,
   type BrowserMethods,
   type BrowserPanelEnvelope,
   type BrowserRequest,
@@ -40,9 +43,11 @@ import { RPC_SOCKET_PATH } from '../../../packages/protocol/src/ws-auth.ts';
 import type { PanelToWorker, WorkerToPanel } from './panel-link.ts';
 import { createServerLink, extensionHello, signedProtocols, socketUrl, type ServerSignIn, type ServerState, type Source } from './server-link.ts';
 import { parseChord, reachesTheBrowser } from './keys.ts';
-import { hideOverlay, removeOverlay, showOverlay, type OverlayView } from './overlay.ts';
-import { chooseOption, keepInThisTab, locate, selectAll, snapshot, type Snapshot } from './page.ts';
-import { pageClick, pageInsertText, pagePress, pageScroll, viewportSize, type PageChord } from './page-input.ts';
+import type { Kit } from './kit/index.ts';
+import type { Modifiers, PageChord } from './kit/input.ts';
+import type { OverlayView, Point } from './kit/overlay.ts';
+import type { Snapshot } from './kit/read.ts';
+import { actHere, giveFiles, keepInThisTab, whatHappened } from './main-world.ts';
 
 /** The extension APIs: Firefox's `browser` (promises everywhere), else Chrome's `chrome`. */
 const ext: typeof chrome = (globalThis as { browser?: typeof chrome }).browser ?? chrome;
@@ -59,6 +64,8 @@ const OVERLAY_STALE_MS = 10 * 60_000;
 const LOAD_TIMEOUT = 20_000;
 /** The debugger is detached after this long without input, so Chrome's bar goes away between tasks. */
 const DETACH_AFTER = 20_000;
+/** … or after this long while its console is followed or it shows the page in another size, which both end with it. */
+const DETACH_AFTER_WATCHING = 5 * 60_000;
 
 // ---------------------------------------------------------------- the connection
 
@@ -203,6 +210,7 @@ const sourceOf = (tab: number): Source => tabSource.get(tab) ?? 'app';
 async function own(tab: number, source: Source): Promise<void> {
   await remembered;
   if (!ours.has(tab) || sourceOf(tab) !== source) throw new Error(`Tab ${tab} isn't one of Atelier's tabs: open a page with open first (the person's own tabs aren't used).`);
+  if (!shared.has(tab)) await awake(tab).catch(() => undefined);
 }
 
 ext.tabs.onRemoved.addListener((tab) => {
@@ -214,12 +222,23 @@ ext.tabs.onRemoved.addListener((tab) => {
   void forgetPanelChat(tab);
   attached.delete(tab);
   running.delete(tab);
+  frames.delete(tab);
+  cursors.delete(tab);
+  logs.delete(tab);
+  viewed.delete(tab);
+  shots.delete(tab);
+  typingIn.delete(tab);
   clearTimeout(thinkingTimers.get(tab));
   thinkingTimers.delete(tab);
 });
 
 // Links that would open a tab open in the same one, from the first moment of every page in Atelier's tabs.
 ext.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+  if (frameId === 0) {
+    frames.delete(tabId);
+    shots.delete(tabId);
+    typingIn.delete(tabId);
+  }
   // Not in a tab the person shared: their links keep working the way they expect.
   if (frameId === 0 && ours.has(tabId) && !shared.has(tabId)) void keepLinksHere(tabId);
 });
@@ -252,12 +271,29 @@ async function sessionGroup(session: string): Promise<chrome.tabGroups.TabGroup 
   }
 }
 
-/** Puts a new tab in its chat's group (made, orange and collapsed, in the tab's window when there is none there yet). */
+/**
+ * Chrome puts the tabs of a collapsed group to sleep after a few seconds, and nothing in them answers any more: a group is
+ * open while Atelier works in it, and collapses, out of the person's way, when the turn is over.
+ */
+async function awake(tab: number): Promise<void> {
+  const { groupId } = await ext.tabs.get(tab);
+  if (groupId < 0) return;
+  const group = await ext.tabGroups.get(groupId).catch(() => null);
+  if (group?.collapsed) await ext.tabGroups.update(groupId, { collapsed: false }).catch(() => undefined);
+}
+
+async function tuckAway(session: string): Promise<void> {
+  const group = await sessionGroup(session);
+  // Not under the person's eyes: they are looking at one of its tabs.
+  if (group && !(await ext.tabs.query({ active: true, windowId: group.windowId })).some((t) => t.groupId === group.id)) await ext.tabGroups.update(group.id, { collapsed: true }).catch(() => undefined);
+}
+
+/** Puts a new tab in its chat's group (made, orange, in the tab's window when there is none there yet). */
 async function intoGroup(tab: chrome.tabs.Tab, session?: BrowserSession): Promise<void> {
   if (!session) {
     const [group] = await ext.tabGroups.query({ title: GROUP_TITLE, windowId: tab.windowId });
     const groupId = await ext.tabs.group(group ? { tabIds: tab.id!, groupId: group.id } : { tabIds: tab.id!, createProperties: { windowId: tab.windowId } });
-    if (!group) await ext.tabGroups.update(groupId, { title: GROUP_TITLE, color: 'orange', collapsed: true });
+    if (!group) await ext.tabGroups.update(groupId, { title: GROUP_TITLE, color: 'orange' });
     return;
   }
   const group = await sessionGroup(session.id);
@@ -269,7 +305,7 @@ async function intoGroup(tab: chrome.tabs.Tab, session?: BrowserSession): Promis
   const title = groupTitle(session.title);
   groups.set(session.id, { id: groupId, title });
   await save();
-  await ext.tabGroups.update(groupId, { title, color: 'orange', collapsed: true });
+  await ext.tabGroups.update(groupId, { title, color: 'orange' });
 }
 
 /** The chat got its name (titles come after the first reply) or a new one: its group follows, unless the person renamed it. */
@@ -301,11 +337,12 @@ const running = new Map<number, number>();
 const thinkingTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
 async function paint(overlay: Overlay): Promise<void> {
-  await ext.scripting.executeScript({ target: { tabId: overlay.tab }, func: showOverlay, args: [overlay.view] }).catch(() => undefined);
+  const cursor = cursors.get(overlay.tab);
+  await inPage(overlay.tab, 'showOverlay', [{ ...overlay.view, ...(cursor ? { cursor } : {}) }]).catch(() => undefined);
 }
 
 async function unpaint(tab: number): Promise<void> {
-  await ext.scripting.executeScript({ target: { tabId: tab }, func: removeOverlay }).catch(() => undefined);
+  await inPage(tab, 'removeOverlay', []).catch(() => undefined);
 }
 
 /** A step as the pill shows it: one line, not too long. */
@@ -380,16 +417,131 @@ async function describe(tab: number): Promise<BrowserTab> {
   return { tab, url: t.url ?? t.pendingUrl ?? '', title: t.title ?? '' };
 }
 
-/** After an action: a moment for the page to react, then the load it started, if any. */
-async function settle(tab: number): Promise<BrowserTab> {
-  await new Promise((r) => setTimeout(r, 250));
+/** After an action: a moment for the page to react, then the load it started, if any, and what the page said to it. */
+async function settle(tab: number, note?: string): Promise<BrowserTab> {
+  await sleep(250);
   if ((await ext.tabs.get(tab)).status === 'loading') await waitLoaded(tab, 10_000);
-  return describe(tab);
+  const happened = await ext.scripting.executeScript({ target: { tabId: tab, allFrames: true }, world: 'MAIN', func: whatHappened }).catch(() => []);
+  const notes = [note, ...happened.flatMap((h) => h.result?.said ?? [])].filter(Boolean);
+  return { ...(await describe(tab)), ...(notes.length ? { note: notes.join('\n') } : {}) };
 }
 
-async function inPage<A extends unknown[], R>(tab: number, func: (...args: A) => R, args: A): Promise<Awaited<R>> {
-  const [first] = await ext.scripting.executeScript({ target: { tabId: tab }, func, args });
-  return first?.result as Awaited<R>;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// ---------------------------------------------------------------- the page kit
+
+type Args<K extends keyof Kit> = Parameters<Kit[K]>;
+type Answer<K extends keyof Kit> = Awaited<ReturnType<Kit[K]>>;
+const NO_KIT = '__no_kit__';
+
+/** Run in the page: the kit's function of that name, or a word that the kit isn't there yet. */
+function runKit(name: string, args: unknown[], missing: string): unknown {
+  const kit = (globalThis as unknown as { __atelierKit?: Record<string, (...a: unknown[]) => unknown> }).__atelierKit;
+  return kit ? kit[name]!(...args) : missing;
+}
+
+/** Calls the page kit in one frame of a tab, putting it there first when it is new. */
+async function inPage<K extends keyof Kit>(tab: number, name: K, args: Args<K>, frameId = 0): Promise<Answer<K>> {
+  const target = { tabId: tab, frameIds: [frameId] };
+  // JSON has no undefined, and a call with one is refused.
+  const plain = JSON.parse(JSON.stringify(args)) as unknown[];
+  const call = async () => (await ext.scripting.executeScript({ target, func: runKit, args: [name, plain, NO_KIT] }))[0]?.result;
+  let result = await call();
+  if (result === NO_KIT) {
+    await ext.scripting.executeScript({ target, files: ['kit.js'] });
+    result = await call();
+  }
+  return result as Answer<K>;
+}
+
+/** The same in every frame of the tab, for those that answer. */
+async function inFrames<K extends keyof Kit>(tab: number, name: K, args: Args<K>): Promise<{ frameId: number; result: Answer<K> }[]> {
+  const plain = JSON.parse(JSON.stringify(args)) as unknown[];
+  const call = async (target: { tabId: number; allFrames?: boolean; frameIds?: number[] }) => ext.scripting.executeScript({ target, func: runKit, args: [name, plain, NO_KIT] });
+  let all = await call({ tabId: tab, allFrames: true });
+  const without = all.filter((a) => (a.result as unknown) === NO_KIT).map((a) => a.frameId);
+  if (without.length) {
+    await Promise.all(without.map((id) => ext.scripting.executeScript({ target: { tabId: tab, frameIds: [id] }, files: ['kit.js'] }).catch(() => undefined)));
+    const late = await Promise.all(without.map((id) => call({ tabId: tab, frameIds: [id] }).catch(() => [])));
+    all = [...all.filter((a) => !without.includes(a.frameId)), ...late.flat()];
+  }
+  return all.filter((a) => a.result !== undefined && (a.result as unknown) !== NO_KIT) as { frameId: number; result: Answer<K> }[];
+}
+
+// ---------------------------------------------------------------- frames
+
+/** An element's number says its frame too: this many for each, the page itself first. */
+const PER_FRAME = 100_000;
+/** Each tab's frames in the order they were first read. */
+const frames = new Map<number, number[]>();
+/** Frames that only sell something: nothing in them is part of what the page is for. */
+const ADS = /(^|\.)(doubleclick\.net|googlesyndication\.com|adservice\.google\.\w+|amazon-adsystem\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|adnxs\.com|rubiconproject\.com|pubmatic\.com|casalemedia\.com|smartadserver\.com)$/;
+
+function frameNumber(tab: number, frameId: number): number {
+  let known = frames.get(tab);
+  if (!known) frames.set(tab, (known = [0]));
+  let at = known.indexOf(frameId);
+  if (at < 0) at = known.push(frameId) - 1;
+  return at;
+}
+
+/** Which frame an element is in, and its number there. */
+function inFrame(tab: number, ref: number): { frameId: number; ref: number } {
+  const frameId = frames.get(tab)?.[Math.floor(ref / PER_FRAME)];
+  if (ref >= PER_FRAME && frameId === undefined) throw gone(ref);
+  return { frameId: ref < PER_FRAME ? 0 : frameId!, ref: ref % PER_FRAME };
+}
+
+const gone = (ref: number) => new Error(`Element ${ref} isn't on the page any more: read the page again.`);
+
+/** Where each frame's content begins in the tab's window. Asked only for work inside a frame: it takes a moment. */
+async function frameOffsets(tab: number): Promise<Map<number, Point>> {
+  const token = crypto.randomUUID();
+  await inFrames(tab, 'listenToFrames', [token]);
+  const ids = new Map((await inFrames(tab, 'speakToParent', [token])).map((a) => [a.result, a.frameId]));
+  // The words take a moment from one process to the other (waited here: a page in the background has slow timers).
+  await sleep(40);
+  const parents = new Map<number, { parent: number; at: Point }>();
+  for (const { frameId, result } of await inFrames(tab, 'framesHeard', [])) for (const [id, at] of Object.entries(result)) if (ids.has(id)) parents.set(ids.get(id)!, { parent: frameId, at });
+  const offsets = new Map<number, Point>([[0, { x: 0, y: 0 }]]);
+  for (const frameId of parents.keys()) {
+    let x = 0;
+    let y = 0;
+    let at = parents.get(frameId);
+    for (let depth = 0; at && depth < 10; depth++) {
+      x += at.at.x;
+      y += at.at.y;
+      if (at.parent === 0) offsets.set(frameId, { x, y });
+      at = parents.get(at.parent);
+    }
+  }
+  return offsets;
+}
+
+/** The page with the pages embedded in it, as one: their elements (the numbers say the frame) and, when it fits, their text. */
+async function readPage(tab: number, options: Parameters<Kit['snapshot']>[0]): Promise<Snapshot> {
+  const all = await inFrames(tab, 'snapshot', [options]);
+  const page = all.find((a) => a.frameId === 0)?.result;
+  if (!page) throw new Error('This page can’t be read (the browser keeps extensions out of it).');
+  const { width: _width, height: _height, ...out } = page;
+  const embedded = all.filter((a) => {
+    if (a.frameId === 0 || a.result.width < 60 || a.result.height < 24) return false;
+    try {
+      return !ADS.test(new URL(a.result.url).hostname);
+    } catch {
+      return true;
+    }
+  });
+  if (!embedded.length) return page;
+  const site = (url: string) => (/^https?:/.test(url) ? new URL(url).hostname : 'this page');
+  const theirs = embedded.flatMap((a) => (a.result.elements ?? []).map((e): BrowserElement => ({ ...e, ref: frameNumber(tab, a.frameId) * PER_FRAME + e.ref, frame: site(a.result.url) })));
+  if (out.elements && theirs.length) {
+    const seen = (list: BrowserElement[], visible: boolean) => list.filter((e) => e.visible === visible);
+    out.elements = [...seen(out.elements, true), ...seen(theirs, true), ...seen(out.elements, false), ...seen(theirs, false)].slice(0, options.maxElements);
+  }
+  if (out.text !== undefined && !out.truncated)
+    for (const { result } of embedded) if (result.text && result.width >= 200 && result.height >= 100) out.text += `\n\n[Embedded from ${site(result.url)}]\n${result.text.slice(0, 3_000)}`;
+  return { ...out, width: page.width, height: page.height };
 }
 
 // ---------------------------------------------------------------- the debugger
@@ -397,6 +549,13 @@ async function inPage<A extends unknown[], R>(tab: number, func: (...args: A) =>
 const attached = new Set<number>();
 const stoppedByPerson = new Set<number>();
 const idleTimers = new Map<number, ReturnType<typeof setTimeout>>();
+/** Tabs whose console or requests are followed, with what came since. */
+const logs = new Map<number, { console?: BrowserLogEntry[]; network?: BrowserLogEntry[]; requests: Map<string, string> }>();
+/** Tabs shown in a window of another size. Both last only while the debugger is there. */
+const viewed = new Set<number>();
+/** What is being dragged, once the browser's own drag and drop has begun. */
+const dragging = new Map<number, (data: unknown) => void>();
+const MAX_LOG = 200;
 
 if (!firefox) {
   ext.debugger.onDetach.addListener((source, reason) => {
@@ -404,6 +563,40 @@ if (!firefox) {
     attached.delete(source.tabId);
     if (reason === 'canceled_by_user') stoppedByPerson.add(source.tabId);
   });
+  ext.debugger.onEvent.addListener((source, method, params) => {
+    if (source.tabId === undefined) return;
+    if (method === 'Input.dragIntercepted') return dragging.get(source.tabId)?.((params as { data: unknown }).data);
+    const log = logs.get(source.tabId);
+    if (log) noteEvent(log, method, params as never);
+  });
+}
+
+type LogEvent = {
+  type?: string;
+  args?: { value?: unknown; description?: string }[];
+  stackTrace?: { callFrames: { url: string; lineNumber: number }[] };
+  exceptionDetails?: { text: string; url?: string; lineNumber: number; exception?: { description?: string } };
+  entry?: { level: string; text: string; url?: string };
+  requestId?: string;
+  request?: { method: string; url: string };
+  response?: { status: number; url: string };
+  errorText?: string;
+};
+
+function noteEvent(log: { console?: BrowserLogEntry[]; network?: BrowserLogEntry[]; requests: Map<string, string> }, method: string, p: LogEvent): void {
+  const add = (list: BrowserLogEntry[] | undefined, level: string, text: string, source?: string) => {
+    list?.push({ level, text: text.slice(0, 1_000), ...(source ? { source: source.slice(0, 300) } : {}) });
+    if (list && list.length > MAX_LOG) list.shift();
+  };
+  const line = (url: string | undefined, n: number) => (url ? `${url}:${n + 1}` : undefined);
+  if (method === 'Runtime.consoleAPICalled') {
+    const at = p.stackTrace?.callFrames[0];
+    add(log.console, p.type ?? 'log', (p.args ?? []).map((a) => (a.value !== undefined ? (typeof a.value === 'string' ? a.value : JSON.stringify(a.value)) : (a.description ?? ''))).join(' '), at && line(at.url, at.lineNumber));
+  } else if (method === 'Runtime.exceptionThrown') add(log.console, 'error', p.exceptionDetails!.exception?.description ?? p.exceptionDetails!.text, line(p.exceptionDetails!.url, p.exceptionDetails!.lineNumber));
+  else if (method === 'Log.entryAdded') add(log.console, p.entry!.level, p.entry!.text, p.entry!.url);
+  else if (method === 'Network.requestWillBeSent') log.requests.set(p.requestId!, `${p.request!.method} ${p.request!.url}`);
+  else if (method === 'Network.responseReceived') add(log.network, String(p.response!.status), log.requests.get(p.requestId!) ?? p.response!.url);
+  else if (method === 'Network.loadingFailed') add(log.network, 'failed', `${log.requests.get(p.requestId!) ?? 'a request'} (${p.errorText})`);
 }
 
 async function attach(tab: number): Promise<void> {
@@ -416,6 +609,9 @@ async function attach(tab: number): Promise<void> {
   attached.add(tab);
   // A tab in the background isn't focused: without this, clicks and typing in it are dropped.
   await ext.debugger.sendCommand({ tabId: tab }, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+  const log = logs.get(tab);
+  if (log?.console) for (const domain of ['Runtime', 'Log']) await ext.debugger.sendCommand({ tabId: tab }, `${domain}.enable`);
+  if (log?.network) await ext.debugger.sendCommand({ tabId: tab }, 'Network.enable');
 }
 
 /** Detaching on its own doesn't fire onDetach: forget the tab here, or the next call goes to a debugger that is gone. */
@@ -426,8 +622,9 @@ function detachLater(tab: number): void {
     setTimeout(() => {
       idleTimers.delete(tab);
       attached.delete(tab);
+      viewed.delete(tab);
       void ext.debugger.detach({ tabId: tab }).catch(() => undefined);
-    }, DETACH_AFTER),
+    }, logs.has(tab) || viewed.has(tab) ? DETACH_AFTER_WATCHING : DETACH_AFTER),
   );
 }
 
@@ -446,39 +643,209 @@ async function cdp(tab: number, method: string, params: object = {}): Promise<un
   }
 }
 
-async function pointOf(target: BrowserTarget): Promise<{ x: number; y: number }> {
-  if (target.ref !== undefined) {
-    const point = await inPage(target.tab, locate, [target.ref]);
-    if (!point) throw new Error(`Element ${target.ref} isn't on the page any more: read the page again.`);
-    return point;
-  }
-  if (target.x !== undefined && target.y !== undefined) return { x: target.x, y: target.y };
-  throw new Error('Name an element (ref) or a point (x and y).');
+// ---------------------------------------------------------------- the pointer
+
+/** Where the cursor stands in each tab, in the tab's window: a new page in it has it there again. */
+const cursors = new Map<number, Point>();
+
+/** Where an action lands: its frame, the point there, and the same point in the tab's window. */
+interface Landing {
+  frameId: number;
+  local: Point & { ref?: number };
+  page: Point;
+  note?: string;
 }
 
-async function click(target: BrowserTarget, count = 1): Promise<BrowserTab> {
-  if (firefox) {
-    if (target.ref === undefined && (target.x === undefined || target.y === undefined)) throw new Error('Name an element (ref) or a point (x and y).');
-    const at = await inPage(target.tab, pageClick, [{ ...(target.ref !== undefined ? { ref: target.ref } : { x: target.x!, y: target.y! }), count }]);
-    if (!at) throw new Error(target.ref !== undefined ? `Element ${target.ref} isn't on the page any more: read the page again.` : `Nothing is at ${target.x}, ${target.y}.`);
-    return settle(target.tab);
+/** Finds the target (scrolled into view, its frame too) and sends the cursor there; back once it has arrived. */
+async function aim(target: BrowserTarget, move = true): Promise<Landing> {
+  if (target.ref === undefined && (target.x === undefined || target.y === undefined)) throw new Error('Name an element (ref) or a point (x and y).');
+  const tab = target.tab;
+  const { ref, ...named } = target.ref !== undefined ? inFrame(tab, target.ref) : { frameId: 0, ref: undefined };
+  let { frameId } = named;
+  const find = async () => {
+    const at = await inPage(tab, 'place', [ref !== undefined ? { ref } : { x: target.x!, y: target.y! }], frameId).catch(() => null);
+    if (!at) throw target.ref !== undefined ? gone(target.ref) : new Error(`Nothing is at ${target.x}, ${target.y}.`);
+    return at;
+  };
+  let local = await find();
+  let page: Point = local;
+  if (frameId !== 0) {
+    const view = await inPage(tab, 'viewportSize', []);
+    for (let tries = 0; ; tries++) {
+      const offset = (await frameOffsets(tab)).get(frameId);
+      if (!offset) throw gone(target.ref!);
+      page = { x: Math.round(local.x + offset.x), y: Math.round(local.y + offset.y) };
+      if (tries > 0 || (page.x >= 0 && page.y >= 0 && page.x < view.width && page.y < view.height)) break;
+      await inPage(tab, 'scrollWindow', [page.x - view.width / 2, page.y - view.height / 2]);
+      local = await find();
+    }
+  } else if (ref === undefined && (await inPage(tab, 'isFrameAt', [local.x, local.y]))) {
+    // A point inside an embedded page: Chrome's clicks go through to it, but words, and a script's events, are made in it.
+    const sizes = await inFrames(tab, 'viewportSize', []);
+    for (const [id, offset] of await frameOffsets(tab)) {
+      const size = sizes.find((f) => f.frameId === id)?.result;
+      if (id === 0 || !size || local.x < offset.x || local.y < offset.y || local.x >= offset.x + size.width || local.y >= offset.y + size.height) continue;
+      frameId = id;
+      local = { x: local.x - offset.x, y: local.y - offset.y };
+    }
   }
-  const { x, y } = await pointOf(target);
-  await cdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  for (let n = 1; n <= count; n++) {
-    await cdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: n });
-    await cdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: n });
-  }
-  return settle(target.tab);
+  if (move) await moveTo(tab, page);
+  return { frameId, local: { x: local.x, y: local.y, ...(ref !== undefined ? { ref } : {}) }, page, ...(local.covered ? { note: `Note: "${local.covered}" lies over it there, so that may have got the click. Close or move that first if nothing happened.` } : {}) };
 }
+
+async function moveTo(tab: number, to: Point, ms?: number): Promise<void> {
+  cursors.set(tab, { x: to.x, y: to.y });
+  await inPage(tab, 'moveCursor', ms === undefined ? [{ x: to.x, y: to.y }] : [{ x: to.x, y: to.y }, ms]).catch(() => undefined);
+}
+
+const pressed = (tab: number, down: boolean) => void inPage(tab, 'pressCursor', [down]).catch(() => undefined);
+
+/** From here on for a moment, what the page asks is answered by Atelier (main-world.ts `actHere`). */
+async function acting(tab: number, { accept = false, catching = false, ms = 6_000 } = {}): Promise<void> {
+  await ext.scripting.executeScript({ target: { tabId: tab, allFrames: true }, world: 'MAIN', func: actHere, args: [ms, accept, catching] }).catch(() => undefined);
+}
+
+const MODIFIERS: Record<string, { bit: number; key: keyof Modifiers }> = {
+  alt: { bit: 1, key: 'altKey' },
+  option: { bit: 1, key: 'altKey' },
+  ctrl: { bit: 2, key: 'ctrlKey' },
+  control: { bit: 2, key: 'ctrlKey' },
+  meta: { bit: 4, key: 'metaKey' },
+  cmd: { bit: 4, key: 'metaKey' },
+  command: { bit: 4, key: 'metaKey' },
+  shift: { bit: 8, key: 'shiftKey' },
+};
+
+interface ClickOptions {
+  count?: number | undefined;
+  button?: 'left' | 'right' | 'middle' | undefined;
+  modifiers?: string[] | undefined;
+  accept?: boolean | undefined;
+  catching?: boolean;
+}
+
+async function clickAt(target: BrowserTarget, { count = 1, button = 'left', modifiers = [], accept = false, catching = false }: ClickOptions = {}): Promise<Landing> {
+  const tab = target.tab;
+  const held = modifiers.map((m) => MODIFIERS[m.toLowerCase()] ?? fail(`"${m}" isn't a modifier: use alt, ctrl, meta or shift.`));
+  const at = await aim(target);
+  typingIn.set(tab, at.frameId);
+  await acting(tab, { accept, catching });
+  if (button === 'right') await inPage(tab, 'noBrowserMenu', [], at.frameId);
+  pressed(tab, true);
+  try {
+    if (firefox) {
+      const where = await inPage(tab, 'pageClick', [{ ...at.local, count, button, ...(held.length ? { modifiers: Object.fromEntries(held.map((m) => [m.key, true])) } : {}) }], at.frameId);
+      if (!where) throw target.ref !== undefined ? gone(target.ref) : new Error(`Nothing is at ${target.x}, ${target.y}.`);
+      return at;
+    }
+    const { x, y } = at.page;
+    const mouse = { x, y, modifiers: held.reduce((bits, m) => bits | m.bit, 0) };
+    const buttons = { left: 1, right: 2, middle: 4 }[button];
+    await cdp(tab, 'Input.dispatchMouseEvent', { ...mouse, type: 'mouseMoved' });
+    for (let n = 1; n <= count; n++) {
+      await cdp(tab, 'Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', button, buttons, clickCount: n });
+      await cdp(tab, 'Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', button, buttons: 0, clickCount: n });
+    }
+    return at;
+  } finally {
+    setTimeout(() => pressed(tab, false), 90);
+  }
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+async function click(target: BrowserTarget, options?: ClickOptions): Promise<BrowserTab> {
+  const { note } = await clickAt(target, options);
+  return settle(target.tab, note);
+}
+
+/** Drags with the mouse, or a finger: at a hand's pace, the cursor along with it. */
+async function drag(tab: number, from: Landing, to: Landing, touch: boolean): Promise<void> {
+  const far = Math.hypot(to.page.x - from.page.x, to.page.y - from.page.y);
+  const ms = Math.round(touch ? Math.min(420, 160 + far * 0.4) : Math.min(1_100, 280 + far * 0.9));
+  await acting(tab);
+  pressed(tab, true);
+  try {
+    if (firefox) {
+      if (from.frameId !== to.frameId) throw new Error('In Firefox a drag has to stay within one embedded page.');
+      const moment = (what: 'down' | 'lift' | 'move' | 'up', p: Point) => inPage(tab, 'pageDrag', [what, { x: p.x, y: p.y }, touch], from.frameId);
+      const beats = Math.max(8, Math.round(ms / 30));
+      await moment('down', from.local);
+      await sleep(120);
+      await moment('lift', from.local);
+      void moveTo(tab, to.page, ms);
+      for (let i = 1; i <= beats; i++) {
+        const pace = sleep(ms / beats);
+        await moment('move', { x: Math.round(from.local.x + ((to.local.x - from.local.x) * i) / beats), y: Math.round(from.local.y + ((to.local.y - from.local.y) * i) / beats) });
+        await pace;
+      }
+      await moment('up', to.local);
+      return;
+    }
+    const steps = Math.max(8, Math.round(ms / 22));
+    const way = Array.from({ length: steps }, (_, i) => ({ x: Math.round(from.page.x + ((to.page.x - from.page.x) * (i + 1)) / steps), y: Math.round(from.page.y + ((to.page.y - from.page.y) * (i + 1)) / steps) }));
+    if (touch) {
+      const finger = (type: string, points: Point[]) => cdp(tab, 'Input.dispatchTouchEvent', { type, touchPoints: points });
+      await finger('touchStart', [from.page]);
+      void moveTo(tab, to.page, ms);
+      for (const p of way) await Promise.all([finger('touchMove', [p]), sleep(ms / steps)]);
+      await finger('touchEnd', []);
+      return;
+    }
+    // Something the page made draggable starts the browser's own drag and drop, which would hang on the real mouse: it is
+    // taken over here, and goes on with the drag's own events.
+    const data = new Promise<unknown>((resolve) => dragging.set(tab, resolve));
+    let carried: unknown;
+    void data.then((d) => (carried = d));
+    await cdp(tab, 'Input.setInterceptDrags', { enabled: true });
+    const mouse = (type: string, p: Point, buttons: number) => cdp(tab, 'Input.dispatchMouseEvent', { type, ...p, button: 'left', buttons, clickCount: 1 });
+    const carry = (type: string, p: Point) => cdp(tab, 'Input.dispatchDragEvent', { type, ...p, data: carried });
+    try {
+      await mouse('mouseMoved', from.page, 0);
+      await mouse('mousePressed', from.page, 1);
+      await sleep(120);
+      void moveTo(tab, to.page, ms);
+      let entered = false;
+      for (const p of way) {
+        const pace = sleep(ms / steps);
+        if (!carried) await mouse('mouseMoved', p, 1);
+        else {
+          if (!entered) await carry('dragEnter', p);
+          entered = true;
+          await carry('dragOver', p);
+        }
+        await pace;
+      }
+      if (carried) {
+        await carry('dragOver', to.page);
+        await carry('drop', to.page);
+      }
+      await mouse('mouseReleased', to.page, 0);
+    } finally {
+      dragging.delete(tab);
+      await cdp(tab, 'Input.setInterceptDrags', { enabled: false }).catch(() => undefined);
+    }
+  } finally {
+    pressed(tab, false);
+  }
+}
+
+/**
+ * The frame that words and keys go to, which is where the last click was. Chrome's debugger types only into the page
+ * itself, not into one embedded from another site: there they are made in the page, as everywhere in Firefox.
+ */
+const typingIn = new Map<number, number>();
 
 async function press(tab: number, keys: string[]): Promise<void> {
   const chord = parseChord(keys);
   if (reachesTheBrowser(chord)) throw new Error(`${keys.join('+')} would reach the browser itself (a tab, a window, the address bar), not the page: use open, navigate or close instead.`);
   const { key, modifiers } = chord;
-  if (firefox) {
+  const frameId = typingIn.get(tab) ?? 0;
+  if (firefox || frameId) {
     const pageChord: PageChord = { key: key.key, code: key.code, keyCode: key.windowsVirtualKeyCode, ...(key.text ? { text: key.text } : {}), alt: !!(modifiers & 1), ctrl: !!(modifiers & 2), meta: !!(modifiers & 4), shift: !!(modifiers & 8) };
-    await inPage(tab, pagePress, [pageChord]);
+    await inPage(tab, 'pagePress', [pageChord], frameId);
     return;
   }
   const base = { modifiers, key: key.key, code: key.code, windowsVirtualKeyCode: key.windowsVirtualKeyCode, nativeVirtualKeyCode: key.windowsVirtualKeyCode };
@@ -492,6 +859,11 @@ type Params<M extends keyof BrowserMethods> = BrowserMethods[M]['params'];
 type Result<M extends keyof BrowserMethods> = BrowserMethods[M]['result'];
 
 const READ_DEFAULTS = { maxChars: 6_000, maxElements: 120 };
+/** Files on their way to a page, by tab and file, until the upload that takes them. */
+const uploads = new Map<string, { name: string; mime: string; data: string; at: number }>();
+/** Of base64: 25 MB of file. */
+const MAX_UPLOAD = 35_000_000;
+const MAX_WAIT = 30_000;
 
 async function handle<M extends keyof BrowserMethods>(method: M, params: Params<M>, from: Source): Promise<Result<M>> {
   const call = calls[method] as ((params: Params<M>, from: Source) => Promise<Result<M>>) | undefined;
@@ -523,12 +895,13 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) =>
       if ((session !== undefined && owner !== session) || sourceOf(id) !== source) continue;
       try {
         const t = await ext.tabs.get(id);
+        const front = t.active && (await ext.windows.get(t.windowId).then((w) => w.state !== 'minimized', () => false)) ? { front: true } : {};
         if (shared.has(id)) {
-          tabs.push({ ...(await describe(id)), shared: true });
+          tabs.push({ ...(await describe(id)), ...front, shared: true });
           continue;
         }
         const group = t.groupId >= 0 ? await ext.tabGroups.get(t.groupId).then((g) => g.title, () => undefined) : undefined;
-        tabs.push({ ...(await describe(id)), ...(group ? { group } : {}) });
+        tabs.push({ ...(await describe(id)), ...front, ...(group ? { group } : {}) });
       } catch {
         ours.delete(id);
       }
@@ -603,11 +976,15 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) =>
     overlay.at = Date.now();
     if (state === 'done') overlays.delete(session);
     await paint(overlay);
+    if (state === 'done') void tuckAway(session);
+    // The page as the person has it, not as the model last looked at it.
+    if (state === 'done' && viewed.delete(overlay.tab)) await cdp(overlay.tab, 'Emulation.clearDeviceMetricsOverride').catch(() => undefined);
     return {};
   },
 
   'page.navigate': async ({ tab, url }, source) => {
     await own(tab, source);
+    await acting(tab, { ms: 15_000 });
     await ext.tabs.update(tab, { url });
     await new Promise((r) => setTimeout(r, 100));
     await waitLoaded(tab);
@@ -616,6 +993,7 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) =>
 
   'page.back': async ({ tab }, source) => {
     await own(tab, source);
+    await acting(tab, { ms: 15_000 });
     await ext.tabs.goBack(tab);
     await new Promise((r) => setTimeout(r, 100));
     await waitLoaded(tab);
@@ -624,99 +1002,284 @@ const calls: { [M in keyof BrowserMethods]: (params: Params<M>, from: Source) =>
 
   'page.read': async ({ tab, text = true, elements = true, maxChars, maxElements, from }, source) => {
     await own(tab, source);
-    const page: Snapshot = await inPage(tab, snapshot, [{ text, elements, maxChars: maxChars ?? READ_DEFAULTS.maxChars, maxElements: maxElements ?? READ_DEFAULTS.maxElements, from }]);
+    const { width: _w, height: _h, ...page } = await readPage(tab, { text, elements, maxChars: maxChars ?? READ_DEFAULTS.maxChars, maxElements: maxElements ?? READ_DEFAULTS.maxElements, from });
     return { tab, ...page };
   },
 
   'page.find': async ({ tab, query, maxElements }, source) => {
     await own(tab, source);
-    const page: Snapshot = await inPage(tab, snapshot, [{ text: false, elements: true, maxChars: 0, maxElements: maxElements ?? 40, query }]);
+    const { width: _w, height: _h, ...page } = await readPage(tab, { text: false, elements: true, maxChars: 0, maxElements: maxElements ?? 40, query });
     return { tab, ...page };
   },
 
-  'page.click': async (params, source) => {
-    await own(params.tab, source);
-    return click(params, params.count ?? 1);
+  'page.click': async ({ count, button, modifiers, accept, ...target }, source) => {
+    await own(target.tab, source);
+    return click(await onScreen(target), { count, button, modifiers, accept });
   },
 
-  'page.type': async ({ text, replace, submit, ...target }, source) => {
-    await own(target.tab, source);
-    const hasTarget = target.ref !== undefined || (target.x !== undefined && target.y !== undefined);
-    if (hasTarget) await click(target);
-    if (replace) await inPage(target.tab, selectAll, [target.ref ?? null]);
-    if (firefox) {
-      if (!(await inPage(target.tab, pageInsertText, [text, target.ref ?? null]))) throw new Error('Nothing to type into: click a field first (or name it with ref).');
-    } else await cdp(target.tab, 'Input.insertText', { text });
-    if (submit) await press(target.tab, ['Enter']);
+  'page.hover': async (asked, source) => {
+    await own(asked.tab, source);
+    const target = await onScreen(asked);
+    const at = await aim(target);
+    if (firefox) await inPage(target.tab, 'pageHover', [at.local], at.frameId);
+    else await cdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...at.page });
+    // Many menus and tooltips wait for the pointer to rest.
+    await sleep(350);
     return settle(target.tab);
+  },
+
+  'page.drag': async ({ to: goal, touch, ...asked }, source) => {
+    await own(asked.tab, source);
+    const target = await onScreen(asked);
+    const to = await onScreen({ tab: asked.tab, ...goal });
+    const from = await aim(target);
+    // Where it goes is found after what is dragged was scrolled to, and mustn't scroll that away again.
+    const end = await aim(to, false);
+    const start = await aim(target, false);
+    if (Math.abs(start.page.x - from.page.x) + Math.abs(start.page.y - from.page.y) > 2) {
+      const view = await inPage(target.tab, 'viewportSize', []);
+      if (start.page.y < 0 || start.page.y >= view.height) throw new Error('The two are too far apart to be in the window together: drag to a point (x and y) on the way, scroll, and go on from there.');
+      await moveTo(target.tab, start.page);
+    }
+    await drag(target.tab, start, end, !!touch);
+    return settle(target.tab);
+  },
+
+  'page.file': async ({ tab, file, name, mime, data, last }, source) => {
+    await own(tab, source);
+    const key = `${tab}:${file}`;
+    const known = uploads.get(key) ?? { name, mime, data: '', at: Date.now() };
+    known.data += data;
+    known.at = Date.now();
+    if (known.data.length > MAX_UPLOAD) {
+      uploads.delete(key);
+      throw new Error(`${name} is too large for an upload through the browser (${Math.round(MAX_UPLOAD / 1_400_000)} MB at most).`);
+    }
+    uploads.set(key, known);
+    if (last) for (const [k, u] of uploads) if (Date.now() - u.at > 5 * 60_000) uploads.delete(k);
+    return {};
+  },
+
+  'page.upload': async ({ tab, files, ...asked }, source) => {
+    await own(tab, source);
+    const target = await onScreen({ tab, ...asked });
+    const given = files.map((f) => uploads.get(`${tab}:${f}`) ?? fail('The file didn’t arrive: try the upload again.'));
+    for (const f of files) uploads.delete(`${tab}:${f}`);
+    const named = target.ref !== undefined || (target.x !== undefined && target.y !== undefined);
+    const token = crypto.randomUUID();
+    let at: Landing | null = null;
+    let kind: 'field' | 'opens' | 'area' = 'field';
+    let frameId: number;
+    if (named) {
+      // The field itself is often invisible: then there is no place to go to.
+      const place = target.ref !== undefined ? inFrame(tab, target.ref) : null;
+      const what = await inPage(tab, 'uploadTarget', [place ? { ref: place.ref } : { x: target.x!, y: target.y! }, token], place?.frameId ?? 0);
+      if (what.kind === 'none') throw target.ref !== undefined ? gone(target.ref) : new Error(`Nothing is at ${target.x}, ${target.y}.`);
+      kind = what.kind;
+      frameId = place?.frameId ?? 0;
+      at = await aim(target).catch(() => null);
+    } else {
+      const all = await inFrames(tab, 'uploadTarget', [null, token]);
+      const found = all.filter((a) => a.result.kind === 'field');
+      if (found.length !== 1) throw new Error(found.length || all.some((a) => a.result.kind === 'none' && a.result.fields > 1) ? 'The page has several file fields: name the one (ref).' : 'The page shows no file field: name the button that opens the file picker, or the area to drop files on (ref, or x and y from a screenshot).');
+      frameId = found[0]!.frameId;
+    }
+    const give = async (to: Parameters<typeof giveFiles>[0], frame: number) => {
+      const [answer] = await ext.scripting.executeScript({ target: { tabId: tab, frameIds: [frame] }, world: 'MAIN', func: giveFiles, args: [to, given.map(({ name, mime, data }) => ({ name, mime, data }))] });
+      return answer?.result ?? { problem: 'the page didn’t answer' };
+    };
+    let answer: Awaited<ReturnType<typeof give>> = { problem: 'there is nothing to give it to' };
+    if (kind === 'field') answer = await give({ token }, frameId);
+    if (kind === 'area' && at) {
+      pressed(tab, true);
+      answer = await give({ drop: { x: at.local.x, y: at.local.y } }, frameId);
+      pressed(tab, false);
+    }
+    // A button that opens the file picker, or an area that only takes clicks: clicked, and the picker's field gets the files.
+    if (kind === 'opens' || (kind === 'area' && 'problem' in answer)) {
+      await clickAt(target, { catching: true });
+      answer = { problem: 'clicking it opened no file picker: read the page again, there may be a file field or an area to drop files on now' };
+      for (let i = 0; i < 15 && 'problem' in answer; i++) {
+        await sleep(100);
+        const pickers = await ext.scripting.executeScript({ target: { tabId: tab, allFrames: true }, world: 'MAIN', func: whatHappened }).catch(() => []);
+        const caught = pickers.find((p) => p.result?.picker);
+        if (caught) {
+          answer = await give({}, caught.frameId);
+          break;
+        }
+      }
+    }
+    if ('problem' in answer) throw new Error(`The page didn't take the file${files.length > 1 ? 's' : ''}: ${answer.problem}.`);
+    return { ...(await settle(tab, answer.note)), how: answer.how };
+  },
+
+  'page.wait': async ({ tab, text, gone: away, url, ms = 10_000 }, source) => {
+    await own(tab, source);
+    if (text === undefined && away === undefined && url === undefined) {
+      await sleep(Math.min(ms, MAX_WAIT));
+      return { ...(await describe(tab)), met: true };
+    }
+    const until = Date.now() + Math.min(ms, MAX_WAIT);
+    const there = async (words: string) => (await inFrames(tab, 'hasText', [words]).catch(() => [])).some((f) => f.result);
+    for (;;) {
+      const now = await describe(tab);
+      const met = (url === undefined || now.url.includes(url)) && (text === undefined || (await there(text))) && (away === undefined || !(await there(away)));
+      if (met || Date.now() >= until) return { ...now, met };
+      await sleep(250);
+    }
+  },
+
+  'page.set': async ({ value, ...target }, source) => {
+    await own(target.tab, source);
+    if (target.ref === undefined) throw new Error('Name the field (ref) to set.');
+    const { frameId, ref } = inFrame(target.tab, target.ref);
+    await aim(target).catch(() => undefined);
+    await acting(target.tab);
+    const done = await inPage(target.tab, 'setValue', [ref, value], frameId);
+    if (!done) throw gone(target.ref);
+    if ('problem' in done) throw new Error(`Element ${target.ref} can't be set: ${done.problem}.`);
+    return settle(target.tab, done.value === value ? undefined : `It holds "${done.value}" now.`);
+  },
+
+  'page.log': async ({ tab, what }, source) => {
+    await own(tab, source);
+    if (firefox) throw new Error('Firefox shows a page’s console and requests to no extension: only Chrome does.');
+    const log = logs.get(tab) ?? { requests: new Map<string, string>() };
+    logs.set(tab, log);
+    const started = !log[what];
+    if (started) {
+      log[what] = [];
+      if (!attached.has(tab)) await cdp(tab, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+      else for (const domain of what === 'console' ? ['Runtime', 'Log'] : ['Network']) await cdp(tab, `${domain}.enable`);
+      // What the console already held comes right after.
+      await sleep(300);
+    } else detachLater(tab);
+    return { tab, entries: log[what]!.splice(0), started };
+  },
+
+  'page.view': async ({ tab, width, height }, source) => {
+    await own(tab, source);
+    if (firefox) throw new Error('Firefox lets no extension show a page in another window size: only Chrome does.');
+    if (width) {
+      viewed.add(tab);
+      await cdp(tab, 'Emulation.setDeviceMetricsOverride', { width: Math.round(Math.max(240, Math.min(width, 3_840))), height: Math.round(Math.max(240, Math.min(height ?? 900, 2_400))), deviceScaleFactor: 0, mobile: width < 600 });
+    } else {
+      viewed.delete(tab);
+      await cdp(tab, 'Emulation.clearDeviceMetricsOverride');
+    }
+    return settle(tab);
+  },
+
+  'page.type': async ({ text, replace, submit, ...asked }, source) => {
+    await own(asked.tab, source);
+    const target = await onScreen(asked);
+    const { tab } = target;
+    const place = target.ref !== undefined ? inFrame(tab, target.ref) : null;
+    const landed = place || (target.x !== undefined && target.y !== undefined) ? await clickAt(target) : null;
+    const frameId = landed?.frameId ?? typingIn.get(tab) ?? 0;
+    if (replace) await inPage(tab, 'selectAll', [place?.ref ?? null], frameId);
+    await acting(tab);
+    if (firefox || frameId) {
+      if (!(await inPage(tab, 'pageInsertText', [text, place?.ref ?? null], frameId))) throw new Error('Nothing to type into: click a field first (or name it with ref).');
+    } else await cdp(tab, 'Input.insertText', { text });
+    if (submit) await press(tab, ['Enter']);
+    return settle(tab, landed?.note);
   },
 
   'page.key': async ({ tab, keys }, source) => {
     await own(tab, source);
+    await acting(tab);
     await press(tab, keys);
     return settle(tab);
   },
 
-  'page.scroll': async ({ dy, ...target }, source) => {
-    await own(target.tab, source);
-    if (firefox) {
-      await inPage(target.tab, pageScroll, [{ ...(target.ref !== undefined ? { ref: target.ref } : {}), ...(target.x !== undefined && target.y !== undefined ? { x: target.x, y: target.y } : {}), dy }]);
-      return settle(target.tab);
-    }
-    const point =
-      target.ref !== undefined || target.x !== undefined
-        ? await pointOf(target)
-        : await inPage(target.tab, () => ({ x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2) }), []);
-    await cdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: point.x, y: point.y, deltaX: 0, deltaY: dy });
+  'page.scroll': async ({ dy, dx = 0, ...asked }, source) => {
+    await own(asked.tab, source);
+    const target = await onScreen(asked);
+    const named = target.ref !== undefined || (target.x !== undefined && target.y !== undefined);
+    const view = named ? null : await inPage(target.tab, 'viewportSize', []);
+    const at = await aim(named ? target : { tab: target.tab, x: Math.round(view!.width / 2), y: Math.round(view!.height / 2) }, named);
+    if (firefox) await inPage(target.tab, 'pageScroll', [{ ...at.local, dy, dx }], at.frameId);
+    else await cdp(target.tab, 'Input.dispatchMouseEvent', { type: 'mouseWheel', ...at.page, deltaX: dx, deltaY: dy });
     return settle(target.tab);
   },
 
   'page.select': async ({ option, ...target }, source) => {
     await own(target.tab, source);
     if (target.ref === undefined) throw new Error('Name the list (ref) to choose from.');
-    const chosen = await inPage(target.tab, chooseOption, [target.ref, option]);
+    const { frameId, ref } = inFrame(target.tab, target.ref);
+    await aim(target).catch(() => undefined);
+    const chosen = await inPage(target.tab, 'chooseOption', [ref, option], frameId);
     if (chosen === null) throw new Error(`Element ${target.ref} isn't a list with an option "${option}": read the page again.`);
     return settle(target.tab);
   },
 
-  'page.screenshot': async ({ tab, maxWidth = 1280 }, source) => {
+  'page.screenshot': async ({ tab, maxWidth = 1280, ref, area, full }, source) => {
     await own(tab, source);
-    if (firefox) return firefoxScreenshot(tab, maxWidth);
-    const metrics = (await cdp(tab, 'Page.getLayoutMetrics')) as { cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number } };
-    const view = metrics.cssVisualViewport;
-    const scale = Math.min(1, maxWidth / view.clientWidth);
-    // The glow and the pill aren't part of the page: the model sees it without them.
-    await ext.scripting.executeScript({ target: { tabId: tab }, func: hideOverlay, args: [true] }).catch(() => undefined);
-    let shot: { data: string };
-    try {
-      shot = (await cdp(tab, 'Page.captureScreenshot', {
-        format: 'jpeg',
-        quality: 70,
-        clip: { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight, scale },
-      })) as { data: string };
-    } finally {
-      await ext.scripting.executeScript({ target: { tabId: tab }, func: hideOverlay, args: [false] }).catch(() => undefined);
+    const view = await inPage(tab, 'viewportSize', []);
+    let part = { x: 0, y: 0, width: view.width, height: view.height };
+    if (ref !== undefined) {
+      const at = inFrame(tab, ref);
+      const box = await inPage(tab, 'boxOf', [at.ref], at.frameId);
+      if (!box) throw gone(ref);
+      const offset = at.frameId ? ((await frameOffsets(tab)).get(at.frameId) ?? { x: 0, y: 0 }) : { x: 0, y: 0 };
+      // A little of what is around it.
+      part = { x: box.x + offset.x - 12, y: box.y + offset.y - 12, width: box.width + 24, height: box.height + 24 };
+    } else if (area) {
+      const from = inWindow(tab, area.x, area.y);
+      const to = inWindow(tab, area.x + area.width, area.y + area.height);
+      part = { ...from, width: to.x - from.x, height: to.y - from.y };
     }
-    const page = await describe(tab);
-    return { data: shot.data, width: Math.round(view.clientWidth * scale), height: Math.round(view.clientHeight * scale), ...page };
+    if (ref !== undefined || area) {
+      const x = Math.max(0, part.x);
+      const y = Math.max(0, part.y);
+      part = { x, y, width: Math.min(view.width, part.x + part.width) - x, height: Math.min(view.height, part.y + part.height) - y };
+      if (part.width < 1 || part.height < 1) throw new Error('That part isn’t in the window: scroll to it first.');
+    }
+    if (full) part = { x: 0, y: 0, width: view.pageWidth, height: Math.min(view.pageHeight, MAX_PAGE_SHOT) };
+    // One part is shown larger, so small print can be read.
+    const scale = Math.min(ref !== undefined || area ? 2 : 1, maxWidth / part.width);
+    const onPage = full ? part : { ...part, x: part.x + view.scrollX, y: part.y + view.scrollY };
+    // The glow, the pill and the cursor aren't part of the page: the model sees it without them.
+    await inPage(tab, 'hideOverlay', [true]).catch(() => undefined);
+    let data: string;
+    try {
+      if (firefox) {
+        const capture = ext.tabs.captureTab;
+        if (!capture) throw new Error('This browser can’t take a picture of a tab: read the page instead.');
+        const url = await capture(tab, { format: 'jpeg', quality: 70, scale, ...(full || ref !== undefined || area ? { rect: onPage } : {}) });
+        data = url.slice(url.indexOf(',') + 1);
+      } else data = ((await cdp(tab, 'Page.captureScreenshot', { format: 'jpeg', quality: 70, clip: { ...onPage, scale }, ...(full ? { captureBeyondViewport: true } : {}) })) as { data: string }).data;
+    } finally {
+      await inPage(tab, 'hideOverlay', [false]).catch(() => undefined);
+    }
+    shots.set(tab, { x: part.x, y: part.y, scale, ofPage: !!full });
+    return { data, width: Math.round(part.width * scale), height: Math.round(part.height * scale), ...(await describe(tab)) };
   },
 };
 
-/** Firefox: what the tab shows, from its own captureTab (a background tab too), without the glow and the pill. */
-async function firefoxScreenshot(tab: number, maxWidth: number): Promise<Result<'page.screenshot'>> {
-  const capture = ext.tabs.captureTab;
-  if (!capture) throw new Error('This browser can’t take a picture of a tab: read the page instead.');
-  const view = await inPage(tab, viewportSize, []);
-  const scale = Math.min(1, maxWidth / Math.max(1, view.width));
-  await ext.scripting.executeScript({ target: { tabId: tab }, func: hideOverlay, args: [true] }).catch(() => undefined);
-  let url: string;
-  try {
-    url = await capture(tab, { format: 'jpeg', quality: 70, scale });
-  } finally {
-    await ext.scripting.executeScript({ target: { tabId: tab }, func: hideOverlay, args: [false] }).catch(() => undefined);
-  }
-  const page = await describe(tab);
-  return { data: url.slice(url.indexOf(',') + 1), width: Math.round(view.width * scale), height: Math.round(view.height * scale), ...page };
+/** The tallest picture of a whole page, in CSS pixels. */
+const MAX_PAGE_SHOT = 12_000;
+/** What each tab's latest screenshot showed: a point in it isn't a point of the window when it was scaled or cut. */
+const shots = new Map<number, { x: number; y: number; scale: number; ofPage: boolean }>();
+
+/** A point of the latest screenshot, in the tab's window. */
+function inWindow(tab: number, x: number, y: number): Point {
+  const shot = shots.get(tab);
+  return shot ? { x: Math.round(shot.x + x / shot.scale), y: Math.round(shot.y + y / shot.scale) } : { x, y };
+}
+
+/** The target as it stands in the window: its point is one of the latest screenshot (which may have been of the whole page). */
+async function onScreen<T extends { tab: number; ref?: number; x?: number; y?: number }>(target: T): Promise<T> {
+  if (target.ref !== undefined || target.x === undefined || target.y === undefined) return target;
+  const at = inWindow(target.tab, target.x, target.y);
+  if (!shots.get(target.tab)?.ofPage) return { ...target, ...at };
+  const view = await inPage(target.tab, 'viewportSize', []);
+  const y = at.y - view.scrollY;
+  if (y >= 0 && y < view.height) return { ...target, x: at.x - view.scrollX, y };
+  await inPage(target.tab, 'scrollWindow', [0, y - view.height / 2]);
+  const now = await inPage(target.tab, 'viewportSize', []);
+  return { ...target, x: at.x - now.scrollX, y: at.y - now.scrollY };
 }
 
 // ---------------------------------------------------------------- the server this browser signed in to

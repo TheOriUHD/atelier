@@ -37,6 +37,13 @@ export const BROWSER_PROTOCOL_VERSION = 1;
  */
 export const BROWSER_SESSIONS_SINCE = '0.2.0';
 
+/**
+ * The extension version with a cursor of its own, uploads, dragging, hovering, waiting, setting a field's value, a page's
+ * console and requests, another window size, and elements inside frames and shadow roots (`page.hover`, `page.drag`,
+ * `page.file`, `page.upload`, `page.wait`, `page.set`, `page.log`, `page.view`). An older one says that it doesn't know them.
+ */
+export const BROWSER_TOOLS_SINCE = '0.6.0';
+
 /** A chat, as the extension shows it: its tab group is named after it, and the steps panel in the page says its name. */
 export interface BrowserSession {
   id: string;
@@ -47,13 +54,16 @@ export interface BrowserSession {
  * What the connected extension can do, from the version it reports. (A plain x.y.z comparison of its own: the extension
  * imports this module alone, and versions.ts would bring zod with it.)
  */
-export function browserFeatures(extensionVersion: string | undefined): { sessions: boolean } {
+export function browserFeatures(extensionVersion: string | undefined): { sessions: boolean; tools: boolean } {
   const parts = (v: string) => v.split('.').map((n) => Number.parseInt(n, 10) || 0);
   const have = parts(extensionVersion ?? '0');
-  const since = parts(BROWSER_SESSIONS_SINCE);
-  let newer = 0;
-  for (let i = 0; i < 3 && newer === 0; i++) newer = (have[i] ?? 0) - (since[i] ?? 0);
-  return { sessions: !!extensionVersion && newer >= 0 };
+  const atLeast = (version: string) => {
+    const since = parts(version);
+    let newer = 0;
+    for (let i = 0; i < 3 && newer === 0; i++) newer = (have[i] ?? 0) - (since[i] ?? 0);
+    return !!extensionVersion && newer >= 0;
+  };
+  return { sessions: atLeast(BROWSER_SESSIONS_SINCE), tools: atLeast(BROWSER_TOOLS_SINCE) };
 }
 
 /** One element of a page the model can act on, by `ref` (valid until the page changes; read again after a navigation). */
@@ -71,6 +81,8 @@ export interface BrowserElement {
   disabled?: boolean;
   /** In the viewport now; the others are scrolled into view before they are used. */
   visible: boolean;
+  /** The site of the page embedded in this one that it is in (0.6.0 on). */
+  frame?: string;
 }
 
 export interface BrowserTab {
@@ -84,6 +96,10 @@ export interface BrowserTab {
    * like the chat's own tabs, but it isn't Atelier's to close, and it stays out of the chat's tab group.
    */
   shared?: boolean;
+  /** In `tabs.list` (0.6.0 on): the person is looking at it (the front tab of a window that isn't minimized). */
+  front?: boolean;
+  /** After an action (0.6.0 on): what the model should know about it, such as what covered the button or what the page asked. */
+  note?: string;
 }
 
 export interface BrowserPage extends BrowserTab {
@@ -94,6 +110,17 @@ export interface BrowserPage extends BrowserTab {
   textLength?: number;
   /** The elements that can be used (links, buttons, fields, …) in reading order, up to `maxElements`. */
   elements?: BrowserElement[];
+  /** Where the page is scrolled to, and how tall it and the window are, in CSS pixels (0.6.0 on). */
+  scroll?: { y: number; height: number; view: number };
+}
+
+/** One line of a page's console, or a request it made (`page.log`). */
+export interface BrowserLogEntry {
+  /** error, warning, log … ; for a request its status, or "failed". */
+  level: string;
+  text: string;
+  /** Where it came from: a script and line, or the request's address. */
+  source?: string;
 }
 
 export interface BrowserTarget {
@@ -133,16 +160,36 @@ export interface BrowserMethods {
   'page.read': { params: { tab: number; text?: boolean; elements?: boolean; maxChars?: number; maxElements?: number; from?: number }; result: BrowserPage };
   /** Elements whose name, value or role contains `query` (case-insensitive). */
   'page.find': { params: { tab: number; query: string; maxElements?: number }; result: BrowserPage };
-  'page.click': { params: BrowserTarget & { count?: number }; result: BrowserTab };
+  /** `button`, `modifiers` and `accept` from 0.6.0 on; `accept`: OK, not Cancel, to what the page asks about it. */
+  'page.click': { params: BrowserTarget & { count?: number; button?: 'left' | 'right' | 'middle'; modifiers?: string[]; accept?: boolean }; result: BrowserTab };
+  /** Moves the pointer there and leaves it (0.6.0 on), as every method below that says so. */
+  'page.hover': { params: BrowserTarget; result: BrowserTab };
+  /** Drags from the target to another element or point; `touch`: a finger's swipe instead of the mouse. */
+  'page.drag': { params: BrowserTarget & { to: { ref?: number; x?: number; y?: number }; touch?: boolean }; result: BrowserTab };
+  /** A file for `page.upload`, in base64 pieces (the browser takes at most 1 MB in one message). */
+  'page.file': { params: { tab: number; file: string; name: string; mime: string; data: string; last?: boolean }; result: Record<string, never> };
+  /** Gives the page those files: in a file field, through the button that opens the file picker, or dropped on the target. */
+  'page.upload': { params: Partial<BrowserTarget> & { tab: number; files: string[] }; result: BrowserTab & { how: 'chosen' | 'dropped' } };
+  /** Until the text (or address) is there, or the text is gone; `met` false when it took longer than `ms`. */
+  'page.wait': { params: { tab: number; text?: string; gone?: string; url?: string; ms?: number }; result: BrowserTab & { met: boolean } };
+  /** Sets a field a person fills with a control of the browser's (a date, a time, a colour, a slider), or ticks a box. */
+  'page.set': { params: BrowserTarget & { value: string }; result: BrowserTab };
+  /** The page's console or its requests, since it was first asked for (Chrome only). */
+  'page.log': { params: { tab: number; what: 'console' | 'network' }; result: { tab: number; entries: BrowserLogEntry[]; started: boolean } };
+  /** Shows the page as in a window of this size (Chrome only); without one, as it was. */
+  'page.view': { params: { tab: number; width?: number; height?: number }; result: BrowserTab };
   /** Types where a click on the target puts the cursor (or where the focus is, without a target). */
   'page.type': { params: BrowserTarget & { text: string; replace?: boolean; submit?: boolean }; result: BrowserTab };
   /** A key or a chord, `["Enter"]`, `["Meta","a"]`, pressed in the page. */
   'page.key': { params: { tab: number; keys: string[] }; result: BrowserTab };
-  'page.scroll': { params: BrowserTarget & { dy: number }; result: BrowserTab };
+  'page.scroll': { params: BrowserTarget & { dy: number; dx?: number }; result: BrowserTab };
   /** Chooses an option of a `<select>` by its text or value. */
   'page.select': { params: BrowserTarget & { option: string }; result: BrowserTab };
-  /** A JPEG of the tab as it is, at most `maxWidth` CSS pixels wide (base64). */
-  'page.screenshot': { params: { tab: number; maxWidth?: number }; result: { data: string; width: number; height: number; tab: number; url: string; title: string } };
+  /**
+   * A JPEG of the tab as it is, at most `maxWidth` CSS pixels wide (base64). From 0.6.0 on: of one element or part of the
+   * window, larger, or of the whole page (`full`).
+   */
+  'page.screenshot': { params: { tab: number; maxWidth?: number; ref?: number; area?: { x: number; y: number; width: number; height: number }; full?: boolean }; result: { data: string; width: number; height: number; tab: number; url: string; title: string } };
 }
 
 export interface BrowserStatus {

@@ -134,23 +134,34 @@ browser itself instead of its pictures:
 
 - **In tabs of its own.** It opens pages in background tabs, never in your own tabs (unless you share one from the
   side panel, below), in an orange tab group named after
-  the chat. Your tab stays in front and the browser doesn't come forward. The tabs stay open after the reply, so you can
-  look at what it found and it can go on in them in the next message. It closes the ones it no longer needs, keeps at
-  most ten per chat (opening another closes the one used longest ago), and closes all of a chat's tabs when you archive
-  or delete the chat. It can't see your own tabs, bookmarks or history.
-- **You can watch it.** The tab it is working in glows orange at its edges, and a small label at the bottom left of the
+  the chat. Your tab stays in front and the browser doesn't come forward. When the
+  reply is done, the tabs it only looked something up in close by themselves, and the group with them. A tab stays open
+  when there is something in it for you: you asked for the page, it put something in a cart or filled in a form, the
+  next step is yours, or you are looking at it. It keeps at most ten per chat (opening another closes the one used
+  longest ago), and closes all of a chat's tabs when you archive or delete the chat. It can't see your own tabs, bookmarks or history.
+- **You can watch it.** Its tab group is open while it works and folds away after. The tab it is working in glows orange at its edges, and a small label at the bottom left of the
   page says what it is doing right now: "Reading page…", "Finding “price” on page…", "Clicking “Add to cart”…", and
   "Thinking…" between steps. When the reply is done the label says **Done** and goes with the glow; if it is waiting for
   your answer in the chat, it says so. Nothing of this is in its way: clicks go through, and its own screenshots of the
   page leave it out.
-- **It reads pages.** It gets the page's text and a list of its links, buttons and fields, and acts on them by name, so
-  it needs far fewer screenshots and doesn't miss a button by a few pixels. It can choose from lists, which the
-  background mode for apps can't.
+- **It has a cursor of its own.** A small orange arrow glides to each button, field and drag, so you see where it is at
+  work. It isn't your pointer: your mouse stays yours. In a tab you aren't looking at, nothing waits for it.
+- **It reads pages.** It gets the page's text and a list of its links, buttons and fields, also those in embedded pages
+  and web components, and acts on them by name, so it needs far fewer screenshots and doesn't miss a button by a few
+  pixels.
+- **It does what a person does there.** Click, double-click, right-click, type, choose from lists, set dates, colors and
+  sliders, hover over menus, drag and drop, swipe, scroll, and wait until something appears.
+- **It uploads files.** Attach a file or a picture in the chat, or name one in the chat's folder, and ask for it to go to
+  a site: it uses the page's file field, the button that opens the file picker, or the area that says to drop files
+  there. A file from the folder is asked about first (in Auto the reviewer decides), and a file can have at most 25 MB.
+- **It answers a page's own questions with Cancel.** A "Really delete?" that would hold up the tab is answered for it and
+  told to the assistant, which says OK only when that is what you asked for.
 - **It looks things up properly.** For a question, it opens and reads several results rather than the first, follows
   links when they lead closer, reads long pages to the end in parts, and answers with what the pages say and links to
   them.
 - **Chrome says so.** While it acts in a page, the browser shows a bar saying Atelier "started debugging this browser";
   **Cancel** there stops it in that tab, and it asks you before going on. The bar goes when it has been idle a moment.
+- **For your own sites** it can also read a page's console and its requests, and show it as on a phone (Chrome only).
 - **No question for each step.** You installed it for this, and it works only in its own tabs, so it doesn't ask before
   each page or click, in Ask, Accept edits, Auto or Bypass. In **Plan** it isn't used at all. It never types passwords or completes a purchase, and it asks you in the
   chat before accepting terms or sending anything. A permission rule you wrote (`Browser`) still applies.
@@ -195,8 +206,9 @@ The server needs a version that knows browser sign-ins (the settings page says w
 0.5.0 or later. Atelier for Firefox has it; Atelier for Chrome gets it once the Chrome Web Store has approved 0.5.0. The extension's sign-in may only do what the side panel may: it can't change settings, providers or
 the account.
 
-The chat tab groups, the glow and the label need Atelier for Chrome 0.2.0 or later; with 0.1.0 the tabs go in one
-orange **Atelier** group, also staying open, and nothing shows in the page. Chrome updates extensions from the store
+The cursor, uploads, dragging, embedded pages, waiting, the console and tabs that close by themselves while you aren't
+looking at them need extension 0.6.0 or later, and a desktop app or server that knows them. The chat tab groups, the glow and the label need Atelier for Chrome 0.2.0 or later; with 0.1.0 the tabs go in one
+orange **Atelier** group, and nothing shows in the page. Chrome updates extensions from the store
 by itself within a few hours, or at once with **Update** on `chrome://extensions` (Developer mode).
 
 #### The side panel
@@ -237,10 +249,11 @@ What is different in Firefox:
 
 - **Clicks and typing happen inside the page.** Firefox has no debugger for extensions, so there is no "started
   debugging" bar, and the extension clicks, types, presses keys and scrolls through the page itself. Almost every site
-  takes that (forms, shops, web apps, rich text editors), but a page that only accepts real input can ignore it: drag and
-  drop, file pickers, some canvas-based editors and anti-bot checks. The assistant then tells you, and you can do that step
+  takes that (forms, shops, web apps, rich text editors, uploads, drag and drop), but a page that only accepts real
+  input can ignore it: some canvas-based editors and anti-bot checks. The assistant then tells you, and you can do that step
   yourself or use Chrome.
 - **Screenshots** of its tabs come from Firefox itself, also while the tab is in the background.
+- **No console, requests or phone view**: Firefox shows those to no extension.
 - **On Linux**, Firefox from a Snap package (Ubuntu's) reaches the Atelier app through the desktop portal Ubuntu ships;
   Firefox from a Flatpak can't reach programs outside its sandbox, so use Firefox from your distribution's packages or
   Mozilla's there.

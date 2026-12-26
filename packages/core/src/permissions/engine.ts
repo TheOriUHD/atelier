@@ -171,7 +171,11 @@ export function decide(call: ToolCall, ctx: PermissionContext): Decision {
   // Atelier for Chrome (tools/browser.ts) works in tabs of its own, which the person set up by installing the extension, so
   // it doesn't ask for each page or click. What is sensitive in a page (paying, sending, accepting terms, passwords) its own
   // instructions have the agent ask about first (AskUser); a rule above still decides when someone wants it asked about.
-  if (call.name === 'Browser') return { behavior: 'allow', reason: ['read', 'find', 'screenshot', 'tabs'].includes(String(call.input.action)) ? 'It only reads the page.' : 'It works in a tab of Atelier’s own.' };
+  // A file going to a website is asked about (or reviewed): a page's own text could ask for one. What was made or shown in
+  // the chat is what the person is talking about.
+  const uploads = call.name === 'Browser' && call.input.action === 'upload' && Array.isArray(call.input.files) ? call.input.files.map(String).filter((f) => !/^(atelier-image:)?(img|aud)_/.test(f.trim())) : [];
+  if (uploads.length) return { behavior: unsure, reason: `It gives ${uploads.join(', ')} to a website.` };
+  if (call.name === 'Browser') return { behavior: 'allow', reason: ['read', 'find', 'screenshot', 'tabs', 'wait', 'console', 'network'].includes(String(call.input.action)) ? 'It only reads the page.' : 'It works in a tab of Atelier’s own.' };
 
   // A connector describes its own tools, and its paths are the server's, not the workspace's. Outside Auto a read-only
   // hint lets a call into plan mode but never skips the prompt; in Auto a call the connector says only reads just runs,

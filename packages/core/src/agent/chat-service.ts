@@ -97,7 +97,8 @@ import { createPanesTool, TERMINAL_STATES, terminalLink, withTerminal, type Term
 import { createInlineVisualTool } from '../tools/inline-visual.ts';
 import { createShowTool } from '../tools/show.ts';
 import { MapService } from '../shown/places.ts';
-import { pictureOf, type PictureDeps } from '../shown/picture-ref.ts';
+import { folderFile, Misuse, pictureOf, type PictureDeps } from '../shown/picture-ref.ts';
+import { fileMime } from '../workspaces/file-bytes.ts';
 import { findVideo } from '../shown/video.ts';
 import { forecast } from '../shown/weather.ts';
 import { createAgentTool, type Delegation } from '../tools/agent.ts';
@@ -810,7 +811,7 @@ export class ChatService {
       where: async (sessionId) => (this.deps.computer?.where ? this.deps.computer.where(await this.requireSession(sessionId)) : null),
     });
     this.browserTool = this.deps.browser
-      ? createBrowserTool({ call: this.deps.browser.call, ...(this.deps.browser.browsers ? { browsers: this.deps.browser.browsers } : {}), blobs: this.deps.blobs, title: async (id) => (await this.deps.repo.getRow(id))?.title ?? '' })
+      ? createBrowserTool({ call: this.deps.browser.call, ...(this.deps.browser.browsers ? { browsers: this.deps.browser.browsers } : {}), blobs: this.deps.blobs, title: async (id) => (await this.deps.repo.getRow(id))?.title ?? '', file: (name, ctx) => this.uploadFile(name, pictures, ctx) })
       : null;
     this.addConnector = createAddConnectorTool({
       approve: (sessionId, request, signal) => this.interactions.ask<PermissionAnswer>(sessionId, 'permission', request, signal, { behavior: 'deny', message: 'The response was stopped.' }),
@@ -4256,9 +4257,27 @@ export class ChatService {
     }
   }
 
+  /** A file the model names for a web page (Browser `upload`): of the conversation, or in the session's folder. */
+  private async uploadFile(ref: string, deps: PictureDeps, ctx: ToolContext): Promise<{ name: string; mime: string; bytes: Uint8Array }> {
+    const id = ref.trim().replace(/^atelier-image:/, '');
+    const read = async (blob: string) => this.deps.blobs.read(blob).catch(() => null);
+    if (/^(img|aud)_/.test(id)) {
+      const known = await deps.known(ctx.sessionId, id);
+      const bytes = known && (await read(known.blob));
+      if (!bytes) throw new Misuse(`There's no picture or sound ${id} in this conversation.`);
+      return { name: `${id}.${known.mime.split('/')[1]?.replace('jpeg', 'jpg').replace(/\+.*$/, '') ?? 'bin'}`, mime: known.mime, bytes };
+    }
+    // The file as the person attached it, also in a chat without a folder; the latest of that name.
+    const attached = (await this.deps.repo.history(ctx.sessionId)).flatMap((m) => m.parts).findLast((p) => p.type === 'document' && (p.name === ref || p.path === ref));
+    const given = attached?.type === 'document' ? await read(attached.blob) : undefined;
+    if (attached?.type === 'document' && given) return { name: attached.name, mime: attached.mime, bytes: given };
+    const name = ref.split(/[\\/]/).at(-1)!;
+    return { name, mime: fileMime(name), bytes: await folderFile(deps, ref, ctx) };
+  }
+
   /** Ends a session's control of the computer, if it has it, as its turn ends or waits on the person; best-effort. */
   private async releaseComputer(sessionId: string, waiting?: PendingInteraction['kind']): Promise<void> {
-    // The browser tabs the reply opened stay open, for the person and the next turn; the glow in the page fades.
+    // The glow in the browser's tabs fades, and those the reply only looked something up in close.
     await this.browserTool?.endTurn(sessionId, !!waiting).catch(() => undefined);
     if (!this.deps.computer) return;
     const session = await this.deps.repo.getRow(sessionId);

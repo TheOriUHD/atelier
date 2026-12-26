@@ -57,8 +57,8 @@ first message shares that one tab with the chat, so Atelier can read it and, whe
 own chat, and the chats are ordinary Atelier chats you can go on with in the app.
 
 For everything else it works in tabs of its own, in the background, in an orange tab group named after the chat. Your
-other tabs stay yours: it never reads them and never takes the front of your screen. Its tabs stay open after a reply, for you to look at and for
-the next question, and close when you delete the chat. You keep working while it works, and you can watch: the tab it
+other tabs stay yours: it never reads them and never takes the front of your screen. Tabs it only looked something up in close when it is done; one
+with something in it for you, a filled cart or a form, stays open. You keep working while it works, and you can watch: the tab it
 works in glows orange, and a label at the bottom left says what it is doing right now ("Reading page…").
 
 How it works
@@ -140,6 +140,10 @@ artifacts, visuals and dictation as in the app. Needs an Atelier desktop app tha
 devices there, your sessions from other devices can do web tasks in it, and the sidebar chats on the server when the
 desktop app isn't running. No new permissions.
 
+**Version notes (0.6.0):** Atelier has a cursor of its own that glides to what it presses. It can upload files you give it
+in the chat, drag and drop, hover, right-click, set dates and sliders, wait for something to appear, and work in embedded
+pages. Tabs it only looked something up in close when it is done. No new permissions.
+
 ## Notes to reviewer
 
 Atelier for Firefox is the browser side of the Atelier desktop app (https://atelierhq.dev, source:
@@ -156,6 +160,10 @@ add-on's own page that asks for the microphone, opened in a tab when the person 
 sidebar can't show Firefox's question); the sound goes to the desktop app over native messaging, only while dictating.
 Without the app it retries the connection once a
 minute and does nothing else.
+
+Since 0.6.0 one packaged script (kit.js, built from src/kit) goes into the frames of its own tabs the first time it is
+needed there; it reads the page, acts in it and draws the cursor. A few functions (src/main-world.ts) run in the page's own
+world: to give a file field files the person asked to upload, and to answer an alert or confirm while the add-on acts.
 
 Since 0.5.0 it can also sign in to the person's own Atelier server (options.html, the add-on's settings page, built from
 the same interface): the person types the server's address, the add-on asks the server for a code over a WebSocket

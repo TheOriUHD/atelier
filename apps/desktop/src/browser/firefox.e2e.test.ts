@@ -8,7 +8,7 @@
 //
 // FIREFOX_BIN names another Firefox; FIREFOX_E2E_SHOTS a folder to keep the screenshots in.
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BROWSER_HOST_NAME, type BrowserElement } from '@atelier/protocol';
 import { startBrowserBridge, type BrowserBridge } from './bridge.ts';
+import { powers, servePages, type Pages } from './powers.e2e.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const repo = join(here, '..', '..', '..', '..');
@@ -24,7 +25,19 @@ const extension = join(repo, 'apps', 'browser-extension');
 const firefoxBin = process.env.FIREFOX_BIN ?? (process.platform === 'darwin' ? '/Applications/Firefox.app/Contents/MacOS/firefox' : process.platform === 'win32' ? 'C:\\Program Files\\Mozilla Firefox\\firefox.exe' : 'firefox');
 const enabled = !!process.env.FIREFOX_E2E;
 
-/** Where Firefox reads native messaging host manifests for this user (Windows: the registry, not covered here). */
+const windows = process.platform === 'win32';
+/** Windows: the bridge registers the host itself, for this user. The keys go again after, if there were none. */
+const registryKeys = ['Mozilla', 'Google\\Chrome', 'Chromium', 'Microsoft\\Edge', 'BraveSoftware\\Brave-Browser'].map((b) => `HKCU\\Software\\${b}\\NativeMessagingHosts\\${BROWSER_HOST_NAME}`);
+const hasKey = (key: string) => {
+  try {
+    execFileSync('reg', ['query', key], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Where Firefox reads native messaging host manifests for this user (Windows: the registry). */
 const hostsDir = process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support', 'Mozilla', 'NativeMessagingHosts') : join(homedir(), '.mozilla', 'native-messaging-hosts');
 
 const PAGE = `<!doctype html><html><head><title>Atelier test form</title><style>body{font:16px sans-serif;margin:20px} #tall{height:3000px} #menu-items{display:none} #menu:hover #menu-items,#menu.open #menu-items{display:block}</style></head><body>
@@ -56,9 +69,11 @@ describe.skipIf(!enabled)('Atelier for Firefox in a real Firefox', () => {
   let work: string;
   let server: Server;
   let base: string;
+  let pages: Pages;
   let bridge: BrowserBridge;
   let firefox: ChildProcess;
   let saved: string | null = null;
+  let newKeys: string[] = [];
   const manifestPath = join(hostsDir, `${BROWSER_HOST_NAME}.json`);
   const shots = process.env.FIREFOX_E2E_SHOTS;
   let call: Call;
@@ -73,18 +88,22 @@ describe.skipIf(!enabled)('Atelier for Firefox in a real Firefox', () => {
       res.end(req.url === '/second' ? '<!doctype html><title>Second page</title><h1>Second page</h1><p>Arrived.</p>' : PAGE);
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    pages = await servePages();
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 
     // The bridge writes the host script into a home of its own; its Firefox manifest goes where this Firefox reads it.
     const fakeHome = join(work, 'home');
     mkdirSync(join(fakeHome, 'Library', 'Application Support', 'Firefox'), { recursive: true });
     mkdirSync(join(fakeHome, '.mozilla'), { recursive: true });
+    if (windows) newKeys = registryKeys.filter((key) => !hasKey(key));
     bridge = startBrowserBridge({ configDir: join(work, 'config'), executable: process.execPath, hostJs: join(here, 'host.ts'), home: fakeHome, log: () => {} });
     call = bridge.call.bind(bridge) as Call;
     const written = process.platform === 'darwin' ? join(fakeHome, 'Library', 'Application Support', 'Mozilla', 'NativeMessagingHosts', `${BROWSER_HOST_NAME}.json`) : join(fakeHome, '.mozilla', 'native-messaging-hosts', `${BROWSER_HOST_NAME}.json`);
-    mkdirSync(hostsDir, { recursive: true });
-    if (existsSync(manifestPath)) saved = readFileSync(manifestPath, 'utf8');
-    copyFileSync(written, manifestPath);
+    if (!windows) {
+      mkdirSync(hostsDir, { recursive: true });
+      if (existsSync(manifestPath)) saved = readFileSync(manifestPath, 'utf8');
+      copyFileSync(written, manifestPath);
+    }
 
     const profile = join(work, 'profile');
     mkdirSync(profile, { recursive: true });
@@ -102,7 +121,7 @@ describe.skipIf(!enabled)('Atelier for Firefox in a real Firefox', () => {
         .join('\n'),
     );
     const port = 9300 + Math.floor(Math.random() * 500);
-    firefox = spawn(firefoxBin, ['-headless', '-no-remote', '-profile', profile, '--remote-debugging-port', String(port), '--width', '1280', '--height', '900'], { stdio: 'ignore' });
+    firefox = spawn(firefoxBin, ['-headless', ...(windows ? ['-wait-for-browser'] : []), '-no-remote', '-profile', profile, '--remote-debugging-port', String(port), '--width', '1280', '--height', '900'], { stdio: 'ignore' });
 
     // WebDriver BiDi: a session, then the add-on from its folder.
     let socket: WebSocket | null = null;
@@ -136,12 +155,17 @@ describe.skipIf(!enabled)('Atelier for Firefox in a real Firefox', () => {
   }, 90_000);
 
   afterAll(() => {
-    firefox?.kill();
+    // The process started hands over to others and goes: those with this run's profile are the ones.
+    if (windows) spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "name='firefox.exe'" | Where-Object { $_.CommandLine -like '*${work}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: 'ignore' });
+    else firefox?.kill();
     bridge?.stop();
     server?.close();
-    if (saved !== null) writeFileSync(manifestPath, saved);
+    pages?.stop();
+    if (windows) {
+      for (const key of newKeys) if (hasKey(key)) execFileSync('reg', ['delete', key, '/f'], { stdio: 'ignore' });
+    } else if (saved !== null) writeFileSync(manifestPath, saved);
     else rmSync(manifestPath, { force: true });
-    rmSync(work, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
 
   const element = (elements: BrowserElement[] | undefined, name: RegExp) => {
@@ -244,6 +268,8 @@ describe.skipIf(!enabled)('Atelier for Firefox in a real Firefox', () => {
       writeFileSync(join(shots, 'firefox-overlay.png'), drawn);
     }
   }, 30_000);
+
+  powers(() => ({ call, pages, chrome: false }));
 
   it('stays connected while idle (the background script isn’t put to sleep with the host open)', async () => {
     await new Promise((r) => setTimeout(r, 45_000));

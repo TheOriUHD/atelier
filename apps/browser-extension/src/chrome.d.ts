@@ -29,6 +29,7 @@ declare namespace chrome {
     const WINDOW_ID_NONE: number;
     function getLastFocused(): Promise<{ id?: number; focused: boolean }>;
     function getCurrent(): Promise<{ id?: number; focused: boolean }>;
+    function get(windowId: number): Promise<{ id?: number; state?: string }>;
     const onFocusChanged: Event<(windowId: number) => void>;
   }
 
@@ -70,6 +71,7 @@ declare namespace chrome {
       id: number;
       title?: string;
       windowId: number;
+      collapsed: boolean;
     }
     function get(groupId: number): Promise<TabGroup>;
     function update(groupId: number, properties: { title?: string; color?: string; collapsed?: boolean }): Promise<TabGroup>;
@@ -84,6 +86,7 @@ declare namespace chrome {
     function detach(target: Debuggee): Promise<void>;
     function sendCommand(target: Debuggee, method: string, params?: object): Promise<unknown>;
     const onDetach: Event<(source: Debuggee, reason: string) => void>;
+    const onEvent: Event<(source: Debuggee, method: string, params?: object) => void>;
   }
 
   export { debugger_ as debugger };
@@ -93,8 +96,9 @@ declare namespace chrome {
       result?: T;
       frameId: number;
     }
+    function executeScript(injection: { target: { tabId: number; frameIds?: number[] }; files: string[] }): Promise<InjectionResult<unknown>[]>;
     function executeScript<A extends unknown[], R>(injection: {
-      target: { tabId: number; allFrames?: boolean };
+      target: { tabId: number; allFrames?: boolean; frameIds?: number[] };
       func: (...args: A) => R;
       args?: A;
       world?: 'ISOLATED' | 'MAIN';
