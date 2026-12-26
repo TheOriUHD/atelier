@@ -151,7 +151,7 @@ function FileRow({ file, projectId, overBudget }: { file: FileRef; projectId: st
         size="xs"
         disabled={removing}
         onClick={() => void remove()}
-        className="text-fg-secondary opacity-0 group-hover/file:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        className="text-fg-secondary opacity-0 group-hover/file:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
       />
     </li>
   );

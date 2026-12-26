@@ -223,8 +223,8 @@ export function SessionRow({
               }}
               className={cn(
                 'flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-secondary outline-none focus-ring hover:bg-fill-ghost-hover hover:text-fg',
-                // Touch screens have no hover: narrow ones always show it.
-                menuOpen ? 'flex' : 'hidden group-hover/row:flex group-focus-visible/row:flex max-md:flex',
+                // Narrow and touch screens always show it: there is no hover.
+                menuOpen ? 'flex' : 'hidden group-hover/row:flex group-focus-visible/row:flex max-md:flex [@media(hover:none)]:flex',
               )}
             >
               <Icon icon={MoreHorizontal} />

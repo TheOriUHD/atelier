@@ -462,7 +462,7 @@ function PinnedProject({ project }: { project: Project }) {
           className={cn(
             'flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-secondary outline-none focus-ring hover:bg-fill-ghost-hover hover:text-fg',
             // Touch screens have no hover: narrow ones always show it.
-            menuOpen ? 'flex' : 'hidden group-hover/row:flex group-focus-visible/row:flex max-md:flex',
+            menuOpen ? 'flex' : 'hidden group-hover/row:flex group-focus-visible/row:flex max-md:flex [@media(hover:none)]:flex',
           )}
         >
           <Icon icon={MoreHorizontal} />

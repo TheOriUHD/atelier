@@ -812,7 +812,7 @@ function AttachmentTile({ attachment: a, model, onRemove }: { attachment: Attach
         type="button"
         aria-label={`Remove ${a.name}`}
         onClick={onRemove}
-        className="absolute top-1.5 right-1.5 z-20 hidden size-6 items-center justify-center rounded-full bg-popover text-fg-secondary shadow-sm outline-none group-hover/tile:flex pointer-coarse:flex focus-visible:flex focus-ring"
+        className="absolute top-1.5 right-1.5 z-20 hidden size-6 items-center justify-center rounded-full bg-popover text-fg-secondary shadow-sm outline-none group-hover/tile:flex [@media(hover:none)]:flex focus-visible:flex focus-ring"
       >
         <Icon icon={X} size="sm" className="size-3.5" />
       </button>

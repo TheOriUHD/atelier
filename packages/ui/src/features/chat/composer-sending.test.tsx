@@ -108,10 +108,10 @@ describe('sending with a file', () => {
   it('can be removed without a mouse to point with', async () => {
     const { paste } = setup();
     paste([picture()]);
-    expect((await screen.findByRole('button', { name: 'Remove shot.png' })).className).toContain('pointer-coarse:flex');
+    expect((await screen.findByRole('button', { name: 'Remove shot.png' })).className).toContain('[@media(hover:none)]:flex');
     await waitFor(() => expect(callsTo('files.upload')).toHaveLength(1));
     render(<QuoteTile text="a passage" onRemove={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Remove quoted text' }).className).toContain('pointer-coarse:flex');
+    expect(screen.getByRole('button', { name: 'Remove quoted text' }).className).toContain('[@media(hover:none)]:flex');
   });
 });
 
