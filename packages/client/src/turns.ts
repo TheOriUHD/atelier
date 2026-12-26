@@ -30,7 +30,7 @@ export function agentNote(
 }
 
 /** A note the person doesn't see that sent the model on within the same reply (`nudge`): the reply reads as one. */
-export function nudgeNote(m: Message): boolean {
+export function nudgeNote(m: Pick<Message, 'role' | 'parts'>): boolean {
   return m.role === 'user' && m.parts.length > 0 && m.parts.every((p) => p.type === 'context' && p.notice?.kind === 'nudge');
 }
 

@@ -109,7 +109,10 @@ function readBody(req) {
 
 async function chat(req, res) {
   const body = await readBody(req);
-  const messages = body.messages ?? [];
+  // After a few look-ups or a visual, Atelier reminds the model how to answer, in a note of its own on the person's side:
+  // the script goes on with what the person asked for, as a model does.
+  const reminder = (m) => m.role === 'user' && /^\s*<context-update>[\s\S]*<\/context-update>\s*$/.test(m.content ?? '') && /Before you answer: if the person asked|The person sees the visual now/.test(m.content);
+  const messages = (body.messages ?? []).filter((m) => !reminder(m));
   const system = messages.find((m) => m.role === 'system')?.content ?? '';
   const latest = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
   // The notes Atelier puts in front of a message aren't the person's words: the script reacts to what they typed (and

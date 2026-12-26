@@ -4,6 +4,7 @@
  * one that stayed open while its window was out of sight. Read means: the end of it was on screen.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { nudgeNote } from '@atelier/client/turns.ts';
 import type { Message } from '@atelier/protocol';
 import type { LiveSessionState } from '../../lib/live-session.ts';
 import { rpc } from '../../lib/rpc.ts';
@@ -13,10 +14,11 @@ const MARK_MS = 600;
 const ABOVE_PX = 72;
 
 /** The first message after the last one read, when there is a reply among those that follow; null when all was read. */
-export function firstUnread(messages: readonly Pick<Message, 'id' | 'role'>[], readTo: string | null): string | null {
+export function firstUnread(messages: readonly Pick<Message, 'id' | 'role' | 'parts'>[], readTo: string | null): string | null {
   const at = readTo ? messages.findIndex((m) => m.id === readTo) : -1;
   if (at < 0) return null;
-  const rest = messages.slice(at + 1);
+  // Atelier's own reminders to the model aren't shown: the line stands at something that is.
+  const rest = messages.slice(at + 1).filter((m) => !nudgeNote(m));
   return rest.some((m) => m.role === 'assistant') ? rest[0]!.id : null;
 }
 
@@ -61,8 +63,8 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
     showAt(line, ABOVE_PX);
   });
 
-  // The person answered: what came before is no longer new.
-  const lastOwn = messages.findLast((m) => m.role === 'user')?.id;
+  // The person answered: what came before is no longer new. A note Atelier adds for the model while it works isn't an answer.
+  const lastOwn = messages.findLast((m) => m.role === 'user' && !m.parts.every((p) => p.type === 'context'))?.id;
   const ownThen = useRef(lastOwn);
   useEffect(() => {
     if (!ready) return;

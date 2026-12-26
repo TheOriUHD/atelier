@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+/** The scripted model answers one request at a time: a chat an earlier test left at work goes first. */
+const QUEUED = { timeout: 30_000 };
+
 /** Selects the paragraph with a triple click until the pill over it shows: on a busy machine the page can redraw the reply right after the click, which drops the selection. */
 async function select(page: Page, answer: Locator): Promise<Locator> {
   const pill = page.getByRole('button', { name: 'Reply to the selected text' });
@@ -16,7 +19,7 @@ test('selecting text offers Reply, which quotes it in the next message', async (
   await box.fill('Name a fruit');
   await box.press('Enter');
   const answer = page.getByText('You said: Name a fruit', { exact: true });
-  await expect(answer).toBeVisible();
+  await expect(answer).toBeVisible(QUEUED);
 
   // The reply is drawn once more as it ends, which drops a selection made just before.
   await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
@@ -46,7 +49,7 @@ test('a quoted passage can be removed before sending', async ({ page }) => {
   await box.fill('Name a colour');
   await box.press('Enter');
   const answer = page.getByText('You said: Name a colour', { exact: true });
-  await expect(answer).toBeVisible();
+  await expect(answer).toBeVisible(QUEUED);
   // The reply is drawn once more as it ends, which drops a selection made just before.
   await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
   await (await select(page, answer)).click();
@@ -62,7 +65,7 @@ test('the Reply pill keeps its solid background when hovered, so the text under 
   await box.fill('Name a tree');
   await box.press('Enter');
   const answer = page.getByText('You said: Name a tree', { exact: true });
-  await expect(answer).toBeVisible();
+  await expect(answer).toBeVisible(QUEUED);
   // The reply is drawn once more as it ends, which drops a selection made just before.
   await expect(page.getByRole('button', { name: 'just now' })).toHaveCount(2);
   const pill = await select(page, answer);
