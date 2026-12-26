@@ -24,6 +24,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **The page stays where you leave it on iPhone and iPad.** Up to a whole message box away from the end, a chat jumped back down. It follows the text again only from the very end.
 - **Text goes behind the message box on iPhone and iPad.** It came out again underneath it.
 - **Source chips stay in one piece on iPhone and iPad.** One at the end of a line could leave a sliver of itself there.
+- **Artifacts from a newer Atelier no longer crash the window.** An app older than its server stopped with "Atelier ran into a problem" at a kind of artifact it didn't know. It now shows the source.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22

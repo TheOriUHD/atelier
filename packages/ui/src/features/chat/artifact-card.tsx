@@ -17,6 +17,9 @@ export const ARTIFACT_TYPES: Record<ArtifactType, { label: string; icon: LucideI
   widget: { label: 'Widget', icon: LayoutGrid },
 };
 
+/** A kind's name and glyph; one this build doesn't know (kept by a newer server) goes as code. */
+export const artifactKind = (type: ArtifactType | undefined) => ARTIFACT_TYPES[type ?? 'code'] ?? ARTIFACT_TYPES.code;
+
 /** Where a page shows artifacts in a pane of its own (Code): the one it shows, if open, and how to show or hide one. */
 export const ArtifactPaneContext = createContext<{ shown: string | null; toggle(artifactId: string): void } | null>(null);
 
@@ -83,7 +86,7 @@ export function ArtifactCard({
   const closeArtifact = useUi((s) => s.closeArtifact);
   const toggle = (id: string) => (pane ? pane.toggle(id) : open ? closeArtifact() : openArtifact(sessionId, id));
   const title = artifact?.title ?? input.title ?? partialField(partialInput, 'title') ?? file?.split('/').at(-1) ?? 'Artifact';
-  const type = ARTIFACT_TYPES[artifact?.type ?? input.type ?? 'code'] ?? ARTIFACT_TYPES.code;
+  const type = artifactKind(artifact?.type ?? input.type);
   useOpenWhenDone({ sessionId, liveKey: pane ? undefined : liveKey, status, artifactId: artifact?.id });
   // While it is written: how far it got, so the card shows the work moving without the raw source. Lines, or the size
   // for a page some models write as one long line.
