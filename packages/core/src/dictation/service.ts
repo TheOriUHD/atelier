@@ -7,7 +7,7 @@ import { DICTATION_CHUNK_MAX_BYTES, DICTATION_MAX_MS, type DictationStart, type 
 import type { ProviderFetch } from '../providers/types.ts';
 import type { BuiltinSpeech, BuiltinState } from './builtin/builtin.ts';
 import { SPEECH_MODEL_LANGUAGES } from './builtin/manifest.ts';
-import { connectWebSocket, type DictationConnect, type DictationEngine } from './engine.ts';
+import { connectWebSocket, type DictationConnect, type DictationEngine, type EngineEvents } from './engine.ts';
 import { openMistralRealtime } from './mistral-realtime.ts';
 import { openPhrases } from './phrases.ts';
 import { dictationChoices, pickDictation, type DictationChoice } from './sources.ts';
@@ -26,7 +26,7 @@ export interface DictationDeps {
   /** Where the own model runs, as the settings name it ("on this server"). */
   builtinWhere?: string;
   /** For tests. */
-  limits?: { idleMs?: number; maxMs?: number };
+  limits?: { idleMs?: number; maxMs?: number; patienceMs?: number };
 }
 
 export class DictationError extends Error {
@@ -59,9 +59,13 @@ interface Session<Owner> {
 
 /** Sessions one person may have at once (a few windows). */
 const PER_PERSON = 4;
+/** How long a service that failed to start is passed over for Atelier's own model. */
+const FAILING_MS = 5 * 60_000;
 
 export class DictationService<Owner> {
   private sessions = new Map<string, Session<Owner>>();
+  /** Services that failed to start, by source id, and until when they are passed over. */
+  private failing = new Map<string, number>();
 
   constructor(private readonly deps: DictationDeps) {}
 
@@ -146,18 +150,9 @@ export class DictationService<Owner> {
         throw new DictationError('preparing', 'Dictation is getting ready: its speech model is being downloaded.');
       }
     }
+    let used: DictationChoice;
     try {
-      const { apiKey, headers } = choice.dialect === 'builtin' ? { apiKey: undefined, headers: {} } : await this.deps.credentials(choice.provider);
-      const name = choice.source.provider;
-      session.engine = choice.dialect === 'builtin'
-        ? await this.deps.builtin!.open(language, events)
-        : choice.dialect === 'mistral-realtime'
-          ? await openMistralRealtime({ baseUrl: choice.baseUrl, apiKey, headers, model: choice.model, language, hints, name, connect: this.deps.connect ?? connectWebSocket, ...events })
-          : openPhrases({
-              ...events,
-              transcribe: (wav, before, signal) =>
-                transcribe({ dialect: choice.dialect as Exclude<DictationChoice['dialect'], 'mistral-realtime'>, baseUrl: choice.baseUrl, apiKey, headers, model: choice.model, name, wav, language, before, hints, fetch: this.deps.fetch, signal }),
-            });
+      ({ engine: session.engine, choice: used } = await this.openOrOwn(choice, all, language, hints, events));
     } catch (e) {
       this.drop(session);
       throw new DictationError('unavailable', e instanceof Error ? e.message : 'The speech-to-text service couldn’t be reached.');
@@ -177,8 +172,49 @@ export class DictationService<Owner> {
       );
     }, this.maxMs);
     session.limit.unref?.();
-    this.deps.log?.(`dictation started (${choice.source.label} via ${choice.source.provider})`);
-    return { id, live: choice.source.live };
+    this.deps.log?.(`dictation started (${used.source.label} via ${used.source.provider})`);
+    return { id, live: used.source.live };
+  }
+
+  private async open(choice: DictationChoice, language: string | null, hints: readonly string[], events: EngineEvents): Promise<DictationEngine> {
+    if (choice.dialect === 'builtin') return this.deps.builtin!.open(language, events);
+    const { apiKey, headers } = await this.deps.credentials(choice.provider);
+    const { dialect, baseUrl, model } = choice;
+    const name = choice.source.provider;
+    if (dialect === 'mistral-realtime') return openMistralRealtime({ baseUrl, apiKey, headers, model, language, hints, name, connect: this.deps.connect ?? connectWebSocket, ...events });
+    return openPhrases({
+      ...events,
+      transcribe: (wav, before, signal) => transcribe({ dialect, baseUrl, apiKey, headers, model, name, wav, language, before, hints, fetch: this.deps.fetch, signal }),
+    });
+  }
+
+  /**
+   * Opens the service; when it fails or keeps the person waiting, Atelier's own model takes over, if it is on this
+   * backend already and knows the language. Never another provider: the voice would go to a company nobody chose.
+   */
+  private async openOrOwn(choice: DictationChoice, all: readonly DictationChoice[], language: string | null, hints: readonly string[], events: EngineEvents): Promise<{ engine: DictationEngine; choice: DictationChoice }> {
+    const knows = !language || !!SPEECH_MODEL_LANGUAGES[language];
+    const own = choice.dialect !== 'builtin' && knows && this.deps.builtin?.state().state === 'ready' ? all.find((c) => c.dialect === 'builtin') : undefined;
+    if (!own) return { engine: await this.open(choice, language, hints, events), choice };
+    const useOwn = async () => ({ engine: await this.open(own, language, hints, events), choice: own });
+    // It failed a moment ago: the next dictation doesn't wait for it again.
+    if ((this.failing.get(choice.source.id) ?? 0) > Date.now()) return useOwn();
+    const opening = this.open(choice, language, hints, events);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const slow = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${choice.source.provider} took too long to start.`)), this.deps.limits?.patienceMs ?? 3_000)));
+    try {
+      const engine = await Promise.race([opening, slow]);
+      this.failing.delete(choice.source.id);
+      return { engine, choice };
+    } catch (e) {
+      // One that opens after all is let go.
+      void opening.then((late) => late.abort(), () => undefined);
+      this.failing.set(choice.source.id, Date.now() + FAILING_MS);
+      this.deps.log?.(`dictation: ${e instanceof Error ? e.message : 'the service failed'} Using ${own.source.label} instead.`);
+      return useOwn();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private get maxMs(): number {

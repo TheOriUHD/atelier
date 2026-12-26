@@ -2,8 +2,9 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DictationUpdate } from '@atelier/protocol';
+import type { DictationConnect } from '../engine.ts';
 import { DictationError, DictationService } from '../service.ts';
 import { dictationChoices } from '../sources.ts';
 import { BuiltinSpeech } from './builtin.ts';
@@ -151,5 +152,69 @@ describe('dictation with the own model', () => {
     service.audio('w', id, 0, new Uint8Array(3200));
     expect(updates.at(-1)).toEqual({ id, text: 'heard (de)' });
     expect(await service.stop('w', id)).toEqual({ text: 'Final words.' });
+  });
+
+  describe('stands in for a service that fails', () => {
+    const make = (connect: DictationConnect, state: 'ready' | 'missing' = 'ready') => {
+      const opened: (string | null)[] = [];
+      const own = {
+        label: 'Nemotron 3.5 ASR',
+        state: () => (state === 'ready' ? { state } : { state, bytes: 1 }),
+        prepare: async () => undefined,
+        open: async (language: string | null) => {
+          opened.push(language);
+          return { write: () => {}, finish: async () => 'Own words.', abort: () => {} };
+        },
+      } as unknown as BuiltinSpeech;
+      const mistral = { id: 'mis', type: 'mistral' as const, name: 'Mistral', baseUrl: 'https://api.mistral.ai', headers: {}, enabled: true };
+      const openai = { id: 'oai', type: 'openai' as const, name: 'OpenAI', baseUrl: 'https://api.openai.com', headers: {}, enabled: true };
+      let tries = 0;
+      const service = new DictationService<string>({
+        settings: () => ({ enabled: true, source: 'text:mis:voxtral-mini-transcribe-realtime-3', text: [mistral, openai], media: [] }),
+        credentials: async () => ({ apiKey: 'k', headers: {} }),
+        fetch: async () => new Response(),
+        connect: (...args) => {
+          tries++;
+          return connect(...args);
+        },
+        builtin: own,
+        limits: { patienceMs: 30 },
+      });
+      return { service, opened, tries: () => tries };
+    };
+    /** Accepts the connection, then its servers behind it fail (Mistral, 2026-12-26). */
+    const broken: DictationConnect = async (_url, _headers, h) => {
+      queueMicrotask(() => h.onClose(1011, 'Upstream connection failed'));
+      return { send: () => {}, close: () => {} };
+    };
+
+    it('takes over when it fails, and goes first the next time', async () => {
+      const { service, opened, tries } = make(broken);
+      const { id } = await service.start('w', 'u', { language: 'de' }, () => {});
+      expect(await service.stop('w', id)).toEqual({ text: 'Own words.' });
+      await service.start('w', 'u', { language: 'auto' }, () => {});
+      expect(opened).toEqual(['de', null]);
+      expect(tries()).toBe(1);
+    });
+
+    it('takes over when it keeps the person waiting, and lets a late connection go', async () => {
+      let closed = 0;
+      const { service, opened } = make(async (_url, _headers, h) => {
+        setTimeout(() => h.onMessage(JSON.stringify({ type: 'session.created' })), 80);
+        return { send: () => {}, close: () => void closed++ };
+      });
+      const { id } = await service.start('w', 'u', { language: 'en' }, () => {});
+      expect(opened).toEqual(['en']);
+      await vi.waitFor(() => expect(closed).toBe(1));
+      expect(await service.stop('w', id)).toEqual({ text: 'Own words.' });
+    });
+
+    it('says what is wrong when the model isn’t here or doesn’t know the language, and asks no other company', async () => {
+      const missing = make(broken, 'missing');
+      await expect(missing.service.start('w', 'u', { language: 'en' }, () => {})).rejects.toThrow('Mistral’s speech service isn’t working right now (“Upstream connection failed”).');
+      const icelandic = make(broken);
+      await expect(icelandic.service.start('w', 'u', { language: 'is' }, () => {})).rejects.toThrow('isn’t working right now');
+      expect([...missing.opened, ...icelandic.opened]).toEqual([]);
+    });
   });
 });

@@ -65,7 +65,10 @@ this Mac use Atelier's model too: the server's when you are connected to one.
 ## Using a provider instead
 
 Admins can choose a speech-to-text service of a provider already set up, under **Settings › General › Dictation ›
-Speech-to-text service**, in place of Atelier's model (a Mac keeps its own recognition):
+Speech-to-text service**, in place of Atelier's model (a Mac keeps its own recognition).
+If that service fails or takes more than three seconds to start, Atelier's own model takes over, as long as it is
+already downloaded and knows your language. The service gets another try after five minutes. Your voice never goes to
+another provider because one failed.
 
 | Provider | Service | How words appear |
 |---|---|---|

@@ -109,6 +109,8 @@ export async function openMistralRealtime(options: MistralRealtimeOptions): Prom
           if (over) return;
           // Closed after the end was asked for: what came is the answer.
           if (finishing) end({ text });
+          // 1011: their own servers failed behind the connection. Nothing here fixes that.
+          else if (code === 1011) end({ error: `${name}’s speech service isn’t working right now${reason ? ` (“${reason}”)` : ''}. Try again later, or choose another in Settings › General › Dictation.` });
           else end({ error: reason ? `${name} closed the connection: ${reason}` : `${name} closed the connection (${code}).` });
         },
       },
