@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chatRequest, collect, deps, fakeFetch, finishOf, jsonResponse, providerInstance, sse, streamResponse, textOf, thinkingOf, usageOf } from './__fixtures__/harness.ts';
 import { detectLocalServers } from './local-servers.ts';
-import { createRadianceAdapter, radianceThinking } from './radiance.ts';
+import { createRadianceAdapter, radianceSchema, radianceThinking } from './radiance.ts';
 
 const instance = providerInstance('radiance', 'http://localhost:8000/v1');
 
@@ -72,6 +72,59 @@ describe('Radiance adapter', () => {
     expect(cold[0]).toEqual({ type: 'phase', phase: 'loading' });
     expect(calls.at(-1)!.body).toMatchObject({ model: 'gemma', enable_thinking: true });
     expect(calls.at(-1)!.body).not.toHaveProperty('reasoning_effort');
+  });
+
+  it('leaves out of tools what Radiance refuses a whole request for', async () => {
+    expect(
+      radianceSchema({
+        type: 'object',
+        properties: {
+          names: { type: 'array', items: { type: 'string' }, maxItems: 3, uniqueItems: true },
+          uniqueItems: { type: 'boolean', default: { uniqueItems: true } },
+          any: true,
+          list: { type: 'array', items: true },
+          pair: { type: 'array', prefixItems: [{ type: 'string' }], items: false },
+          either: { anyOf: [true, { type: 'string', uniqueItems: true }] },
+          odd: { type: 'file', description: 'A file' },
+          some: { type: ['string', 'any'] },
+          known: { $ref: '#/$defs/known' },
+          self: { $ref: '#' },
+          lost: { $ref: '#/$defs/lost', description: 'Kept' },
+          far: { $ref: 'https://example.com/x.json' },
+        },
+        $defs: { known: { type: 'array', uniqueItems: true } },
+        required: ['names'],
+        additionalProperties: false,
+      }),
+    ).toEqual({
+      type: 'object',
+      properties: {
+        names: { type: 'array', items: { type: 'string' }, maxItems: 3 },
+        uniqueItems: { type: 'boolean', default: { uniqueItems: true } },
+        any: {},
+        list: { type: 'array' },
+        pair: { type: 'array', prefixItems: [{ type: 'string' }] },
+        either: { anyOf: [{}, { type: 'string' }] },
+        odd: { description: 'A file' },
+        some: { type: ['string'] },
+        known: { $ref: '#/$defs/known' },
+        self: { type: 'object' },
+        lost: { description: 'Kept' },
+        far: {},
+      },
+      $defs: { known: { type: 'array' } },
+      required: ['names'],
+      additionalProperties: false,
+    });
+
+    const { fetch, calls } = fakeFetch({ 'GET /v1/models': () => jsonResponse(MODELS), 'POST /v1/chat/completions': () => streamResponse(REPLY), 'POST /v1/chat/completions/input_tokens': () => jsonResponse({ input_tokens: 42 }) });
+    const adapter = createRadianceAdapter(instance, deps(fetch));
+    const request = chatRequest({ model: 'qwen4', tools: [{ name: 't', description: 'd', inputSchema: { type: 'object', properties: { a: { type: 'array', uniqueItems: true } } } }] });
+    await collect(adapter.stream(request));
+    await adapter.countTokens!(request);
+    const sent = calls.filter((call) => call.url.includes('/chat/completions'));
+    expect(sent).toHaveLength(2);
+    for (const call of sent) expect(JSON.stringify(call.body)).not.toContain('uniqueItems');
   });
 
   it('asks only a loaded model for its slots, as asking loads it', async () => {
