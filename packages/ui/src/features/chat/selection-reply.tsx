@@ -17,6 +17,19 @@ interface Pick {
 const PILL = 36;
 const GAP = 8;
 
+/**
+ * The part of a selection inside the conversation; null when something outside it is selected too. A triple click on the
+ * last paragraph ends its selection at the start of whatever comes next on the page, which is outside, with nothing of it
+ * selected.
+ */
+export function within(root: HTMLElement, range: Range): Range | null {
+  if (root.contains(range.commonAncestorContainer)) return range;
+  if (!root.contains(range.startContainer)) return null;
+  const inside = range.cloneRange();
+  inside.setEnd(root, root.childNodes.length);
+  return inside.toString().trim() === range.toString().trim() ? inside : null;
+}
+
 export function SelectionReply({ container, onReply }: { container: RefObject<HTMLElement | null>; onReply(text: string): void }) {
   const [pick, setPick] = useState<Pick | null>(null);
 
@@ -25,8 +38,8 @@ export function SelectionReply({ container, onReply }: { container: RefObject<HT
       const root = container.current;
       const selection = window.getSelection();
       if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) return setPick(null);
-      const range = selection.getRangeAt(0);
-      if (!root.contains(range.commonAncestorContainer)) return setPick(null);
+      const range = within(root, selection.getRangeAt(0));
+      if (!range) return setPick(null);
       const node = range.commonAncestorContainer;
       const element = node instanceof Element ? node : node.parentElement;
       if (element?.closest('textarea, input, select, button, [contenteditable="true"], [role="menu"], [data-no-quote]')) return setPick(null);

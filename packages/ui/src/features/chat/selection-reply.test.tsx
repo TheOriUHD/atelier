@@ -53,6 +53,27 @@ describe('SelectionReply', () => {
     vi.restoreAllMocks();
   });
 
+  it('takes the last paragraph when it is triple-clicked, whose selection ends just outside the conversation, but no text from outside', async () => {
+    const onReply = vi.fn();
+    render(<Page onReply={onReply} />);
+    screen.getByTestId('button').remove();
+    const range = document.createRange();
+    range.setStart(screen.getByTestId('answer').firstChild!, 0);
+    range.setEnd(screen.getByTestId('box'), 0);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    await released();
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to the selected text' }));
+    expect(onReply).toHaveBeenCalledWith(expect.stringContaining('The kettle boils'));
+
+    range.setEnd(screen.getByTestId('outside').firstChild!, 7);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    await released();
+    expect(screen.queryByRole('button', { name: 'Reply to the selected text' })).toBeNull();
+  });
+
   it('offers to reply to a passage that was selected, and hands over its text', async () => {
     const onReply = vi.fn();
     render(<Page onReply={onReply} />);
