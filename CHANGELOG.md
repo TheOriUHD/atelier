@@ -29,6 +29,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **What to buy comes as a comparison card more reliably.** Some models left it as text, more so with a tone of voice of your own.
 - **Reply works on the last paragraph.** Selected with a triple click, the end of a chat offered no **Reply**.
 - **The taskbar stays on Windows.** While the quick question was open, the taskbar went behind other windows.
+- **The quick question opens on the first press.** The first time, only the "Drag to take a screenshot" hint could show while the bar was still loading. The bar is now loaded ahead, and the hint comes only with it. On Windows and Linux, keys held a little longer opened and closed it several times.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22
