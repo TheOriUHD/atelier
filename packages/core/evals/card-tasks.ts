@@ -6,6 +6,8 @@ import type { EvalTask, Observed } from './tasks.ts';
 
 const wanted: [string, string, string][] = [
   ['products', 'products', "What are good wireless noise-cancelling headphones under 200 €? I'm in Germany."],
+  // Left as plain text by DeepSeek V4.1 Flash (2026-12-26), with a question to the person before the research.
+  ['products-asked', 'products', "I broke my s10 and i need a new phone. I'm looking for a modern mid-range phone for under 500€. I plan to use it for as long as it serves me well (aka. doesnt break). Use german pricing and availability."],
   ['quiz', 'quiz', 'Quiz me on European capitals, five questions.'],
   ['places', 'places', 'Where can I get good ramen near Alexanderplatz in Berlin?'],
   ['pictures', 'pictures', 'Which dog breeds are good for a small apartment? I barely know what they look like.'],
