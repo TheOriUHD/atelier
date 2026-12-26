@@ -198,14 +198,10 @@ function PersonalRow({ provider: p, here }: { provider: PersonalProvider; here: 
         description="Its models leave your model picker. Chats that used it stay in your history."
         confirmLabel="Remove"
         onConfirm={async () => {
-          try {
-            await rpc().call('personalProviders.remove', { id: p.id });
-            // This computer stops lending what only it was for.
-            if (here) await changeLending({ kind: 'http', id: p.id, allowed: false });
-            void qc.invalidateQueries({ queryKey: keys.personalProviders });
-          } catch (e) {
-            failed(e);
-          }
+          await rpc().call('personalProviders.remove', { id: p.id });
+          // This computer stops lending what only it was for.
+          if (here) await changeLending({ kind: 'http', id: p.id, allowed: false });
+          void qc.invalidateQueries({ queryKey: keys.personalProviders });
         }}
       />
     </div>

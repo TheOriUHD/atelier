@@ -12,7 +12,7 @@ import { MODE_HOME } from '../../app/navigation.ts';
 import { desktop } from '../../lib/platform.ts';
 import { draftKeys } from '../../lib/drafts.ts';
 import { useSplitCell } from '../../lib/split-cell.tsx';
-import { useAccount, useModels, usePrefs, useProviderType } from '../../lib/queries.ts';
+import { useAccount, useModels, usePrefs, useProviderType, useWorkspaces } from '../../lib/queries.ts';
 import { Composer, FileDropZone, type ComposerHandle } from '../chat/composer.tsx';
 import { ModelPicker } from '../chat/model-picker.tsx';
 import { useDefaultModel } from '../chat/models.ts';
@@ -44,6 +44,7 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
   const { account } = useAccount();
   const { prefs } = usePrefs();
   const { data: models } = useModels();
+  const { data: folderList } = useWorkspaces();
   const defaultModel = useDefaultModel(sessionMode);
   const [modelRef, setModelRef] = useState<string | null>(null);
   const [effort, setEffort] = useState<Effort | null>(null);
@@ -53,7 +54,7 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
   const [chosenMode, setChosenMode] = useState<PermissionMode | null>(null);
   const mode = useEffectiveMode(chosenMode);
   const attachments = useAttachments(cell ? undefined : sessionMode === 'code' ? draftKeys.newCode : draftKeys.newChat);
-  const { sending, start } = useStartSession(attachments);
+  const { start } = useStartSession(attachments);
   const connectors = useNewConnectors();
   const imageModel = useNewImageModel();
   const { environment, folders, choice, scratchHost, choose } = useEnvironment(sessionMode, search.workspace, search.host);
@@ -72,13 +73,16 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
     });
 
   const send = async (text: string) => {
-    if (!model || sending) return;
-    if (!choice) return void toast.error(desktop ? 'Choose a folder to work in first.' : NO_FOLDER_HINT);
+    if (!model) return false;
+    if (!choice) {
+      toast.error(!folderList ? 'Your folders are still loading. Try again in a moment.' : desktop ? 'Choose a folder to work in first.' : NO_FOLDER_HINT);
+      return false;
+    }
     // Sending is the gesture browsers want before they ask; Cowork tells the person when a task is done.
     if (!code && prefs) askToNotify(prefs);
     const choices = { ...(code && chosenMode ? { permissionMode: chosenMode } : {}), ...(connectors.off.length ? { connectorsOff: [...connectors.off] } : {}), ...(imageModel?.ref ? { imageModel: imageModel.ref } : {}) };
     const where = choice.kind === 'folder' ? { workspaceId: choice.workspace.id } : { scratch: choice.host ? { sshHost: choice.host } : {} };
-    await start({ mode: sessionMode, model: model.ref, effort, ...where, ...choices, ...(search.group ? { groupId: search.group } : {}) }, text);
+    return start({ mode: sessionMode, model: model.ref, effort, ...where, ...choices, ...(search.group ? { groupId: search.group } : {}) }, text);
   };
 
   return (
@@ -121,11 +125,11 @@ export function FolderHome({ mode: sessionMode, children }: { mode: 'work' | 'co
             autoFocus
             attachments={attachments}
             model={model}
-            streaming={sending}
+            streaming={false}
             placeholder={COPY[sessionMode].placeholder}
             workspaceId={workspace?.id ?? null}
             commands={[modelCommand(() => setPickingModel(true))]}
-            onSubmit={(text) => void send(text)}
+            onSubmit={send}
             onKeyDown={(e) => code && switchesMode(e) && setChosenMode(nextMode(mode))}
             footerStart={code && <PermissionModePicker value={mode} onChange={setChosenMode} />}
             footerEnd={

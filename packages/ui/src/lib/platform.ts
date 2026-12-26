@@ -4,7 +4,7 @@
  */
 import { inExtension, panelLink, panelTransport } from '../panel/link.ts';
 import { loadPanelBlob, panelBlobUrl } from '../panel/blobs.ts';
-import { APP, type AppTier, type BrowserStatus, type ComputerApp, type ComputerSettings, type ComputerStatus, type DeviceLending, type RpcMessage, type Transport } from '@atelier/protocol';
+import { APP, linkMessage, Liveness, onWake, reachSocket, type AppTier, type BrowserStatus, type ComputerApp, type ComputerSettings, type ComputerStatus, type DeviceLending, type LinkMessage, type RpcMessage, type Transport } from '@atelier/protocol';
 
 export type MenuCommand = 'new-chat' | 'new-temporary-chat' | 'join-coop' | 'settings' | 'toggle-sidebar' | 'command-palette' | 'next-session' | 'find' | 'lock' | 'report-issue' | 'request-feature';
 
@@ -348,6 +348,20 @@ function hub() {
   };
 }
 
+/** How long an attempt to connect may hang before a wake-up starts another. */
+const STUCK_MS = 3_000;
+
+/**
+ * Calls `look` at the moments a connection may have come back or died unseen: a new network, the window in view or in use
+ * again, the computer awake (`woke`: what was on its way before is likely lost).
+ */
+function atWakeUps(look: (woke: boolean) => void): void {
+  window.addEventListener('online', () => look(true));
+  window.addEventListener('focus', () => look(false));
+  document.addEventListener('visibilitychange', () => document.hidden || look(false));
+  onWake(() => look(true));
+}
+
 /** Exported for tests. */
 export function desktopTransport(bridge: Pick<DesktopBridge, 'connect'>): ReconnectingTransport {
   const h = hub();
@@ -355,13 +369,27 @@ export function desktopTransport(bridge: Pick<DesktopBridge, 'connect'>): Reconn
   const queue: RpcMessage[] = [];
   let connectedOnce = false;
   let attempt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Server mode: the relay on the other end says whether the server can be reached. */
+  let relay = false;
+  const connect = () => {
+    timer = undefined;
+    bridge.connect();
+  };
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== window || (event.data as { type?: string } | null)?.type !== 'atelier:backend-port' || !event.ports[0]) return;
     const current = (port = event.ports[0]);
-    current.onmessage = (e: MessageEvent<RpcMessage>) => {
+    relay = false;
+    current.onmessage = (e: MessageEvent<RpcMessage | LinkMessage>) => {
+      const about = linkMessage(e.data);
       // A port counts as healthy once the backend answers on it; until then each retry waits longer.
-      attempt = 0;
-      h.messageHandlers.forEach((fn) => fn(e.data));
+      if (about?.link !== 'down') attempt = 0;
+      if (about) {
+        relay = true;
+        if (port === current && (about.link === 'up' || about.link === 'down')) h.statusHandlers.forEach((fn) => fn(about.link === 'up'));
+        return;
+      }
+      h.messageHandlers.forEach((fn) => fn(e.data as RpcMessage));
     };
     // The backend process restarted, or in server mode the relay's socket dropped: ask for a new port.
     current.addEventListener('close', () => {
@@ -369,21 +397,30 @@ export function desktopTransport(bridge: Pick<DesktopBridge, 'connect'>): Reconn
       port = null;
       h.closeHandlers.forEach((fn) => fn());
       h.statusHandlers.forEach((fn) => fn(false));
-      setTimeout(() => bridge.connect(), Math.min(10_000, 250 * 2 ** attempt++));
+      timer = setTimeout(connect, Math.min(10_000, 250 * 2 ** attempt++));
     });
+    current.postMessage({ link: 'hello' } satisfies LinkMessage);
     for (const m of queue.splice(0)) current.postMessage(m);
     h.statusHandlers.forEach((fn) => fn(true));
     if (connectedOnce) h.reconnectHandlers.forEach((fn) => fn());
     connectedOnce = true;
   });
   bridge.connect();
+  atWakeUps((woke) => {
+    if (port) return relay ? port.postMessage({ link: 'check', woke } satisfies LinkMessage) : undefined;
+    if (!timer) return;
+    clearTimeout(timer);
+    attempt = 0;
+    connect();
+  });
   return {
     send: (m) => (port ? port.postMessage(m) : queue.push(m)),
     ...h.api,
   };
 }
 
-function webSocketTransport(): ReconnectingTransport {
+/** Exported for tests. */
+export function webSocketTransport(): ReconnectingTransport {
   const h = hub();
   const url = new URL('api/ws', document.baseURI);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -391,40 +428,83 @@ function webSocketTransport(): ReconnectingTransport {
   let open = false;
   let connectedOnce = false;
   let attempt = 0;
-  const queue: string[] = [];
+  let startedAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const queue: RpcMessage[] = [];
+
+  const status = (up: boolean) => h.statusHandlers.forEach((fn) => fn(up));
+  const post = (m: RpcMessage) => {
+    live.sent(m);
+    socket!.send(JSON.stringify(m));
+  };
+  const live = new Liveness({
+    send: post,
+    reach: (signal) => reachSocket(() => new WebSocket(url), signal),
+    dead: () => {
+      attempt = 0;
+      drop();
+      connect();
+    },
+    silent: (on) => status(!on),
+    watched: () => !document.hidden,
+  });
+
+  /** The current socket is over: calls that waited for an answer fail, new ones wait for the next socket. */
+  const drop = () => {
+    const last = socket;
+    const was = open;
+    socket = null;
+    open = false;
+    live.stop();
+    last?.close();
+    if (was) h.closeHandlers.forEach((fn) => fn());
+    status(false);
+  };
 
   const connect = () => {
-    socket = new WebSocket(url);
-    socket.onopen = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    startedAt = Date.now();
+    const current = (socket = new WebSocket(url));
+    current.onopen = () => {
+      if (socket !== current) return;
       open = true;
       attempt = 0;
-      for (const m of queue.splice(0)) socket!.send(m);
-      h.statusHandlers.forEach((fn) => fn(true));
+      live.start();
+      for (const m of queue.splice(0)) post(m);
+      status(true);
       if (connectedOnce) h.reconnectHandlers.forEach((fn) => fn());
       connectedOnce = true;
     };
-    socket.onmessage = (e: MessageEvent<string>) => {
+    current.onmessage = (e: MessageEvent<string>) => {
+      if (socket !== current) return;
+      let m: RpcMessage;
       try {
-        const m = JSON.parse(e.data) as RpcMessage;
-        h.messageHandlers.forEach((fn) => fn(m));
+        m = JSON.parse(e.data) as RpcMessage;
       } catch {
-        // Ignore malformed frames.
+        return; // Ignore malformed frames.
       }
+      if (!live.heard(m)) h.messageHandlers.forEach((fn) => fn(m));
     };
-    socket.onclose = () => {
-      if (open) h.closeHandlers.forEach((fn) => fn());
-      open = false;
-      h.statusHandlers.forEach((fn) => fn(false));
-      setTimeout(connect, Math.min(10_000, 250 * 2 ** attempt++));
+    current.onclose = () => {
+      if (socket !== current) return;
+      drop();
+      timer = setTimeout(connect, Math.min(10_000, 250 * 2 ** attempt++));
     };
   };
   connect();
+  atWakeUps((woke) => {
+    if (open) return live.ask(woke);
+    // An attempt that just began goes on; one that hangs (its network is gone) makes room for another.
+    if (!timer && Date.now() - startedAt < STUCK_MS) return;
+    attempt = 0;
+    const stuck = socket;
+    socket = null;
+    stuck?.close();
+    connect();
+  });
   return {
-    send: (m) => {
-      const text = JSON.stringify(m);
-      if (open && socket) socket.send(text);
-      else queue.push(text);
-    },
+    send: (m) => (open && socket ? post(m) : queue.push(m)),
     ...h.api,
   };
 }

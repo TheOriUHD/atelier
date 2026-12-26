@@ -3,9 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { z } from 'zod';
 import { oidcProviderId, type OidcNewAccounts, type OidcProviderSummary } from '@atelier/protocol';
-import { Button, ConfirmDialog, Dialog, DialogContent, DialogFooter, Field, IconButton, Select, TextField, type SelectOption } from '../../components/ui/index.ts';
+import { Button, ConfirmDialog, Dialog, DialogContent, DialogFooter, Field, IconButton, Select, TextField, type SelectOption, useUnsaved } from '../../components/ui/index.ts';
 import { toast } from '../../components/ui/toaster.tsx';
-import { describeError, rpc } from '../../lib/rpc.ts';
+import { rpc } from '../../lib/rpc.ts';
 import { useFormSubmit } from '../auth/form.ts';
 import { CopyButton } from '../chat/copy-button.tsx';
 import { Cell, DataTable, TableRow } from './data-table.tsx';
@@ -62,11 +62,7 @@ function ProviderRow({ provider, redirectBase }: { provider: OidcProviderSummary
   const editing = useDialog();
   const [confirm, setConfirm] = useState(false);
   const remove = async () => {
-    try {
-      await rpc().call('oidc.remove', { id: provider.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('oidc.remove', { id: provider.id });
     await qc.invalidateQueries({ queryKey: PROVIDERS });
   };
   return (
@@ -115,6 +111,7 @@ function ProviderDialog({
   const [issuer, setIssuer] = useState(provider?.issuer ?? '');
   const [clientId, setClientId] = useState(provider?.clientId ?? '');
   const [secret, setSecret] = useState('');
+  useUnsaved([name, issuer, clientId, secret]);
   const [newAccounts, setNewAccounts] = useState<OidcNewAccounts>(provider?.newAccounts ?? 'pending');
   const form = useFormSubmit(Fields, { exists: 'name' }, async (v) => {
     await rpc().call('oidc.save', { ...v, newAccounts, ...(provider ? { id: provider.id } : {}), ...(secret ? { clientSecret: secret } : {}) });

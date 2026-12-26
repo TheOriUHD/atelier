@@ -53,6 +53,8 @@ export interface TerminalHandle {
   focus(): void;
   /** Types `command` into the shell and presses Enter (held until the shell is open). Several lines run in turn. */
   run(command: string): void;
+  /** Whether something runs in the shell or asks for a password; null while there is no shell to ask about. */
+  busy(): Promise<boolean> | null;
   /** The last `lines` lines it shows, as plain text; a line that wrapped is one line. */
   read(lines: number): string;
 }
@@ -76,6 +78,9 @@ function terminalText(term: Terminal, lines: number): string {
 
 /** How long the shell is quiet before the folder's panes and git bar are read again. */
 const SETTLE_MS = 1500;
+
+/** How long a command waits to hear whether the shell is free. */
+const STATUS_MS = 1000;
 
 export default function TerminalPanel({
   workspaceId,
@@ -102,12 +107,16 @@ export default function TerminalPanel({
 
   // Where typed input goes: the shell, or this queue until a shell is open (the handle is there before the effect runs).
   const waiting = useRef<string[]>([]);
-  const send = useRef<(command: string) => void>((command) => void waiting.current.push(command));
+  /** The same command again while the shell starts is a second press of Play, not a second run. */
+  const hold = (command: string) => void (waiting.current.at(-1) !== command && waiting.current.push(command));
+  const send = useRef<(command: string) => void>((command) => hold(command));
+  /** Whether something runs in the open shell or asks for a password; null while there is no shell to ask about. */
+  const ask = useRef<() => Promise<boolean> | null>(() => null);
   const about = useRef({ label, sessionId: pane?.sessionId, key: pane?.key });
   useEffect(() => {
     about.current = { label, sessionId: pane?.sessionId, key: pane?.key };
   });
-  useImperativeHandle(ref, () => ({ clear: () => terminal.current?.clear(), focus: () => terminal.current?.focus(), run: (command) => send.current(command), read: (lines) => (terminal.current ? terminalText(terminal.current, lines) : '') }), []);
+  useImperativeHandle(ref, () => ({ clear: () => terminal.current?.clear(), focus: () => terminal.current?.focus(), run: (command) => send.current(command), busy: () => ask.current(), read: (lines) => (terminal.current ? terminalText(terminal.current, lines) : '') }), []);
 
   useEffect(() => {
     const fontFamily = getComputedStyle(document.documentElement).getPropertyValue('--at-font-code').trim();
@@ -147,7 +156,16 @@ export default function TerminalPanel({
     };
     send.current = (command) => {
       if (id) void run(id, command);
-      else waiting.current.push(command);
+      else hold(command);
+    };
+    ask.current = () => {
+      if (!id) return null;
+      // An older server, one that can't tell or one that takes too long: typed here, as if it were free.
+      const answer = rpc()
+        .call('terminals.status', { terminalId: id })
+        .then((status) => !!status && (status.busy || status.secret))
+        .catch(() => false);
+      return Promise.race([answer, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), STATUS_MS))]);
     };
     /** Characters shown so far: where catching up after a reconnect starts. */
     let received = 0;

@@ -74,13 +74,16 @@ beforeEach(() => {
   });
 });
 
+let client: QueryClient;
+
 function renderSidebar(url: string) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rootRoute = createRootRoute({ component: Sidebar });
   const paths = ['/', '/projects', '/projects/$projectId', '/artifacts', '/images', '/customize', '/work', '/work/$sessionId', '/chat/$sessionId', '/code', '/code/$sessionId'];
   const routes = paths.map((path) => createRoute({ getParentRoute: () => rootRoute, path, component: () => null }));
   const router = createRouter({ routeTree: rootRoute.addChildren(routes), history: createMemoryHistory({ initialEntries: [url] }) });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <RouterProvider router={router} />
       </TooltipProvider>
@@ -472,5 +475,70 @@ describe('the Decide window under More', () => {
     await waitFor(() => expect(callsTo('settings.get').length).toBeGreaterThan(0));
     expect(callsTo('decisions.status')).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Decide' })).toBeNull();
+  });
+});
+
+describe('small things done to a session from its row', () => {
+  /** Opens a row's menu and picks an item. */
+  const pick = async (title: string, item: RegExp | string) => {
+    fireEvent.click(await screen.findByRole('button', { name: `Options for ${title}`, hidden: true }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+  };
+  const field = async (label: string) => (await screen.findByLabelText(label)) as HTMLInputElement;
+
+  it('renames from the title it has now, selected, not the one its row first had', async () => {
+    let title = '';
+    backend.handlers['sessions.list'] = ({ mode }: { mode: Mode }) => (mode === 'chat' ? [{ ...session('c1', 'chat'), title }] : []);
+    renderSidebar('/');
+    await screen.findByRole('button', { name: 'Options for New chat', hidden: true });
+    title = 'Trip to Rome';
+    await client.invalidateQueries();
+    await pick('Trip to Rome', 'Rename');
+    const input = await field('Title');
+    expect(input.value).toBe('Trip to Rome');
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'Trip to Rome'.length]);
+    // Left half-way, the next time starts over.
+    fireEvent.change(input, { target: { value: 'Trip to R' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull());
+    await pick('Trip to Rome', 'Rename');
+    expect((await field('Title')).value).toBe('Trip to Rome');
+  });
+
+  it('says why a chat couldn’t be deleted, and leaves the question open', async () => {
+    backend.handlers['sessions.delete'] = () => {
+      throw new Error('The connection was lost before Atelier could answer.');
+    };
+    renderSidebar('/');
+    await pick('Charts', 'Delete');
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The connection was lost before Atelier could answer.');
+  });
+
+  it('starts a new group from an empty name every time', async () => {
+    backend.handlers['groups.create'] = ({ name }: { name: string }) => ({ id: name, name, collapsed: false });
+    backend.handlers['sessions.update'] = () => ({});
+    renderSidebar('/code');
+    for (const name of ['Work', 'Home']) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Options for Tidy up', hidden: true }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to group' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'New group…' }));
+      const input = await field('Group name');
+      expect(input.value).toBe('');
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.submit(input.closest('form')!);
+      await waitFor(() => expect(screen.queryByLabelText('Group name')).toBeNull());
+    }
+  });
+
+  it('forks once, however often it is pressed while the server is slow', async () => {
+    backend.handlers['sessions.fork'] = () => new Promise(() => {});
+    renderSidebar('/code');
+    await pick('Tidy up', /^Fork/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Options for Tidy up', hidden: true }));
+    const item = await screen.findByRole('menuitem', { name: /^Forking…/ });
+    fireEvent.click(item);
+    fireEvent.keyDown(item, { key: 'f' });
+    expect(callsTo('sessions.fork')).toHaveLength(1);
   });
 });

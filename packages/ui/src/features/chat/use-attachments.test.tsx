@@ -1,7 +1,7 @@
 import { StrictMode, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QUOTE_MAX_CHARS, QUOTE_MAX_COUNT } from '@atelier/protocol';
 import { useAttachments } from './use-attachments.ts';
 
@@ -60,6 +60,31 @@ describe('scoped attachment drafts', () => {
     create.mockRestore();
     revoke.mockRestore();
     upload.mockReset();
+  });
+});
+
+describe('files and quotes of a new chat', () => {
+  // A file taken back asks for its size.
+  beforeEach(() => void vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array(1))));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('go along when it is made temporary and back, and no draft of them stays', () => {
+    draftScope.value = 'mover';
+    const hook = renderHook(({ k }: { k: string | undefined }) => useAttachments(k), { initialProps: { k: 'new' } as { k: string | undefined } });
+    act(() => {
+      hook.result.current.restore([{ type: 'document', mime: 'application/pdf', blob: 'def', name: 'plan.pdf' }]);
+      hook.result.current.addQuote('a passage');
+    });
+    hook.rerender({ k: undefined });
+    expect(hook.result.current.items.map((a) => a.name)).toEqual(['plan.pdf']);
+    expect(hook.result.current.quotes).toEqual(['a passage']);
+    expect(localStorage.getItem('atelier.drafts')).not.toContain('plan.pdf');
+    hook.rerender({ k: 'new' });
+    expect(hook.result.current.items.map((a) => a.name)).toEqual(['plan.pdf']);
+    expect(hook.result.current.quotes).toEqual(['a passage']);
+    act(() => hook.result.current.clear());
+    hook.unmount();
+    draftScope.value = null;
   });
 });
 

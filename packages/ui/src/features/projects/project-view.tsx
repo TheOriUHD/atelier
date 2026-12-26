@@ -1,3 +1,4 @@
+import { isComposing } from '../../lib/composing.ts';
 import { usePageTitle } from '../../lib/page-title.ts';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
@@ -132,14 +133,10 @@ function ProjectHeader({ project }: { project: ProjectDetails | undefined }) {
             title={`Delete “${project.name}”?`}
             description="Its instructions and files will be deleted. Its chats are kept, outside any project. This can’t be undone."
             onConfirm={async () => {
-              try {
-                await rpc().call('projects.delete', { id: project.id });
-                // The chats lost their project; no session event announces that.
-                void queryClient.invalidateQueries({ queryKey: ['sessions'] });
-                void navigate({ to: '/projects' });
-              } catch (error) {
-                toast.error(describeError(error).message);
-              }
+              await rpc().call('projects.delete', { id: project.id });
+              // The chats lost their project; no session event announces that.
+              void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+              void navigate({ to: '/projects' });
             }}
           />
         </>
@@ -150,9 +147,9 @@ function ProjectHeader({ project }: { project: ProjectDetails | undefined }) {
 
 /**
  * Text that edits in place: Enter or leaving the field saves, Escape cancels. Shows the saved
- * value (and its live updates) except while focused or saving.
+ * value (and its live updates) except while focused, saving or refused. Exported for tests.
  */
-function InlineText({
+export function InlineText({
   label,
   value,
   placeholder,
@@ -185,15 +182,17 @@ function InlineText({
 
   const commit = async () => {
     const next = draft?.trim() ?? value;
-    if (!cancelled.current && next !== value && (next || !required)) {
-      try {
-        await onSave(next);
-      } catch (error) {
-        toast.error(describeError(error).message);
-      }
-    }
+    const save = !cancelled.current && next !== value && (next || !required);
     cancelled.current = false;
-    setDraft(null);
+    if (!save) return setDraft(null);
+    try {
+      await onSave(next);
+      // What was typed meanwhile, back in the field, stays.
+      setDraft((now) => (now === draft ? null : now));
+    } catch (error) {
+      // The text stays as typed: leaving the field again tries again.
+      toast.error(describeError(error).message);
+    }
   };
 
   return (
@@ -204,12 +203,12 @@ function InlineText({
       value={shown}
       placeholder={placeholder}
       maxLength={maxLength}
-      onFocus={() => setDraft(value)}
+      onFocus={() => setDraft((now) => now ?? value)}
       onChange={(e) => setDraft(multiline ? e.target.value : e.target.value.replace(/\s*\n\s*/g, ' '))}
       onBlur={() => void commit()}
       onKeyDown={(e) => {
         if (e.key === 'Escape') cancelled.current = true;
-        else if (e.key !== 'Enter' || (multiline && e.shiftKey) || e.nativeEvent.isComposing) return;
+        else if (e.key !== 'Enter' || (multiline && e.shiftKey) || isComposing(e)) return;
         e.preventDefault();
         e.currentTarget.blur();
       }}
@@ -229,15 +228,15 @@ function ProjectComposer({ project }: { project: Project }) {
   const [modelRef, setModelRef] = useState<string | null>(null);
   const [effort, setEffort] = useState<Effort | null>(null);
   const [pickingModel, setPickingModel] = useState(false);
-  const attachments = useAttachments();
-  const { sending, start } = useStartSession(attachments);
+  const attachments = useAttachments(draftKeys.project(project.id));
+  const { start } = useStartSession(attachments);
   const connectors = useNewConnectors();
   const research = useNewResearch();
   const imageModel = useNewImageModel();
   const model = models?.find((m) => m.ref === modelRef) ?? defaultModel;
 
-  const send = (text: string) =>
-    model &&
+  const send = async (text: string) =>
+    !!model &&
     start(
       {
         mode: 'chat',
@@ -262,10 +261,10 @@ function ProjectComposer({ project }: { project: Project }) {
         autoFocus
         attachments={attachments}
         model={model}
-        streaming={sending}
+        streaming={false}
         placeholder={`New chat in ${project.name}`}
         commands={[modelCommand(() => setPickingModel(true))]}
-        onSubmit={(text) => void send(text)}
+        onSubmit={send}
         footerEnd={
           <ModelPicker
             open={pickingModel}

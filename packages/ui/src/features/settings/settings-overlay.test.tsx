@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, defaultUserPrefs, type ProviderStatus } from '@atelier/protocol';
 import { TooltipProvider } from '../../components/ui/index.ts';
 import { keys } from '../../lib/queries.ts';
+import { useOpenSettings } from '../../app/navigation.ts';
 import { SettingsOverlay } from './settings-overlay.tsx';
 import { backend, callsTo, model, resetBackend, snapshot, user } from './test-backend.ts';
 
@@ -35,6 +36,11 @@ beforeEach(() => {
   });
 });
 
+function OpenSettings() {
+  const open = useOpenSettings();
+  return <button onClick={() => open()}>Open settings</button>;
+}
+
 function renderSettings(url: string) {
   const rootRoute = createRootRoute({
     component: () => (
@@ -49,7 +55,8 @@ function renderSettings(url: string) {
     }),
   });
   const home = createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => null });
-  const router = createRouter({ routeTree: rootRoute.addChildren([home]), history: createMemoryHistory({ initialEntries: [url] }) });
+  const chat = createRoute({ getParentRoute: () => rootRoute, path: '/chat', component: OpenSettings });
+  const router = createRouter({ routeTree: rootRoute.addChildren([home, chat]), history: createMemoryHistory({ initialEntries: [url] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   render(
     <QueryClientProvider client={client}>
@@ -58,7 +65,7 @@ function renderSettings(url: string) {
       </TooltipProvider>
     </QueryClientProvider>,
   );
-  return { client, search: () => router.state.location.search as { settings?: string; row?: string } };
+  return { client, router, search: () => router.state.location.search as { settings?: string; row?: string } };
 }
 
 async function openDialog() {
@@ -170,6 +177,53 @@ describe('SettingsOverlay', () => {
     renderSettings('/?settings=general&row=appearance.motion');
     const { dialog } = await openDialog();
     await waitFor(() => expect(scrollIntoView.mock.contexts[0]).toBe(row(dialog, 'appearance.motion')));
+  });
+});
+
+describe('Back after Settings', () => {
+  it('goes to the page before, not into Settings again, whatever pages were looked at', async () => {
+    const { router, search } = renderSettings('/');
+    await router.navigate({ to: '/chat' as never });
+    fireEvent.click(await screen.findByText('Open settings'));
+    const { ui } = await openDialog();
+    fireEvent.click(ui.getByRole('button', { name: 'Account' }));
+    await waitFor(() => expect(search().settings).toBe('account'));
+    fireEvent.click(ui.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(search().settings).toBeUndefined());
+    expect(router.state.location.pathname).toBe('/chat');
+    router.history.back();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(search().settings).toBeUndefined();
+  });
+
+  it('closes Settings itself, and on a phone goes from a page to the list first', async () => {
+    const wide = window.innerWidth;
+    window.innerWidth = 390;
+    window.dispatchEvent(new Event('resize'));
+    try {
+      const { router, search } = renderSettings('/chat');
+      fireEvent.click(await screen.findByText('Open settings'));
+      const { ui } = await openDialog();
+      await waitFor(() => expect(search().settings).toBe(''));
+      fireEvent.click(ui.getByRole('button', { name: 'Account' }));
+      await waitFor(() => expect(search().settings).toBe('account'));
+      router.history.back();
+      await waitFor(() => expect(search().settings).toBe(''));
+      router.history.back();
+      await waitFor(() => expect(search().settings).toBeUndefined());
+
+      // Closed from a page: both steps are gone.
+      fireEvent.click(screen.getByText('Open settings'));
+      await waitFor(() => expect(search().settings).toBe(''));
+      fireEvent.click((await openDialog()).ui.getByRole('button', { name: 'Account' }));
+      await waitFor(() => expect(search().settings).toBe('account'));
+      fireEvent.click((await openDialog()).ui.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(search().settings).toBeUndefined());
+      expect(router.history.location.state.__TSR_index).toBe(0);
+    } finally {
+      window.innerWidth = wide;
+      window.dispatchEvent(new Event('resize'));
+    }
   });
 });
 

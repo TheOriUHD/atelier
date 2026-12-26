@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronRight, Plus, X } from 'lucide-react';
 import { DECISION_MAX_LEVELS, DECISION_MAX_OPTIONS, type DecideInput, type DecideResult, type DecisionQuestionType } from '@atelier/protocol';
 import { Button, Dialog, DialogContent, Field, Icon, IconButton, Kbd, SegmentedControl, Select, TextArea, TextField, cn, type SelectOption } from '../../components/ui/index.ts';
+import { isComposing } from '../../lib/composing.ts';
 import { isMac } from '../../lib/platform.ts';
 import { useAccount, useDecisionStatus, useDecisionsOffered } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
@@ -76,7 +77,7 @@ export function DecideDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const setQuestion = (key: number, change: (q: QuestionDraft) => QuestionDraft) => setForm((f) => ({ ...f, questions: f.questions.map((q) => (q.key === key ? change(q) : q)) }));
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || isComposing(e)) return;
     e.preventDefault();
     void decide();
   };

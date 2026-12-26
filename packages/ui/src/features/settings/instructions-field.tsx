@@ -1,12 +1,20 @@
 import { useState } from 'react';
+import { create } from 'zustand';
 import { Button, TextArea, cn } from '../../components/ui/index.ts';
+
+/** What was typed and not saved, by `draftKey`. */
+const useDrafts = create<Record<string, string | undefined>>(() => ({}));
+/** Nothing typed outlives a sign-in: the next one may be someone else. */
+export const forgetInstructionDrafts = (): void => useDrafts.setState({}, true);
 
 /**
  * Instructions every session reads (the system AGENTS.md, the administrator's instructions): edited as a draft and
  * saved explicitly, with a character count against the backend's limit. `onSave` resolves to false when it failed.
+ * An unsaved draft outlives the page: another settings page or closing Settings doesn't throw it away (signing out does).
  */
 export function InstructionsField({
   label,
+  draftKey,
   saved,
   max,
   disabled = false,
@@ -15,6 +23,8 @@ export function InstructionsField({
   onSave,
 }: {
   label: { 'aria-labelledby': string };
+  /** Names the draft, so each of these texts keeps its own. */
+  draftKey: string;
   saved: string;
   max: number;
   disabled?: boolean;
@@ -22,7 +32,8 @@ export function InstructionsField({
   monospace?: boolean;
   onSave(value: string): Promise<boolean>;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const draft = useDrafts((s) => s[draftKey]) ?? null;
+  const setDraft = (next: string | null) => useDrafts.setState({ [draftKey]: next ?? undefined });
   const [saving, setSaving] = useState(false);
   const value = draft ?? saved;
   const dirty = draft !== null && draft !== saved;
@@ -30,7 +41,8 @@ export function InstructionsField({
 
   const save = async () => {
     setSaving(true);
-    if (await onSave(value)) setDraft(null);
+    // What was typed while it saved is a draft of its own.
+    if ((await onSave(value)) && useDrafts.getState()[draftKey] === value) setDraft(null);
     setSaving(false);
   };
 

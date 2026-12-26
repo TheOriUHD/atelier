@@ -203,14 +203,10 @@ function ImageServerRow({ server: s, here }: { server: PersonalImageProvider; he
         description="Its models leave your image model list. Images you made with it stay in your chats."
         confirmLabel="Remove"
         onConfirm={async () => {
-          try {
-            await rpc().call('personalImageProviders.remove', { id: s.id });
-            // This computer stops lending what only it was for.
-            if (here) await changeLending({ kind: 'http', id: s.id, allowed: false });
-            void refresh();
-          } catch (e) {
-            failed(e);
-          }
+          await rpc().call('personalImageProviders.remove', { id: s.id });
+          // This computer stops lending what only it was for.
+          if (here) await changeLending({ kind: 'http', id: s.id, allowed: false });
+          void refresh();
         }}
       />
     </div>

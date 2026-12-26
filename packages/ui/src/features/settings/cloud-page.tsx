@@ -18,6 +18,7 @@ import {
   toast,
   type BadgeTone,
 } from '../../components/ui/index.ts';
+import { writeClipboard } from '../../lib/clipboard.ts';
 import { relativeTime } from '../../lib/dates.ts';
 import { openExternal } from '../../lib/platform.ts';
 import { keys, useAccount, useSettings, useWorkspaces } from '../../lib/queries.ts';
@@ -61,13 +62,9 @@ function ConnectedRow({ login }: { login: string | undefined }) {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const disconnect = async () => {
-    try {
-      await rpc().call('github.disconnect', {});
-      qc.setQueryData<GitHubStatus>(keys.github, { connected: false });
-      qc.removeQueries({ queryKey: keys.codespaces });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('github.disconnect', {});
+    qc.setQueryData<GitHubStatus>(keys.github, { connected: false });
+    qc.removeQueries({ queryKey: keys.codespaces });
   };
   return (
     <div className={ROW_CLASS}>
@@ -164,7 +161,8 @@ export function GitHubConnect({ className, title = 'Not connected' }: { classNam
   const token = useDialog();
   const { flow } = device;
   const open = () => {
-    void navigator.clipboard?.writeText(flow!.userCode).catch(() => {});
+    // The code stays on the page: where it can't be copied, it is typed.
+    void writeClipboard(flow!.userCode);
     openExternal(flow!.verificationUri);
   };
 
@@ -368,11 +366,7 @@ function CodespaceRow({ codespace: c }: { codespace: CodespaceSummary }) {
       toast.success(`${c.displayName} is one of your folders now. Pick it for a Code session.`);
     });
   const remove = async () => {
-    try {
-      await rpc().call('codespaces.delete', { name: c.name });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('codespaces.delete', { name: c.name });
     await qc.invalidateQueries({ queryKey: keys.codespaces });
   };
 

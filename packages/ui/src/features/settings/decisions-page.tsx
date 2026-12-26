@@ -8,7 +8,7 @@ import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { Cloud, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
 import type { DecisionAutoMode, DecisionComparison, DecisionServiceConfig, DecisionSource, DecisionStatus } from '@atelier/protocol';
-import { Badge, Button, ConfirmDialog, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Select, Switch, cn, toast, type SelectOption } from '../../components/ui/index.ts';
+import { Badge, Button, ConfirmDialog, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Select, Switch, cn, type SelectOption } from '../../components/ui/index.ts';
 import { clockTime, shortDate } from '../../lib/dates.ts';
 import { keys, useDecisionStatus, useSettings } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
@@ -223,13 +223,9 @@ function ServiceRow({ config, keyHint: key, onEdit }: { config: DecisionServiceC
         description="Its decision models are no longer offered here. If Atelier was using one, it goes back to the automatic choice."
         confirmLabel="Remove"
         onConfirm={async () => {
-          try {
-            qc.setQueryData(keys.decisions, await rpc().call('decisions.removeService', { id: config.id }));
-            void qc.invalidateQueries({ queryKey: keys.settings });
-            void qc.invalidateQueries({ queryKey: keys.secrets });
-          } catch (e) {
-            toast.error(describeError(e).message);
-          }
+          qc.setQueryData(keys.decisions, await rpc().call('decisions.removeService', { id: config.id }));
+          void qc.invalidateQueries({ queryKey: keys.settings });
+          void qc.invalidateQueries({ queryKey: keys.secrets });
         }}
       />
     </div>
@@ -345,11 +341,7 @@ function ComparisonRow({ comparison: c, approving }: { comparison: DecisionCompa
             description="Its numbers and the list of misses are cleared, and counting starts again from now."
             confirmLabel="Reset"
             onConfirm={async () => {
-              try {
-                qc.setQueryData(keys.decisions, await rpc().call('decisions.resetComparison', {}));
-              } catch (e) {
-                toast.error(describeError(e).message);
-              }
+              qc.setQueryData(keys.decisions, await rpc().call('decisions.resetComparison', {}));
             }}
           />
         </div>

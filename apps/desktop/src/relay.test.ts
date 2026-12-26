@@ -168,3 +168,66 @@ describe('backoff', () => {
     expect([0, 1, 2, 3, 6, 7, 20].map(backoff)).toEqual([0, 250, 500, 1000, 8000, 10_000, 10_000]);
   });
 });
+
+describe('a relay whose server went out of reach', () => {
+  const calls = (s: FakeSocket) => s.sent.map((text) => (JSON.parse(text) as { method: string }).method);
+
+  it('tells a window that greeted it whether the server answers, and nobody else', async () => {
+    const r = relay();
+    const window = link(r);
+    const panel = link(r);
+    window.send({ link: 'hello' });
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.onopen!();
+    sockets[1]!.onopen!();
+    expect(window.posted).toEqual([{ link: 'down' }, { link: 'up' }]);
+    expect(panel.posted).toEqual([]);
+    expect(sockets[0]!.sent).toEqual([]);
+  });
+
+  it('tries at once when the computer wakes, instead of waiting out the backoff', async () => {
+    const r = relay();
+    link(r);
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 7; i++) {
+      sockets.at(-1)!.onclose!();
+      if (i < 6) await vi.advanceTimersByTimeAsync(10_000);
+    }
+    const tried = sockets.length;
+    r.wake();
+    expect(sockets).toHaveLength(tried + 1);
+    // Only one waits: the old timer is gone.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sockets).toHaveLength(tried + 1);
+  });
+
+  it('finds a socket that died in the sleep before a click does, and hands the window a fresh link', async () => {
+    const r = relay();
+    const port = link(r);
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.onopen!();
+    r.wake();
+    expect(calls(sockets[0]!)).toEqual(['app.info']);
+    await vi.advanceTimersByTimeAsync(4_000);
+    // A second socket is answered while the first still says nothing.
+    sockets[1]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(port.closed).toBe(true);
+    expect(sockets.map((s) => s.closed)).toEqual([true, true]);
+    link(r);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets).toHaveLength(3);
+  });
+
+  it('leaves a socket alone that answers, however slowly, and keeps the answer to itself', async () => {
+    const port = link(relay());
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.onopen!();
+    port.send({ link: 'check', woke: true });
+    await vi.advanceTimersByTimeAsync(4_500);
+    sockets[0]!.onmessage!({ data: '{"jsonrpc":"2.0","id":"alive:1","result":{}}' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(port.closed).toBe(false);
+    expect(port.posted).toEqual([]);
+  });
+});

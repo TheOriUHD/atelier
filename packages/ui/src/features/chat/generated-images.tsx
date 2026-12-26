@@ -38,7 +38,7 @@ export function useImageReference(attachments: Pick<Attachments, 'items' | 'rest
   );
 }
 
-import { canCopyImages, pngOf } from '../../lib/image-files.ts';
+import { canCopyImages, copyImage } from '../../lib/image-files.ts';
 
 export { canCopyImages };
 
@@ -67,8 +67,7 @@ function useImageActions(image: ShownImage, { onDetails, onAttached, onAway }: {
             id: 'copy',
             label: copied ? 'Copied' : 'Copy',
             icon: copied ? Check : Copy,
-            // The promise goes into the item, not the other way round: Safari only allows a write that starts in the click.
-            run: () => void navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(blobUrl(image.blob)) })]).then(() => setCopied(true), () => toast.error('The image could not be copied.')),
+            run: () => void copyImage(blobUrl(image.blob)).then(() => setCopied(true), () => toast.error('The image could not be copied.')),
           },
         ]
       : []),

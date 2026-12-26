@@ -23,8 +23,13 @@ export class TerminalCommands {
   private listeners = new Set<() => void>();
 
   push(command: string): void {
-    this.items.push(command);
+    // Pressed again while the shell was still starting: once is what was meant.
+    if (this.items.at(-1) !== command) this.items.push(command);
     for (const listener of [...this.listeners]) listener();
+  }
+
+  get size(): number {
+    return this.items.length;
   }
 
   /** What waits, oldest first; it is not kept after. */
@@ -98,30 +103,52 @@ export function TerminalPane({
   const seeded = useRef(seed.length);
   const handles = useRef(new Map<number, TerminalHandle>());
   const usable = workspace?.available ? workspace : null;
-  // Waiting commands go to the shown shell once it exists, and are run (not just typed) there.
+  // Waiting commands go to the shown shell once it exists, and are run (not just typed) there. Where a program is still
+  // running they would be input to it, so they get a new terminal.
   const activeTab = useRef(active);
   useEffect(() => {
     activeTab.current = active;
   }, [active]);
-  const drain = useCallback(() => {
-    const handle = handles.current.get(activeTab.current);
-    if (!handle || !commands) return;
-    for (const command of commands.take()) handle.run(command);
-  }, [commands]);
-  const available = !!usable;
-  useEffect(() => {
-    if (!available || !commands) return;
-    drain();
-    return commands.subscribe(drain);
-  }, [available, commands, drain]);
   const lastId = useRef(Math.max(1, seed.length));
   const add = useCallback((dir?: string, title?: string) => {
     const id = ++lastId.current;
     const key = tabKey();
     setTabs((current) => [...current, { id, key, ...(dir ? { dir } : {}), ...(title ? { title } : {}) }]);
     setActive(id);
+    // At once, so commands wait for the new shell rather than going to the last one.
+    activeTab.current = id;
     return key;
   }, []);
+  /** The question under way; what waits stays in the queue meanwhile, so a second press of Play is still seen as one. */
+  const asking = useRef<object | null>(null);
+  const drain = useCallback(() => {
+    const tab = activeTab.current;
+    const handle = handles.current.get(tab);
+    if (!handle || !commands?.size || asking.current) return;
+    const busy = handle.busy();
+    if (!busy) return commands.take().forEach((command) => handle.run(command));
+    const question = (asking.current = {});
+    void busy.then((yes) => {
+      if (asking.current !== question) return;
+      asking.current = null;
+      const asked = handles.current.get(tab);
+      // Busy, or its tab was closed meanwhile.
+      if (yes || !asked) add();
+      else commands.take().forEach((command) => asked.run(command));
+    });
+  }, [commands, add]);
+  const available = !!usable;
+  useEffect(() => {
+    if (!available || !commands) return;
+    drain();
+    const off = commands.subscribe(drain);
+    return () => {
+      off();
+      // Closed while asking: the command doesn't run by itself the next time the pane opens.
+      if (asking.current) commands.take();
+      asking.current = null;
+    };
+  }, [available, commands, drain]);
   useEffect(
     () =>
       folders?.subscribe(() => {

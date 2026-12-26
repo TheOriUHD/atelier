@@ -20,7 +20,7 @@ const NONE = Object.fromEntries(SHORTCUTS.map((s) => [s.id, null])) as ShortcutB
 export function ShortcutsPage() {
   const bindings = useShortcutBindings();
   const { prefs } = usePrefs();
-  const setPref = useSetPref();
+  const setPref = useSetPref({ quiet: true });
   const resetPref = useResetPref();
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   const [error, setError] = useState<{ id: ShortcutId; message: string } | null>(null);

@@ -110,7 +110,7 @@ export function WorkPage() {
 
   const composer = useRef<ComposerHandle>(null);
   const toMessage = useCallback((text: string) => composer.current?.append(text), []);
-  const sending = useSessionSend({ sessionId, busy, outbox: live.outbox, attachments, composer, follow: followSent, coop });
+  const sending = useSessionSend({ sessionId, outbox: live.outbox, attachments, composer, follow: followSent, coop });
   const imageReference = useImageReference(attachments, composer);
 
   if (live.status === 'error')
@@ -216,7 +216,7 @@ export function WorkPage() {
                       btwCommand((question) => {
                         setPreview(null);
                         sidePanel.setOpen(true);
-                        sideChats.start(question);
+                        return sideChats.start(question);
                       }),
                     ])}
                     dock={live.pending && <InteractionCard key={live.pending.id} sessionId={sessionId} pending={live.pending} docked />}

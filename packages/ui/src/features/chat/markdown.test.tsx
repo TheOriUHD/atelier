@@ -116,6 +116,18 @@ describe('Markdown', () => {
 });
 
 describe('Run in terminal', () => {
+  it('runs once when pressed twice, and says that it was sent', () => {
+    const run = vi.fn();
+    render(
+      <RunInTerminal.Provider value={run}>
+        <Markdown streaming={false} text={'```bash\ngit push\n```'} />
+      </RunInTerminal.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run in terminal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sent to the terminal' }));
+    expect(run.mock.calls).toEqual([['git push']]);
+  });
+
   const block = (language: string, run: ((command: string) => void) | null, streaming = false) =>
     render(
       <RunInTerminal.Provider value={run}>

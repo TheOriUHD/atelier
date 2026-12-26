@@ -1,5 +1,5 @@
 import { Fragment, memo, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import { Play } from 'lucide-react';
+import { Check, Play } from 'lucide-react';
 import { IconButton, cn } from '../../components/ui/index.ts';
 import { useSyntaxThemes, type SyntaxThemes } from '../../lib/theme.ts';
 import { CopyButton } from './copy-button.tsx';
@@ -103,12 +103,30 @@ export function CodePre({
 export function CodeBlock({ code, language, streaming }: { code: string; language: string; streaming: boolean }) {
   const lines = useHighlightedLines(code, language, !streaming);
   const run = useContext(RunInTerminal);
+  // The terminal may take a moment to open: until then the button says that it heard, and a second press doesn't run it twice.
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    if (!sent) return;
+    const timer = setTimeout(() => setSent(false), 1500);
+    return () => clearTimeout(timer);
+  }, [sent]);
   return (
     <CodeFrame
       label={language}
       actions={
         <>
-          {run && !streaming && code.trim() && isShellLanguage(language) && <IconButton icon={Play} label="Run in terminal" size="sm" onClick={() => run(code)} />}
+          {run && !streaming && code.trim() && isShellLanguage(language) && (
+            <IconButton
+              icon={sent ? Check : Play}
+              label={sent ? 'Sent to the terminal' : 'Run in terminal'}
+              size="sm"
+              onClick={() => {
+                if (sent) return;
+                setSent(true);
+                run(code);
+              }}
+            />
+          )}
           <CopyButton text={code} size="sm" label="Copy code" />
         </>
       }

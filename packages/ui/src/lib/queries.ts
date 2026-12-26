@@ -4,7 +4,7 @@ import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/re
 import { defaultUserPrefs, type AppInfo, type DictationStatus, type DiffCompare, type ImageModelInfo, type Mode, type ProviderType, type SessionSummary, type Settings, type SettingsLayer, type SettingsSnapshot, type SettingsPath, type SidebarView, type UserPrefs, type WorkspaceSummary } from '@atelier/protocol';
 import { toast } from '../components/ui/index.ts';
 import { setPath } from './json-path.ts';
-import { rpc } from './rpc.ts';
+import { describeError, rpc } from './rpc.ts';
 import { clearServerUpdating, markServerUpdating, UPDATING_TOAST_ID, updatingWords } from './server-updating.ts';
 
 export const queryClient = new QueryClient({
@@ -95,7 +95,7 @@ export function useLiveQueries(): void {
       rpc().on('dictation.changed', (status) => qc.setQueryData(keys.dictation, status)),
       rpc().on('decisions.changed', (status) => qc.setQueryData(keys.decisions, status)),
       rpc().on('prefs.changed', (prefs) => {
-        qc.setQueryData(keys.prefs, prefs);
+        qc.setQueryData(keys.prefs, withUnanswered(prefs));
         void qc.invalidateQueries({ queryKey: keys.ssh });
       }),
       rpc().on('account.changed', (user) => qc.setQueryData(keys.account, user)),
@@ -254,7 +254,7 @@ export function useDecisionsOffered(): boolean {
 }
 
 export function usePrefs() {
-  const q = useQuery({ queryKey: keys.prefs, queryFn: () => rpc().call('prefs.get', {}) });
+  const q = useQuery({ queryKey: keys.prefs, queryFn: async () => withUnanswered(await rpc().call('prefs.get', {})) });
   return { ...q, prefs: q.data };
 }
 
@@ -287,17 +287,34 @@ export function useSteadyPrefs(): UserPrefs | undefined {
   return held?.prefs ?? prefs;
 }
 
-/** Writes one preference. The cache shows it before the backend answers; the answer replaces it. */
-export function useSetPref() {
+/** Changes this window sent that aren't answered yet, oldest first. */
+const unanswered = new Set<{ path: SettingsPath; value: unknown }>();
+/** What the backend says, with the changes it hasn't answered on top: an earlier one's answer doesn't undo a later one. */
+const withUnanswered = (prefs: UserPrefs): UserPrefs => [...unanswered].reduce((p, { path, value }) => setPath(p, path, value), prefs);
+
+/**
+ * Writes one preference. The cache shows it before the backend answers; the answer replaces it. A failed one is taken
+ * back and said in a toast, unless the caller shows it itself (`quiet`).
+ */
+export function useSetPref({ quiet = false }: { quiet?: boolean } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { path: SettingsPath; value: unknown }) => rpc().call('prefs.set', input),
-    onMutate: ({ path, value }) => {
+    onMutate: (change) => {
+      const { path, value } = change;
+      unanswered.add(change);
       qc.setQueryData<UserPrefs>(keys.prefs, (prefs) => prefs && setPath(prefs, path, value));
       changedPrefsHere();
     },
-    onSuccess: (prefs) => qc.setQueryData(keys.prefs, prefs),
-    onError: () => void qc.invalidateQueries({ queryKey: keys.prefs }),
+    onSuccess: (prefs, change) => {
+      unanswered.delete(change);
+      qc.setQueryData(keys.prefs, withUnanswered(prefs));
+    },
+    onError: (error, change) => {
+      unanswered.delete(change);
+      void qc.invalidateQueries({ queryKey: keys.prefs });
+      if (!quiet) toast.error(describeError(error).message);
+    },
   });
 }
 
@@ -322,6 +339,8 @@ export function useAccount() {
 export function useSessions(filter: { mode?: Mode; projectId?: string; query?: string; archived?: 'active' | 'archived' | 'all' } = {}, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     enabled,
+    // Between two letters of a search the last results stay, instead of an empty list for each one.
+    placeholderData: (last, from) => (filter.query && from?.queryKey[3] ? last : undefined),
     queryKey: keys.sessions(filter.mode, filter.projectId, filter.query, filter.archived),
     // The backend never lists temporary chats; this keeps one out should an event or a stale page carry it.
     queryFn: async () => (await rpc().call('sessions.list', { ...filter, limit: 200 })).filter((s) => !s.temporary),

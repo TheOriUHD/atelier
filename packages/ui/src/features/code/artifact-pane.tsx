@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Copy, Download } from 'lucide-react';
 import type { ArtifactSummary } from '@atelier/protocol';
 import { MenuItem, SegmentedControl } from '../../components/ui/index.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { PREVIEWABLE, artifactFilename, downloadText } from '../artifacts/artifact-files.ts';
 import { ARTIFACT_VIEWS, ArtifactBody, VersionSwitcher, useArtifactVersion } from '../artifacts/artifact-panel.tsx';
 import { PaneMessage } from './file-tree.tsx';
@@ -145,7 +146,7 @@ function ShownArtifact({
       menu={
         data && (
           <>
-            <MenuItem icon={Copy} onClick={() => void navigator.clipboard.writeText(data.content.content)}>
+            <MenuItem icon={Copy} onClick={() => void copyText(data.content.content)}>
               Copy content
             </MenuItem>
             <MenuItem icon={Download} onClick={() => downloadText(artifactFilename(data), data.content.content)}>

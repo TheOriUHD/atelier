@@ -107,7 +107,7 @@ describe('sending in a shared session', () => {
   const attachments = (): Attachments => ({ items: [], quotes: [], addQuote: () => {}, removeQuote: () => {}, add: async () => {}, remove: () => {}, clear: vi.fn(), restore: vi.fn(), uploading: false, parts: () => [] });
   const hook = (coop: { shared: boolean; me: string; hostId: string; isHost: boolean }, outbox: OutboxMessage[] = []) => {
     const composer = { current: { setText: vi.fn(), append: vi.fn(), mention: vi.fn(), focus: vi.fn() } };
-    const { result } = renderHook(() => useSessionSend({ sessionId: 's1', busy: false, outbox, attachments: attachments(), composer, follow: vi.fn(), coop }));
+    const { result } = renderHook(() => useSessionSend({ sessionId: 's1', outbox, attachments: attachments(), composer, follow: vi.fn(), coop }));
     return { result, composer };
   };
   const ben = { shared: true, me: BEN.id, hostId: ADA.id, isHost: false };
@@ -115,7 +115,7 @@ describe('sending in a shared session', () => {
 
   it('always queues, so a message sent during someone else’s turn waits instead of being refused', async () => {
     hook(ben).result.current.send('my turn next');
-    await waitFor(() => expect(callsTo('chat.queue')).toEqual([{ sessionId: 's1', parts: text('my turn next') }]));
+    await waitFor(() => expect(callsTo('chat.queue')).toEqual([{ sessionId: 's1', parts: text('my turn next'), clientMutationId: expect.any(String) }]));
   });
 
   it('joins the running turn: a guest’s Send now, the host’s message queued again to join', async () => {
@@ -132,6 +132,6 @@ describe('sending in a shared session', () => {
       { id: 'a1', parts: text('the host’s') },
     ]);
     result.current.stop();
-    await waitFor(() => expect(composer.current.append.mock.calls).toEqual([['mine']]));
+    await waitFor(() => expect(composer.current.append.mock.calls).toEqual([['mine', false]]));
   });
 });

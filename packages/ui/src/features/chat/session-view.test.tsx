@@ -213,6 +213,34 @@ describe('useFollowScroll', () => {
     expect(scroller.scrollTop).toBe(600);
   });
 
+  it('holds still while text is selected in a reply being written, and goes on after a plain click', () => {
+    const { rerender } = render(<Page content={1} streaming />);
+    const scroller = screen.getByTestId('scroller');
+    geometry(scroller, 600);
+    fireEvent.scroll(scroller);
+    fireEvent.pointerDown(scroller);
+    act(() => rerender(<Page content={2} streaming />));
+    expect(scroller.scrollTop).toBe(600);
+    // Only a click: the page catches up.
+    fireEvent.pointerUp(window);
+    expect(scroller.scrollTop).toBe(1000);
+
+    const text = document.createTextNode('a sentence');
+    screen.getByTestId('body').append(text);
+    scroller.scrollTop = 600;
+    fireEvent.pointerDown(scroller);
+    act(() => {
+      window.getSelection()!.setBaseAndExtent(text, 0, text, 5);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    fireEvent.pointerUp(window);
+    act(() => rerender(<Page content={3} streaming />));
+    expect(scroller.scrollTop).toBe(600);
+    // The arrow is there to go on with.
+    expect(screen.getByTestId('at-bottom').textContent).toBe('false');
+    window.getSelection()!.removeAllRanges();
+  });
+
   it('keeps following when the content shrinks and the scroll position falls with it', () => {
     render(<Page content={1} />);
     const scroller = screen.getByTestId('scroller');

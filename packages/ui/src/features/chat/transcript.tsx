@@ -4,6 +4,7 @@ import { messageText, unescapeTags, type ArtifactSummary, type ImageProgress, ty
 import { Badge, Button, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ThinkingDots, cn, toast } from '../../components/ui/index.ts';
 import { ITEM_GAPS, LINE, ROW_GAPS } from './rows.ts';
 import { blobUrl } from '../../lib/platform.ts';
+import { isComposing, isPlainEnter } from '../../lib/composing.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { markRetrying, queuedLabel, resetFromSnapshot, shownMessages, turnStart, type LiveSessionState } from '../../lib/live-session.ts';
 import { useModels } from '../../lib/queries.ts';
@@ -478,7 +479,8 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel(): v
   const [text, setText] = useState(initial);
   const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!text.trim()) return;
+    // A second Enter while a slow server takes the first would edit it again.
+    if (!text.trim() || saving) return;
     setSaving(true);
     try {
       await onSave(text.trim());
@@ -496,10 +498,10 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel(): v
         aria-label="Edit message"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (isPlainEnter(e)) {
             e.preventDefault();
             void save();
-          } else if (e.key === 'Escape') onCancel();
+          } else if (e.key === 'Escape' && !isComposing(e)) onCancel();
         }}
         className="field-sizing-content max-h-96 min-h-12 w-full resize-none bg-transparent px-1 text-user-text text-fg outline-none"
       />

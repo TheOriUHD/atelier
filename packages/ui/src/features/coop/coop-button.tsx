@@ -39,6 +39,7 @@ import {
 import { popupScrollClass } from '../../components/ui/styles.ts';
 import type { IconSize } from '../../components/ui/icon.tsx';
 import { MODE_HOME } from '../../app/navigation.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { useAppInfo, useModels } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { ModelMenu } from '../chat/model-picker.tsx';
@@ -187,7 +188,7 @@ function StartPanel({ session }: { session: SessionSummary }) {
     try {
       await actions.start();
       const { url } = await actions.invite();
-      await navigator.clipboard.writeText(url);
+      if (!(await copyText(url))) return;
       toast.success('Invite link copied', {
         description: 'Anyone with it can ask to join for 24 hours. You let each one in.',
       });
@@ -437,8 +438,7 @@ function Invite({
     try {
       const next = !fresh && link ? link : await actions.invite();
       setMade(next);
-      await navigator.clipboard.writeText(next.url);
-      setCopied(true);
+      if (await copyText(next.url)) setCopied(true);
     } catch (e) {
       fail(e);
     } finally {

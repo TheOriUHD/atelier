@@ -60,6 +60,16 @@ describe('TerminalManager', () => {
     expect(ws.runner.call).toHaveBeenCalledWith('pty.write', { ptyId: 'pty-1', data: 'ls\n' });
   });
 
+  it('tells what it is doing only to the connection showing it, and null where the runner cannot tell', async () => {
+    const { ws, terminals, doing } = setup();
+    const id = await terminals.open(a, 'ada', ws, { cols: 80, rows: 24 });
+    doing.status = { known: true, busy: true, secret: false };
+    expect(await terminals.statusFor(a, id)).toEqual({ busy: true, secret: false });
+    await expect(terminals.statusFor(b, id)).rejects.toThrow('This terminal is closed.');
+    doing.status = null;
+    expect(await terminals.statusFor(a, id)).toBeNull();
+  });
+
   it('keeps running after its connection goes away and catches the next one up', async () => {
     const { ws, terminals, print, seen, closed } = setup();
     const id = await terminals.open(a, 'ada', ws, { cols: 80, rows: 24 });

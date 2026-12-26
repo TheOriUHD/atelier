@@ -5,6 +5,7 @@
  * extension's local storage; the worker (apps/browser-extension/src/server-link.ts) links the browser with it.
  */
 import { contract, createRpcClient, RPC_SOCKET_PATH, WS_PROTOCOL, wsAuthProtocol, type AppContract, type RpcClient, type RpcMessage, type Transport } from '@atelier/protocol';
+import { newId } from '../lib/new-id.ts';
 
 
 /** What the worker keeps (apps/browser-extension/src/server-link.ts `ServerSignIn`, copied: this package doesn't import the extension). */
@@ -124,7 +125,7 @@ export async function signInToServer(origin: string, name: string, platform: 'ch
       await wait(2_000);
       if (steps.signal.aborted) break;
       const polled = await rpc.call('auth.terminalPoll', { pollToken: start.pollToken });
-      if (polled.state === 'approved') return { url: origin, token: polled.token, deviceId: crypto.randomUUID(), name, remote: true, user: polled.user.name || polled.user.username };
+      if (polled.state === 'approved') return { url: origin, token: polled.token, deviceId: newId(), name, remote: true, user: polled.user.name || polled.user.username };
       if (polled.state === 'denied') throw new Error('The sign-in was denied on the server.');
       if (polled.state === 'expired') throw new Error('The code expired. Sign in again.');
     }

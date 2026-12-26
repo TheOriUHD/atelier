@@ -387,7 +387,6 @@ function CodeSession({ sessionId, titled = true }: { sessionId: string; titled?:
 
   const sending = useSessionSend({
     sessionId,
-    busy,
     outbox: live.outbox,
     attachments,
     composer,
@@ -669,7 +668,7 @@ function CodeSession({ sessionId, titled = true }: { sessionId: string; titled?:
                                   rewindCommand(() => setRewind({ open: true, messageId: null })),
                                   btwCommand((question) => {
                                     openPane('side');
-                                    sideChats.start(question);
+                                    return sideChats.start(question);
                                   }),
                                 ])}
                                 dock={

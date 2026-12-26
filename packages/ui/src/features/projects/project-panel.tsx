@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { FileText, Files, NotebookPen, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import type { FileRef, Project } from '@atelier/protocol';
-import { Button, Dialog, DialogContent, DialogFooter, Icon, IconButton, ProgressBar, Spinner, TextArea, cn, toast } from '../../components/ui/index.ts';
+import { Button, Dialog, DialogContent, DialogFooter, Icon, IconButton, ProgressBar, Spinner, TextArea, cn, toast, useUnsaved } from '../../components/ui/index.ts';
+import { newId } from '../../lib/new-id.ts';
 import { keys, queryClient } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { FileDropZone, formatBytes } from '../chat/composer.tsx';
@@ -166,7 +167,7 @@ function useProjectUploads(projectId: string) {
   const [uploading, setUploading] = useState<Upload[]>([]);
 
   const upload = async (files: File[]) => {
-    const queued = files.map((file) => ({ key: crypto.randomUUID(), name: file.name, file }));
+    const queued = files.map((file) => ({ key: newId(), name: file.name, file }));
     setUploading((list) => [...list, ...queued.map(({ key, name }) => ({ key, name }))]);
     for (const { key, name, file } of queued) {
       try {
@@ -199,6 +200,7 @@ function InstructionsDialog({ project, open, onOpenChange }: { project: Project;
 
 function InstructionsForm({ project, onDone }: { project: Project; onDone(): void }) {
   const [text, setText] = useState(project.instructions);
+  useUnsaved(text);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {

@@ -75,11 +75,7 @@ function PluginRow({ plugin, readOnly }: { plugin: PluginSummary; readOnly?: boo
   };
 
   const uninstall = async () => {
-    try {
-      await rpc().call('plugins.uninstall', { id: plugin.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('plugins.uninstall', { id: plugin.id });
     await refresh();
   };
 

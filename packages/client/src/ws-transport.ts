@@ -2,8 +2,9 @@
  * A JSON-RPC transport over a WebSocket to an Atelier server's `/api/ws` that connects again on its own: 0, then 250 ms
  * doubling to 10 s between tries. Messages sent while it is down wait for the next socket. The app's own web transport
  * is the same idea; this one takes headers (a bearer token, a user agent), which only a non-browser WebSocket can send.
+ * A connection that died unseen, in the computer's sleep say, is noticed and replaced (protocol `Liveness`).
  */
-import type { RpcMessage, Transport } from '@atelier/protocol';
+import { Liveness, onWake, reachSocket, type RpcMessage, type Transport } from '@atelier/protocol';
 
 export interface ReconnectingTransport extends Transport {
   /** Fires after the connection is made again (not on the first connect). */
@@ -37,7 +38,7 @@ export function wsTransport(options: WsTransportOptions): ReconnectingTransport 
   const reconnectHandlers = new Set<() => void>();
   const statusHandlers = new Set<(c: boolean) => void>();
   const add = <T>(set: Set<T>, h: T) => (set.add(h), () => void set.delete(h));
-  const queue: string[] = [];
+  const queue: RpcMessage[] = [];
   let socket: WebSocket | null = null;
   let open = false;
   let connectedOnce = false;
@@ -45,55 +46,88 @@ export function wsTransport(options: WsTransportOptions): ReconnectingTransport 
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const make = (): WebSocket => new Socket(url, { headers: options.headers() });
+  const post = (m: RpcMessage) => {
+    live.sent(m);
+    socket!.send(JSON.stringify(m));
+  };
+  const live = new Liveness({
+    send: post,
+    reach: (signal) => reachSocket(make, signal),
+    dead: () => {
+      drop();
+      connect();
+    },
+    silent: (on) => statusHandlers.forEach((fn) => fn(!on)),
+  });
+
+  /** An open socket is over: what waited for an answer fails, the rest waits for the next one. */
+  const drop = () => {
+    const last = socket;
+    socket = null;
+    open = false;
+    live.stop();
+    last?.close();
+    closeHandlers.forEach((fn) => fn());
+    statusHandlers.forEach((fn) => fn(false));
+  };
+
   const connect = () => {
+    clearTimeout(timer);
+    timer = undefined;
     if (ended) return;
-    const current = (socket = new Socket(url, { headers: options.headers() }));
+    const current = (socket = make());
     current.onopen = () => {
       if (socket !== current) return;
       open = true;
       failures = 0;
       options.onFailures?.(0);
-      for (const m of queue.splice(0)) current.send(m);
+      live.start();
+      for (const m of queue.splice(0)) post(m);
       statusHandlers.forEach((fn) => fn(true));
       if (connectedOnce) reconnectHandlers.forEach((fn) => fn());
       connectedOnce = true;
     };
     current.onmessage = (e: { data: unknown }) => {
-      if (typeof e.data !== 'string') return;
+      if (typeof e.data !== 'string' || socket !== current) return;
+      let m: RpcMessage;
       try {
-        const m = JSON.parse(e.data) as RpcMessage;
-        messageHandlers.forEach((fn) => fn(m));
+        m = JSON.parse(e.data) as RpcMessage;
       } catch {
-        // Not JSON: not ours.
+        return; // Not JSON: not ours.
       }
+      if (!live.heard(m)) messageHandlers.forEach((fn) => fn(m));
     };
     current.onerror = () => {};
     current.onclose = () => {
       if (socket !== current) return;
       const was = open;
-      open = false;
-      socket = null;
-      if (was) {
-        closeHandlers.forEach((fn) => fn());
-        statusHandlers.forEach((fn) => fn(false));
-      } else options.onFailures?.(++failures);
+      if (was) drop();
+      else {
+        socket = null;
+        options.onFailures?.(++failures);
+      }
       if (!ended) timer = setTimeout(connect, retryDelay(was ? 0 : failures));
     };
   };
   connect();
+  const unwatch = onWake(() => {
+    if (open) return live.ask(true);
+    if (!timer) return;
+    failures = 0;
+    connect();
+  });
 
   return {
-    send: (m) => {
-      const text = JSON.stringify(m);
-      if (open && socket) socket.send(text);
-      else queue.push(text);
-    },
+    send: (m) => (open && socket ? post(m) : void queue.push(m)),
     onMessage: (h) => add(messageHandlers, h),
     onClose: (h) => add(closeHandlers, h),
     onReconnect: (h) => add(reconnectHandlers, h),
     onStatus: (h) => add(statusHandlers, h),
     close: () => {
       ended = true;
+      unwatch();
+      live.stop();
       clearTimeout(timer);
       socket?.close();
     },

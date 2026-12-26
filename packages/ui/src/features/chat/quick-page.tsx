@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { ChevronDown } from 'lucide-react';
-import type { SessionSummary } from '@atelier/protocol';
+import { isCoopMirror, type SessionSummary } from '@atelier/protocol';
 import { quickFlat } from '../../app/solo.ts';
 import { BrandMark } from '../../components/brand-mark.tsx';
 import { cn, Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, toast } from '../../components/ui/index.ts';
@@ -12,6 +12,7 @@ import { describeError, rpc } from '../../lib/rpc.ts';
 import { Composer, FileDropZone, type ComposerHandle } from './composer.tsx';
 import { useDefaultModel } from './models.ts';
 import { useStartSession } from './start-session.ts';
+import { connectionLost, MAYBE_SENT, sendOnce } from '../../lib/send-once.ts';
 import { useAttachments } from './use-attachments.ts';
 
 /** Space for the lists that open over the bar ("/" and where it goes): the window can't show anything outside itself. */
@@ -54,7 +55,7 @@ function moveBar(e: ReactPointerEvent<HTMLDivElement>) {
 export function QuickPage() {
   const navigate = useNavigate();
   const attachments = useAttachments();
-  const { sending, start } = useStartSession(attachments);
+  const { start } = useStartSession(attachments);
   useModels();
   const model = useDefaultModel('chat');
   const { data: chats } = useSessions({ mode: 'chat' });
@@ -96,19 +97,18 @@ export function QuickPage() {
   );
 
   const send = async (text: string) => {
-    if (!into) {
-      if (model && (await start({ mode: 'chat', model: model.ref }, text)) === 'updating') composer.current?.append(text);
-      return;
-    }
-    const parts = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : [])];
+    if (!into) return !!model && start({ mode: 'chat', model: model.ref }, text);
+    const own = attachments.parts();
+    attachments.clear();
+    const parts = [...own, ...(text ? [{ type: 'text' as const, text }] : [])];
     try {
-      const status = chats?.find((c) => c.id === into.id)?.status ?? into.status;
-      await rpc().call(status === 'running' || status === 'waiting' ? 'chat.queue' : 'chat.send', { sessionId: into.id, parts });
-      attachments.clear();
+      await sendOnce((clientMutationId) => rpc().call('chat.queue', { sessionId: into.id, parts, clientMutationId }), !isCoopMirror(into.id));
       void navigate({ to: '/chat/$sessionId', params: { sessionId: into.id } });
+      return true;
     } catch (error) {
-      composer.current?.append(text);
-      toast.error(describeError(error).message);
+      attachments.restore(own);
+      toast.error(connectionLost(error) ? MAYBE_SENT : describeError(error).message);
+      return false;
     }
   };
 
@@ -135,9 +135,9 @@ export function QuickPage() {
             autoFocus
             attachments={attachments}
             model={model}
-            streaming={sending}
+            streaming={false}
             placeholder="What can I help you with?"
-            onSubmit={(text) => void send(text)}
+            onSubmit={send}
             bar={{
               // Moved by the system here, which works where an app can't place its own window (Wayland).
               start: <span className="app-drag flex size-8 shrink-0 items-center justify-center"><BrandMark className="size-6" /></span>,

@@ -1,8 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Button } from './button.tsx';
 import { cn } from './cn.ts';
 import { dialogBackdropClass, dialogPopupClass } from './styles.ts';
+import { toast } from './toaster.tsx';
+
+/** An action still running after this may be left alone: it goes on by itself (a server that is away can take long). */
+const SLOW_MS = 4_000;
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -18,7 +22,7 @@ export interface ConfirmDialogProps {
   alternative?: { label: string; onClick: () => void | Promise<void> };
   /**
    * Runs the action. A returned promise keeps the dialog open with a spinner on the
-   * confirm button; the dialog closes when it resolves and stays open if it rejects.
+   * confirm button; the dialog closes when it resolves, and stays open and says why if it rejects.
    */
   onConfirm: () => void | Promise<void>;
   className?: string;
@@ -38,13 +42,31 @@ export function ConfirmDialog({
   className,
 }: ConfirmDialogProps) {
   const [pending, setPending] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const shown = useRef(open);
+  useEffect(() => void (shown.current = open), [open]);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [pending]);
+  const held = pending && !slow;
 
   const confirm = async (run: () => void | Promise<void> = onConfirm) => {
     setPending(true);
+    setError(null);
     try {
       await run();
       onOpenChange(false);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Something went wrong.';
+      if (shown.current) setError(message);
+      else toast.error(message);
     } finally {
       setPending(false);
     }
@@ -54,7 +76,10 @@ export function ConfirmDialog({
     <AlertDialog.Root
       open={open}
       onOpenChange={(next) => {
-        if (!pending) onOpenChange(next);
+        if (held) return;
+        // The next question starts without this one's failure.
+        setError(null);
+        onOpenChange(next);
       }}
     >
       <AlertDialog.Portal>
@@ -70,9 +95,19 @@ export function ConfirmDialog({
               {description}
             </AlertDialog.Description>
           )}
+          {error && (
+            <p role="alert" className="mt-3 text-body text-danger-text">
+              {error}
+            </p>
+          )}
+          {pending && slow && (
+            <p role="status" className="mt-3 text-body text-fg-muted">
+              This takes longer than usual. You can close this: it goes on by itself.
+            </p>
+          )}
           <div className="mt-4 flex items-center justify-end gap-2">
-            <AlertDialog.Close disabled={pending} render={<Button variant="secondary" />}>
-              {cancelLabel}
+            <AlertDialog.Close disabled={held} render={<Button variant="secondary" />}>
+              {pending && slow ? 'Close' : cancelLabel}
             </AlertDialog.Close>
             {alternative && (
               <Button variant="secondary" disabled={pending} onClick={() => void confirm(alternative.onClick)}>

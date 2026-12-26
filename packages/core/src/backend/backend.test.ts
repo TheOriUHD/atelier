@@ -223,6 +223,16 @@ describe('session groups, archive, unread and fork', () => {
 });
 
 describe('pins', () => {
+  it('names, pins and files a chat without counting it as activity, so it keeps its place among the recents', async () => {
+    const project = await client.call('projects.create', { name: 'Trips', description: '' });
+    const { id, updatedAt } = await client.call('sessions.create', { mode: 'chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    for (const change of [{ title: 'Rome' }, { pinned: true }, { pinned: false }, { projectId: project.id }, { projectId: null }]) {
+      expect((await client.call('sessions.update', { id, ...change })).updatedAt).toBe(updatedAt);
+    }
+    expect((await client.call('sessions.update', { id, title: 'Rome in May' })).title).toBe('Rome in May');
+  });
+
   it('pins a project without counting it as an update', async () => {
     const project = await client.call('projects.create', { name: 'Docs', description: '' });
     const pinned = await client.call('projects.update', { id: project.id, pinned: true });

@@ -1,7 +1,8 @@
 /** Find in this chat (⌘F): the matches light up in the conversation, Enter and Shift+Enter go through them. */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '../../components/ui/index.ts';
+import { isComposing } from '../../lib/composing.ts';
 import { useIsActiveCell } from '../../lib/split-cell.tsx';
 import { useUi } from '../../lib/ui-store.ts';
 
@@ -68,6 +69,12 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
   const input = useRef<HTMLInputElement>(null);
   const before = useRef<Element | null>(null);
 
+  // The page hands over a new function with every word of a reply; the search must not start over for that.
+  const jumped = useRef(onJump);
+  useLayoutEffect(() => {
+    jumped.current = onJump;
+  });
+
   const paint = useCallback((at: number) => {
     const marks = highlights();
     if (!marks) return;
@@ -84,12 +91,12 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
     (el: HTMLElement | null, at: number) => {
       const range = ranges.current[at];
       if (!el || !range) return;
-      onJump(el);
+      jumped.current(el);
       const box = range.getBoundingClientRect();
       const view = el.getBoundingClientRect();
       if (box.top < view.top + 64 || box.bottom > view.bottom - 48) scrollBy(el, box.top - view.top - el.clientHeight / 3);
     },
-    [onJump],
+    [],
   );
 
   const go = (step: number) => {
@@ -103,10 +110,12 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
 
   // A new search starts at the newest match: that is what was just read. The matches follow the conversation as it changes.
   useEffect(() => {
-    const root = container.current?.querySelector('[data-transcript-turns]');
-    if (!root) return;
+    const page = container.current;
+    if (!page) return;
     const scan = () => {
-      ranges.current = findRanges(root, query);
+      // Looked up each time: the conversation may still be loading, or be drawn anew in another view.
+      const root = page.querySelector('[data-transcript-turns]');
+      ranges.current = root ? findRanges(root, query) : [];
       return ranges.current.length;
     };
     const count = scan();
@@ -117,15 +126,17 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
     const observer = new MutationObserver(() => {
       timer ??= setTimeout(() => {
         timer = undefined;
+        const before = ranges.current.length;
         const now = scan();
         setState((s) => {
-          const at = Math.min(s.at, Math.max(0, now - 1));
+          // The first matches of a conversation that was still loading: at the newest, as a new search.
+          const at = before ? Math.min(s.at, Math.max(0, now - 1)) : Math.max(0, now - 1);
           paint(at);
           return { count: now, at };
         });
       }, 250);
     });
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    observer.observe(page, { childList: true, subtree: true, characterData: true });
     return () => {
       observer.disconnect();
       clearTimeout(timer);
@@ -164,7 +175,7 @@ function Bar({ container, onJump }: { container: RefObject<HTMLElement | null>; 
             e.preventDefault();
             e.stopPropagation();
             close();
-          } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          } else if (e.key === 'Enter' && !isComposing(e)) {
             e.preventDefault();
             // Upwards, as the search begins at the newest.
             go(e.shiftKey ? 1 : -1);

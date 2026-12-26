@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AudioLines, ChevronRight, Cloud, Image as ImageIcon, Plus, Server, X } from 'lucide-react';
 import type { ImageModelInfo, ImagePreset, ImageProviderConfig, ImageProviderDraft } from '@atelier/protocol';
-import { Button, Dialog, DialogClose, DialogContent, Field, Icon, IconButton, Select, Spinner, Switch, TextField, toast, type SelectOption } from '../../components/ui/index.ts';
+import { Button, Dialog, DialogClose, DialogContent, Field, Icon, IconButton, Select, Spinner, Switch, TextField, toast, type SelectOption, UnsavedGuard } from '../../components/ui/index.ts';
 import { blobUrl, openExternal } from '../../lib/platform.ts';
 import { keys, makesAudio, makesPictures, makesVideo, useSettings } from '../../lib/queries.ts';
 import { SoundPlayer } from '../chat/generated-audio.tsx';
@@ -146,6 +146,7 @@ export function ImageProviderWizard({ open, onOpenChange, existing }: ImageProvi
               void save();
             }}
           >
+            <UnsavedGuard typed={form} />
             <div className="flex flex-col gap-4">
               {form.preset.help && <p className="text-body text-fg-secondary">{form.preset.help}</p>}
               <Field label="Name" error={shown.name}>

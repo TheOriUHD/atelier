@@ -232,12 +232,8 @@ export function SharesSection() {
         confirmLabel="End share"
         onConfirm={async () => {
           if (!ending) return;
-          try {
-            await rpc().call('shares.revoke', { id: ending.id });
-            await refresh();
-          } catch (e) {
-            toast.error(describeError(e).message);
-          }
+          await rpc().call('shares.revoke', { id: ending.id });
+          await refresh();
         }}
       />
     </SettingsSection>

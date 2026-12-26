@@ -37,7 +37,7 @@ import {
   toast,
 } from '../../components/ui/index.ts';
 import { trafficLightInset, useSidebarHidden } from '../../app/chrome.tsx';
-import { MODE_HOME } from '../../app/navigation.ts';
+import { useLeaveSession } from '../../app/navigation.ts';
 import { RenameDialog } from '../../app/session-rows.tsx';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useSplitCell } from '../../lib/split-cell.tsx';
@@ -114,6 +114,8 @@ export function useFollowScroll(content: unknown, streaming = false) {
   /** Where the scroll stood at the last scroll event, to tell which way this one went. */
   const lastTop = useRef(0);
   const live = useRef(streaming);
+  /** The pointer is down in the conversation: text being selected must not move away under it. */
+  const held = useRef(false);
   useLayoutEffect(() => {
     following.current = atBottom;
     live.current = streaming;
@@ -126,7 +128,7 @@ export function useFollowScroll(content: unknown, streaming = false) {
   };
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !atBottom || glide.current) return;
+    if (!el || !atBottom || glide.current || held.current) return;
     el.scrollTop = el.scrollHeight;
   }, [content, atBottom]);
   // Height that changes after React is done (Streamdown draws new blocks a moment later, code is highlighted, pictures
@@ -167,7 +169,7 @@ export function useFollowScroll(content: unknown, streaming = false) {
               state.hold ??= setTimeout(() => letGo(state, following.current && !glide.current), HOLD_MS);
             } else state.tallest = height;
           }
-          if (following.current && !glide.current) el.scrollTop = el.scrollHeight;
+          if (following.current && !glide.current && !held.current) el.scrollTop = el.scrollHeight;
         }),
       };
       watched.current = state;
@@ -210,8 +212,33 @@ export function useFollowScroll(content: unknown, streaming = false) {
     };
     el.addEventListener('wheel', onWheel, { passive: true });
     el.addEventListener('pointerdown', onTouch, { passive: true });
+    el.addEventListener('pointerdown', () => (held.current = true), { passive: true });
     el.addEventListener('keydown', onTouch);
   });
+  useEffect(() => {
+    const el = () => ref.current;
+    const release = (e: Event) => {
+      if (!held.current) return;
+      held.current = false;
+      // It was only a click: the page catches up with what came meanwhile. (A cancelled press is a finger scrolling.)
+      if (e.type !== 'pointercancel' && el() && following.current && !glide.current) el()!.scrollTop = el()!.scrollHeight;
+    };
+    // Text selected in a reply being written: the page stays with it, and the arrow goes on to the end.
+    const selected = () => {
+      const selection = window.getSelection();
+      if (!live.current || !following.current || !selection || selection.isCollapsed || !el()?.contains(selection.anchorNode)) return;
+      stopGlide();
+      following.current = false;
+      setAtBottom(false);
+    };
+    const ends = ['pointerup', 'pointercancel', 'dragend', 'blur'] as const;
+    for (const end of ends) window.addEventListener(end, release);
+    document.addEventListener('selectionchange', selected);
+    return () => {
+      for (const end of ends) window.removeEventListener(end, release);
+      document.removeEventListener('selectionchange', selected);
+    };
+  }, []);
   const followSmooth = () => {
     setAtBottom(true);
     following.current = true;
@@ -262,6 +289,15 @@ export function useFollowScroll(content: unknown, streaming = false) {
       const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
       following.current = atEnd;
       setAtBottom(atEnd);
+    },
+    /** Puts the page at `top`, where the reader was, and stops following the end (unless it is there). */
+    stayAt: (top: number) => {
+      const box = ref.current;
+      if (!box) return;
+      stopGlide();
+      box.scrollTop = lastTop.current = top;
+      following.current = box.scrollHeight - top - box.clientHeight < NEAR_BOTTOM_PX;
+      setAtBottom(following.current);
     },
     /** The page is moved by something else than the reader (Find): it stays where that puts it. */
     letGo: () => {
@@ -364,11 +400,17 @@ export function ScrollToBottom({ onClick, working = false }: { onClick(): void; 
 }
 
 /** Summarizes the conversation so far (Code: `/compact [focus]` and the context popover's Compact session). */
-export function compactSession(sessionId: string, focus?: string): void {
+export function compactSession(sessionId: string, focus?: string): Promise<boolean> {
   // The conversation itself shows the command, the compacting line and the divider: only a failure needs a word here.
-  void rpc()
+  return rpc()
     .call('chat.compact', { sessionId, ...(focus ? { focus } : {}) })
-    .catch((e: unknown) => toast.error(describeError(e).message));
+    .then(
+      () => true,
+      (e: unknown) => {
+        toast.error(describeError(e).message);
+        return false;
+      },
+    );
 }
 
 export function compactCommand(sessionId: string): SlashCommand {
@@ -391,20 +433,20 @@ export function loopCommand(sessionId: string, list: () => void): SlashCommand {
     description: 'Send a prompt now and again every interval while the session is idle',
     argumentHint: '[interval] <prompt>',
     icon: Repeat,
-    run: (args) => void runLoopCommand(sessionId, args, list),
+    run: (args) => runLoopCommand(sessionId, args, list),
   };
 }
 
-async function runLoopCommand(sessionId: string, args: string, list: () => void): Promise<void> {
+async function runLoopCommand(sessionId: string, args: string, list: () => void): Promise<boolean> {
   const command = parseLoopCommand(args);
   try {
     switch (command.action) {
       case 'error':
         toast.error(command.message);
-        return;
+        return false;
       case 'list':
         list();
-        return;
+        return true;
       case 'stop': {
         const { stopped } = await rpc().call('loops.stop', { sessionId, target: command.target });
         if (stopped) toast.success(stopped === 1 ? 'Stopped the loop.' : `Stopped ${stopped} loops.`);
@@ -414,7 +456,7 @@ async function runLoopCommand(sessionId: string, args: string, list: () => void)
               ? `There is no loop “${command.target}” in this session.`
               : 'This session has no loops running.',
           );
-        return;
+        return true;
       }
       case 'start': {
         const { intervalMs } = await rpc().call('loops.start', {
@@ -424,10 +466,12 @@ async function runLoopCommand(sessionId: string, args: string, list: () => void)
         });
         const rounded = intervalMs > command.intervalMs ? ' (the shortest interval)' : '';
         toast.success(`Loop started: every ${formatInterval(intervalMs)}${rounded}`, { description: command.prompt });
+        return true;
       }
     }
   } catch (e) {
     toast.error(describeError(e).message);
+    return false;
   }
 }
 
@@ -465,6 +509,7 @@ export function SessionHeader({
       .call('sessions.update', { id: session.id, projectId })
       .catch((error: unknown) => toast.error(describeError(error).message));
   const navigate = useNavigate();
+  const leave = useLeaveSession();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pickingTime, setPickingTime] = useState(false);
@@ -506,7 +551,11 @@ export function SessionHeader({
           <MenuContent className="w-52">
             <MenuItem
               icon={session.pinnedAt ? PinOff : Pin}
-              onClick={() => void rpc().call('sessions.update', { id: session.id, pinned: !session.pinnedAt })}
+              onClick={() =>
+                void rpc()
+                  .call('sessions.update', { id: session.id, pinned: !session.pinnedAt })
+                  .catch((error: unknown) => toast.error(describeError(error).message))
+              }
             >
               {session.pinnedAt ? 'Unpin' : 'Pin'}
             </MenuItem>
@@ -577,7 +626,7 @@ export function SessionHeader({
             description={`“${sessionTitle(session)}” and its artifacts will be deleted. This can’t be undone.`}
             onConfirm={async () => {
               await rpc().call('sessions.delete', { id: session.id });
-              void navigate({ to: MODE_HOME[session.mode] });
+              leave(session);
             }}
           />
         </>
@@ -604,13 +653,17 @@ export function goalCommand(sessionId: string, current: string | undefined, send
       const goal = args.trim();
       if (!goal) return void (current ? toast.info(`Goal: ${current}`) : toast.info('No goal is set. Write /goal and what must be true, for example "/goal the tests pass".'));
       const clear = GOAL_OFF.test(goal);
-      void rpc()
+      return rpc()
         .call('chat.goal', { sessionId, goal: clear ? null : goal })
         .then(() => {
           if (clear) toast.success('Goal cleared.');
           else send(goal);
+          return true;
         })
-        .catch((e: unknown) => toast.error(describeError(e).message));
+        .catch((e: unknown) => {
+          toast.error(describeError(e).message);
+          return false;
+        });
     },
   };
 }

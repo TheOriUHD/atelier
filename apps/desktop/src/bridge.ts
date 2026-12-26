@@ -20,6 +20,8 @@ export type MainToBackend =
   | { kind: 'blob'; id: number; sha256: string; range?: string }
   /** Server mode: the current sign-in for the device link (null when signed out). */
   | { kind: 'token'; token: string | null }
+  /** Server mode: the computer woke from sleep, so the way to the server is looked at now. */
+  | { kind: 'wake' }
   /** Server mode: the person changed what this computer lends the server (`lending.json`). */
   | { kind: 'lending' }
   /** Server mode: the person opened "Import from Claude Code" here, so the server may read its connectors for a while. */

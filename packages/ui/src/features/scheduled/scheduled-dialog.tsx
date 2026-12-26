@@ -1,7 +1,7 @@
 /** Making or changing a reminder, a task or a watch by hand. */
 import { useState } from 'react';
 import { SCHEDULED_MIN_INTERVAL_MINUTES, WATCH_MIN_INTERVAL_MINUTES, SCHEDULED_PROMPT_MAX, SCHEDULED_TITLE_MAX, type ScheduledDraft, type ScheduledItem, type ScheduledKind, type When } from '@atelier/protocol';
-import { Button, cn, Dialog, DialogContent, DialogFooter, Field, SegmentedControl, Select, Switch, TextArea, TextField } from '../../components/ui/index.ts';
+import { Button, cn, Dialog, DialogContent, DialogFooter, Field, SegmentedControl, Select, Switch, TextArea, TextField, useUnsaved } from '../../components/ui/index.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { askToNotify } from '../work/notifications.ts';
 import { dayName } from './scheduled.ts';
@@ -60,6 +60,7 @@ function Form({ item, preset, onDone }: { item: ScheduledItem | undefined; prese
   const [notify, setNotify] = useState(item?.notify ?? true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  useUnsaved([title, prompt]);
 
   const chosen = (): When =>
     repeat === 'once'

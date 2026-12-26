@@ -3,7 +3,7 @@
  * what was typed. Each box names its draft (`draftKey`); drafts are kept apart per server and signed-in person, so
  * another account on this device doesn't see them. Uploaded attachment references are kept alongside the text.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { FileRef } from '@atelier/protocol';
 import { keys } from './queries.ts';
@@ -23,6 +23,8 @@ export const draftKeys = {
   newChat: 'new',
   newCode: 'new:code',
   project: (id: string) => `project:${id}`,
+  /** A side chat's: kept while this window is open only, as its conversation may be a temporary one. */
+  side: (id: string) => `side:${id}`,
 };
 
 export interface DraftAttachment {
@@ -37,11 +39,17 @@ export interface DraftAttachment {
 interface Draft {
   text: string;
   attachments?: DraftAttachment[];
+  /** Passages it replies to; on this device only. */
+  quotes?: string[];
   at: number;
   /** The backend has it like this too (lib/draft-sync.ts). */
   kept?: boolean;
 }
 type Drafts = Record<string, Draft>;
+
+/** Drafts that never reach the storage, nor the backend. */
+let unstored: Drafts = {};
+const isUnstored = (key: string) => key.includes('|side:');
 
 let lastRaw: string | null = null;
 let lastDrafts: Drafts = {};
@@ -68,19 +76,23 @@ function read(storage = safeStorage()): Drafts {
 /** `drafts` without the ones older than `DRAFT_MAX_AGE_MS`, and only the `MAX_DRAFTS` most recent. */
 export function pruneDrafts(drafts: Drafts, now: number): Drafts {
   const kept = Object.entries(drafts)
-    .filter(([, d]) => typeof d?.text === 'string' && (d.text !== '' || !!d.attachments?.length) && typeof d.at === 'number' && now - d.at < DRAFT_MAX_AGE_MS)
+    .filter(([, d]) => typeof d?.text === 'string' && (d.text !== '' || !!d.attachments?.length || !!d.quotes?.length) && typeof d.at === 'number' && now - d.at < DRAFT_MAX_AGE_MS)
     .sort(([, a], [, b]) => b.at - a.at)
     .slice(0, MAX_DRAFTS);
   return Object.fromEntries(kept);
 }
 
+const draftOf = (key: string): Draft | undefined => (isUnstored(key) ? unstored : read())[key];
+
 export function draftText(key: string): string {
-  return read()[key]?.text ?? '';
+  return draftOf(key)?.text ?? '';
 }
+
+export const draftQuotes = (key: string): string[] => draftOf(key)?.quotes ?? [];
 
 const NO_ATTACHMENTS: DraftAttachment[] = [];
 export function draftAttachments(key: string): DraftAttachment[] {
-  const draft = read()[key];
+  const draft = draftOf(key);
   return draft && Date.now() - draft.at < DRAFT_MAX_AGE_MS ? (draft.attachments ?? NO_ATTACHMENTS) : NO_ATTACHMENTS;
 }
 
@@ -94,7 +106,25 @@ export function saveDraftAttachments(key: string, attachments: DraftAttachment[]
   updateDraft(key, { attachments: attachments.map(({ key, name, mime, size, file, lines }) => ({ key, name, mime, size, file, ...(lines === undefined ? {} : { lines }) })) }, now);
 }
 
+export function saveDraftQuotes(key: string, quotes: string[], now = Date.now()): void {
+  if (quotes.length || draftQuotes(key).length) updateDraft(key, { quotes }, now);
+}
+
+/** Puts `text` back into a message box that isn't on the page, on a line of its own: after what is there, or `before` it. */
+export function addToDraft(key: string, text: string, before = false): void {
+  const there = draftText(key);
+  saveDraft(key, before ? withLine(text, there) : withLine(there, text));
+}
+
+/** `more` after what a message box holds, on a line of its own. */
+export const withLine = (text: string, more: string): string => (!text.trim() ? more : !more.trim() ? text : `${text.replace(/\s+$/, '')}\n${more}`);
+
 function updateDraft(key: string, patch: Partial<Draft>, now: number): void {
+  if (isUnstored(key)) {
+    unstored = pruneDrafts({ ...unstored, [key]: { text: '', ...unstored[key], ...patch, at: now } }, now);
+    for (const listener of listeners) listener();
+    return;
+  }
   const storage = safeStorage();
   const next = { ...read(storage) };
   next[key] = { text: '', ...next[key], ...patch, at: now, kept: false };
@@ -126,6 +156,31 @@ export function draftsOf(scope: string): Map<string, { text: string; attachments
   return new Map(mine.map(([key, d]) => [key.slice(scope.length + 1), { text: d.text, attachments: d.attachments ?? NO_ATTACHMENTS, at: d.at, kept: d.kept }]));
 }
 
+/** Another window of this browser or app changed the draft in the storage they share: this one shows it as it is there. */
+export function refreshDraft(stored: string): void {
+  for (const listener of listeners) listener();
+  for (const listener of applied) listener(stored);
+}
+
+/** Follows what the windows beside this one write into the storage. */
+export function followStorage(): () => void {
+  const files = (raw: string | null): Record<string, string> => {
+    try {
+      return Object.fromEntries(Object.entries(JSON.parse(raw ?? '{}') as Drafts).map(([key, d]) => [key, JSON.stringify(d.attachments ?? [])]));
+    } catch {
+      return {};
+    }
+  };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== KEY) return;
+    for (const listener of listeners) listener();
+    const [was, is] = [files(e.oldValue), files(e.newValue)];
+    for (const key of new Set([...Object.keys(was), ...Object.keys(is)])) if ((was[key] ?? '[]') !== (is[key] ?? '[]')) for (const listener of applied) listener(key);
+  };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}
+
 const applied = new Set<(stored: string) => void>();
 /** Tells what came from another device: attachments shown in an open message box follow. */
 export function onDraftApplied(listener: (stored: string) => void): () => void {
@@ -135,7 +190,8 @@ export function onDraftApplied(listener: (stored: string) => void): () => void {
 
 export function applyDraft(scope: string, draft: { key: string; text: string; attachments: DraftAttachment[]; at: number }): void {
   const stored = `${scope}|${draft.key}`;
-  store({ ...read(), [stored]: { text: draft.text, attachments: draft.attachments, at: Date.now(), kept: true } }, Date.now());
+  const { quotes } = read()[stored] ?? {};
+  store({ ...read(), [stored]: { ...(quotes ? { quotes } : {}), text: draft.text, attachments: draft.attachments, at: Date.now(), kept: true } }, Date.now());
   for (const listener of applied) listener(stored);
 }
 
@@ -161,8 +217,11 @@ export function useDraftScope(enabled: boolean): string | null {
   return `${connection.mode === 'server' ? (connection.serverUrl ?? '') : 'local'} ${account.id}`;
 }
 
-/** The draft named `key`, kept as it changes; without a key it is only the box's own state. */
-export function useDraft(key: string | undefined): readonly [string, (text: string) => void] {
+/**
+ * The draft named `key`, kept as it changes; without a key it is only the box's own state. The third says what is kept
+ * right now, also once the box is gone (null: nothing is).
+ */
+export function useDraft(key: string | undefined): readonly [string, (text: string) => void, () => string | null] {
   const scope = useDraftScope(!!key);
   const stored = key && scope ? `${scope}|${key}` : null;
   const [local, setLocal] = useState('');
@@ -174,6 +233,26 @@ export function useDraft(key: string | undefined): readonly [string, (text: stri
     if (!draftText(stored)) saveDraft(stored, unkept.current);
     unkept.current = '';
   }, [stored]);
+  // A new chat made temporary, or an ordinary one again: what was typed goes along. A temporary one leaves no draft behind.
+  const before = useRef(key);
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = key;
+    if (was === key || (was && key)) return;
+    if (!key) {
+      const left = scope ? `${scope}|${was}` : null;
+      const typed = left ? draftText(left) : '';
+      unkept.current = '';
+      if (!typed) return;
+      saveDraft(left!, '');
+      setLocal(typed);
+    } else if (local) {
+      if (stored) {
+        addToDraft(stored, local);
+        setLocal('');
+      } else unkept.current = local;
+    }
+  }, [key, scope, stored, local]);
   const set = useCallback(
     (text: string) => {
       if (stored) return saveDraft(stored, text);
@@ -182,7 +261,8 @@ export function useDraft(key: string | undefined): readonly [string, (text: stri
     },
     [stored, key],
   );
-  return [stored ? kept : local, set];
+  const now = useCallback(() => (stored ? draftText(stored) : null), [stored]);
+  return [stored ? kept : local, set, now];
 }
 
 function safeStorage(): Storage | undefined {

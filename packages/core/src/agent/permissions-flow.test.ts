@@ -1918,6 +1918,42 @@ describe('messages sent while the agent works', () => {
     expect((await chat.snapshot(s.id)).messages.filter((m) => m.role === 'user')).toHaveLength(1);
   });
 
+  it('is taken once when it is sent again with its id: waiting, taken back, in the conversation, and after a restart', async () => {
+    const chat = service(adapter(), [holdTool]);
+    const s = await repo.create({ mode: 'code', userId: null, permissionMode: 'auto' });
+    await chat.send(s.id, [{ type: 'text', text: 'read the file' }]);
+    await tool;
+    const parts = [{ type: 'text' as const, text: 'and mention the tests' }];
+    const again = { clientMutationId: 'f798d267-e091-47b7-ae19-607c586d862a' };
+    const [first, second] = await Promise.all([chat.queue(s.id, parts, null, again), chat.queue(s.id, parts, null, again)]);
+    expect(second).toEqual(first);
+    expect((await chat.snapshot(s.id)).outbox).toHaveLength(1);
+    const back = { clientMutationId: '0b1f3c1e-52a4-4a0c-9d0e-3f1f6f0f7a11' };
+    const { id } = await chat.queue(s.id, [{ type: 'text', text: 'never mind' }], null, back);
+    await chat.unqueue(s.id, id);
+    await chat.queue(s.id, [{ type: 'text', text: 'never mind' }], null, back);
+    expect((await chat.snapshot(s.id)).outbox).toHaveLength(1);
+    release!();
+    await chat.settle(s.id);
+    await chat.queue(s.id, parts, null, again);
+    expect(await service(adapter(), [holdTool]).queue(s.id, parts, null, again)).toEqual({ id: first!.id, queued: false });
+    expect(texts((await chat.snapshot(s.id)).messages).filter((t) => t.startsWith('user: and mention'))).toHaveLength(1);
+  });
+
+  it('waits when another message, sent a moment before, started the session: neither is refused', async () => {
+    const chat = service(adapter(), [holdTool]);
+    const s = await repo.create({ mode: 'code', userId: null, permissionMode: 'auto' });
+    const sent = await Promise.all([
+      chat.queue(s.id, [{ type: 'text', text: 'read the file' }], null, { clientMutationId: 'f798d267-e091-47b7-ae19-607c586d862a' }),
+      chat.queue(s.id, [{ type: 'text', text: 'keep it short' }], null, { clientMutationId: '0b1f3c1e-52a4-4a0c-9d0e-3f1f6f0f7a11' }),
+    ]);
+    expect(sent.map((m) => m.queued)).toEqual([false, true]);
+    await tool;
+    release!();
+    await chat.settle(s.id);
+    expect(texts((await chat.snapshot(s.id)).messages).filter((t) => t.startsWith('user:')).map((t) => t.slice(0, 19))).toEqual(['user: read the file', 'user: keep it short']);
+  });
+
   it('is a plain send when nothing is running', async () => {
     const chat = service(adapter(), [holdTool]);
     const s = await repo.create({ mode: 'code', userId: null, permissionMode: 'auto' });

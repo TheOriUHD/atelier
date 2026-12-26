@@ -17,7 +17,8 @@ vi.mock('./rpc.ts', () => ({
   }),
 }));
 const { startDraftSync } = await import('./draft-sync.ts');
-const { draftText, saveDraft, draftsOf } = await import('./drafts.ts');
+const deviceAtLoad = localStorage.getItem('atelier.draftDevice');
+const { draftText, saveDraft, draftsOf, onDraftApplied } = await import('./drafts.ts');
 
 const from = (origin: string, key: string, text: string) => handlers.get('drafts.changed')!({ key, text, attachments: [], at: 1, origin } as never);
 let stop: () => void;
@@ -70,5 +71,47 @@ describe('drafts on several devices', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect([...draftsOf('me')].map(([k, d]) => [k, d.text]).sort()).toEqual([['new', 'from the phone'], ['session:b', 'typed offline']]);
     expect(saved).toMatchObject([{ key: 'session:b' }]);
+  });
+
+  it('leaves the storage to the window beside this one, which may have newer text in it', () => {
+    stop = startDraftSync('me');
+    const device = localStorage.getItem('atelier.draftDevice') ?? deviceAtLoad;
+    // Typed in the other window after what it told the backend.
+    localStorage.setItem('atelier.drafts', JSON.stringify({ 'me|new': { text: 'hello wor', at: Date.now(), kept: false } }));
+    from(`${device}:another-window`, 'new', 'hello');
+    expect(draftText('me|new')).toBe('hello wor');
+    // Another device's doesn't take the place of what is being typed beside this window either.
+    from('phone', 'new', 'from the phone');
+    expect(draftText('me|new')).toBe('hello wor');
+    vi.setSystemTime(Date.now() + 10_000);
+    from('phone', 'new', 'from the phone');
+    expect(draftText('me|new')).toBe('from the phone');
+  });
+
+  it('in the quick question’s window only sends what is typed there', async () => {
+    there = [{ key: 'new', text: 'from the phone', attachments: [], at: 5 }];
+    stop = startDraftSync('me', { sendOnly: true });
+    from('phone', 'new', 'from the phone');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(draftText('me|new')).toBe('');
+    saveDraft('me|session:a', 'typed in the quick window');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved).toMatchObject([{ key: 'session:a', text: 'typed in the quick window' }]);
+  });
+
+  it('follows what a window beside this one writes: its files too, when they changed', () => {
+    const files = vi.fn();
+    const off = onDraftApplied(files);
+    stop = startDraftSync('me');
+    const draft = (text: string, attachments: unknown[]) => JSON.stringify({ 'me|new': { text, attachments, at: Date.now(), kept: false } });
+    const write = (oldValue: string, newValue: string) => {
+      localStorage.setItem('atelier.drafts', newValue);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'atelier.drafts', oldValue, newValue }));
+    };
+    write(draft('a', []), draft('ab', []));
+    expect(files).not.toHaveBeenCalled();
+    write(draft('ab', []), draft('ab', [{ key: 'k' }]));
+    expect(files).toHaveBeenCalledExactlyOnceWith('me|new');
+    off();
   });
 });

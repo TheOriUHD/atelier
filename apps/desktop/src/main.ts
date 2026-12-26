@@ -4,7 +4,7 @@
  * a relay to the Atelier server (remote.ts).
  */
 import { MacSpeech } from './speech.ts';
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
 import { AppWindows } from './app-windows.ts';
 import { QuickBox, quickSize } from './quick-box.ts';
 import { Snip, SNIP_PAGE } from './snip.ts';
@@ -1424,6 +1424,10 @@ app.on('child-process-gone', (_event, details) => {
 });
 
 app.whenReady().then(async () => {
+  // Awake again: the way to the server is looked at now, not at the next try.
+  powerMonitor.on('resume', () => {
+    if (connection?.mode === 'server') post({ kind: 'wake' });
+  });
   const started = Date.now();
   try {
     await startApp();

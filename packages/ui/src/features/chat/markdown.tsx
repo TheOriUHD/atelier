@@ -30,6 +30,7 @@ import {
   type ExtraProps,
 } from 'streamdown';
 import { cn, Icon, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, toast } from '../../components/ui/index.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { blobUrl, desktop, openExternal } from '../../lib/platform.ts';
 import { referencedImages } from '../artifacts/image-refs.ts';
 import { pathKey, useSessionImages, type ImageIndex } from '../images/session-images.tsx';
@@ -167,8 +168,7 @@ function usePathMenu(path: string, openPath: ((path: string) => void) | null) {
       .replace(/[\\/]+$/, '')
       .split(/[\\/]/)
       .pop() ?? path;
-  const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch(() => toast.error('Couldn’t copy to the clipboard.'));
+  const copy = (text: string) => void copyText(text);
   const reveal = async () => {
     if (!(await desktop!.files.reveal(whole))) toast.error(`${name} isn’t in a folder you opened on this computer.`);
   };

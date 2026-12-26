@@ -107,7 +107,7 @@ export function ContextButton({
         canCompact={canCompact}
         onCompact={() => {
           setOpen(false);
-          compactSession(sessionId);
+          void compactSession(sessionId);
         }}
         onOpenUsage={openUsage}
       />

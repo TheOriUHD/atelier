@@ -12,6 +12,7 @@ import { Button, Spinner, toast } from '../../components/ui/index.ts';
 import { desktop, getTransport, openExternal, type ConnectionProblem } from '../../lib/platform.ts';
 import { keys } from '../../lib/queries.ts';
 import { describeError, onSignInLost, rpc } from '../../lib/rpc.ts';
+import { setLinkUp } from '../../lib/link-status.ts';
 import { clearServerUpdating, serverUpdating, UPDATING_TOAST_ID, updatingWords } from '../../lib/server-updating.ts';
 import {
   ChangePasswordScreen,
@@ -24,6 +25,9 @@ import {
   SetupScreen,
   SignupScreen,
 } from './auth-screens.tsx';
+import { liveWindow, quickWindow } from '../../app/solo.ts';
+import { ReconnectingNotice } from '../../app/reconnecting-notice.tsx';
+import { forgetInstructionDrafts } from '../settings/instructions-field.tsx';
 import { InviteCodeScreen } from './invite-code-screen.tsx';
 import { LockScreen } from './lock-screen.tsx';
 import { setLocal, useAutoLock } from './screen-lock.ts';
@@ -61,7 +65,23 @@ export function screenFor(status: AuthStatus, invite: string | null): Screen {
 
 type Connection = Awaited<ReturnType<NonNullable<typeof desktop>['connection']['get']>>;
 
+/** The gate's screens and the app, with the line that says the connection is away over all of them. */
 export function AuthGate({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => getTransport().onStatus(setLinkUp), []);
+  return (
+    <>
+      <Gate onLoading={setLoading}>{children}</Gate>
+      {/* The desktop's first screen says itself what it connects to. The quick question and a live view have no room for it. */}
+      {!(desktop && loading) && !quickWindow && !liveWindow && <ReconnectingNotice />}
+    </>
+  );
+}
+
+/** How long a failed look at the sign-in waits before the next: the first try is lost when the connection drops under it. */
+const LOOK_AGAIN_MS = 2_000;
+
+function Gate({ children, onLoading }: { children: ReactNode; onLoading(loading: boolean): void }) {
   const qc = useQueryClient();
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
   const [status, setStatus] = useState<AuthStatus | null>(null);
@@ -102,20 +122,33 @@ export function AuthGate({ children }: { children: ReactNode }) {
     show(screenFor(next, inviteToken(location.hash)));
   }, [show]);
 
+  useEffect(() => onLoading(screen.name === 'loading'), [onLoading, screen.name]);
+
   // Nothing cached outlives a sign-in: the next one may be someone else.
   useEffect(() => {
-    if (screen.name !== 'app') qc.clear();
+    if (screen.name === 'app') return;
+    qc.clear();
+    forgetInstructionDrafts();
   }, [qc, screen.name]);
 
   useEffect(() => {
-    void (async () => {
+    let ended = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
       if (desktop) {
         const choice = await desktop.connection.get();
         setConnection(choice);
         if (choice.mode === null) return setScreen({ name: 'connection' });
       }
       await refresh();
-    })();
+    };
+    // A look that failed left the spinner up for good: it is tried again until it works.
+    const tryLook = () => void look().catch(() => !ended && (timer = setTimeout(tryLook, LOOK_AGAIN_MS)));
+    tryLook();
+    return () => {
+      ended = true;
+      clearTimeout(timer);
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -141,7 +174,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       // "Log out" and Settings › Connection end in a reload onto the first-run choice or the new connection; until then nothing else is shown.
       if (isLeavingSetup()) return;
       void desktop?.session.clear();
-      if (status?.local) void refresh();
+      if (status?.local) void refresh().catch(() => setScreen({ name: 'login' }));
       else setScreen({ name: 'login' });
     };
     const offEvent = rpc().on('auth.signedOut', signedOut);
@@ -265,7 +298,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           onDone={() => {
             // The server refused this computer's device link until now: it lends its folders once it reconnects.
             void desktop?.session.relink?.().catch(() => undefined);
-            void refresh();
+            void refresh().catch((e: unknown) => toast.error(describeError(e).message));
           }}
         />
       );

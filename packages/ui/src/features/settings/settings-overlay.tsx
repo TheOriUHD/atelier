@@ -119,7 +119,7 @@ function SettingsBody({ page, list, admin, row, onClose }: { page: SettingsPage;
   const narrow = useNarrow();
   const content = useRef<HTMLDivElement>(null);
   const clearRow = useCallback(
-    () => void navigate({ to: '.', search: (prev) => ({ ...prev, row: undefined }), replace: true }),
+    () => void navigate({ to: '.', search: (prev) => ({ ...prev, row: undefined }), state: true, replace: true }),
     [navigate],
   );
   useRowFlash(content, loaded ? row : undefined, clearRow);
@@ -129,7 +129,7 @@ function SettingsBody({ page, list, admin, row, onClose }: { page: SettingsPage;
   const listEntry = useRef<number | null>(null);
   const back = () => {
     if (listEntry.current === router.history.location.state.__TSR_index - 1) router.history.back();
-    else void navigate({ to: '.', search: (prev) => ({ ...prev, settings: '', row: undefined }), replace: true });
+    else void navigate({ to: '.', search: (prev) => ({ ...prev, settings: '', row: undefined }), state: true, replace: true });
   };
   // The list and a page replace each other: focus moves to Back, or to the page it came back from.
   const backButton = useRef<HTMLButtonElement>(null);

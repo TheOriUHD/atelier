@@ -34,6 +34,7 @@ import {
   TextArea,
   TextField,
   toast,
+  useUnsaved,
 } from '../../components/ui/index.ts';
 import { desktop as desktopApp, openExternal } from '../../lib/platform.ts';
 import { allowHere, LIST as PERSONAL_LIST, startSignIn as startPersonalSignIn } from './personal-connectors.tsx';
@@ -224,6 +225,7 @@ export function PresetForm({
   const [name, setName] = useState(() => freeName(preset.id, taken));
   const [token, setToken] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
+  useUnsaved([token, fields]);
   const [attempted, setAttempted] = useState(false);
   // Once it is written, the connector is among the taken names: that must not read as an error on the way out.
   const [written, setWritten] = useState(false);
@@ -360,6 +362,7 @@ function ConnectorEditor({
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState(initial);
+  useUnsaved([form.name, form.url, form.command, form.args, form.pairs]);
   const [attempted, setAttempted] = useState(false);
   // Once it is written, the connector is among the taken names: that must not read as an error on the way out.
   const [written, setWritten] = useState(false);

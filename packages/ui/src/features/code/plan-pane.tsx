@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP, PLAN_MODE_OFF, messageText, type Message, type Todo } from '@atelier/protocol';
 import { Copy, MessageSquareText, X } from 'lucide-react';
 import { Button, Icon, IconButton, MenuItem, TextArea } from '../../components/ui/index.ts';
+import { isComposing } from '../../lib/composing.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { planComments, usePlanComments } from './plan-comments.ts';
 import { asRecord, str } from './tool-cards.tsx';
 import { Markdown } from '../chat/markdown.tsx';
@@ -110,6 +112,9 @@ function Annotatable({ sessionId, children }: { sessionId: string; children: Rea
                     e.stopPropagation();
                     setDraft(null);
                     setSelected(null);
+                  } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isComposing(e)) {
+                    e.preventDefault();
+                    add();
                   }
                 }}
               />
@@ -155,7 +160,7 @@ export function PlanPane({
       title="Plan"
       menu={
         latest && (
-          <MenuItem icon={Copy} onClick={() => void navigator.clipboard.writeText(latest.plan)}>
+          <MenuItem icon={Copy} onClick={() => void copyText(latest.plan)}>
             Copy plan
           </MenuItem>
         )

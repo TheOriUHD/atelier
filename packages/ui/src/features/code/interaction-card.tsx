@@ -22,10 +22,12 @@ import type {
   QuestionRequest,
 } from '@atelier/protocol';
 import { Badge, Button, Field, GrowingField, Icon, IconButton, Kbd, Menu, MenuContent, MenuItem, MenuTrigger, Select, TextField, cn, toast } from '../../components/ui/index.ts';
+import { isComposing } from '../../lib/composing.ts';
 import { refreshComputer, useComputerHere, useComputerStatus, useRemoteComputer } from '../../lib/computer.ts';
 import { blobUrl, desktop, isMac, openExternal } from '../../lib/platform.ts';
 import { changeLending, isLocalAddress, useLending } from '../../lib/lending.ts';
 import { useAppInfo } from '../../lib/queries.ts';
+import { useIsActiveCell } from '../../lib/split-cell.tsx';
 import { describeError, errorCode, rpc } from '../../lib/rpc.ts';
 import { Markdown } from '../chat/markdown.tsx';
 import { ChangeView } from './change-view.tsx';
@@ -36,10 +38,36 @@ import { planComments, revisionMessage, usePlanComments } from './plan-comments.
 import { WorkspaceRoot, actionWords, asRecord, computerActions, str, summarize } from './tool-cards.tsx';
 import { countdown, mayAnswer, reportError, useCoopView, useNow, type CoopView } from '../coop/coop.ts';
 
-type Respond = (answer: PermissionAnswer | QuestionAnswer | ElicitationAnswer) => void;
+/** Settles to whether the answer arrived. */
+type Respond = (answer: PermissionAnswer | QuestionAnswer | ElicitationAnswer) => Promise<boolean>;
 
 /** Whether the card sits in the message box's dock: then it has no frame of its own, the box's is its. */
 const Docked = createContext(false);
+
+/** What was picked and typed for asks not answered yet, by ask: a look at another chat doesn't cost it. */
+const begun = new Map<string, Map<string, unknown>>();
+/** An ask answered elsewhere leaves its entry behind: only the latest few are kept. */
+const MAX_BEGUN = 30;
+const Ask = createContext('');
+
+/** For tests: forget every answer begun. */
+export function forgetAskAnswers(): void {
+  begun.clear();
+}
+
+/** State of the ask on screen that is still there when the card is drawn again; `field` tells one from another. */
+function useBegun<T>(field: string, initial: () => T): [T, (next: T | ((now: T) => T)) => void] {
+  const ask = useContext(Ask);
+  const [value, setValue] = useState<T>(() => (begun.get(ask)?.has(field) ? (begun.get(ask)!.get(field) as T) : initial()));
+  const latest = useRef(value);
+  const set = (next: T | ((now: T) => T)) => {
+    latest.current = typeof next === 'function' ? (next as (now: T) => T)(latest.current) : next;
+    if (!begun.has(ask) && begun.size >= MAX_BEGUN) begun.delete(begun.keys().next().value!);
+    begun.set(ask, (begun.get(ask) ?? new Map<string, unknown>()).set(field, latest.current));
+    setValue(latest.current);
+  };
+  return [value, set];
+}
 
 /** Render with `key={pending.id}` so a new question starts fresh. */
 export function InteractionCard({
@@ -56,16 +84,27 @@ export function InteractionCard({
 }) {
   const [sending, setSending] = useState(false);
   const coop = useCoopView();
+  const ask = `${sessionId}:${pending.id}`;
   const respond: Respond = (answer) => {
     setSending(true);
-    rpc()
+    return rpc()
       .call('chat.respond', { sessionId, interactionId: pending.id, answer })
-      .catch((e: unknown) => {
-        // Answered from another window, or the run stopped: the card goes away with the next session event.
-        if (errorCode(e) === 'not_waiting') return;
-        setSending(false);
-        reportError(sessionId, e);
-      });
+      .then(
+        () => {
+          begun.delete(ask);
+          return true;
+        },
+        (e: unknown) => {
+          // Answered from another window, or the run stopped: the card goes away with the next session event.
+          if (errorCode(e) === 'not_waiting') {
+            begun.delete(ask);
+            return false;
+          }
+          setSending(false);
+          reportError(sessionId, e);
+          return false;
+        },
+      );
   };
   const request = pending.payload as PermissionRequest;
   const card = !mayAnswer(pending, coop) ? (
@@ -87,14 +126,21 @@ export function InteractionCard({
     ) : (
       <PermissionPrompt sessionId={sessionId} interactionId={pending.id} request={request} sending={sending} respond={respond} />
     );
-  return <Docked.Provider value={docked}>{card}</Docked.Provider>;
+  return (
+    <Ask.Provider value={ask}>
+      <Docked.Provider value={docked}>{card}</Docked.Provider>
+    </Ask.Provider>
+  );
 }
 
 const MOD = isMac ? '⌘' : 'Ctrl';
 const SHIFT = isMac ? '⇧' : 'Shift';
 const ENTER = isMac ? '↵' : 'Enter';
 
-/** What an ask answers to while it is on screen. Digits and letters count inside the card and its full-screen view, outside text fields. */
+/**
+ * What an ask answers to while it is on screen. Digits and letters count inside the card and its full-screen view, outside
+ * text fields; Esc and the ⌘↵ chords from the message box too, or with nothing focused.
+ */
 interface AskKeys {
   escape?: (() => void) | undefined;
   /** ⌘↵ / Ctrl+Enter: the main action, from the message box as well. */
@@ -167,24 +213,45 @@ function SplitAction({ main, menu, menuLabel }: { main: ReactNode; menu: ReactNo
   );
 }
 
+const isTextField = (el: Element | null): boolean => !!el?.closest('input, textarea, [contenteditable="true"]');
+
+/** The card, its full-screen view, or the message box it is docked to. */
+const isAsks = (card: HTMLElement | null, el: Element | null): boolean =>
+  !!el && !!card && (card.contains(el) || !!el.closest('[data-ask-view]') || !!card.closest('.rounded-composer')?.contains(el));
+
 function useAskKeys(card: React.RefObject<HTMLElement | null>, keys: AskKeys): void {
   const latest = useRef(keys);
+  // Side by side, each session has its own ask: a key answers only the one in the cell the person works in.
+  const active = useIsActiveCell();
+  const here = useRef(active);
   useEffect(() => {
     latest.current = keys;
+    here.current = active;
   });
   useEffect(() => {
     // Capture: the message box under the card also answers to Enter and Esc, and the ask comes first.
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.altKey) return;
+      if (isComposing(e) || e.altKey) return;
       const target = e.target instanceof Element ? e.target : null;
-      const typing = !!target?.closest('input, textarea, [contenteditable="true"]');
+      const typing = isTextField(target);
+      const own = isAsks(card.current, target);
+      // Keys in a terminal, a filter, Find or a comment on the plan are for that: vim's Esc must not refuse a command.
+      if (!own && (!here.current || typing)) return;
       const inside = !!target && (!!card.current?.contains(target) || !!target.closest('[data-ask-view]'));
       const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
       const keysNow = latest.current;
+      if (e.repeat) {
+        // Held down, a key would go on to answer the prompt that comes next, or reach the message box and stop the reply.
+        if (!(e.key === 'Enter' && mod && keysNow.mod) && !(e.key === 'Escape' && own && keysNow.escape)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.shiftKey && keysNow.escape) {
-        // A menu or the slash list that is open closes first, and so does a full-screen view: Esc leaves it, it doesn't
+        if (!own && target && target !== document.body && target !== document.documentElement) return;
+        // A menu, a list or the Reply offered on selected text closes first, and so does a full-screen view: Esc leaves it, it doesn't
         // refuse what is being read. Only the reason field, which that view holds too, comes before the view.
-        if (!target?.closest('[data-reason-field]') && (document.querySelector('[role="menu"], [role="dialog"]') || target?.closest('[aria-expanded="true"]'))) return;
+        if (!target?.closest('[data-reason-field]') && (document.querySelector('[role="menu"], [role="dialog"], [role="listbox"], [data-selection-reply]') || target?.closest('[aria-expanded="true"]'))) return;
         e.preventDefault();
         e.stopPropagation();
         keysNow.escape();
@@ -214,8 +281,8 @@ function useAskKeys(card: React.RefObject<HTMLElement | null>, keys: AskKeys): v
 
 /** Saying why along with a refusal: `R` or the card's button opens a field, Enter sends it, Esc puts it away. */
 function useDenyReason(deny: (message: string) => void, sending: boolean) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [open, setOpen] = useBegun('refusing', () => false);
+  const [text, setText] = useBegun('reason', () => '');
   const message = text.trim();
   const send = () => {
     if (!sending && message) deny(message);
@@ -272,11 +339,16 @@ function SayWhy({ why, disabled }: { why: DenyReason; disabled: boolean }) {
 function Card({ title, warning, action, keys, children }: { title: string; warning?: string; action?: ReactNode; keys?: AskKeys; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const docked = useContext(Docked);
+  const activeCell = useIsActiveCell();
   useAskKeys(ref, keys ?? {});
   useEffect(() => {
     const active = document.activeElement;
-    const typing = active instanceof HTMLElement && (active.isContentEditable || ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.value !== ''));
-    if (!typing) ref.current?.focus();
+    const own = isAsks(ref.current, active);
+    // A terminal's field is always empty, so what is typed there doesn't show: any field but the message box is left alone.
+    const typing = active instanceof HTMLElement && (active.isContentEditable || ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && (!own || active.value !== '')));
+    if (!typing && (activeCell || own)) ref.current?.focus();
+    // Only when it comes up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <section
@@ -556,7 +628,7 @@ function FolderRequest({ request, sending, respond }: { request: PermissionReque
   const from = str(input.from);
   const host = str(input.host);
   const reason = str(input.reason);
-  const [path, setPath] = useState(str(input.path));
+  const [path, setPath] = useBegun('path', () => str(input.path));
   // Folders of this computer can be picked; on an SSH host the path is typed.
   const canBrowse = !!desktop && !host;
   const move = (to: string) => respond({ behavior: 'allow', path: to.trim() });
@@ -573,7 +645,7 @@ function FolderRequest({ request, sending, respond }: { request: PermissionReque
           value={path}
           onChange={(e) => setPath(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && path.trim() && !sending) {
+            if (e.key === 'Enter' && !isComposing(e) && path.trim() && !sending) {
               e.preventDefault();
               move(path);
             }
@@ -720,7 +792,7 @@ function ComputerAccessRequest({ sessionId, request, sending, respond }: { sessi
   const can = !!here || !!remote;
   const status = useComputerStatus();
   const background = status?.settings.mode === 'background' && status.background;
-  const [tiers, setTiers] = useState<Record<string, AppTier>>(() => Object.fromEntries(apps.map((a) => [a.app.id, a.tier ?? 'view'])));
+  const [tiers, setTiers] = useBegun<Record<string, AppTier>>('tiers', () => Object.fromEntries(apps.map((a) => [a.app.id, a.tier ?? 'view'])));
   const [allowing, setAllowing] = useState(false);
   const busy = sending || allowing;
   const allow = async (always: boolean) => {
@@ -881,24 +953,23 @@ function PlanApproval({
   respond: Respond;
   onOpenPlan: (() => void) | undefined;
 }) {
-  const [revising, setRevising] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [revising, setRevising] = useBegun('revising', () => false);
+  const [feedback, setFeedback] = useBegun('feedback', () => '');
   const comments = usePlanComments(sessionId);
+  // The comments go once the answer has arrived: one that couldn't be sent leaves them to send again.
+  const answer = (given: PermissionAnswer) => void respond(given).then((sent) => sent && planComments.clear(sessionId));
   const accept = (mode: 'auto' | 'default' | 'acceptEdits') => {
     if (sending) return;
-    planComments.clear(sessionId);
-    respond({ behavior: 'allow', mode });
+    answer({ behavior: 'allow', mode });
   };
   const reject = () => {
     if (sending) return;
-    planComments.clear(sessionId);
-    respond({ behavior: 'deny' });
+    answer({ behavior: 'deny' });
   };
   const message = revisionMessage(feedback, comments);
   const revise = () => {
     if (sending || !message) return;
-    planComments.clear(sessionId);
-    respond({ behavior: 'deny', message });
+    answer({ behavior: 'deny', message });
   };
   // Revise… and Esc open and close the field; comments already made go with what is typed there.
   const toggleRevising = () => setRevising((r) => !r);
@@ -912,7 +983,8 @@ function PlanApproval({
           </button>
         )
       }
-      keys={{ escape: toggleRevising, mod: () => accept('auto'), modShift: () => accept('default') }}
+      // While what should change is being written ⌘↵ sends that; it must never accept.
+      keys={revising ? { escape: toggleRevising, mod: revise } : { escape: toggleRevising, mod: () => accept('auto'), modShift: () => accept('default') }}
     >
       {!onOpenPlan && (
         <div className="max-h-[480px] overflow-y-auto rounded-xl px-4 py-3 inset-ring inset-ring-line">
@@ -977,6 +1049,8 @@ function PlanApproval({
 export interface Choice {
   picked: string[];
   other: string | null;
+  /** Their own words while another option is chosen, for when they come back to them. */
+  typed?: string;
   /** Where they pointed in the question's picture, in percent. */
   spots?: { x: number; y: number }[];
 }
@@ -989,22 +1063,30 @@ export function answerText(question: Question, choice: Choice): string {
 }
 
 function QuestionCard({ request, sending, respond }: { request: QuestionRequest; sending: boolean; respond: Respond }) {
-  const [choices, setChoices] = useState<Choice[]>(() => request.questions.map(() => ({ picked: [], other: null })));
+  const [choices, setChoices] = useBegun<Choice[]>('choices', () => request.questions.map(() => ({ picked: [], other: null })));
   const answers = Object.fromEntries(request.questions.map((q, i) => [q.question, answerText(q, choices[i]!)]));
   const complete = Object.values(answers).every(Boolean);
   const update = (index: number, next: (c: Choice) => Choice) => setChoices((cs) => cs.map((c, i) => (i === index ? next(c) : c)));
   const submit = () => !sending && complete && respond({ answers });
   const skip = () => !sending && respond({ answers: {} });
+  // Esc in an answer being written leaves the field; the words aren't thrown away with one key.
+  const escape = () => {
+    const field = document.activeElement;
+    const card = field instanceof HTMLTextAreaElement && field.value.trim() ? field.closest<HTMLElement>('[data-ask]') : null;
+    if (card) card.focus();
+    else skip();
+  };
+  const choose = (label: string) => (c: Choice): Choice => ({ ...c, picked: [label], other: null, typed: c.other ?? c.typed });
   // With one question its options are numbered, and a digit picks (or, for several answers, toggles) the option.
   const single = request.questions.length === 1 ? request.questions[0]! : null;
   const pick = (n: number) => {
     const o = single?.options[n - 1];
     if (!single || !o) return;
-    update(0, (c) => (single.multiSelect ? { ...c, picked: c.picked.includes(o.label) ? c.picked.filter((l) => l !== o.label) : [...c.picked, o.label] } : { picked: [o.label], other: null }));
+    update(0, (c) => (single.multiSelect ? { ...c, picked: c.picked.includes(o.label) ? c.picked.filter((l) => l !== o.label) : [...c.picked, o.label] } : choose(o.label)(c)));
   };
 
   return (
-    <Card title={request.questions.length === 1 ? 'A question for you' : `${request.questions.length} questions for you`} keys={{ escape: skip, mod: complete ? submit : undefined, digit: single ? pick : undefined }}>
+    <Card title={request.questions.length === 1 ? 'A question for you' : `${request.questions.length} questions for you`} keys={{ escape, mod: complete ? submit : undefined, digit: single ? pick : undefined }}>
       {request.questions.map((q, i) => {
         const choice = choices[i]!;
         const type = q.multiSelect || (q.mark && !q.options.length) ? 'checkbox' : 'radio';
@@ -1037,7 +1119,7 @@ function QuestionCard({ request, sending, respond }: { request: QuestionRequest;
                   update(i, (c) =>
                     q.multiSelect
                       ? { ...c, picked: c.picked.includes(o.label) ? c.picked.filter((l) => l !== o.label) : [...c.picked, o.label] }
-                      : { picked: [o.label], other: null },
+                      : choose(o.label)(c),
                   )
                 }
               />
@@ -1048,7 +1130,7 @@ function QuestionCard({ request, sending, respond }: { request: QuestionRequest;
               name={name}
               label={q.mark && !q.options.length ? 'Add a note' : 'Other'}
               checked={choice.other !== null}
-              onChange={() => update(i, (c) => (q.multiSelect || q.mark ? { ...c, other: c.other === null ? '' : null } : { picked: [], other: c.other ?? '' }))}
+              onChange={() => update(i, (c) => (q.multiSelect || q.mark ? { ...c, other: c.other === null ? (c.typed ?? '') : null, typed: c.other ?? c.typed } : { ...c, picked: [], other: c.other ?? c.typed ?? '' }))}
             />
             {choice.other !== null && (
               <GrowingField
@@ -1277,7 +1359,7 @@ function ElicitationCard({ request, sending, respond }: { request: ElicitationRe
 
 function ElicitationForm({ request, sending, respond }: { request: ElicitationRequest; sending: boolean; respond: Respond }) {
   const [fields] = useState(() => elicitationFields(request.requestedSchema));
-  const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, initialValue(f, request.requestedSchema)])));
+  const [values, setValues] = useBegun<Record<string, FieldValue>>('values', () => Object.fromEntries(fields.map((f) => [f.name, initialValue(f, request.requestedSchema)])));
   const content = elicitationContent(fields, values);
   const set = (name: string, value: FieldValue) => setValues((v) => ({ ...v, [name]: value }));
 

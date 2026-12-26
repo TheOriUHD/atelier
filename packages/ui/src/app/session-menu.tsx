@@ -7,6 +7,7 @@
 import { Archive, ArchiveRestore, Check, CopyPlus, EyeOff, FolderTree, LogOut, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import type { KeyboardEvent } from 'react';
+import { create } from 'zustand';
 import type { SessionGroup, SessionSummary, WorkspaceSummary } from '@atelier/protocol';
 import { Icon, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, toast, type MenuContentProps } from '../components/ui/index.ts';
 import { desktop } from '../lib/platform.ts';
@@ -34,6 +35,16 @@ interface Props {
   anchor?: MenuContentProps['anchor'];
 }
 
+/** Sessions being forked: with the server slow or away, pressing again made one more copy each time. */
+const useForking = create<{ ids: ReadonlySet<string> }>(() => ({ ids: new Set() }));
+const setForking = (id: string, on: boolean) =>
+  useForking.setState(({ ids }) => {
+    const next = new Set(ids);
+    if (on) next.add(id);
+    else next.delete(id);
+    return { ids: next };
+  });
+
 const NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 export function SessionMenuContent({ session, workspace, groups, onRename, onDelete, onNewGroup, onPickTime, onLeave, close, anchor }: Props) {
@@ -49,11 +60,16 @@ export function SessionMenuContent({ session, workspace, groups, onRename, onDel
   const ended = !!session.coop?.ended;
   const last = guest && !ended && onLeave ? onLeave : onDelete;
 
-  const fork = () =>
+  const forking = useForking((s) => s.ids.has(session.id));
+  const fork = () => {
+    if (forking) return;
+    setForking(session.id, true);
     void rpc()
       .call('sessions.fork', { id: session.id })
       .then((copy) => navigate({ to: SESSION_ROUTE[copy.mode], params: { sessionId: copy.id } }))
-      .catch(fail);
+      .catch(fail)
+      .finally(() => setForking(session.id, false));
+  };
   const markRead = () => void rpc().call('sessions.markSeen', { id: session.id }).catch(fail);
 
   // Split view: this session next to the active one (Code sessions only; where none is open it simply opens).
@@ -153,8 +169,8 @@ export function SessionMenuContent({ session, workspace, groups, onRename, onDel
         Rename
       </MenuItem>
       {!guest && (
-        <MenuItem icon={CopyPlus} shortcut="F" onClick={fork}>
-          Fork
+        <MenuItem icon={CopyPlus} shortcut="F" disabled={forking} onClick={fork}>
+          {forking ? 'Forking…' : 'Fork'}
         </MenuItem>
       )}
       <MenuSeparator />

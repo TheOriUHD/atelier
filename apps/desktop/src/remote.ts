@@ -89,6 +89,7 @@ process.parentPort.on('message', (event: { data: MainToBackend; ports: Electron.
     if (m.ok) p?.resolve(m.value);
     else p?.reject(new Error(m.error));
   } else if (m.kind === 'connect' && event.ports[0]) relay.link(event.ports[0], m.token);
+  else if (m.kind === 'wake') relay.wake();
   else if (m.kind === 'token') deviceLink.setToken(m.token);
   else if (m.kind === 'lending') deviceLink.lendingChanged();
   else if (m.kind === 'browsers') deviceLink.helloChanged();

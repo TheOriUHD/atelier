@@ -7,6 +7,7 @@ import { useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { AtSign, Copy, FolderSearch, SquareArrowOutUpRight, SquareTerminal } from 'lucide-react';
 import type { WorkspaceSummary } from '@atelier/protocol';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuSubmenu, toast } from '../../components/ui/index.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { desktop, isMac, os } from '../../lib/platform.ts';
 import { absolutePath } from '../work/output-files.ts';
 import { opensInBrowser } from './workspace-pages.ts';
@@ -72,8 +73,7 @@ function FileMenuItems({ target: { path, kind }, actions: { workspace, onOpenInB
   const name = baseName(path);
   // Editors and Finder are the desktop app's, for folders on this computer (as the sidebar's session menu).
   const local = !!desktop && environmentOf(workspace, desktop.device.id) === 'local' && workspace.available;
-  const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch(() => toast.error('Couldn’t copy to the clipboard.'));
+  const copy = (text: string) => void copyText(text);
   const editor = (which: 'cursor' | 'vscode') => async () => {
     if (!(await desktop!.files.openIn(which, absolutePath(workspace, path)))) toast.error(`Couldn’t open ${name} in ${which === 'cursor' ? 'Cursor' : 'VS Code'}. Is it installed?`);
   };

@@ -4,8 +4,18 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **The web app opens over plain http again.** On a server opened as `http://192.168.1.20:7340`, the page stayed blank since 0.11.0. `https` and `localhost` were not affected. **Copy** works there now too.
+- **What you wrote is never lost.** When a message can't be sent, its text, files and quotes come back into the message box of that chat, also when you moved on meanwhile. After a lost connection it is sent again by itself, and never twice. Stop gives back every waiting message, not only the last. Switching a new chat to temporary takes along what you typed.
+- **You see when the connection is gone.** A small "Reconnecting…" says so. After sleep or a change of network, Atelier looks for a dead connection by itself instead of letting your first click fail.
+- **Sending while a picture uploads.** Enter waits for the upload and then sends. A picture that failed says why and can be tried again. The × on attachments shows on phones, and cells copied from Excel paste as text.
+- **Esc and Enter answer only the question in front of you.** Esc in the terminal or in Find no longer refuses a waiting command, side by side only the active session answers, a held key answers nothing, and ⌘↵ while you write what should change in a plan sends that instead of accepting the plan. Answers you began are still there after a look at another chat.
+- **Right-click in the desktop app.** Cut, Copy, Paste and spelling suggestions, in the message box and in the Browser pane.
+- **The desktop window opens where you left it**, as large as it was. On a Mac, the menu works with every window closed. A chat opened from the quick question or a link never lands in a pop-out window.
+- **Calmer reading.** Coming back to a reply still being written no longer jumps to its start, selected text doesn't run away under the pointer, and Find stays at its match.
+- **Small things all over.** Rename shows the current name. Renaming or pinning an old chat leaves it where it is in the list. Back doesn't open Settings again. Search keeps its results between letters. A dialog asks before it throws away what you typed. A failed delete says so. **Run in terminal** opens a new tab when the terminal is busy.
+- **The terminal app takes no key by mistake.** A permission question that comes up while you type no longer takes your next key as its answer, and your text stays. Its answers always show under a long plan, `atelier -r` shows your sessions, `!` commands show their output while they run and can be stopped, and pasted or fast-typed text arrives whole.
 - **The taskbar stays on Windows.** While the quick question was open, the taskbar went behind other windows.
-- **The quick question opens on the first press.** The first time, only the "Drag to take a screenshot" hint could show while the bar was still loading. The bar is now loaded ahead, and the hint comes only with it. On Windows and Linux, keys held a little longer opened and closed it several times.
+- **The quick question opens on the first press.** The first time, only the "Drag to take a screenshot" hint could show while the bar was still loading. The bar is now loaded ahead, and the hint comes only with it. On Windows and Linux, keys held a little longer opened and closed it several times. With the app zoomed in, the bar was cut off.
 
 ## [0.11.1] — 2026-12-26
 

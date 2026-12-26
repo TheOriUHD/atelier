@@ -97,11 +97,7 @@ function SecretRow({ secret, usedBy }: { secret: SecretSummary; usedBy: string[]
   const rotate = useDialog();
   const [deleting, setDeleting] = useState(false);
   const remove = async () => {
-    try {
-      await rpc().call('secrets.delete', { id: secret.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('secrets.delete', { id: secret.id });
     await qc.invalidateQueries({ queryKey: keys.secrets });
   };
   return (

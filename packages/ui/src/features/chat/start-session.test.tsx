@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { appError, defaultUserPrefs, UPDATING_ERROR_CODE, type UserPrefs, type WorkspaceSummary } from '@atelier/protocol';
+import { appError, CONNECTION_LOST, defaultUserPrefs, UPDATING_ERROR_CODE, type UserPrefs, type WorkspaceSummary } from '@atelier/protocol';
 import { toast } from '../../components/ui/index.ts';
 import { keys, usePrefs, useSetPref } from '../../lib/queries.ts';
 import { backend, callsTo, resetBackend } from '../settings/test-backend.ts';
@@ -23,7 +23,7 @@ vi.mock('../../lib/rpc.ts', async (importOriginal) => {
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
-const attachments = { parts: () => [], clear: vi.fn() } as unknown as Parameters<typeof useStartSession>[0];
+const attachments = { parts: () => [], clear: vi.fn(), restore: vi.fn() } as unknown as Parameters<typeof useStartSession>[0];
 
 const folder = (id: string, extra: Partial<WorkspaceSummary> = {}): WorkspaceSummary => ({
   id,
@@ -54,7 +54,7 @@ describe('useStartSession', () => {
   it('creates the session, sends the message and opens it in its mode', async () => {
     const { result } = renderHook(() => useStartSession(attachments), { wrapper });
     await act(() => result.current.start({ mode: 'work', workspaceId: 'w1' }, 'Write the report'));
-    expect(callsTo('chat.send')).toEqual([{ sessionId: 's1', parts: [{ type: 'text', text: 'Write the report' }] }]);
+    expect(callsTo('chat.send')).toEqual([{ sessionId: 's1', parts: [{ type: 'text', text: 'Write the report' }], clientMutationId: expect.any(String) }]);
     expect(navigate).toHaveBeenCalledWith({ to: '/work/$sessionId', params: { sessionId: 's1' } });
     expect(callsTo('sessions.delete')).toEqual([]);
   });
@@ -110,7 +110,7 @@ describe('useStartSession', () => {
     expect(result.current.sending).toBe(false);
   });
 
-  it('says an update calmly, deletes the empty session and tells the caller to put the text back', async () => {
+  it('says an update calmly, deletes the empty session and tells the box to keep the text', async () => {
     backend.handlers['chat.send'] = () => {
       throw appError(UPDATING_ERROR_CODE, 'Atelier is installing an update right now. Try again in a few seconds.');
     };
@@ -121,12 +121,42 @@ describe('useStartSession', () => {
     await act(async () => {
       outcome = await result.current.start({ mode: 'chat' }, 'hello');
     });
-    expect(outcome).toBe('updating');
+    expect(outcome).toBe(false);
     expect(toast.info).toHaveBeenCalledWith('Atelier is installing an update right now. Try again in a few seconds.');
     expect(toast.error).not.toHaveBeenCalled();
     expect(callsTo('sessions.delete')).toEqual([{ id: 's1' }]);
     expect(navigate).not.toHaveBeenCalled();
     expect(result.current.sending).toBe(false);
+  });
+
+  it('leaves someone who went to another page there, and ends a temporary chat they left', async () => {
+    for (const temporary of [false, true]) {
+      let answer!: () => void;
+      backend.handlers['chat.send'] = () => new Promise((resolve) => (answer = () => resolve({ userMessageId: 'm' })));
+      backend.handlers['sessions.leave'] = () => ({ deleted: true });
+      const { result, unmount } = renderHook(() => useStartSession(attachments), { wrapper });
+      let started!: Promise<boolean>;
+      act(() => void (started = result.current.start({ mode: 'chat', ...(temporary ? { temporary } : {}) }, 'hello')));
+      await waitFor(() => expect(answer).toBeTypeOf('function'));
+      unmount();
+      answer();
+      expect(await started).toBe(true);
+    }
+    expect(navigate).not.toHaveBeenCalled();
+    expect(callsTo('sessions.leave')).toEqual([{ id: 's1' }]);
+  });
+
+  it('keeps the new session when the connection went under the send: it may be answering already', async () => {
+    backend.handlers['chat.send'] = () => {
+      throw appError(CONNECTION_LOST, 'The connection was lost');
+    };
+    backend.handlers['app.info'] = () => ({});
+    const { result } = renderHook(() => useStartSession(attachments), { wrapper });
+    let sent: unknown;
+    await act(async () => void (sent = await result.current.start({ mode: 'chat' }, 'hello')));
+    expect(sent).toBe(false);
+    expect(callsTo('chat.send')).toHaveLength(1);
+    expect(callsTo('sessions.delete')).toEqual([]);
   });
 
   it("starts with thinking as the screen first had it: another device's change doesn't apply, one made here does", async () => {
