@@ -18,6 +18,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **Shorter answers to "how does this work?".** Next to a visual, the assistant could still write a page of sections that explained everything again. It now keeps to a few short paragraphs and offers to go deeper.
 - **The folder menu closes again.** Opened with **Move to a folder…** under a reply, it stayed open and blocked the whole window.
 - **Room under the reply box.** The buttons below it touched the window's bottom edge.
+- **Dictation keeps working when its service is down.** If the speech service an admin chose fails or takes more than three seconds to start, Atelier's own speech model takes over, when it is already downloaded. Before, dictation waited and ended with an error.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22
