@@ -82,7 +82,7 @@ Recent commit subjects:
 - Fix rounding in totals
 </context-update>
 
-# Tools: 21, 17206 characters of JSON
+# Tools: 21, 19131 characters of JSON
 
 [
   {
@@ -768,7 +768,7 @@ Recent commit subjects:
   },
   {
     "name": "Browser",
-    "description": "Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, screenshot. Tabs stay open after your reply. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.",
+    "description": "Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, drag, upload files, screenshot. Tabs you only looked in close after your reply; keep: true leaves one open for the person. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -785,7 +785,15 @@ Recent commit subjects:
             "key",
             "scroll",
             "select",
+            "set",
+            "hover",
+            "drag",
+            "upload",
+            "wait",
             "screenshot",
+            "console",
+            "network",
+            "resize",
             "tabs",
             "close",
             "batch"
@@ -816,7 +824,11 @@ Recent commit subjects:
         },
         "text": {
           "type": "string",
-          "description": "type: the text."
+          "description": "type: the text. wait: until this is on the page."
+        },
+        "keep": {
+          "type": "boolean",
+          "description": "Leave this tab open for the person when your turn ends (they asked for the page, or something in it is theirs)."
         },
         "replace": {
           "type": "boolean",
@@ -836,6 +848,80 @@ Recent commit subjects:
         "dy": {
           "type": "number",
           "description": "scroll: pixels, positive is down."
+        },
+        "dx": {
+          "type": "number",
+          "description": "scroll: pixels, positive is right."
+        },
+        "to_ref": {
+          "type": "integer",
+          "description": "drag: the element to drag to."
+        },
+        "to_x": {
+          "type": "number",
+          "description": "drag: the point to drag to, instead of to_ref."
+        },
+        "to_y": {
+          "type": "number"
+        },
+        "touch": {
+          "type": "boolean",
+          "description": "drag: a finger’s swipe instead of the mouse."
+        },
+        "value": {
+          "type": "string",
+          "description": "set: 2027-03-31, 14:30, #d97757, a number, or on and off."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "upload: img_ ids, attached files’ names, or paths in this chat’s folder."
+        },
+        "gone": {
+          "type": "string",
+          "description": "wait: until this text is gone."
+        },
+        "seconds": {
+          "type": "number",
+          "description": "wait: at most this long (30)."
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "alt",
+              "ctrl",
+              "meta",
+              "shift"
+            ]
+          },
+          "description": "click: keys held."
+        },
+        "accept": {
+          "type": "boolean",
+          "description": "click: answer OK if the page asks to confirm."
+        },
+        "width": {
+          "type": "number",
+          "description": "resize: the window’s width. screenshot: of the part from x and y."
+        },
+        "height": {
+          "type": "number"
+        },
+        "full": {
+          "type": "boolean",
+          "description": "screenshot: the whole page."
         },
         "option": {
           "type": "string",
@@ -868,7 +954,11 @@ Recent commit subjects:
                   "type",
                   "key",
                   "scroll",
-                  "select"
+                  "select",
+                  "set",
+                  "hover",
+                  "drag",
+                  "wait"
                 ]
               },
               "summary": {
@@ -912,6 +1002,47 @@ Recent commit subjects:
               },
               "count": {
                 "type": "integer"
+              },
+              "dx": {
+                "type": "number"
+              },
+              "to_ref": {
+                "type": "integer"
+              },
+              "to_x": {
+                "type": "number"
+              },
+              "to_y": {
+                "type": "number"
+              },
+              "touch": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "string"
+              },
+              "gone": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "button": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right",
+                  "middle"
+                ]
+              },
+              "modifiers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "accept": {
+                "type": "boolean"
               }
             },
             "required": [
