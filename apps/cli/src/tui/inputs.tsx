@@ -3,7 +3,7 @@
  * passwords) and a list of choices with a cursor, numbers and a line of explanation each.
  */
 import { Box, Text, useInput, usePaste } from 'ink';
-import { useMemo, useRef, useState } from 'react';
+import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Paint } from '../style.ts';
 import * as ed from './editor.ts';
 
@@ -20,10 +20,11 @@ export interface Choice<T> {
 /** The cursor as an inverted cell. */
 export function withCursor(text: string, cursor: number, paint: Paint, show = true): string {
   if (!show) return text;
-  const at = text[cursor];
-  const ch = at === undefined || at === '\n' ? ' ' : at;
+  const at = ed.graphemeAt(text, cursor);
+  const none = at === '' || at === '\n';
+  const ch = none ? ' ' : at;
   const before = text.slice(0, cursor);
-  const after = text.slice(cursor + (at === undefined || at === '\n' ? 0 : ch.length));
+  const after = text.slice(cursor + (none ? 0 : at.length));
   return `${before}${paint.p.depth > 0 ? paint.inverse(ch) : `\x1b[7m${ch}\x1b[27m`}${after}`;
 }
 
@@ -89,6 +90,31 @@ export function TextLine({
   return <Text>{`${paint.fg('accent', prefix)}${body}`}</Text>;
 }
 
+/** How long the keys must rest before a question that came by itself takes an answer. */
+const QUIET_MS = 500;
+/** Whether this key may answer; `typing`: a key no choice has, so the person is still writing their message. */
+type Gate = (typing: boolean) => boolean;
+const GateContext = createContext<Gate | null>(null);
+
+/**
+ * Around a question that comes while the person may be typing: keys meant for the message box don't answer it. It takes
+ * no key until none was pressed for a moment, and again after a key that is no choice.
+ */
+export function AfterTyping({ children }: { children: ReactNode }) {
+  const last = useRef(Infinity);
+  useEffect(() => {
+    last.current = Date.now();
+  }, []);
+  const [gate] = useState<Gate>(() => (typing: boolean) => {
+    const now = Date.now();
+    const rested = now - last.current >= QUIET_MS;
+    if (rested && !typing) return true;
+    last.current = now;
+    return false;
+  });
+  return <GateContext value={gate}>{children}</GateContext>;
+}
+
 /**
  * Choices with ↑/↓ (or 1–9) and Enter; Esc cancels; Space calls `onToggle` (checkboxes). The picked row has the accent's
  * ›. A choice's hint goes beneath it, indented under its label when it wraps; its `aside` follows it on the same line.
@@ -133,8 +159,14 @@ export function Choices<T>({
       }
       return choices[i] ? { value: choices[i]!.value } : prev;
     });
+  const gate = use(GateContext);
   useInput(
     (input, key) => {
+      // Ctrl+C and Ctrl+D are the app's.
+      if (key.ctrl && (input === 'c' || input === 'd')) return;
+      const n = numbered && /^[1-9]$/.test(input) ? Number(input) : 0;
+      const typing = input >= ' ' && !key.ctrl && !key.meta && !(input === ' ' && onToggle) && (n < 1 || n > choices.length);
+      if (gate && !gate(typing)) return;
       if (key.upArrow || (key.ctrl && input === 'p')) return move(-1);
       if (key.downArrow || (key.ctrl && input === 'n') || key.tab) return move(1);
       if (key.escape) return onCancel?.();
@@ -147,8 +179,7 @@ export function Choices<T>({
         if (c && !c.disabled) onToggle(c.value, index);
         return;
       }
-      const n = Number(input);
-      if (numbered && n >= 1 && n <= Math.min(9, choices.length) && !choices[n - 1]?.disabled) {
+      if (n >= 1 && n <= choices.length && !choices[n - 1]?.disabled) {
         setPicked({ value: choices[n - 1]!.value });
         onPick(choices[n - 1]!.value, n - 1);
       }
@@ -348,7 +379,11 @@ export function Panel({ paint, title, tone = 'accent', children, width }: { pain
   const colour = paint.p[tone];
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={paint.p.depth ? colour : undefined} paddingX={1} marginBottom={1} {...(width ? { width } : {})}>
-      {title && <Text>{paint.bold(paint.hex(colour, title))}</Text>}
+      {title && (
+        <Box flexShrink={0}>
+          <Text>{paint.bold(paint.hex(colour, title))}</Text>
+        </Box>
+      )}
       {children}
     </Box>
   );

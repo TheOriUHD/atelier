@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { render } from 'ink';
 import { createElement } from 'react';
 import type { Effort, PermissionMode } from '@atelier/protocol';
-import { helpText, parse } from './args.ts';
+import { helpText, parse, startWith } from './args.ts';
 import { bigBanner } from './art/banner.ts';
 import { drawPip } from './art/mascot.ts';
 import { readConfig, updateConfig, type CliConfig } from './config.ts';
@@ -164,8 +164,12 @@ async function main(argv: string[]): Promise<number> {
   }
 
   // A session: first make sure there is somewhere to run it.
-  const prompt = [command, ...rest].filter(Boolean).join(' ').trim();
+  const { prompt, resume, pick } = startWith(values, positionals);
   const printMode = !!values.print || (!process.stdin.isTTY && !process.stdout.isTTY);
+  if (printMode && pick) {
+    process.stderr.write('Which session? atelier -p -r <id> "your prompt" (atelier sessions lists them), or -c for the latest here.\n');
+    return 1;
+  }
   let input = prompt;
   if (printMode && !process.stdin.isTTY) {
     const chunks: Buffer[] = [];
@@ -225,11 +229,18 @@ async function main(argv: string[]): Promise<number> {
 
     // Which session: the latest here (-c), one by id, or a new one.
     let sessionId: string | null = typeof values.session === 'string' ? values.session : null;
-    if (values.continue || values.resume) {
+    if (resume) {
+      // Asked for by itself, not looked for in the list: an old session is on no list.
+      const known = await conn.rpc.call('sessions.subscribe', { id: resume }).catch((e: unknown) => describe(e));
+      if (typeof known === 'string') {
+        process.stderr.write(`Couldn't open the session ${resume}: ${known} atelier -r lists your sessions to pick from.\n`);
+        return 1;
+      }
+      void conn.rpc.call('sessions.unsubscribe', { id: resume }).catch(() => undefined);
+      sessionId = resume;
+    } else if (values.continue) {
       const list = await conn.rpc.call('sessions.list', { mode: 'code', limit: 50 });
-      const here = list.filter((s) => s.workspaceId === folder.id).sort((a, b) => b.updatedAt - a.updatedAt);
-      if (values.resume && positionals[0] && list.some((s) => s.id === positionals[0])) sessionId = positionals[0]!;
-      else if (values.continue) sessionId = here[0]?.id ?? null;
+      sessionId = list.filter((s) => s.workspaceId === folder.id).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id ?? null;
     }
 
     if (printMode) {
@@ -258,7 +269,8 @@ async function main(argv: string[]): Promise<number> {
       if (answer !== null) config = await updateConfig(p.config, (c) => ({ ...c, fullscreen: answer }));
     }
     let openSession = sessionId;
-    let firstPrompt = values.resume && !sessionId ? null : prompt || null;
+    let firstPrompt = prompt || null;
+    let picking = pick;
     let ended: AppExit = { kind: 'quit' };
     // Once more after /fullscreen: the same session, in the other view.
     for (;;) {
@@ -278,6 +290,7 @@ async function main(argv: string[]): Promise<number> {
           model,
           initialSessionId: openSession,
           initialPrompt: firstPrompt,
+          pick: picking,
           mode,
           notice,
           fullscreen,
@@ -302,6 +315,7 @@ async function main(argv: string[]): Promise<number> {
       if (ended.kind !== 'restart') break;
       openSession = ended.sessionId;
       firstPrompt = null;
+      picking = false;
       config = await readConfig(p.config);
     }
     conn.close();

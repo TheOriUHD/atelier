@@ -121,6 +121,8 @@ function previousGrapheme(text: string, at: number): number {
   for (const { index } of segmenter.segment(text.slice(Math.max(0, at - 16), at))) last = index;
   return Math.max(0, at - 16) + last;
 }
+/** The whole character at `at` (an emoji is several units long); empty at the end. */
+export const graphemeAt = (text: string, at: number): string => text.slice(at, nextGrapheme(text, at));
 function nextGrapheme(text: string, at: number): number {
   if (at >= text.length) return text.length;
   const first = segmenter.segment(text.slice(at, at + 16))[Symbol.iterator]().next().value;

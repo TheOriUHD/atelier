@@ -5,10 +5,10 @@
  * RPC contract and the live sessions the app uses.
  */
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, readFileSync, unlinkSync } from 'node:fs';
+import { statSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 import { Box, Static, Text, useAnimation, useApp, useInput, useWindowSize } from 'ink';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { initialLiveState, liveContext, liveStatus, type LiveSessionState } from '@atelier/client';
@@ -25,7 +25,7 @@ import { VERSION } from '../runtime.ts';
 import type { Paint } from '../style.ts';
 import { clipboardImage, MOUSE_OFF, MOUSE_ON, notify, setTitle } from '../term.ts';
 import { COMMANDS, findCommand, type AppExit, type CommandContext, type Overlay } from './commands.ts';
-import { Composer, type ComposerKey, type SlashItem } from './composer.tsx';
+import { Composer, imagePath, type ComposerKey, type SlashItem } from './composer.tsx';
 import { Footer } from './footer.tsx';
 import { LiveHeader, StillHeader, type HeaderInfo } from './header.tsx';
 import { appendHistory, readHistory } from './history.ts';
@@ -36,6 +36,7 @@ import { buildRows, finalCount, type LocalRow, type Row } from './rows.ts';
 import { Clickable, Scroller } from './scroller.tsx';
 import { clearScreen } from './screen.ts';
 import { EFFORT_WORDS, MODE_CYCLE, MODE_WORDS } from './session.ts';
+import { shownLines, startShell, type ShellRun } from './shell.ts';
 import { StatusLine } from './status.tsx';
 import { RowView, shortPath, TextRow, ThinkingRow, ToolRow, todoLines, type TranscriptView, type ViewContext } from './views.tsx';
 
@@ -50,6 +51,8 @@ export interface AppProps {
   model: ModelInfo | undefined;
   initialSessionId: string | null;
   initialPrompt: string | null;
+  /** Start with the list of sessions to pick from (`-r`). */
+  pick?: boolean;
   /** Start in this mode (`--mode`). */
   mode?: PermissionMode | undefined;
   /** A newer version is out (said under the tip). */
@@ -75,6 +78,14 @@ function useLive(conn: Connected, sessionId: string | null): LiveSessionState {
   return useSyncExternalStore(subscribe, () => (store ? store.getState() : initialLiveState));
 }
 
+const isFile = (path: string) => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
 const textOf = (parts: Part[]) => parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
 
 export function App(props: AppProps) {
@@ -90,14 +101,14 @@ export function App(props: AppProps) {
   const [local, setLocal] = useState<LocalRow[]>([]);
   const [epoch, setEpoch] = useState(0);
   const [started, setStarted] = useState(!!props.initialSessionId);
-  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(props.pick ? { kind: 'resume' } : null);
   const [view, setView] = useState<TranscriptView>(config.transcriptView);
   /** Rows a click opened in the fullscreen view (a thought, a whole diff, all of a command's output). */
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = useCallback((key: string) => setOpened((o) => (o.has(key) ? new Set([...o].filter((k) => k !== key)) : new Set([...o, key]))), []);
   const [showTodos, setShowTodos] = useState(true);
   const [attachments, setAttachments] = useState<{ name: string; part: Part }[]>([]);
-  const [inject, setInject] = useState<{ text: string } | null>(null);
+  const [inject, setInject] = useState<{ text: string; replace?: boolean } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [slash, setSlash] = useState<SlashItem[]>([]);
@@ -128,6 +139,14 @@ export function App(props: AppProps) {
   const ranSince = useRef<number | null>(null);
   const creating = useRef<Promise<string> | null>(null);
   const shellOutput = useRef<string[]>([]);
+  /** The `!` command that runs now, and what of its output is shown. */
+  const [shell, setShell] = useState<{ command: string; lines: string[] } | null>(null);
+  const shellRun = useRef<ShellRun | null>(null);
+  // Leaving ends it: nothing would show or stop it any more.
+  useEffect(() => () => shellRun.current?.stop(true), []);
+  /** A question whose text scrolls has the wheel; the conversation behind it stays where it is. */
+  const [tallQuestion, setTallQuestion] = useState(false);
+  const takingBack = useRef(false);
 
   const session = state.session;
   const modelRef = session?.model ?? chosen.model?.ref;
@@ -312,6 +331,7 @@ export function App(props: AppProps) {
     newSession: () => {
       setSessionId(null);
       setLocal([]);
+      setAttachments([]);
       setStarted(false);
       reprint();
     },
@@ -360,16 +380,37 @@ export function App(props: AppProps) {
     }
   };
 
-  const runShell = (command: string) => {
-    void appendHistory(paths.history, folder.root, `!${command}`).catch(() => undefined);
-    const r = spawnSync(process.platform === 'win32' ? 'cmd' : process.env.SHELL || 'sh', process.platform === 'win32' ? ['/c', command] : ['-c', command], { cwd: process.cwd(), encoding: 'utf8', timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });
-    const output = `${r.stdout ?? ''}${r.stderr ?? ''}`.replace(/\n+$/, '');
-    const shown = output.split('\n').slice(-30);
-    print([`${paint.fg('warn', '!')} ${paint.bold(command)}`, ...shown.map((l) => paint.fg('muted', `  ${l}`)), ...(r.status ? [paint.fg('bad', `  Exit code ${r.status}`)] : [])]);
-    shellOutput.current.push(`<shell-command>${command}</shell-command>\n<shell-output exit="${r.status ?? 'none'}">\n${output.slice(-20_000)}\n</shell-output>\nThe person ran this command in the terminal; its output is above.`);
+  const runShell = (command: string): boolean => {
+    if (shellRun.current) {
+      setHint('One command at a time: esc stops the one that runs.');
+      setTimeout(() => setHint(null), 3000);
+      return false;
+    }
+    void appendHistory(paths.history, folder.root, `!${command}`).then(() => setHistory((h) => [...h, `!${command}`]), () => undefined);
+    let output = '';
+    let drawing: ReturnType<typeof setTimeout> | undefined;
+    setShell({ command, lines: [] });
+    const run = startShell(command, process.cwd(), (text) => {
+      output = text;
+      // A few times a second is enough to read along; some programs write thousands of lines in one.
+      drawing ??= setTimeout(() => {
+        drawing = undefined;
+        setShell({ command, lines: shownLines(output, 10) });
+      }, 100);
+    });
+    shellRun.current = run;
+    void run.done.then(({ output, status, stopped }) => {
+      clearTimeout(drawing);
+      shellRun.current = null;
+      setShell(null);
+      print([`${paint.fg('warn', '!')} ${paint.bold(command)}`, ...shownLines(output, 30).map((l) => paint.fg('muted', `  ${l}`)), ...(stopped ? [paint.fg('muted', '  Stopped')] : status ? [paint.fg('bad', `  Exit code ${status}`)] : status === null ? [paint.fg('bad', '  Ended before it was done')] : [])]);
+      shellOutput.current.push(`<shell-command>${command}</shell-command>\n<shell-output exit="${stopped ? 'stopped by the person' : (status ?? 'none')}">\n${output.slice(-20_000)}\n</shell-output>\nThe person ran this command in the terminal; its output is above.`);
+    });
+    return true;
   };
 
-  const attachFile = (path: string): boolean => {
+  /** Attaches the picture at `path` (one that is there). */
+  const attachFile = (path: string) => {
     void (async () => {
       try {
         const bytes = await readFile(path);
@@ -381,27 +422,63 @@ export function App(props: AppProps) {
         print(paint.fg('bad', `Couldn’t attach ${path}: ${describe(e)}`));
       }
     })();
-    return true;
+  };
+  const attachPasted = (text: string): boolean => {
+    const path = imagePath(text, { platform: process.platform, home: homedir(), isFile });
+    if (path) attachFile(path);
+    return path !== null;
   };
 
-  const editInEditor = async () => {
+  /** ↑ on an empty box: the newest waiting message comes back, with its pictures and command output. */
+  const takeBack = () => {
+    const last = state.outbox.at(-1);
+    // Held, the key repeats before the first answer is there.
+    if (!last || !sessionId || takingBack.current) return;
+    takingBack.current = true;
+    void conn.rpc
+      .call('chat.unqueue', { sessionId, id: last.id })
+      .then(({ parts }) => {
+        const files = parts.filter((p) => p.type === 'image' || p.type === 'document');
+        setAttachments((a) => [...a, ...files.map((part) => ({ name: part.type === 'document' ? part.name : 'image', part }))]);
+        shellOutput.current.unshift(...parts.flatMap((p) => (p.type === 'context' ? [p.text] : [])));
+        const text = textOf(parts);
+        if (text) setInject({ text });
+      }, fail)
+      .finally(() => (takingBack.current = false));
+  };
+
+  /** Ctrl+G: what is typed goes on in the editor, and what is saved there takes its place. */
+  const editInEditor = async (typed: string) => {
     const file = join(tmpdir(), `atelier-message-${process.pid}.md`);
-    writeFileSync(file, '');
+    writeFileSync(file, typed);
+    let saved = false;
     const editor = config.editor || process.env.VISUAL || process.env.EDITOR || (process.platform === 'win32' ? 'notepad' : 'vi');
     // The wheel reports go off while the editor has the terminal.
     await suspendTerminal(async () => {
       if (props.mouse) process.stdout.write(MOUSE_OFF);
-      spawnSync(editor, [file], { stdio: 'inherit', shell: true });
+      saved = spawnSync(editor, [file], { stdio: 'inherit', shell: true }).status === 0;
       if (props.mouse) process.stdout.write(MOUSE_ON);
     });
     const text = readFileSync(file, 'utf8').replace(/\n+$/, '');
     unlinkSync(file);
-    if (text) setInject({ text });
+    // An editor that gave up (`:cq`) or isn't there leaves the message as it was.
+    if (saved) setInject({ text, replace: true });
   };
 
-  const onKey = (key: ComposerKey, empty: boolean) => {
+  /** Ctrl+C (or Ctrl+D away from the message box): says it first, leaves with the second press. */
+  const leave = (key: string) => {
+    const t = Date.now();
+    if (t - ctrlC.current < 1500) return quit({ kind: 'quit', keepRunning: running });
+    ctrlC.current = t;
+    setHint(running ? `Press ${key} again to leave; the reply goes on in the background (atelier -c picks it up).` : `Press ${key} again to leave.`);
+    setTimeout(() => setHint(null), 1500);
+  };
+
+  const onKey = (key: ComposerKey, empty: boolean, text: string) => {
     switch (key) {
       case 'escape': {
+        // The command the person started comes first; the reply stops with the next press.
+        if (shellRun.current) return shellRun.current.stop();
         if (running && sessionId) {
           void conn.rpc.call('chat.stop', { sessionId }).catch(() => undefined);
           return;
@@ -416,14 +493,9 @@ export function App(props: AppProps) {
         void commandCtx.setMode(next).catch(fail);
         return;
       }
-      case 'ctrl-c': {
-        const t = Date.now();
-        if (t - ctrlC.current < 1500) return quit({ kind: 'quit', keepRunning: running });
-        ctrlC.current = t;
-        setHint(running ? 'Press Ctrl+C again to leave; the reply goes on in the background (atelier -c picks it up).' : 'Press Ctrl+C again to leave.');
-        setTimeout(() => setHint(null), 1500);
-        return;
-      }
+      case 'ctrl-c':
+        if (shellRun.current) return shellRun.current.stop();
+        return leave('Ctrl+C');
       case 'ctrl-d':
         return quit({ kind: 'quit', keepRunning: running });
       case 'ctrl-o': {
@@ -433,12 +505,14 @@ export function App(props: AppProps) {
         setTimeout(() => setHint(null), 2000);
         return;
       }
+      case 'ctrl-u':
+        return setAttachments([]);
       case 'ctrl-t':
         return setShowTodos((s) => !s);
       case 'ctrl-l':
         return reprint();
       case 'ctrl-g':
-        return void editInEditor();
+        return void editInEditor(text);
       case 'ctrl-v': {
         const file = join(tmpdir(), `atelier-paste-${Date.now()}.png`);
         void clipboardImage(file).then((ok) => (ok ? attachFile(file) : setHint('No image on the clipboard.')));
@@ -454,16 +528,16 @@ export function App(props: AppProps) {
     }
   };
 
-  // Taking back a queued message: ↑ on an empty box edits the newest waiting one.
   const outbox = state.outbox;
+  // Without the message box (a question, a list) nothing else hears these two. A list closes; a question stays asked.
   useInput(
-    (_input, key) => {
-      if (key.upArrow && outbox.length && sessionId) {
-        const last = outbox.at(-1)!;
-        void conn.rpc.call('chat.unqueue', { sessionId, id: last.id }).then((r) => setInject({ text: textOf(r.parts) }), fail);
-      }
+    (input, key) => {
+      if (!key.ctrl || (input !== 'c' && input !== 'd')) return;
+      if (input === 'c' && shellRun.current) return shellRun.current.stop();
+      if (!state.pending) return setOverlay(null);
+      leave(input === 'c' ? 'Ctrl+C' : 'Ctrl+D');
     },
-    { isActive: !!outbox.length && !state.pending && !overlay },
+    { isActive: !!state.pending || !!overlay },
   );
 
   // The first prompt (`atelier "fix the tests"`) goes out once.
@@ -538,20 +612,22 @@ export function App(props: AppProps) {
       );
     }
     if (overlay.kind === 'config' || overlay.kind === 'theme') {
-      const items: PickItem<() => Promise<void>>[] =
+      // Picked by name: the rows are made anew each time this draws, and the cursor finds its row again by the value.
+      const rows: (Omit<PickItem<string>, 'value'> & { id: string; run(): Promise<void> })[] =
         overlay.kind === 'theme'
-          ? (['auto', 'dark', 'light', 'plain'] as const).map((t) => ({ value: () => commandCtx.saveConfig((c) => ({ ...c, theme: t })), label: t[0]!.toUpperCase() + t.slice(1), current: config.theme === t, hint: 'from the next start' }))
+          ? (['auto', 'dark', 'light', 'plain'] as const).map((t) => ({ id: t, run: () => commandCtx.saveConfig((c) => ({ ...c, theme: t })), label: t[0]!.toUpperCase() + t.slice(1), current: config.theme === t, hint: 'from the next start' }))
           : [
-              { value: () => commandCtx.saveConfig((c) => ({ ...c, notifications: !c.notifications })), label: `Notifications: ${config.notifications ? 'on' : 'off'}`, hint: 'when a reply ends or needs you' },
-              { value: () => commandCtx.saveConfig((c) => ({ ...c, motion: !c.motion })), label: `Animation: ${config.motion ? 'on' : 'off'}`, hint: 'Pip and the banner' },
-              { value: () => commandCtx.saveConfig((c) => ({ ...c, autoUpdate: !c.autoUpdate })), label: `Updates: ${config.autoUpdate ? 'automatic' : 'only tell me'}`, hint: config.autoUpdate ? 'newer versions download in the background and start next time' : '/update gets a newer version' },
-              { value: async () => setOverlay({ kind: 'theme' }), label: `Theme: ${config.theme}` },
-              { value: () => commandCtx.saveConfig((c) => ({ ...c, transcriptView: view })), label: `Remember the transcript view (${view})`, hint: 'Ctrl+O changes it' },
-              { value: () => commandCtx.saveConfig((c) => ({ ...c, permissionMode: mode })), label: `Start new sessions in ${MODE_WORDS[mode]}` },
-              ...(model ? [{ value: () => commandCtx.saveConfig((c) => ({ ...c, model: model.ref })), label: `Start new sessions with ${model.displayName}` }] : []),
-              ...(conn.mode === 'server' ? [{ value: () => commandCtx.saveConfig((c) => ({ ...c, keepAvailable: !c.keepAvailable })), label: `Keep this computer available: ${config.keepAvailable ? 'on' : 'off'}`, hint: 'the server can use this folder when no terminal is open' }] : []),
+              { id: 'notifications', run: () => commandCtx.saveConfig((c) => ({ ...c, notifications: !c.notifications })), label: `Notifications: ${config.notifications ? 'on' : 'off'}`, hint: 'when a reply ends or needs you' },
+              { id: 'motion', run: () => commandCtx.saveConfig((c) => ({ ...c, motion: !c.motion })), label: `Animation: ${config.motion ? 'on' : 'off'}`, hint: 'Pip and the banner' },
+              { id: 'updates', run: () => commandCtx.saveConfig((c) => ({ ...c, autoUpdate: !c.autoUpdate })), label: `Updates: ${config.autoUpdate ? 'automatic' : 'only tell me'}`, hint: config.autoUpdate ? 'newer versions download in the background and start next time' : '/update gets a newer version' },
+              { id: 'theme', run: async () => setOverlay({ kind: 'theme' }), label: `Theme: ${config.theme}` },
+              { id: 'view', run: () => commandCtx.saveConfig((c) => ({ ...c, transcriptView: view })), label: `Remember the transcript view (${view})`, hint: 'Ctrl+O changes it' },
+              { id: 'mode', run: () => commandCtx.saveConfig((c) => ({ ...c, permissionMode: mode })), label: `Start new sessions in ${MODE_WORDS[mode]}` },
+              ...(model ? [{ id: 'model', run: () => commandCtx.saveConfig((c) => ({ ...c, model: model.ref })), label: `Start new sessions with ${model.displayName}` }] : []),
+              ...(conn.mode === 'server' ? [{ id: 'available', run: () => commandCtx.saveConfig((c) => ({ ...c, keepAvailable: !c.keepAvailable })), label: `Keep this computer available: ${config.keepAvailable ? 'on' : 'off'}`, hint: 'the server can use this folder when no terminal is open' }] : []),
             ];
-      return <ListPicker paint={paint} title={overlay.kind === 'theme' ? 'Theme' : 'Settings'} items={items} onCancel={close} onPick={(fn) => void fn().then(() => overlay.kind === 'theme' && close(), fail)} />;
+      const items = rows.map(({ id, run: _run, ...item }) => ({ ...item, value: id }));
+      return <ListPicker paint={paint} title={overlay.kind === 'theme' ? 'Theme' : 'Settings'} items={items} onCancel={close} onPick={(id) => void rows.find((r) => r.id === id)!.run().then(() => overlay.kind === 'theme' && close(), fail)} />;
     }
     return null;
   };
@@ -604,6 +680,17 @@ export function App(props: AppProps) {
       <Text key={m.id}>{paint.fg('muted', `  ⏳ ${textOf(m.parts).split('\n')[0]!.slice(0, columns - 10)}`)}</Text>
     ))}
     {queued > 0 && <Text>{paint.fg('faint', '  waits for this reply · ↑ takes it back · ctrl+s sends into it')}</Text>}
+    {shell && (
+      <Box flexDirection="column" marginBottom={1}>
+        <Text>{`${paint.fg('warn', '!')} ${paint.bold(shell.command)}`}</Text>
+        {shell.lines.map((l, i) => (
+          <Text key={i} wrap="truncate-end">
+            {paint.fg('muted', `  ${l}`)}
+          </Text>
+        ))}
+        <Text>{paint.fg('faint', '  running · esc stops it')}</Text>
+      </Box>
+    )}
     {state.status === 'error' && state.error && <Text>{paint.fg('bad', state.error)}</Text>}
     </>
   );
@@ -611,28 +698,30 @@ export function App(props: AppProps) {
   const below = (
     <>
     {state.pending ? (
-      <PendingPrompt pending={state.pending} ctx={ctx} respond={respond} />
+      <PendingPrompt pending={state.pending} ctx={ctx} respond={respond} scrolls={{ mouse: props.mouse ?? null, onTall: setTallQuestion }} />
     ) : overlay ? (
       // eslint-disable-next-line react-hooks/refs -- the pickers' handlers use refs when picked, not while drawn.
       pickers()
-    ) : (
-      <Composer
-        paint={paint}
-        columns={columns}
-        active={!state.pending && !overlay}
-        placeholder={running ? 'Type to queue a message' : started ? 'Ask for a change, or /help' : `Ask about ${basename(folder.root)}, or /help`}
-        commands={[...COMMANDS.filter((c) => !c.hidden).map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}) })), ...slash.filter((s) => !findCommand(s.name))]}
-        findFiles={(query) => conn.rpc.call('workspaces.findFiles', { workspaceId: folder.id, query })}
-        history={history}
-        suggestion={running ? null : state.suggestion}
-        attachments={attachments.map((a) => a.name)}
-        onSubmit={(text, how) => void run(text, how)}
-        onShell={runShell}
-        onKey={onKey}
-        onAttachPath={attachFile}
-        inject={inject}
-      />
-    )}
+    ) : null}
+    {/* Always there, drawn or not: a question that comes while the person types leaves the message as it was. */}
+    <Composer
+      paint={paint}
+      columns={columns}
+      active={!state.pending && !overlay}
+      placeholder={running ? 'Type to queue a message' : started ? 'Ask for a change, or /help' : `Ask about ${basename(folder.root)}, or /help`}
+      commands={[...COMMANDS.filter((c) => !c.hidden).map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}) })), ...slash.filter((s) => !findCommand(s.name))]}
+      findFiles={(query) => conn.rpc.call('workspaces.findFiles', { workspaceId: folder.id, query })}
+      history={history}
+      suggestion={running ? null : state.suggestion}
+      attachments={attachments.map((a) => a.name)}
+      onSubmit={(text, how) => void run(text, how)}
+      onShell={runShell}
+      onKey={onKey}
+      onTakeBack={outbox.length && sessionId ? takeBack : undefined}
+      onAttachPath={attachPasted}
+      inject={inject}
+    />
+    <Box flexShrink={0}>
     <Footer
       paint={paint}
       columns={columns}
@@ -650,6 +739,7 @@ export function App(props: AppProps) {
         statusLine,
       }}
     />
+    </Box>
     </>
   );
 
@@ -658,7 +748,7 @@ export function App(props: AppProps) {
     const shown = rows.slice(Math.max(0, done - 400), done);
     return (
       <Box flexDirection="column" width={columns} height={screenRows}>
-        <Scroller paint={paint} mouse={props.mouse ?? null} active={!state.pending && !overlay} follow={sent} onClick={toggle}>
+        <Scroller paint={paint} mouse={tallQuestion ? null : (props.mouse ?? null)} active={!state.pending && !overlay} follow={sent} onClick={toggle}>
           {top}
           {done > shown.length && <Text>{paint.fg('faint', `${done - shown.length} earlier steps aren’t shown here; /export writes the whole session to a file.`)}</Text>}
           {shown.map((row) =>
@@ -672,7 +762,8 @@ export function App(props: AppProps) {
           )}
           {going}
         </Scroller>
-        <Box flexDirection="column" flexShrink={0}>
+        {/* Never taller than the window (less the conversation's own last row): a long plan or change scrolls in its question, so its answers show. */}
+        <Box flexDirection="column" flexShrink={0} maxHeight={screenRows - 1}>
           {below}
         </Box>
       </Box>

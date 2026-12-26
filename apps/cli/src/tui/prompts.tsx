@@ -3,12 +3,13 @@
  * address, and a red warning for a dangerous command), questions with options, a plan to approve, a folder to move to,
  * a connector to add, a connector's own form. Each answer goes back with `chat.respond`.
  */
-import { Box, Text } from 'ink';
-import { useState } from 'react';
+import { Box, Text, useBoxMetrics, useInput, type DOMElement } from 'ink';
+import { useEffect, useRef, useState } from 'react';
 import { editRows } from '@atelier/client';
 import type { ElicitationAnswer, PendingInteraction, PermissionAnswer, PermissionRequest, QuestionAnswer, QuestionRequest, ElicitationRequest } from '@atelier/protocol';
-import { Choices, Panel, TextLine, type Choice } from './inputs.tsx';
+import { AfterTyping, Choices, Panel, TextLine, type Choice } from './inputs.tsx';
 import { renderMarkdown } from './markdown.ts';
+import type { Mouse } from './mouse.ts';
 import { diffLines, displayPath, type ViewContext } from './views.tsx';
 
 type Answer = PermissionAnswer | QuestionAnswer | ElicitationAnswer;
@@ -48,7 +49,67 @@ export function permissionText(req: PermissionRequest, ctx: ViewContext): { titl
   }
 }
 
-function PermissionPrompt({ req, ctx, respond }: { req: PermissionRequest; ctx: ViewContext; respond(a: PermissionAnswer): void }) {
+/** Where a question's long text scrolls: the wheel (fullscreen), and word to the app while it needs it. */
+export interface Scrolls {
+  mouse: Mouse | null;
+  onTall(tall: boolean): void;
+}
+
+/**
+ * What a question is about (the plan, the command, the change). In the fullscreen view it takes the room the answers
+ * leave it, and Page Up/Down or the wheel move through the rest: the answers always show. In the classic view nothing
+ * limits its height, and it prints in full.
+ */
+function Body({ text, ctx, scrolls }: { text: string; ctx: ViewContext; scrolls: Scrolls | undefined }) {
+  const viewport = useRef<DOMElement>(null);
+  const content = useRef<DOMElement>(null);
+  const view = useBoxMetrics(viewport);
+  const all = useBoxMetrics(content);
+  const [top, setTop] = useState(0);
+  const max = Math.max(0, all.height - view.height);
+  const at = Math.min(top, max);
+  const tall = view.hasMeasured && max > 0;
+  const size = useRef({ max, page: 1 });
+  useEffect(() => {
+    size.current = { max, page: Math.max(1, view.height - 1) };
+  });
+  const scroll = useRef((lines: number) => setTop((t) => Math.min(size.current.max, Math.max(0, Math.min(t, size.current.max) + lines))));
+  const mouse = scrolls?.mouse;
+  const onTall = scrolls?.onTall;
+  useEffect(() => {
+    if (!tall) return;
+    onTall?.(true);
+    const off = mouse?.onWheel((lines) => scroll.current(lines));
+    return () => {
+      off?.();
+      onTall?.(false);
+    };
+  }, [tall, mouse, onTall]);
+  useInput(
+    (_input, key) => {
+      if (key.pageUp) scroll.current(-size.current.page);
+      if (key.pageDown) scroll.current(size.current.page);
+    },
+    { isActive: tall },
+  );
+  const below = max - at;
+  return (
+    <>
+      <Box ref={viewport} flexDirection="column" flexShrink={1} minHeight={1} overflow="hidden" contentOffsetY={at}>
+        <Box ref={content} flexDirection="column" flexShrink={0}>
+          <Text>{text}</Text>
+        </Box>
+      </Box>
+      {tall && (
+        <Box flexShrink={0}>
+          <Text>{ctx.paint.fg('muted', below ? `↓ ${below} more ${below === 1 ? 'line' : 'lines'} · Page Down` : '↑ Page Up')}</Text>
+        </Box>
+      )}
+    </>
+  );
+}
+
+function PermissionPrompt({ req, ctx, respond, scrolls }: { req: PermissionRequest; ctx: ViewContext; respond(a: PermissionAnswer): void; scrolls: Scrolls | undefined }) {
   const { paint } = ctx;
   const [telling, setTelling] = useState(false);
   const { title, body } = permissionText(req, ctx);
@@ -66,11 +127,17 @@ function PermissionPrompt({ req, ctx, respond }: { req: PermissionRequest; ctx: 
   ];
   return (
     <Panel paint={paint} title={title} tone={req.warning ? 'bad' : 'warn'}>
-      {req.agent && <Text>{paint.fg('muted', `A sub-agent asks: ${req.agent}`)}</Text>}
-      {body.length > 0 && <Text>{body.join('\n')}</Text>}
-      {req.warning && <Text>{paint.fg('bad', `⚠ ${req.warning}`)}</Text>}
-      <Text>{paint.fg('muted', req.reason)}</Text>
-      <Box marginTop={1} flexDirection="column">
+      {req.agent && (
+        <Box flexShrink={0}>
+          <Text>{paint.fg('muted', `A sub-agent asks: ${req.agent}`)}</Text>
+        </Box>
+      )}
+      {body.length > 0 && <Body text={body.join('\n')} ctx={ctx} scrolls={scrolls} />}
+      <Box flexShrink={0} flexDirection="column">
+        {req.warning && <Text>{paint.fg('bad', `⚠ ${req.warning}`)}</Text>}
+        <Text>{paint.fg('muted', req.reason)}</Text>
+      </Box>
+      <Box marginTop={1} flexDirection="column" flexShrink={0}>
         {telling ? (
           <TextLine paint={paint} placeholder="What should it do instead? (Enter to send, empty just says no)" onSubmit={(message) => respond({ behavior: 'deny', ...(message.trim() ? { message: message.trim() } : {}) })} onCancel={() => setTelling(false)} />
         ) : (
@@ -89,14 +156,14 @@ function PermissionPrompt({ req, ctx, respond }: { req: PermissionRequest; ctx: 
   );
 }
 
-function PlanPrompt({ req, ctx, respond }: { req: PermissionRequest; ctx: ViewContext; respond(a: PermissionAnswer): void }) {
+function PlanPrompt({ req, ctx, respond, scrolls }: { req: PermissionRequest; ctx: ViewContext; respond(a: PermissionAnswer): void; scrolls: Scrolls | undefined }) {
   const { paint } = ctx;
   const [telling, setTelling] = useState(false);
   const plan = str(asRecord(req.input).plan);
   return (
     <Panel paint={paint} title="Here is the plan. Go ahead?" tone="info">
-      <Text>{renderMarkdown(plan, paint, ctx.columns - 6)}</Text>
-      <Box marginTop={1} flexDirection="column">
+      <Body text={renderMarkdown(plan, paint, ctx.columns - 6)} ctx={ctx} scrolls={scrolls} />
+      <Box marginTop={1} flexDirection="column" flexShrink={0}>
         {telling ? (
           <TextLine paint={paint} placeholder="What should change in the plan?" onSubmit={(message) => respond({ behavior: 'deny', ...(message.trim() ? { message: message.trim() } : {}) })} onCancel={() => setTelling(false)} />
         ) : (
@@ -167,22 +234,24 @@ function QuestionPrompt({ req, ctx, respond }: { req: QuestionRequest; ctx: View
       {other ? (
         <TextLine paint={paint} placeholder="Your answer" onSubmit={(t) => t.trim() && next(t.trim())} onCancel={() => setOther(false)} />
       ) : (
-        <Choices
-          key={index}
-          paint={paint}
-          choices={choices}
-          showHints="all"
-          onCancel={() => respond({ answers: {} })}
-          onPick={(v) => {
-            if (v === -1) return setOther(true);
-            if (v === -2) return picked.size && next(q.options.filter((_, i) => picked.has(i)).map((o) => o.label).join(', '));
-            if (!q.multiSelect) return next(q.options[v]!.label);
-            const s = new Set(picked);
-            if (s.has(v)) s.delete(v);
-            else s.add(v);
-            setPicked(s);
-          }}
-        />
+        // Each question of a set waits for the keys to rest: Enter pressed twice doesn't answer the next one unread.
+        <AfterTyping key={index}>
+          <Choices
+            paint={paint}
+            choices={choices}
+            showHints="all"
+            onCancel={() => respond({ answers: {} })}
+            onPick={(v) => {
+              if (v === -1) return setOther(true);
+              if (v === -2) return picked.size && next(q.options.filter((_, i) => picked.has(i)).map((o) => o.label).join(', '));
+              if (!q.multiSelect) return next(q.options[v]!.label);
+              const s = new Set(picked);
+              if (s.has(v)) s.delete(v);
+              else s.add(v);
+              setPicked(s);
+            }}
+          />
+        </AfterTyping>
       )}
       <Text>{paint.fg('faint', 'esc skips the questions')}</Text>
     </Panel>
@@ -254,13 +323,21 @@ function ConnectorPrompt({ req, ctx, respond }: { req: PermissionRequest; ctx: V
   );
 }
 
-/** The prompt for what the run waits on. */
-export function PendingPrompt({ pending, ctx, respond }: { pending: PendingInteraction; ctx: ViewContext; respond(answer: Answer): void }) {
-  if (pending.kind === 'question') return <QuestionPrompt key={pending.id} req={pending.payload as QuestionRequest} ctx={ctx} respond={respond} />;
-  if (pending.kind === 'elicitation') return <ElicitationPrompt key={pending.id} req={pending.payload as ElicitationRequest} ctx={ctx} respond={respond} />;
+/** The prompt for what the run waits on. It comes by itself, maybe while the person types: see AfterTyping. */
+export function PendingPrompt(props: { pending: PendingInteraction; ctx: ViewContext; respond(answer: Answer): void; scrolls?: Scrolls | undefined }) {
+  return (
+    <AfterTyping key={props.pending.id}>
+      <Prompt {...props} />
+    </AfterTyping>
+  );
+}
+
+function Prompt({ pending, ctx, respond, scrolls }: { pending: PendingInteraction; ctx: ViewContext; respond(answer: Answer): void; scrolls?: Scrolls | undefined }) {
+  if (pending.kind === 'question') return <QuestionPrompt req={pending.payload as QuestionRequest} ctx={ctx} respond={respond} />;
+  if (pending.kind === 'elicitation') return <ElicitationPrompt req={pending.payload as ElicitationRequest} ctx={ctx} respond={respond} />;
   const req = pending.payload as PermissionRequest;
-  if (req.toolName === 'ExitPlanMode') return <PlanPrompt key={pending.id} req={req} ctx={ctx} respond={respond} />;
-  if (req.toolName === 'ChangeDirectory') return <FolderPrompt key={pending.id} req={req} ctx={ctx} respond={respond} />;
-  if (req.toolName === 'AddConnector') return <ConnectorPrompt key={pending.id} req={req} ctx={ctx} respond={respond} />;
-  return <PermissionPrompt key={pending.id} req={req} ctx={ctx} respond={respond} />;
+  if (req.toolName === 'ExitPlanMode') return <PlanPrompt req={req} ctx={ctx} respond={respond} scrolls={scrolls} />;
+  if (req.toolName === 'ChangeDirectory') return <FolderPrompt req={req} ctx={ctx} respond={respond} />;
+  if (req.toolName === 'AddConnector') return <ConnectorPrompt req={req} ctx={ctx} respond={respond} />;
+  return <PermissionPrompt req={req} ctx={ctx} respond={respond} scrolls={scrolls} />;
 }
