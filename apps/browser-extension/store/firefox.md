@@ -141,7 +141,7 @@ devices there, your sessions from other devices can do web tasks in it, and the 
 desktop app isn't running. No new permissions.
 
 **Version notes (0.6.0):** Atelier has a cursor of its own that glides to what it presses. It can upload files you give it
-in the chat, drag and drop, hover, right-click, set dates and sliders, wait for something to appear, and work in embedded
+in the chat, download files into the chat, drag and drop, hover, right-click, set dates and sliders, wait for something to appear, and work in embedded
 pages. Tabs it only looked something up in close when it is done. No new permissions.
 
 ## Notes to reviewer
@@ -163,7 +163,8 @@ minute and does nothing else.
 
 Since 0.6.0 one packaged script (kit.js, built from src/kit) goes into the frames of its own tabs the first time it is
 needed there; it reads the page, acts in it and draws the cursor. A few functions (src/main-world.ts) run in the page's own
-world: to give a file field files the person asked to upload, and to answer an alert or confirm while the add-on acts.
+world: to give a file field files the person asked to upload, to take a file the person asked to
+download when the page hands it out itself, and to answer an alert or confirm while the add-on acts.
 
 Since 0.5.0 it can also sign in to the person's own Atelier server (options.html, the add-on's settings page, built from
 the same interface): the person types the server's address, the add-on asks the server for a code over a WebSocket

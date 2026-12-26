@@ -40,7 +40,8 @@ export const BROWSER_SESSIONS_SINCE = '0.2.0';
 /**
  * The extension version with a cursor of its own, uploads, dragging, hovering, waiting, setting a field's value, a page's
  * console and requests, another window size, and elements inside frames and shadow roots (`page.hover`, `page.drag`,
- * `page.file`, `page.upload`, `page.wait`, `page.set`, `page.log`, `page.view`). An older one says that it doesn't know them.
+ * `page.file`, `page.upload`, `page.download`, `page.wait`, `page.set`, `page.log`, `page.view`). An older one says that it
+ * doesn't know them.
  */
 export const BROWSER_TOOLS_SINCE = '0.6.0';
 
@@ -170,6 +171,13 @@ export interface BrowserMethods {
   'page.file': { params: { tab: number; file: string; name: string; mime: string; data: string; last?: boolean }; result: Record<string, never> };
   /** Gives the page those files: in a file field, through the button that opens the file picker, or dropped on the target. */
   'page.upload': { params: Partial<BrowserTarget> & { tab: number; files: string[] }; result: BrowserTab & { how: 'chosen' | 'dropped' } };
+  /**
+   * Gets the file behind a link or a button (or at `url`, with the person's sign-in there), or the page as a PDF (Chrome).
+   * `chat` keeps it for `page.downloaded`; `downloads` leaves it to the browser, which saves it where it saves all.
+   */
+  'page.download': { params: Partial<BrowserTarget> & { tab: number; url?: string; pdf?: boolean; to?: 'chat' | 'downloads' }; result: BrowserTab & { file?: { id: string; name: string; mime: string; size: number }; saving?: string } };
+  /** A piece of a file `page.download` got, in base64; the last one lets go of it. */
+  'page.downloaded': { params: { tab: number; file: string; at: number }; result: { data: string; last: boolean } };
   /** Until the text (or address) is there, or the text is gone; `met` false when it took longer than `ms`. */
   'page.wait': { params: { tab: number; text?: string; gone?: string; url?: string; ms?: number }; result: BrowserTab & { met: boolean } };
   /** Sets a field a person fills with a control of the browser's (a date, a time, a colour, a slider), or ticks a box. */

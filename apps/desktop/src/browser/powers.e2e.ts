@@ -64,6 +64,16 @@ customElements.define('shop-card', class extends HTMLElement { connectedCallback
 </script>`),
   '/outer': page('Outer', `<div style="height:1200px"></div><iframe src="INNER/inner" title="Booking" style="width:500px;height:300px;border:5px solid #333;padding:7px"></iframe>`),
   '/inner': page('Inner', `<div id="said"></div>${SAY}<form id="f"><label for="who">Guest name</label> <input id="who"> <button id="book" type="button">Book</button></form><script>document.getElementById('f').onsubmit = (e) => { e.preventDefault(); say('entered ' + document.getElementById('who').value); };document.getElementById('book').onclick = () => say('booked for ' + document.getElementById('who').value);</script>`),
+  '/get': page('Get', `<div id="said"></div>${SAY}<script>document.cookie = 'who=ada; path=/';</script>
+<a href="/invoice">Invoice</a> <a href="/manual.pdf">Manual</a> <a href="/second-page">Terms</a>
+<button id="export" type="button">Export as CSV</button> <button id="slow" type="button">Prepare report</button>
+<button type="button" onclick="const a=document.createElement('a');a.href=window.URL.createObjectURL(new Blob(['Total 5'],{type:'text/plain'}));a.download='bill.txt';a.click()">Get bill</button>
+<form method="post" action="/made"><button>Make an archive</button></form>
+<script>
+document.getElementById('export').onclick = () => { const a = document.createElement('a'); const u = URL.createObjectURL(new Blob(['name;price\\nK2;129'], { type: 'text/csv' })); a.href = u; a.download = 'prices.csv'; a.dispatchEvent(new MouseEvent('click')); URL.revokeObjectURL(u); };
+document.getElementById('slow').onclick = () => setTimeout(() => { const a = document.createElement('a'); a.href = '/manual.pdf'; a.download = 'report 2026.pdf'; document.body.append(a); a.click(); a.remove(); }, 1200);
+</script>`),
+  '/second-page': page('Terms', '<p>Only words.</p>'),
   '/log': page('Log', `<p id="w"></p><button type="button" id="ask">Ask</button><script>console.error('something broke', 42); const w = () => { document.getElementById('w').textContent = 'width ' + innerWidth; }; w(); addEventListener('resize', w); document.getElementById('ask').onclick = () => fetch('/missing.json');</script>`),
 };
 
@@ -74,6 +84,14 @@ export interface Pages {
 
 export async function servePages(): Promise<Pages> {
   const server = createServer((req, res) => {
+    const file = (name: string, mime: string, words: string, how = 'attachment') => {
+      res.writeHead(200, { 'content-type': mime, 'content-disposition': `${how}; ${name}` });
+      res.end(words);
+    };
+    // The invoice only for whoever is signed in, as a shop has it.
+    if (req.url === '/invoice') return req.headers.cookie?.includes('who=ada') ? file("filename=\"x.pdf\"; filename*=UTF-8''Rechnung%20M%C3%A4rz.pdf", 'application/pdf', '%PDF for ada') : void res.writeHead(403).end('no');
+    if (req.url === '/manual.pdf') return file('', 'application/pdf', '%PDF manual', 'inline');
+    if (req.url === '/made' && req.method === 'POST') return file('filename=archive.zip', 'application/zip', 'PK made');
     const body = PAGES[req.url ?? ''];
     res.writeHead(body ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
     // The embedded page comes from another origin, as a booking widget or a payment form does.
@@ -183,6 +201,38 @@ export function powers(get: () => { call: BrowserBridge['call']; pages: Pages; c
     await quickly(() => call('page.hover', { tab, ref: card }));
     await quickly(() => call('page.read', { tab }));
   }, 25_000);
+
+  it('downloads what is behind a link, a button and a form, with the person’s sign-in, and says when there is no file', async () => {
+    const tab = await open('/get');
+    const content = async (got: { file?: { id: string; name: string; mime: string; size: number } }) => {
+      const { data, last } = await call('page.downloaded', { tab, file: got.file!.id, at: 0 });
+      expect(last).toBe(true);
+      const words = Buffer.from(data, 'base64').toString();
+      expect(words.length).toBe(got.file!.size);
+      return `${got.file!.name} | ${got.file!.mime} | ${words}`;
+    };
+    const { base } = get().pages;
+    // A plain click on such a button: held back, and said.
+    expect((await call('page.click', { tab, ref: await ref(tab, /Export as CSV/) })).note).toContain('This saves a file, "prices.csv". It was held back: use download');
+    if (get().chrome) expect((await call('page.click', { tab, ref: await ref(tab, /Invoice/) })).note).toContain('That loaded a file');
+    expect(await content(await call('page.download', { tab, ref: await ref(tab, /Invoice/) }))).toBe('Rechnung März.pdf | application/pdf | %PDF for ada');
+    // A PDF that would open in the tab: the page stays where it is.
+    expect(await content(await call('page.download', { tab, ref: await ref(tab, /Manual/) }))).toBe('manual.pdf | application/pdf | %PDF manual');
+    expect((await call('page.read', { tab })).url).toBe(`${base}/get`);
+    expect(await content(await call('page.download', { tab, ref: await ref(tab, /Export as CSV/) }))).toBe('prices.csv | text/csv | name;price\nK2;129');
+    expect(await content(await call('page.download', { tab, ref: await ref(tab, /Prepare report/) }))).toBe('report 2026.pdf | application/pdf | %PDF manual');
+    expect((await call('page.click', { tab, ref: await ref(tab, /Get bill/) })).note).toContain('"bill.txt"');
+    expect(await content(await call('page.download', { tab, ref: await ref(tab, /Get bill/) }))).toBe('bill.txt | text/plain | Total 5');
+    if (get().chrome) expect(await content(await call('page.download', { tab, ref: await ref(tab, /Make an archive/) }))).toBe('archive.zip | application/zip | PK made');
+    expect(await content(await call('page.download', { tab, url: `${base}/invoice` }))).toContain('for ada');
+    await expect(call('page.download', { tab, url: `${base}/nothing` })).rejects.toThrow('404');
+    if (get().chrome) {
+      const pdf = await call('page.download', { tab, pdf: true });
+      expect(pdf.file!.name).toBe('Get.pdf');
+      expect(pdf.file!.size).toBeGreaterThan(1_000);
+    }
+    await expect(call('page.download', { tab, ref: await ref(tab, /Terms/) })).rejects.toThrow(/No file came of it: it opened .*second-page/);
+  }, 45_000);
 
   it('answers what a page asks instead of hanging on it, and says so', async () => {
     const tab = await open('/more');

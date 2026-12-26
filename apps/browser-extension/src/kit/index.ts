@@ -66,6 +66,12 @@ function uploadTarget(target: Aim | null, token: string): { kind: 'field' | 'ope
   return { kind: 'area' };
 }
 
+/** Where a link leads, by its element's number or that of something in it. */
+function linkOf(ref: number): string | null {
+  const link = byRef(ref)?.closest('a[href]') as HTMLAnchorElement | null | undefined;
+  return link && /^https?:/.test(link.href) ? link.href : null;
+}
+
 /** The page's own menu may open on a right click; the browser's would come up over the person's screen. */
 function noBrowserMenu(): void {
   window.addEventListener('contextmenu', (e) => e.preventDefault(), { once: true });
@@ -73,7 +79,7 @@ function noBrowserMenu(): void {
 
 const kit = {
   snapshot, hasText,
-  place, boxOf, uploadTarget, noBrowserMenu, viewportSize,
+  place, boxOf, uploadTarget, linkOf, noBrowserMenu, viewportSize,
   isFrameAt: (x: number, y: number) => ['iframe', 'frame'].includes(elementAt(x, y)?.localName ?? ''),
   scrollWindow: (dx: number, dy: number) => window.scrollBy({ left: dx, top: dy, behavior: 'instant' }),
   pageClick, pageHover, pageDrag, pageInsertText, pagePress, pageScroll, selectAll, chooseOption, setValue,

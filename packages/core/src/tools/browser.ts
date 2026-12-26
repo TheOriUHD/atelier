@@ -53,6 +53,8 @@ export interface BrowserToolDeps {
   title?: (sessionId: string) => Promise<string>;
   /** A file to give a page: a picture or sound of the chat by its id, an attached file by its name, or a path in its folder. */
   file?: (name: string, ctx: ToolContext) => Promise<{ name: string; mime: string; bytes: Uint8Array }>;
+  /** Puts a downloaded file into the chat's folder, under a name that is free; its path there. */
+  save?: (file: { name: string; mime: string; bytes: Uint8Array }, ctx: ToolContext) => Promise<string>;
   now?: () => number;
 }
 
@@ -66,7 +68,7 @@ const UPLOAD_PIECE = 600_000;
 /** Actions that only look: allowed in every mode, like a screenshot of an app (permissions/engine.ts). */
 export const BROWSER_LOOKS = new Set(['read', 'find', 'screenshot', 'tabs', 'browsers', 'wait', 'console', 'network']);
 
-const ACTIONS = ['open', 'navigate', 'back', 'read', 'find', 'click', 'type', 'key', 'scroll', 'select', 'set', 'hover', 'drag', 'upload', 'wait', 'screenshot', 'console', 'network', 'resize', 'tabs', 'close', 'batch', 'browsers'] as const;
+const ACTIONS = ['open', 'navigate', 'back', 'read', 'find', 'click', 'type', 'key', 'scroll', 'select', 'set', 'hover', 'drag', 'upload', 'download', 'wait', 'screenshot', 'console', 'network', 'resize', 'tabs', 'close', 'batch', 'browsers'] as const;
 type Action = (typeof ACTIONS)[number];
 /** What a batch may hold: steps that act in a tab. The page is read once, after the last one. */
 const STEP_ACTIONS = ['navigate', 'back', 'click', 'type', 'key', 'scroll', 'select', 'set', 'hover', 'drag', 'wait'] as const;
@@ -98,6 +100,9 @@ export interface BrowserInput {
   touch?: boolean;
   value?: string;
   files?: string[];
+  /** download: the page as a PDF; where the file goes. */
+  pdf?: boolean;
+  to?: 'chat' | 'downloads';
   gone?: string;
   seconds?: number;
   button?: 'left' | 'right' | 'middle';
@@ -122,18 +127,19 @@ export type BrowserStep = Omit<BrowserInput, 'action' | 'steps' | 'from' | 'quer
 
 function describe({ tier }: DescribeContext, several: boolean): string {
   if (tier === 'compact')
-    return 'Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, drag, upload files, screenshot. Tabs you only looked in close after your reply; keep: true leaves one open for the person. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.';
+    return 'Works in web pages in tabs of its own: open a URL, read the page (text and elements with refs), click, type, select, scroll, drag, upload and download files, screenshot. Tabs you only looked in close after your reply; keep: true leaves one open for the person. To look something up, WebSearch and WebFetch are faster when you have them; use this for pages that need clicks or a sign-in, and to see how a site looks, before installing a headless browser.';
   return [
     'Works in web pages for the person, in tabs of its own in their browser (Atelier for Chrome or Atelier for Firefox), which stay in the background: never their own tabs, and nothing comes to the front of their screen. You can’t see their own tabs, bookmarks or history. The exception: when the person writes from Atelier’s side panel next to a page, the tab they are looking at is shared with this chat (a note with their message names it, and tabs lists it as theirs). Read and act in that tab, as they ask, without opening the page again; it stays open: never close it.',
-    `- open loads a URL in a new tab and returns its tab number; navigate and back move that tab. When your turn ends, the tabs you only looked something up in close by themselves: you don't close them, and don't mention them. Pass keep: true (on open, or any action in the tab) when the person should find the page there: they asked you to open or show it, you did something in it for them (a cart, a form, a sign-in, a draft), or the next step is theirs. A tab you filled something in stays anyway. In a later turn, tabs lists what is open, and navigate reuses one. A chat keeps at most ${MAX_TABS}: opening another closes the one used longest ago.`,
+    `- open loads a URL in a new tab and returns its tab number; navigate and back move that tab. When your turn ends, the tabs you only looked something up in close by themselves: you don't close them, and don't mention them. Pass keep: true (on open, or any action in the tab) when the person should find the page there: they asked you to open or show it, you did something in it for them (a cart, a form, a sign-in, a draft), or the next step is theirs. Getting a price, an answer or a file from a page is looking something up: no keep. A tab you filled something in stays anyway. In a later turn, tabs lists what is open, and navigate reuses one. A chat keeps at most ${MAX_TABS}: opening another closes the one used longest ago.`,
     '- read returns the page’s text and its usable elements, each with a ref ([12] button "Add to cart"), those in embedded pages and components too. A long page’s text comes in parts: read with from, as the end of a part says, to go on. Act by ref: click (count 2 or 3, button, modifiers), type (with replace to overwrite, submit to press Enter), select (an option of a list, by its text), set (the value of a date, time, colour or slider field, or a box on or off), scroll (dy and dx in pixels, positive is down and right), key (a chord like ["Enter"] or ["Meta","a"]), hover (a menu or tooltip that opens under the pointer), drag (from ref to to_ref, or points: sorting, sliders, maps; touch: true swipes like a finger). find lists only the elements matching a query. Refs last until the page changes: read again after a navigation.',
     '- upload gives the page files: files names pictures of this chat by their img_ id, files the person attached by name, or paths in this chat’s folder. Name the file field, the button that opens the file picker, or the area that says to drop files there (ref, or x and y); without one, the page’s only file field is used. Upload only what the person asked to have on that site.',
+    '- download gets a file with the person’s sign-in on that site: name the link or button (ref) that brings it, or its address (url), or pdf: true for the page itself as a PDF (Chrome). It goes into this chat’s folder and you are told its path, so you can read, change or upload it; link to that path in your reply, so the person can open it. Only when they want it among their own downloads (or it is larger than 40 MB), to: "downloads" has the browser save it there. Never run or install what you downloaded unless they asked for that.',
     '- wait until text is there (text), gone (gone) or the address holds something (url), instead of reading again and again; seconds is the longest wait. What a page asks in a dialog of its own is answered with Cancel and told to you: accept: true on the click says OK, when that is what the person wants.',
     '- In Firefox, clicks and typing happen inside the page: almost every site takes them, but one that needs real input (some editors, an anti-bot check) can ignore them. When a page doesn’t react, read it again to check, and tell the person if it still doesn’t; they can do that step themselves or use Chrome.',
     '- Prefer read over screenshot: it is faster and exact. Take a screenshot when the layout matters (a picture, a chart, whether something looks right); a point in the latest one can be used as x and y. With ref, or x, y, width and height, it shows that part larger (small print, a chart); full shows the whole page.',
     '- To see how a site looks (a design review, its pages top to bottom), use this browser: open each page, scroll and screenshot as a person would. resize shows it in another window size (width 390 for a phone; without width, as it was), console and network what goes wrong in it (Chrome only). Install a headless browser or screenshot tooling only for what this can’t do (hundreds of pages), and say why first.',
     '- To look something up, use WebSearch and WebFetch when you have them: they are much faster. Use the browser when a page needs clicks, typing or a sign-in, when WebFetch can’t read it, or when the person asks for it. Either way, for anything beyond a single plain fact, compare two or three sources, and answer with what you found, linked to where it came from; a bare link is not an answer.',
-    '- Don’t check the page after every click when you can predict what happens. Repeating the same kind of step over a list (saving each basket item for later, ticking boxes, removing filters), filling a form, or clicking through steps you know: send them as one batch (`steps`, each like an action of its own, but not open, read, screenshot or upload). Refs stay on their elements while the page changes around them, so take every ref you need from one read or find and batch them. The steps run in order and stop at the first that fails; the page is read once at the end, which is where you check that it all happened. Look between steps only where something can go wrong in a way that matters: a purchase, sending, deleting, a step whose result decides the next.',
+    '- Don’t check the page after every click when you can predict what happens. Repeating the same kind of step over a list (saving each basket item for later, ticking boxes, removing filters), filling a form, or clicking through steps you know: send them as one batch (`steps`, each like an action of its own, but not open, read, screenshot, upload or download). Refs stay on their elements while the page changes around them, so take every ref you need from one read or find and batch them. The steps run in order and stop at the first that fails; the page is read once at the end, which is where you check that it all happened. Look between steps only where something can go wrong in a way that matters: a purchase, sending, deleting, a step whose result decides the next.',
     '- Give each action that changes something a short summary of its effect ("Adds the cable to the cart"), naming what it agrees to, sends or buys when it does.',
     ...(several
       ? ['- The person may have several browsers (one per computer). You work in the one on the device they write from, else another of theirs that is online; browsers lists them. Pass browser (a name from that list) only when they ask for a particular one; it stays for this chat.']
@@ -147,13 +153,13 @@ const SCHEMA = {
   properties: {
     action: { type: 'string', enum: [...ACTIONS] },
     summary: { type: 'string', description: 'What the action does, for actions that change something.' },
-    url: { type: 'string', description: 'open, navigate: the address.' },
+    url: { type: 'string', description: 'open, navigate, download: the address. wait: until the tab’s holds this.' },
     tab: { type: 'integer', description: 'The tab, from open or tabs.' },
     ref: { type: 'integer', description: 'An element from the latest read or find.' },
     x: { type: 'number', description: 'A point in the latest screenshot (CSS pixels), instead of ref.' },
     y: { type: 'number' },
     text: { type: 'string', description: 'type: the text. wait: until this is on the page.' },
-    keep: { type: 'boolean', description: 'Leave this tab open for the person when your turn ends (they asked for the page, or something in it is theirs).' },
+    keep: { type: 'boolean', description: 'Leave this tab open for the person when your turn ends: they asked to see the page, or something you did in it is theirs. Not for a price, an answer or a file you get there.' },
     replace: { type: 'boolean', description: 'type: in place of what the field holds.' },
     submit: { type: 'boolean', description: 'type: press Enter after.' },
     keys: { type: 'array', items: { type: 'string' }, description: 'key: a chord, like ["Enter"] or ["Meta","a"].' },
@@ -165,6 +171,8 @@ const SCHEMA = {
     touch: { type: 'boolean', description: 'drag: a finger’s swipe instead of the mouse.' },
     value: { type: 'string', description: 'set: 2027-03-31, 14:30, #d97757, a number, or on and off.' },
     files: { type: 'array', items: { type: 'string' }, description: 'upload: img_ ids, attached files’ names, or paths in this chat’s folder.' },
+    pdf: { type: 'boolean', description: 'download: the page itself, as a PDF.' },
+    to: { type: 'string', enum: ['chat', 'downloads'], description: 'download: into this chat’s folder (the default), or the person’s Downloads.' },
     gone: { type: 'string', description: 'wait: until this text is gone.' },
     seconds: { type: 'number', description: 'wait: at most this long (30).' },
     button: { type: 'string', enum: ['left', 'right', 'middle'] },
@@ -275,6 +283,8 @@ interface ChatTabs {
   tabs: Map<number, number>;
   /** Those this chat opened to look something up: they close when the turn ends, unless something in them is the person's. */
   lookups: Set<number>;
+  /** Said to stay as they were opened, before anything was done in them: a file fetched there makes one a lookup after all. */
+  promised: Set<number>;
   /** What closed that way, for a later turn that wants one again. */
   closed: { title: string; url: string }[];
   /** The person's own tabs among them, shared from the side panel: never closed to keep to MAX_TABS. */
@@ -306,7 +316,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
 
   const chatTabs = (sessionId: string) => {
     let chat = chats.get(sessionId);
-    if (!chat) chats.set(sessionId, (chat = { tabs: new Map(), lookups: new Set(), closed: [], shared: new Set() }));
+    if (!chat) chats.set(sessionId, (chat = { tabs: new Map(), lookups: new Set(), promised: new Set(), closed: [], shared: new Set() }));
     return chat;
   };
   const used = (sessionId: string, tab: number) => chatTabs(sessionId).tabs.set(tab, now());
@@ -348,11 +358,15 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
   const forget = (sessionId: string, tab: number) => {
     chats.get(sessionId)?.tabs.delete(tab);
     chats.get(sessionId)?.lookups.delete(tab);
+    chats.get(sessionId)?.promised.delete(tab);
     names.delete(tabKey(sessionId, tab));
   };
   /** Said to be the person's to find, or something of theirs is in it now: it stays after the turn. */
   const mayStay = (sessionId: string, input: Pick<BrowserInput, 'action' | 'tab' | 'keep' | 'submit' | 'accept'>) => {
-    if (input.tab !== undefined && (input.keep || LEAVES_SOMETHING.has(input.action) || (input.action === 'type' && !input.submit) || input.accept)) chatTabs(sessionId).lookups.delete(input.tab);
+    if (input.tab !== undefined && (input.keep || LEAVES_SOMETHING.has(input.action) || (input.action === 'type' && !input.submit) || input.accept)) {
+      chatTabs(sessionId).lookups.delete(input.tab);
+      chatTabs(sessionId).promised.delete(input.tab);
+    }
   };
   const closeLookups = async (sessionId: string): Promise<void> => {
     const chat = chats.get(sessionId);
@@ -497,7 +511,7 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
             const sessions = await sessionsSupported(ctx.sessionId);
             const tab = await call('tabs.open', { url: input.url!, ...(sessions ? { session: await session(ctx.sessionId) } : {}) });
             used(ctx.sessionId, tab.tab);
-            if (!input.keep) chatTabs(ctx.sessionId).lookups.add(tab.tab);
+            chatTabs(ctx.sessionId)[input.keep ? 'promised' : 'lookups'].add(tab.tab);
             await step(ctx.sessionId, tab.tab, input);
             const closed = await keepToLimit(ctx.sessionId, tab.tab);
             return textOutput((await openedIn(ctx.sessionId)) + (await read(tab.tab)) + closed);
@@ -555,6 +569,27 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
             need(input, 'tab');
             const at = await call('page.view', { tab: input.tab!, ...(input.width ? { width: input.width } : {}), ...(input.height ? { height: input.height } : {}) });
             return textOutput(`${input.width ? `Shown ${Math.round(input.width)} pixels wide now, until you set it back or your turn ends.` : 'Shown in the window’s own size again.'}\n${tabLine(at)}`);
+          }
+          case 'download': {
+            need(input, 'tab');
+            const { tab, ref, x, y } = target(input) as { tab: number; ref?: number; x?: number; y?: number };
+            const answer = await call('page.download', { tab, ...(input.pdf ? { pdf: true } : input.url ? { url: input.url } : ref !== undefined ? { ref } : { x, y }), ...(input.to === 'downloads' ? { to: 'downloads' } : {}) } as BrowserMethods['page.download']['params']);
+            if (!answer.file) return textOutput(`The browser saves ${answer.saving || 'it'} where it saves all downloads on that computer. Whether it is done can’t be seen from here.${answer.note ? `\n${answer.note}` : ''}`);
+            const { id, name, mime, size } = answer.file;
+            const pieces: Buffer[] = [];
+            for (let at = 0, last = false; !last; ) {
+              const piece = await call('page.downloaded', { tab, file: id, at });
+              const bytes = Buffer.from(piece.data, 'base64');
+              pieces.push(bytes);
+              at += bytes.length;
+              last = piece.last || !bytes.length;
+            }
+            const bytes = new Uint8Array(Buffer.concat(pieces));
+            if (bytes.length !== size) throw new Error(`Only ${bytes.length} of ${size} bytes of ${name} arrived: download it again.`);
+            if (!deps.save) throw new InputProblem('This chat has no folder to put a file in: use to: "downloads".');
+            const path = await deps.save({ name, mime, bytes }, ctx);
+            if (!input.keep && chatTabs(ctx.sessionId).promised.delete(tab)) chatTabs(ctx.sessionId).lookups.add(tab);
+            return textOutput(`Downloaded ${name} (${size < 1_000_000 ? `${Math.max(1, Math.round(size / 1_000))} KB` : `${(size / 1_000_000).toFixed(1)} MB`}, ${mime}) to ${path} in this chat’s folder.`);
           }
           case 'upload': {
             need(input, 'tab', 'files');
@@ -651,6 +686,8 @@ export function stepLabel(input: BrowserInput, names?: Map<number, string>): str
       return input.touch ? 'Swiping…' : name ? `Dragging “${clipped(name, 40)}”…` : 'Dragging…';
     case 'upload':
       return `Uploading ${input.files?.length === 1 ? `“${clipped(input.files[0]!.split(/[\\/]/).at(-1)!, 40)}”` : `${input.files?.length ?? 0} files`}…`;
+    case 'download':
+      return input.pdf ? 'Saving the page as a PDF…' : name ? `Downloading “${clipped(name, 40)}”…` : 'Downloading…';
     case 'wait':
       return input.text ? `Waiting for “${clipped(input.text, 40)}”…` : 'Waiting for the page…';
     case 'console':

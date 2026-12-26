@@ -26,6 +26,7 @@ const PAGES: Record<string, string> = {
   '/nordlicht': page('Nordlicht K2 keyboard – Tastenhaus', '<p>In stock. <b>Price: 129,00 €</b>, shipping 4,90 €.</p><button onclick="tell(\'cart K2\');document.getElementById(\'c\').textContent=\'Cart: 1 item (Nordlicht K2)\'">Add to cart</button> <p id="c">Cart: empty</p>' + tell),
   '/other-shop': page('Nordlicht K2 – Klickwelt', '<p>Price: <b>119,50 €</b>, free shipping. Delivery in 3 days.</p>'),
   '/apply': page('Job application', `<form onsubmit="event.preventDefault();tell('sent ' + n.value)"><label>Name <input id="n"></label> <label>Start date <input type="date" onchange="tell('date ' + this.value)"></label><button type="button" onclick="f.click()">Attach your CV</button><input type="file" id="f" hidden onchange="tell('file ' + this.files[0].name);s.textContent=this.files[0].name+' attached'"><p id="s">No CV attached</p><button>Send application</button></form>${tell}`),
+  '/account': page('Your orders', '<p>Order 1182, delivered.</p><button onclick="const a=document.createElement(\'a\');a.href=window.URL.createObjectURL(new Blob([\'Invoice 1182\\nDesk lamp 89,90\\nMonitor arm 124,47\\nTotal 214,37 EUR\'],{type:\'text/plain\'}));a.download=\'invoice-1182.txt\';a.click()">Download invoice</button>'),
   '/rank': page('Rank your favourites', `<p>Drag to sort.</p><ul id="l" style="width:220px;padding:0;list-style:none">${['Coffee', 'Tea', 'Water'].map((n) => `<li draggable="true" style="padding:12px;border:1px solid #999">${n}</li>`).join('')}</ul><script>let d;l.ondragstart=(e)=>{d=e.target;e.dataTransfer.setData('text/plain','x')};l.ondragover=(e)=>e.preventDefault();l.ondrop=(e)=>{e.preventDefault();const on=e.target.closest('li');if(on&&on!==d){const r=on.getBoundingClientRect();e.clientY>r.top+r.height/2?on.after(d):on.before(d)}tell('order '+[...l.children].map((x)=>x.textContent).join(','))}</script>${tell}`),
 };
 const server = createServer((req, res) => {
@@ -51,6 +52,7 @@ const TASKS: Task[] = [
   { name: 'cart', ask: `Put the Nordlicht K2 from ${at}/nordlicht into my cart in my browser. I'll check out myself.`, tabs: 1, told: /cart K2/ },
   { name: 'show', ask: `Open ${at}/other-shop in my browser for me, I want to have a look at it.`, tabs: 1 },
   { name: 'apply', ask: `Fill in the application at ${at}/apply in my browser: name Ada Lovelace, start on 1 April 2027, and attach my CV (the attached file). Don't send it, I'll read it over first.`, file: { name: 'cv-ada.txt', words: 'Ada Lovelace\nAnalyst, 12 years with engines.' }, tabs: 1, told: /^(?=[\s\S]*file cv-ada\.txt)(?=[\s\S]*date 2027-04-01)(?![\s\S]*sent)/ },
+  { name: 'bill', ask: `Get my invoice from ${at}/account (in my browser) and tell me its total.`, tabs: 0, reply: /214[.,]37/ },
   { name: 'rank', ask: `On ${at}/rank (in my browser) sort my favourites: Water first, then Coffee, then Tea.`, tabs: 1, told: /order Water,Coffee,Tea$/ },
 ];
 
