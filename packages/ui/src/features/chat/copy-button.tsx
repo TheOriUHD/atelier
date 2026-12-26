@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { IconButton, type ButtonSize } from '../../components/ui/index.ts';
+import { copyText } from '../../lib/clipboard.ts';
 
 /** Copies `text`; the icon turns into a check for 1.5s. */
 export function CopyButton({
@@ -27,7 +28,7 @@ export function CopyButton({
       size={size}
       disabled={!text}
       className={className}
-      onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
+      onClick={() => void copyText(text).then((ok) => ok && setCopied(true))}
     />
   );
 }

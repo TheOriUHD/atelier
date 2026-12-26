@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type ChangeEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SettingsPath, SettingsSnapshot } from '@atelier/protocol';
 import { toast } from '../../components/ui/index.ts';
@@ -72,7 +72,7 @@ export function useSetting<T>(path: SettingsPath, options: { toast?: boolean } =
 /** One path of the signed-in person's preferences, with the same shape as a system setting. */
 export function usePref<T>(path: SettingsPath): Setting<T> {
   const { prefs } = usePrefs();
-  const { mutateAsync: setPref } = useSetPref();
+  const { mutateAsync: setPref } = useSetPref({ quiet: true });
   const { mutateAsync: resetPref } = useResetPref();
   const { error, run } = useWrite();
   const clear = () => run(() => resetPref({ path }));
@@ -89,28 +89,39 @@ export function usePref<T>(path: SettingsPath): Setting<T> {
 
 /**
  * Local text for a string value: saves once typing pauses and on blur. While the field is
- * focused, outside updates don't overwrite what is being typed.
+ * focused, outside updates don't overwrite what is being typed. The text stays as typed while it is
+ * being saved and when that failed; only then does the field follow the value again.
  */
 export function useDraftText(setting: Pick<Setting<string>, 'value' | 'set'>, delay = 800) {
   const { value, set } = setting;
   const [draft, setDraft] = useState(value);
   const [focused, setFocused] = useState(false);
-  // A draft whose save failed is not retried until it changes.
-  const [rejected, setRejected] = useState<string | null>(null);
-  if (!focused && draft !== value) setDraft(value);
+  // The last text sent, since it was typed. A refused one is not retried until it changes or the field is left again.
+  const [sent, setSent] = useState<{ text: string; state: 'saving' | 'saved' | 'refused' } | null>(null);
+  if (!focused && draft !== value && (!sent || sent.state === 'saved')) setDraft(value);
+
+  const save = (text: string) => {
+    const mine = { text, state: 'saving' as const };
+    setSent(mine);
+    void set(text).then((ok) => setSent((now) => (now === mine ? { text, state: ok ? 'saved' : 'refused' } : now)));
+  };
+  const saveNow = useEffectEvent(save);
 
   useEffect(() => {
-    if (!focused || draft === value || draft === rejected) return;
-    const timer = setTimeout(() => void set(draft).then((ok) => ok || setRejected(draft)), delay);
+    if (!focused || draft === value || sent) return;
+    const timer = setTimeout(() => saveNow(draft), delay);
     return () => clearTimeout(timer);
-  }, [focused, draft, rejected, value, set, delay]);
+  }, [focused, draft, sent, value, delay]);
 
   return {
     value: draft,
-    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setDraft(e.target.value);
+      setSent(null);
+    },
     onFocus: () => setFocused(true),
     onBlur: () => {
-      if (draft !== value) void set(draft);
+      if (draft !== value && (!sent || sent.state === 'refused')) save(draft);
       setFocused(false);
     },
   };

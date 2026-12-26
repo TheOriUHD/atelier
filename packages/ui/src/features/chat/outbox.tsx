@@ -8,14 +8,16 @@
  * (the host may remove anyone's).
  */
 import { sendHooks } from '../../lib/send-hooks.ts';
-import { useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { CornerDownLeft, FileText, Merge, X } from 'lucide-react';
-import { messageText, type OutboxMessage, type Part } from '@atelier/protocol';
-import { Button, Icon, IconButton } from '../../components/ui/index.ts';
+import { isCoopMirror, messageText, type OutboxMessage, type Part } from '@atelier/protocol';
+import { Button, Icon, IconButton, toast } from '../../components/ui/index.ts';
+import { addToDraft } from '../../lib/drafts.ts';
 import { rpc } from '../../lib/rpc.ts';
+import { askAgain, connectionLost, MAYBE_SENT, sendOnce } from '../../lib/send-once.ts';
 import { flushArtifactStates } from '../artifacts/artifact-state.ts';
 import { Avatar } from '../coop/avatar.tsx';
-import { reportError, updatingError, useCoopView, wroteIt, type CoopView } from '../coop/coop.ts';
+import { reportError, useCoopView, wroteIt, type CoopView } from '../coop/coop.ts';
 import { answerWithName } from '../coop/coop-models.tsx';
 import { useModels } from '../../lib/queries.ts';
 import type { ComposerHandle } from './composer.tsx';
@@ -150,22 +152,25 @@ function CoopWaiting({ item, coop, turnFor, actions }: { item: OutboxMessage; co
   );
 }
 
-/** Puts what was waiting back into the message box: the text on lines of its own, the files as attachments again. */
-function putBack(parts: readonly Part[], composer: RefObject<ComposerHandle | null>, attachments: Attachments): void {
+/**
+ * Puts a message back into the message box: the text on lines of its own, the files as attachments again. When its
+ * chat was left meanwhile, into that chat's unsent message. `before`: it was written before what is in the box now.
+ */
+function putBack(parts: readonly Part[], composer: RefObject<ComposerHandle | null>, attachments: Attachments, before = false): void {
   const text = messageText(parts);
-  if (text) composer.current?.append(text);
+  if (text && composer.current) composer.current.append(text, before);
+  else if (text && attachments.draft) addToDraft(attachments.draft, text, before);
   attachments.restore([...parts]);
 }
 
 /**
- * The page's send, stop and the waiting messages' actions. While the agent works a message is queued (the backend
- * sends it plainly when the run ended meanwhile); Stop leaves nothing waiting and gives the texts back to the box. In
- * co-op a message is always queued (someone else's turn may be running), Stop gives back only the viewer's own, and
- * one the host's computer couldn't take (it is away) goes back into the box.
+ * The page's send, stop and the waiting messages' actions. A message is always queued: the backend sends it plainly when
+ * nothing runs, and only it knows (another message a moment ago, another device, someone else in co-op). One that
+ * couldn't be sent goes back into the box, whatever the reason. Stop leaves nothing waiting and gives the texts back to
+ * the box; in co-op only the viewer's own.
  */
 export function useSessionSend({
   sessionId,
-  busy,
   outbox,
   attachments,
   composer,
@@ -173,7 +178,6 @@ export function useSessionSend({
   coop,
 }: {
   sessionId: string;
-  busy: boolean;
   outbox: readonly OutboxMessage[];
   attachments: Attachments;
   composer: RefObject<ComposerHandle | null>;
@@ -181,7 +185,8 @@ export function useSessionSend({
   coop?: Pick<CoopView, 'shared' | 'me' | 'hostId' | 'isHost'>;
 }) {
   const fail = (e: unknown) => reportError(sessionId, e);
-  const shared = !!coop?.shared;
+  // Already on their way back into the box: Stop pressed twice gives them back once.
+  const returning = useRef(new Set<string>());
   return {
     send(text: string, options: { answerWith?: string } = {}) {
       const parts: Part[] = [...attachments.parts(), ...(text ? [{ type: 'text' as const, text }] : [])];
@@ -195,27 +200,36 @@ export function useSessionSend({
       void flushArtifactStates()
         .then(() => sendHooks.beforeSend(sessionId))
         .then(() =>
-          rpc().call(busy || shared ? 'chat.queue' : 'chat.send', { sessionId, parts: [...parts, ...sendHooks.extraParts()], ...(options.answerWith ? { answerWith: options.answerWith } : {}) }),
+          sendOnce(
+            (clientMutationId) => rpc().call('chat.queue', { sessionId, parts: [...parts, ...sendHooks.extraParts()], ...(options.answerWith ? { answerWith: options.answerWith } : {}), clientMutationId }),
+            // A co-op host's computer may be an older one, which would take it twice.
+            !isCoopMirror(sessionId),
+          ),
         )
         .finally(() => sends.remove(sessionId, pending.id))
         .catch((e: unknown) => {
-          // Nothing is lost: what couldn't be sent goes back into the box (in co-op, and while the server installs an update).
-          if (shared || updatingError(e)) putBack(parts, composer, attachments);
-          fail(e);
+          // Nothing is lost: what couldn't be sent goes back into the box.
+          putBack(parts, composer, attachments, true);
+          if (connectionLost(e)) toast.error(MAYBE_SENT);
+          else fail(e);
         });
     },
     stop() {
-      const waiting = coop?.shared ? outbox.filter((m) => wroteIt(m, coop)) : outbox;
-      void rpc()
-        .call('chat.stop', { sessionId })
+      const waiting = (coop?.shared ? outbox.filter((m) => wroteIt(m, coop)) : outbox).filter((m) => !returning.current.has(m.id));
+      for (const m of waiting) returning.current.add(m.id);
+      void askAgain(() => rpc().call('chat.stop', { sessionId }))
         .then(() => waiting.forEach((m) => putBack(m.parts, composer, attachments)))
-        .catch(fail);
+        .catch((e: unknown) => {
+          for (const m of waiting) returning.current.delete(m.id);
+          fail(e);
+        });
     },
     actions: {
       onTakeBack(id: string) {
-        void rpc()
-          .call('chat.unqueue', { sessionId, id })
-          .then(({ parts }) => putBack(parts, composer, attachments))
+        let asked = 0;
+        void askAgain(() => (asked++, rpc().call('chat.unqueue', { sessionId, id })))
+          // Taken back just before the connection was lost: asked again, the server no longer has it.
+          .then(({ parts }) => putBack(parts.length || asked < 2 ? parts : (outbox.find((m) => m.id === id)?.parts ?? []), composer, attachments))
           .catch(fail);
       },
       onSendNow(id: string) {
@@ -227,7 +241,16 @@ export function useSessionSend({
         if (!coop?.isHost) return void rpc().call('chat.sendNow', { sessionId, id }).catch(fail);
         void rpc()
           .call('chat.unqueue', { sessionId, id })
-          .then(({ parts }) => (parts.length ? rpc().call('chat.queue', { sessionId, parts, joinTurn: true }) : undefined))
+          .then(({ parts }) =>
+            parts.length
+              ? rpc()
+                  .call('chat.queue', { sessionId, parts, joinTurn: true })
+                  .catch((e: unknown) => {
+                    putBack(parts, composer, attachments);
+                    throw e;
+                  })
+              : undefined,
+          )
           .catch(fail);
       },
       onRemove(id: string) {

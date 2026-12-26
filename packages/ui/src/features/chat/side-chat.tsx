@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { MessageBox } from './shown/message-box.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Maximize2, MessageCircleQuestion, Minimize2, Plus, X } from 'lucide-react';
-import { isCoopMirror, type SessionSummary } from '@atelier/protocol';
+import { isCoopMirror, type Part, type SessionSummary } from '@atelier/protocol';
 import { Icon, IconButton, Spinner, cn, toast } from '../../components/ui/index.ts';
 import { useLiveSession } from '../../lib/live-session.ts';
 import { useModels } from '../../lib/queries.ts';
@@ -21,12 +21,14 @@ import type { SlashCommand } from './composer-menu.tsx';
 import { useSessionSend } from './outbox.tsx';
 import { ScrollToBottom, useFollowScroll } from './session-view.tsx';
 import { Transcript, type ActivityView } from './transcript.tsx';
+import { draftKeys } from '../../lib/drafts.ts';
+import { connectionLost, sendOnce } from '../../lib/send-once.ts';
 import { useAttachments } from './use-attachments.ts';
 
 export const SIDE_CHAT_TITLE = 'Side chat';
 
 /** `/btw [question]`: opens a side chat with the question, or an empty one. */
-export function btwCommand(ask: (question: string) => void): SlashCommand {
+export function btwCommand(ask: (question: string) => Promise<boolean>): SlashCommand {
   return { name: 'btw', description: 'Ask a side question without interrupting', argumentHint: '[question]', icon: MessageCircleQuestion, run: ask };
 }
 
@@ -48,17 +50,25 @@ export function useSideChats(sessionId: string) {
     /** A start in progress: the pane shows it is coming. */
     starting: starting > 0,
     show: setPicked,
-    start(question?: string) {
+    /** Resolves to whether it started. With files the question goes as a message of its own: the start takes only words. */
+    start(question?: string, files: Part[] = []): Promise<boolean> {
+      const words = question?.trim() ?? '';
       setStarting((n) => n + 1);
-      void rpc()
-        .call('sideChats.start', { sessionId, ...(question?.trim() ? { question: question.trim() } : {}) })
+      return rpc()
+        .call('sideChats.start', { sessionId, ...(words && !files.length ? { question: words } : {}) })
         .then(async (chat) => {
+          if (files.length)
+            await sendOnce((clientMutationId) => rpc().call('chat.queue', { sessionId: chat.id, parts: [...files, ...(words ? [{ type: 'text' as const, text: words }] : [])], clientMutationId })).catch((e: unknown) => {
+              if (!connectionLost(e)) void rpc().call('sessions.delete', { id: chat.id }).catch(() => {});
+              throw e;
+            });
           // A list read still on its way would land after this and leave the new one out.
           await qc.cancelQueries({ queryKey: listKey(sessionId) });
           put(chat);
           setPicked(chat.id);
+          return true;
         })
-        .catch(fail)
+        .catch((e: unknown) => (fail(e), false))
         .finally(() => setStarting((n) => n - 1));
     },
     close(id: string) {
@@ -105,18 +115,36 @@ export function SideChatTabs({ chats, onClose }: { chats: SideChats; onClose(id:
 
 /** The shown side chat, or a box that starts one with its first question. */
 export function SideChatBody({ chats, activity }: { chats: SideChats; activity?: ActivityView }) {
+  // The box that asks stays until its chat is there: a start that fails leaves the question in it.
+  const [asking, setAsking] = useState(false);
   if (chats.shown) return <SideChatView key={chats.shown.id} chatId={chats.shown.id} activity={activity} onTitle={(title) => chats.retitle(chats.shown!.id, title)} />;
-  if (chats.starting)
+  if (chats.starting && !asking)
     return (
       <div className="flex flex-1 items-center justify-center text-fg-muted">
         <Spinner label="Starting the side chat" />
       </div>
     );
-  return <SideChatStart onAsk={(question) => chats.start(question)} />;
+  return (
+    <SideChatStart
+      onAsk={async (question, files) => {
+        setAsking(true);
+        const started = await chats.start(question, files);
+        setAsking(false);
+        return started;
+      }}
+    />
+  );
 }
 
-function SideChatStart({ onAsk }: { onAsk(question: string): void }) {
+function SideChatStart({ onAsk }: { onAsk(question: string, files: Part[]): Promise<boolean> }) {
   const attachments = useAttachments();
+  const ask = async (question: string) => {
+    const files = attachments.parts();
+    attachments.clear();
+    const started = await onAsk(question, files);
+    if (!started) attachments.restore(files);
+    return started;
+  };
   const { data: models } = useModels();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -126,7 +154,7 @@ function SideChatStart({ onAsk }: { onAsk(question: string): void }) {
         <p className="max-w-64 text-footnote text-fg-muted">It reads this session and its folder and answers here, without interrupting it.</p>
       </div>
       <SideComposer>
-        <Composer variant="reply" compact autoFocus attachments={attachments} model={models?.[0]} streaming={false} placeholder="Ask a side question" onSubmit={onAsk} />
+        <Composer variant="reply" compact autoFocus attachments={attachments} model={models?.[0]} streaming={false} placeholder="Ask a side question" onSubmit={ask} />
       </SideComposer>
     </div>
   );
@@ -144,14 +172,14 @@ function SideComposer({ children }: { children: ReactNode }) {
 function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?: ActivityView | undefined; onTitle(title: string): void }) {
   const live = useLiveSession(chatId);
   const { data: models } = useModels();
-  const attachments = useAttachments();
+  const attachments = useAttachments(draftKeys.side(chatId));
   const composer = useRef<ComposerHandle>(null);
   const toMessage = useCallback((text: string) => composer.current?.append(text), []);
   const { ref: scroller, atBottom, followSmooth, followSent, onScroll } = useFollowScroll(live, live.session?.status === 'running');
   const session = live.session;
   const busy = session?.status === 'running' || session?.status === 'waiting';
   const model = models?.find((m) => m.ref === session?.model);
-  const sending = useSessionSend({ sessionId: chatId, busy, outbox: live.outbox, attachments, composer, follow: followSent });
+  const sending = useSessionSend({ sessionId: chatId, outbox: live.outbox, attachments, composer, follow: followSent });
   const title = session?.title;
   useEffect(() => {
     if (title) onTitle(title);
@@ -185,6 +213,7 @@ function SideChatView({ chatId, activity, onTitle }: { chatId: string; activity?
         <Composer
           ref={composer}
           variant="reply"
+          draftKey={draftKeys.side(chatId)}
           compact
           autoFocus
           attachments={attachments}

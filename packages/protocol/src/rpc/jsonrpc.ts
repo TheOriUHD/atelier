@@ -28,6 +28,9 @@ export const RpcErrorCode = {
   Application: -32000,
 } as const;
 
+/** `data.code` of a call whose connection went before its answer came: it may or may not have been carried out. */
+export const CONNECTION_LOST = 'connection_lost';
+
 export class RpcError extends Error {
   constructor(
     readonly code: number,
@@ -84,7 +87,8 @@ export function createRpcClient<C extends Contract>(_contract: C, transport: Tra
     }
   });
   const offClose = transport.onClose?.(() => {
-    for (const p of pending.values()) p.reject(new RpcError(RpcErrorCode.Internal, 'Connection closed'));
+    // Whether the server still did it is unknown, so it doesn't say it failed.
+    for (const p of pending.values()) p.reject(new RpcError(RpcErrorCode.Internal, 'The connection was lost before Atelier could answer. Try again in a moment.', { code: CONNECTION_LOST }));
     pending.clear();
   });
 

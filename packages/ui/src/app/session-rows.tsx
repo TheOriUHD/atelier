@@ -21,11 +21,7 @@ import { AlarmClock,
 } from 'lucide-react';
 import { SESSION_DOT_LABELS, isCoopMirror, sessionDot, type SessionDot, type SessionSummary, type SidebarView } from '@atelier/protocol';
 import {
-  Button,
   ConfirmDialog,
-  Dialog,
-  DialogContent,
-  DialogFooter,
   Icon,
   IconButton,
   Menu,
@@ -37,7 +33,6 @@ import {
   MenuSeparator,
   MenuSubmenu,
   MenuTrigger,
-  TextField,
   Tooltip,
   cn,
   toast,
@@ -49,7 +44,7 @@ import { describeError, rpc } from '../lib/rpc.ts';
 import { sessionNoun, sessionTitle } from '../lib/sessions.ts';
 import { desktop } from '../lib/platform.ts';
 import { RemindDialog, RemindMenu, backAt } from './remind.tsx';
-import { MODE_HOME, SESSION_ROUTE } from './navigation.ts';
+import { MODE_HOME, SESSION_ROUTE, useLeaveSession } from './navigation.ts';
 import { NameDialog } from './name-dialog.tsx';
 import { ENVIRONMENT_LABELS, arrangeSessions, environmentHint, type ListedGroup } from './sidebar-view.ts';
 import { SessionMenuContent } from './session-menu.tsx';
@@ -135,7 +130,7 @@ export function SessionRow({
   showsStatus?: boolean;
 }) {
   const params = useParams({ strict: false });
-  const navigate = useNavigate();
+  const leave = useLeaveSession();
   const active = params.sessionId === session.id;
   // The other sessions of a split view are open too, though the route names the first. Picking one replaces the
   // split's active cell, so a click is the split's to answer.
@@ -320,7 +315,7 @@ export function SessionRow({
           confirmLabel="Leave"
           onConfirm={async () => {
             await rpc().call('coop.leave', { sessionId: session.id });
-            if (active) void navigate({ to: MODE_HOME[session.mode] });
+            leave(session);
           }}
         />
       )}
@@ -343,7 +338,7 @@ export function SessionRow({
         {...(guest ? { confirmLabel: 'Remove' } : {})}
         onConfirm={async () => {
           await rpc().call('sessions.delete', { id: session.id });
-          if (active) void navigate({ to: MODE_HOME[session.mode] });
+          leave(session);
         }}
       />
     </>
@@ -359,55 +354,18 @@ export function RenameDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [title, setTitle] = useState(session.title);
-  const [saving, setSaving] = useState(false);
-  const save = async () => {
-    const next = title.trim();
-    if (!next || next === session.title) return onOpenChange(false);
-    setSaving(true);
-    try {
-      await rpc().call('sessions.update', { id: session.id, title: next });
-      onOpenChange(false);
-    } catch (e) {
-      toast.error(describeError(e).message);
-    } finally {
-      setSaving(false);
-    }
-  };
   return (
-    <Dialog
+    <NameDialog
       open={open}
-      onOpenChange={(next) => {
-        if (next) setTitle(session.title);
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent
-        title={`Rename ${sessionNoun(session)}`}
-        {...(session.coop && session.coop.role !== 'host' ? { description: `Only you see this name. It stays as it is for ${session.coop.hostName} and the others.` } : {})}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <TextField
-            aria-label="Title"
-            value={title}
-            maxLength={200}
-            autoFocus
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <DialogFooter>
-            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={saving} disabled={!title.trim()}>
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      onOpenChange={onOpenChange}
+      title={`Rename ${sessionNoun(session)}`}
+      description={session.coop && session.coop.role !== 'host' ? `Only you see this name. It stays as it is for ${session.coop.hostName} and the others.` : undefined}
+      label="Title"
+      confirm="Save"
+      initial={session.title}
+      maxLength={200}
+      onSubmit={async (title) => void (await rpc().call('sessions.update', { id: session.id, title }))}
+    />
   );
 }
 
@@ -555,11 +513,7 @@ function ListedGroupSection({ group, mode, noun, children }: { group: ListedGrou
             description={`Its ${noun}s aren’t deleted: they go back to Ungrouped.`}
             confirmLabel="Delete group"
             onConfirm={async () => {
-              try {
-                await rpc().call('groups.delete', { id: custom.id });
-              } catch (e) {
-                fail(e);
-              }
+              await rpc().call('groups.delete', { id: custom.id });
             }}
           />
         </>

@@ -136,11 +136,7 @@ function SshConnectionRow({ connection }: { connection: SshConnectionView }) {
     }
   };
   const remove = async () => {
-    try {
-      await rpc().call('ssh.remove', { id: connection.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('ssh.remove', { id: connection.id });
     await refresh();
   };
   return (
@@ -180,11 +176,7 @@ function FolderRow({ workspace, computer }: { workspace: WorkspaceSummary; compu
   const [confirm, setConfirm] = useState(false);
 
   const remove = async () => {
-    try {
-      await rpc().call('workspaces.remove', { id: workspace.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('workspaces.remove', { id: workspace.id });
     await qc.invalidateQueries({ queryKey: keys.workspaces });
   };
   const trust = async () => {

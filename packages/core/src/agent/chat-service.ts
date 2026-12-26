@@ -557,6 +557,20 @@ export function stepCap(subagent: boolean, tier: PromptTier): number {
   return subagent ? SUBAGENT_STEPS[tier === 'compact' ? 'compact' : 'full'] : Infinity;
 }
 
+/** How many messages `queue` remembers by their own id: far more than a lost connection can leave unanswered. */
+const QUEUED_ONCE_KEPT = 500;
+
+/** The message id a send with an id of its own gets: the same each time it is sent, and nobody else's. */
+const sentId = (sessionId: string, by: TurnParticipant | null | undefined, clientMutationId: string) =>
+  `send_${createHash('sha256').update(JSON.stringify([sessionId, by?.id ?? null, clientMutationId])).digest('hex')}`;
+
+/** A turn refused because the session has one running. */
+class StillRunning extends Error {
+  constructor() {
+    super('A response is still being generated');
+  }
+}
+
 /** A reply's output cap: more room at High, the model's own maximum at Extra and above (Anthropic's thinking budget comes out of it). */
 function outputCap(effort: Effort | null): number {
   if (effort === 'high') return 64_000;
@@ -566,6 +580,8 @@ function outputCap(effort: Effort | null): number {
 export class ChatService {
   private runs = new Map<string, ActiveRun>();
   private pendingSends = new Map<string, Promise<string>>();
+  /** What `queue` made of the messages that came with an id of their own, the latest ones: one sent again gets the same answer, also after it was taken back. */
+  private queuedOnce = new Map<string, Promise<{ id: string; queued: boolean }>>();
   /** Co-op: for whom each running turn is (coop-turns.ts), and the turn a Retry or Continue asked to run as someone. */
   private actors = new Map<string, TurnActor>();
   /** The app each session's person last wrote from (`heardFrom`): the panes and visuals its tools may count on. */
@@ -973,7 +989,7 @@ export class ChatService {
 
   async send(sessionId: string, rawParts: Part[], parentId?: string | null, by?: TurnParticipant | null, opts: { answerWith?: string; clientMutationId?: string } = {}): Promise<string> {
     if (!opts.clientMutationId) return this.sendOnce(sessionId, rawParts, parentId, by, opts);
-    const id = `send_${createHash('sha256').update(JSON.stringify([sessionId, by?.id ?? null, opts.clientMutationId])).digest('hex')}`;
+    const id = sentId(sessionId, by, opts.clientMutationId);
     const pending = this.pendingSends.get(id);
     if (pending) return pending;
     const run = (async () => {
@@ -1188,17 +1204,43 @@ export class ChatService {
    * A message sent while the agent works. A running session keeps it waiting (shown to the person, who can take it
    * back or send it at once) and the agent takes it at its next step; an idle one simply sends it.
    */
-  async queue(sessionId: string, rawParts: Part[], by?: TurnParticipant | null, opts: { joinTurn?: boolean; answerWith?: string } = {}): Promise<{ id: string; queued: boolean }> {
+  async queue(sessionId: string, rawParts: Part[], by?: TurnParticipant | null, opts: { joinTurn?: boolean; answerWith?: string; clientMutationId?: string } = {}): Promise<{ id: string; queued: boolean }> {
+    if (!opts.clientMutationId) return this.queueOnce(sessionId, rawParts, by, opts);
+    const id = sentId(sessionId, by, opts.clientMutationId);
+    const known = this.queuedOnce.get(id);
+    if (known) return known;
+    const run = this.queueOnce(sessionId, rawParts, by, opts, id);
+    this.queuedOnce.set(id, run);
+    if (this.queuedOnce.size > QUEUED_ONCE_KEPT) this.queuedOnce.delete(this.queuedOnce.keys().next().value!);
+    try {
+      return await run;
+    } catch (e) {
+      // Refused: sent again it gets another chance.
+      this.queuedOnce.delete(id);
+      throw e;
+    }
+  }
+
+  private async queueOnce(sessionId: string, rawParts: Part[], by?: TurnParticipant | null, opts: { joinTurn?: boolean; answerWith?: string } = {}, messageId?: string): Promise<{ id: string; queued: boolean }> {
+    // Taken before a restart: it is in the conversation.
+    if (messageId && (await this.deps.repo.getMessage(messageId))) return { id: messageId, queued: false };
     const checked = this.checked(sessionId, withQuotes(by && by.role !== 'host' ? guestParts(rawParts) : rawParts));
     const parts = Array.isArray(checked) ? checked : await checked;
-    if (!this.runs.has(sessionId)) return { id: await this.send(sessionId, parts, undefined, by, opts.answerWith ? { answerWith: opts.answerWith } : {}), queued: false };
+    if (!this.runs.has(sessionId)) {
+      try {
+        return { id: await this.sendOnce(sessionId, parts, undefined, by, opts.answerWith ? { answerWith: opts.answerWith } : {}, messageId), queued: false };
+      } catch (e) {
+        // Another message started the session in between: this one waits like any other.
+        if (!(e instanceof StillRunning)) throw e;
+      }
+    }
     // Co-op: a guest's waiting messages are capped, so nobody fills the queue for everyone.
     if (by && by.role !== 'host' && (this.outboxes.get(sessionId) ?? []).filter((m) => m.author === by.id).length >= MAX_WAITING_PER_GUEST) {
       throw new Error(`You have ${MAX_WAITING_PER_GUEST} messages waiting already: send the rest when one has gone.`);
     }
     const answerWith = by && opts.answerWith ? await this.checkedAnswerWith(sessionId, opts.answerWith, by) : undefined;
     // A message that asks for its own model opens a turn of its own: it doesn't join someone's running one.
-    const item: OutboxMessage = { id: newId(), parts: await this.placeFiles(await this.requireSession(sessionId), parts, by), ...(by ? { author: by.id } : {}), ...(by && opts.joinTurn && !answerWith ? { joinTurn: true } : {}), ...(answerWith ? { answerWith } : {}) };
+    const item: OutboxMessage = { id: messageId ?? newId(), parts: await this.placeFiles(await this.requireSession(sessionId), parts, by), ...(by ? { author: by.id } : {}), ...(by && opts.joinTurn && !answerWith ? { joinTurn: true } : {}), ...(answerWith ? { answerWith } : {}) };
     this.setOutbox(sessionId, [...(this.outboxes.get(sessionId) ?? []), item]);
     return { id: item.id, queued: true };
   }
@@ -1356,7 +1398,8 @@ export class ChatService {
       ? [...item.parts, { type: 'context', text: renderNote(note === 'interrupt' ? 'notes/message-interrupt' : 'notes/message-while-working', {}, this.deps.promptOverrides()) }]
       : item.parts;
     const message = await this.deps.repo.insertMessage({
-      id: newId(),
+      // Its own id, so that one sent again after a restart is known.
+      id: item.id,
       sessionId,
       parentId: session.headMessageId,
       role: 'user',
@@ -1579,7 +1622,7 @@ export class ChatService {
    */
   private start(sessionId: string, submitted = false, opts: { before?(): Promise<void>; wake?: boolean } = {}): Promise<void> {
     if (this.updating) return Promise.reject(appError(UPDATING_ERROR_CODE, UPDATING_MESSAGE));
-    if (this.runs.has(sessionId)) return Promise.reject(new Error('A response is still being generated'));
+    if (this.runs.has(sessionId)) return Promise.reject(new StillRunning());
     const controller = new AbortController();
     const startedAt = Date.now();
     // A new turn makes the guess at the next message moot, and the request still working one out gives way.

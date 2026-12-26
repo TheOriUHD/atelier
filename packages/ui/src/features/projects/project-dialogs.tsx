@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { FileRef, Project } from '@atelier/protocol';
-import { Button, Dialog, DialogContent, DialogFooter, Field, TextArea, TextField, toast } from '../../components/ui/index.ts';
+import { Button, Dialog, DialogContent, DialogFooter, Field, TextArea, TextField, toast, useUnsaved } from '../../components/ui/index.ts';
 import { keys, queryClient } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 
@@ -27,6 +27,7 @@ function DetailsForm({ project, onDone }: { project: Project | undefined; onDone
   const navigate = useNavigate();
   const [name, setName] = useState(project?.name ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
+  useUnsaved([name, description]);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {

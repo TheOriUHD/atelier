@@ -16,6 +16,7 @@ import { PaneButtons } from './pane-buttons.tsx';
 import { PaneFrame, type PaneFrameState } from './pane-dock.tsx';
 import { PlanPane, latestPlan } from './plan-pane.tsx';
 import { planComments } from './plan-comments.ts';
+import { isMac } from '../../lib/platform.ts';
 
 vi.mock('../../lib/platform.ts', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -405,6 +406,16 @@ describe('the Plan pane', () => {
     expect(screen.getByRole('region', { name: 'Your comments' }).textContent).toContain('Name the file too');
     fireEvent.click(screen.getByRole('button', { name: 'Remove comment' }));
     expect(planComments.get('s')).toEqual([]);
+    // ⌘↵ adds it as well: that is how comments are sent elsewhere.
+    selection.removeAllRanges();
+    selection.addRange(range);
+    fireEvent.mouseUp(passage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Comment' }));
+    const field = screen.getByRole('textbox', { name: 'Your comment' });
+    fireEvent.change(field, { target: { value: 'And the folder' } });
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: isMac, ctrlKey: !isMac });
+    expect(planComments.get('s').map((c) => c.text)).toEqual(['And the folder']);
+    planComments.clear('s');
   });
 
   it('shows a plan that was answered without the comment hint', () => {

@@ -75,11 +75,7 @@ function SkillRow({ skill, admin }: { skill: SkillSummary; admin: boolean }) {
   const { installed } = skill;
 
   const uninstall = async () => {
-    try {
-      await rpc().call('skills.uninstall', { name: skill.name });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('skills.uninstall', { name: skill.name });
     await qc.invalidateQueries({ queryKey: keys.skills });
   };
 

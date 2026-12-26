@@ -5,13 +5,33 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Draft } from '@atelier/protocol';
-import { applyDraft, draftsOf, markDraftKept, onDraftChange, useDraftScope } from './drafts.ts';
+import { liveWindow, quickWindow } from '../app/solo.ts';
+import { applyDraft, draftsOf, followStorage, markDraftKept, onDraftChange, refreshDraft, useDraftScope } from './drafts.ts';
+import { newId } from './new-id.ts';
 import { errorCode, rpc } from './rpc.ts';
 
 const TYPING_MS = 800;
-const origin = crypto.randomUUID();
+/** Typed this recently in another window of this browser or app, and not with the backend yet: it is still being typed. */
+const STILL_TYPING_MS = 5000;
+/** The windows of one browser or app share the storage the drafts are in; each says which it is, and where. */
+const device = deviceId();
+const origin = `${device}:${newId()}`;
 
-export function startDraftSync(scope: string): () => void {
+function deviceId(): string {
+  const KEY = 'atelier.draftDevice';
+  try {
+    const known = localStorage.getItem(KEY);
+    if (known) return known;
+    const id = newId();
+    localStorage.setItem(KEY, id);
+    return id;
+  } catch {
+    return newId();
+  }
+}
+
+/** `sendOnly`: tells the backend what is typed here and writes nothing that comes from it. */
+export function startDraftSync(scope: string, { sendOnly = false } = {}): () => void {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let stopped = false;
   let unsupported = false;
@@ -38,13 +58,19 @@ export function startDraftSync(scope: string): () => void {
   };
 
   const offs = [
+    followStorage(),
     onDraftChange((stored) => stored.startsWith(`${scope}|`) && later(stored.slice(scope.length + 1))),
     rpc().on('drafts.changed', ({ origin: from, ...draft }) => {
+      if (from === origin || sendOnly) return;
+      // From a window beside this one: the storage has it already, or something newer typed since.
+      if (from.startsWith(`${device}:`)) return refreshDraft(`${scope}|${draft.key}`);
       // What is being typed here is the newer one, and is about to be sent there.
-      if (from !== origin && !timers.has(draft.key)) applyDraft(scope, draft);
+      const mine = draftsOf(scope).get(draft.key);
+      if (timers.has(draft.key) || (mine?.kept === false && Date.now() - mine.at < STILL_TYPING_MS)) return;
+      applyDraft(scope, draft);
     }),
   ];
-  void rpc()
+  if (!sendOnly) void rpc()
     .call('drafts.list', {})
     .then((list: Draft[]) => {
       if (stopped) return;
@@ -73,9 +99,12 @@ export function startDraftSync(scope: string): () => void {
   };
 }
 
-/** Once per window, while someone is signed in; again after the connection was lost (what changed meanwhile was missed). */
+/**
+ * Once per window, while someone is signed in; again after the connection was lost (what changed meanwhile was missed).
+ * The quick question's window, loaded ahead and mostly unseen, only sends what is typed in it; a live view has no box.
+ */
 export function useDraftSync(): void {
   const scope = useDraftScope(true);
   const qc = useQueryClient();
-  useEffect(() => (scope ? startDraftSync(scope) : undefined), [scope, qc]);
+  useEffect(() => (scope && !liveWindow ? startDraftSync(scope, { sendOnly: quickWindow }) : undefined), [scope, qc]);
 }

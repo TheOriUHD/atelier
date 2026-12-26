@@ -2850,6 +2850,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       coopLinks: !!coopRelayUrl(),
       unifiedChat: true,
       planAuto: true,
+      sendsOnce: true,
       auditLog: !local,
       usageLimits: true,
       videoGeneration: true,
@@ -3452,16 +3453,17 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       if (projectId) await projectOrThrow(projectId, ctx);
       if (groupId && !(await groups.get(me(ctx).id, groupId))) throw appError('not_found', 'Group not found.');
       const loud = {
-        ...(title !== undefined ? { title } : {}),
-        ...(pinned !== undefined ? { pinnedAt: pinned ? Date.now() : null } : {}),
         ...(model !== undefined ? { model } : {}),
         ...(effort !== undefined ? { effort: sessionEffort(effort, before.mode) } : {}),
-        ...(projectId !== undefined ? { projectId } : {}),
         ...(permissionMode !== undefined ? { permissionMode } : {}),
         ...(row ? { overrides: { ...withImageModel(row.overrides, imageModel), ...(off !== undefined ? { connectorsOff: off } : {}), ...(research !== undefined ? { research } : {}), ...(thinking !== undefined ? { thinking } : {}), ...(remoteControl !== undefined ? { remoteControl, originClient: row.overrides.originClient ?? ctx.connection().auth?.sessionId } : {}) } } : {}),
       };
-      // Filing, archiving and marking unread are the person's housekeeping, not activity: they don't reorder Recents.
+      // Naming, pinning, filing, archiving and marking unread are the person's housekeeping, not activity: they don't
+      // reorder Recents.
       const quiet = {
+        ...(title !== undefined ? { title } : {}),
+        ...(pinned !== undefined ? { pinnedAt: pinned ? Date.now() : null } : {}),
+        ...(projectId !== undefined ? { projectId } : {}),
         ...(groupId !== undefined ? { groupId } : {}),
         ...(archived !== undefined ? { archivedAt: archived ? Date.now() : null, remindAt: null } : {}),
         ...(unread !== undefined ? { finishedUnseenAt: unread ? Date.now() : null, finishedAsking: false } : {}),
@@ -3629,12 +3631,12 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await chat.stop(sessionId, as);
       return { ok: true as const };
     },
-    'chat.queue': async ({ sessionId, parts, joinTurn, answerWith }, ctx) => {
+    'chat.queue': async ({ sessionId, parts, joinTurn, answerWith, clientMutationId }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.queue');
       await onlyOnItsDevice(sessionId, ctx);
       heard(sessionId, ctx.connection());
       await ownBlobsOnly(parts, ctx);
-      return coopAction(() => chat.queue(sessionId, parts, as, { ...(joinTurn ? { joinTurn } : {}), ...(answerWith ? { answerWith } : {}) }));
+      return coopAction(() => chat.queue(sessionId, parts, as, { ...(joinTurn ? { joinTurn } : {}), ...(answerWith ? { answerWith } : {}), ...(clientMutationId ? { clientMutationId } : {}) }));
     },
     'chat.unqueue': async ({ sessionId, id }, ctx) => {
       const { as } = await sessionFor(sessionId, ctx, 'chat.unqueue');
@@ -4249,6 +4251,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await terminals.write(ctx.connection(), terminalId, data);
       return { ok: true as const };
     },
+    'terminals.status': ({ terminalId }, ctx) => terminals.statusFor(ctx.connection(), terminalId),
     'terminals.resize': async ({ terminalId, cols, rows }, ctx) => {
       await terminals.resize(ctx.connection(), terminalId, cols, rows);
       return { ok: true as const };

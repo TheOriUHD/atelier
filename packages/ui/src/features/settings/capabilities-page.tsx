@@ -43,6 +43,7 @@ function InstructionsSection() {
         {(label) => (
           <InstructionsField
             label={label}
+            draftKey="organizationInstructions"
             saved={setting.value ?? ''}
             max={ORGANIZATION_MAX}
             placeholder="For example: We are Acme Gardens, a nursery in Leeds. Answer in British English and give prices in pounds."

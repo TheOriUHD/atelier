@@ -745,5 +745,7 @@ export const AppInfo = z.object({
   sharedComputer: z.boolean().optional(),
   /** Issue reports and feature requests can be sent from here (`reports.*`); false when an admin turned them off, absent on older backends. */
   reports: z.boolean().optional(),
+  /** A message sent again with its `clientMutationId` isn't taken twice, waiting or not; absent on older backends, which only know it in `chat.send`. */
+  sendsOnce: z.boolean().optional(),
 });
 export type AppInfo = z.infer<typeof AppInfo>;

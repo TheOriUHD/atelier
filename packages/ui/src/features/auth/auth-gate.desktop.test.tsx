@@ -29,10 +29,11 @@ vi.mock('../../components/ui/toaster.tsx', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), toasts),
 }));
 const reconnects = vi.hoisted(() => new Set<() => void>());
+const statuses = vi.hoisted(() => new Set<(up: boolean) => void>());
 vi.mock('../../lib/platform.ts', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   desktop: bridge,
-  getTransport: () => ({ onReconnect: (h: () => void) => (reconnects.add(h), () => reconnects.delete(h)) }),
+  getTransport: () => ({ onReconnect: (h: () => void) => (reconnects.add(h), () => reconnects.delete(h)), onStatus: (h: (up: boolean) => void) => (statuses.add(h), () => statuses.delete(h)) }),
 }));
 vi.mock('../../lib/rpc.ts', async (importOriginal) => {
   const { fakeRpc } = await import('../settings/test-backend.ts');
@@ -499,5 +500,38 @@ describe('the screen lock on this computer', () => {
     expect(await screen.findByText('/Users/ada/.atelier/data')).toBeTruthy();
     expect(screen.getByText('screen-lock.json')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remove lock with Touch ID' })).toBeNull();
+  });
+});
+
+describe('A connection that goes away', () => {
+  it('is said after a moment, in a line that moves nothing, and is gone with the connection back', async () => {
+    resetBackend({ 'auth.status': () => status({ local: true, user: user() }), 'lock.status': () => unlocked, 'devices.register': () => ({}), 'panes.able': () => ({}) });
+    renderGate();
+    await screen.findByText('The app');
+    const say = (up: boolean) => act(() => statuses.forEach((h) => h(up)));
+    say(false);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
+    const line = await screen.findByText('Reconnecting…', undefined, { timeout: 3000 });
+    expect(line.parentElement!.className).toContain('fixed');
+    expect(line.parentElement!.className).toContain('pointer-events-none');
+    say(true);
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
+  });
+
+  it('doesn’t leave the first screen loading for good when it drops under the first call', async () => {
+    let tries = 0;
+    resetBackend({
+      'auth.status': () => {
+        if (++tries === 1) throw new Error('The connection was lost');
+        return status({ local: true, user: user() });
+      },
+      'lock.status': () => unlocked,
+      'devices.register': () => ({}),
+      'panes.able': () => ({}),
+    });
+    renderGate();
+    expect(await screen.findByText('The app', undefined, { timeout: 4000 })).toBeTruthy();
+    expect(tries).toBe(2);
   });
 });

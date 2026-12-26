@@ -17,6 +17,15 @@ describe('commands waiting for the terminal', () => {
     expect(heard).toHaveBeenCalledTimes(2);
     expect(queue.take()).toEqual(['ls']);
   });
+
+  it('take a command once when it was pressed again while the shell was starting', () => {
+    const queue = new TerminalCommands();
+    queue.push('git push');
+    queue.push('git push');
+    expect(queue.take()).toEqual(['git push']);
+    queue.push('git push');
+    expect(queue.take()).toEqual(['git push']);
+  });
 });
 
 describe('keystrokes', () => {

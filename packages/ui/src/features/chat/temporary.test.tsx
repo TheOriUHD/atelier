@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultUserPrefs, type Mode, type SessionSummary, type UserPrefs } from '@atelier/protocol';
 import { TooltipProvider } from '../../components/ui/index.ts';
 import { Sidebar } from '../../app/sidebar.tsx';
-import { callsTo, model, resetBackend, snapshot } from '../settings/test-backend.ts';
+import { backend, callsTo, model, resetBackend, snapshot } from '../settings/test-backend.ts';
+import { draftText } from '../../lib/drafts.ts';
 import { ChatPage } from './chat-page.tsx';
 import { HomePage } from './home-page.tsx';
 
@@ -133,6 +134,56 @@ describe('temporary chats', () => {
     expect(router.state.location.search).toEqual({});
   });
 
+  it('take along what was typed, both ways, and leave no draft of it behind', async () => {
+    localStorage.clear();
+    renderApp();
+    const toggle = await screen.findByRole('button', { name: 'Temporary chat' });
+    const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    fireEvent.change(box(), { target: { value: 'something private' } });
+    fireEvent.click(toggle);
+    await screen.findByRole('heading', { name: /temporary chat/ });
+    expect(box().value).toBe('something private');
+    expect(localStorage.getItem('atelier.drafts') ?? '').not.toContain('something private');
+    fireEvent.click(screen.getByRole('button', { name: 'Leave temporary chat' }));
+    await screen.findByRole('button', { name: 'Temporary chat' });
+    expect(box().value).toBe('something private');
+  });
+
+  it('a first message that can’t be sent comes back before what was typed since, which waits in the box meanwhile', async () => {
+    let refuse!: () => void;
+    backend.handlers['sessions.create'] = () => new Promise((_, reject) => (refuse = () => reject(new Error('no'))));
+    localStorage.clear();
+    renderApp();
+    await waitFor(() => expect(screen.getByText('m')).toBeTruthy());
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    fireEvent.change(box, { target: { value: 'hello' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(refuse).toBeTypeOf('function'));
+    expect(box.value).toBe('');
+    fireEvent.change(box, { target: { value: 'and more' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(box.value).toBe('and more');
+    refuse();
+    await waitFor(() => expect(box.value).toBe('hello\nand more'));
+    expect(callsTo('sessions.create')).toHaveLength(1);
+  });
+
+  it('a first message that can’t be sent is in the new chat’s draft when its page was left', async () => {
+    let refuse!: () => void;
+    backend.handlers['sessions.create'] = () => new Promise((_, reject) => (refuse = () => reject(new Error('no'))));
+    localStorage.clear();
+    const router = renderApp();
+    await waitFor(() => expect(screen.getByText('m')).toBeTruthy());
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    fireEvent.change(box, { target: { value: 'hello' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(refuse).toBeTypeOf('function'));
+    await router.navigate({ to: '/projects' });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull());
+    refuse();
+    await waitFor(() => expect(draftText('u-admin|new')).toBe('hello'));
+  });
+
   it('says a fresh one ignores memory and personal instructions, and offers no project', async () => {
     const prefs = defaultUserPrefs();
     prefs.privacy.temporaryChats = 'fresh';
@@ -153,7 +204,7 @@ describe('temporary chats', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/Temp'));
     expect(callsTo('sessions.create')).toEqual([expect.objectContaining({ mode: 'chat', temporary: true })]);
-    expect(callsTo('chat.send')).toEqual([{ sessionId: 'Temp', parts: [{ type: 'text', text: 'Something private' }] }]);
+    expect(callsTo('chat.send')).toEqual([{ sessionId: 'Temp', parts: [{ type: 'text', text: 'Something private' }], clientMutationId: expect.any(String) }]);
     // The session view keeps the temporary look.
     expect(await screen.findByRole('button', { name: 'Leave temporary chat' })).toBeTruthy();
     await waitFor(() => expect(composerBox()?.getAttribute('data-temporary')).toBe('true'));

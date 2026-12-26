@@ -3,6 +3,7 @@
  * in time: this runs from the error screen too, where the backend may be the very thing that broke.
  */
 import { APP } from '@atelier/protocol';
+import { writeClipboard } from './clipboard.ts';
 import { type DiagnosticsInput, type DiagnosticsMode, buildDiagnostics } from './diagnostics.ts';
 import { lastError } from './last-error.ts';
 import { desktop, os } from './platform.ts';
@@ -77,28 +78,6 @@ export async function gatherDiagnostics(now = Date.now()): Promise<DiagnosticsIn
     privateStrings: native?.privateStrings ?? [],
     appFolders: native?.appFolders ?? [],
   };
-}
-
-/** Writes text to the clipboard; false when the browser or window refuses. */
-export async function writeClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // An older webview or an insecure page: the selection-based way still works on a click.
-    try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-      document.body.append(area);
-      area.select();
-      const ok = document.execCommand('copy');
-      area.remove();
-      return ok;
-    } catch {
-      return false;
-    }
-  }
 }
 
 /** Builds the diagnostics and copies them. Resolves to the text on success, null when nothing could be copied. */

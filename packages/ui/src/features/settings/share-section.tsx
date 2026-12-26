@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Password, type NetworkShare } from '@atelier/protocol';
 import { Button, ConfirmDialog, Dialog, DialogContent, DialogFooter, Field, Icon, IconButton, Switch, TextField } from '../../components/ui/index.ts';
 import { toast } from '../../components/ui/toaster.tsx';
-import { writeClipboard } from '../../lib/copy-diagnostics.ts';
+import { writeClipboard } from '../../lib/clipboard.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { useFormSubmit } from '../auth/form.ts';
 import { SettingRow, SettingsSection } from './setting-row.tsx';
@@ -33,12 +33,8 @@ export function ShareSection() {
   const saved = (next: NetworkShare) => qc.setQueryData(SHARE, next);
   const change = async (input: { enabled: boolean; port?: number; password?: string }) => saved(await rpc().call('network.set', input));
   const turnOff = async () => {
-    try {
-      await change({ enabled: false });
-      toast.success('Atelier is no longer shared on your network.');
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await change({ enabled: false });
+    toast.success('Atelier is no longer shared on your network.');
   };
   return (
     <SettingsSection id="connection.share" title={entry.label} description={entry.description}>
@@ -54,7 +50,7 @@ export function ShareSection() {
             onCheckedChange={(on) => {
               if (on) setSetup('on');
               else if (share.signedIn > 0) setStopping(true);
-              else void turnOff();
+              else void turnOff().catch((e: unknown) => toast.error(describeError(e).message));
             }}
           />
         )}
@@ -85,11 +81,7 @@ export function ShareSection() {
         description="Every browser and app on the network signed in to Atelier here is signed out. They can sign in again with the password."
         confirmLabel="Sign everyone out"
         onConfirm={async () => {
-          try {
-            saved(await rpc().call('network.signOutAll', {}));
-          } catch (e) {
-            toast.error(describeError(e).message);
-          }
+          saved(await rpc().call('network.signOutAll', {}));
         }}
       />
     </SettingsSection>

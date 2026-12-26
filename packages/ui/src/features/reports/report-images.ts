@@ -4,6 +4,7 @@
  * down until the picture fits the collector's limit. A screenshot of Atelier stays sharp; a phone photo shrinks a lot.
  */
 import { REPORT_LIMITS } from '@atelier/protocol';
+import { newId } from '../../lib/new-id.ts';
 
 export interface Shot {
   id: string;
@@ -61,7 +62,7 @@ export async function compressPicture(source: Blob, from: Shot['source']): Promi
       if (!blob) break;
       if (blob.size <= REPORT_LIMITS.screenshotBytes) {
         return {
-          id: crypto.randomUUID(),
+          id: newId(),
           mime: blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg',
           dataBase64: await base64(blob),
           width: canvas.width,

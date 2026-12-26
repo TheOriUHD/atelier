@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ComponentPropsWithRef } from 'react';
 import { Field as BaseField } from '@base-ui/react/field';
 import { Input } from '@base-ui/react/input';
 import { cn } from './cn.ts';
+import { isComposing } from '../../lib/composing.ts';
 
 /** Shared by input and textarea: r8, field fill with an inset 1px ring, focus = focus shadow, invalid = danger ring. */
 const CONTROL_CLASS = [
@@ -79,7 +80,7 @@ export function GrowingField({ invalid, maxRows = 6, className, onKeyDown, value
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       onKeyDown={(e) => {
         onKeyDown?.(e);
-        if (e.defaultPrevented || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+        if (e.defaultPrevented || e.key !== 'Enter' || e.shiftKey || isComposing(e)) return;
         const form = e.currentTarget.form;
         if (!form) return;
         e.preventDefault();

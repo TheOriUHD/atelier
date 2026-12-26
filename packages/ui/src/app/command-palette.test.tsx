@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, defaultUserPrefs, type Mode, type SessionSummary } from '@atelier/protocol';
-import { resetBackend, snapshot } from '../features/settings/test-backend.ts';
+import { backend, callsTo, resetBackend, snapshot } from '../features/settings/test-backend.ts';
 import { useUi } from '../lib/ui-store.ts';
 import { CommandPalette } from './command-palette.tsx';
 
@@ -82,5 +82,35 @@ describe('the search palette', () => {
     renderPalette(true, { enabled: true, source: null, sources: [], chosen: null });
     await screen.findByText('Quarterly report');
     expect(screen.queryByRole('option', { name: 'Decide' })).toBeNull();
+  });
+
+  it('keeps the results between two letters, and says nothing matches only once everything has answered', async () => {
+    renderPalette(true);
+    let answer: (list: SessionSummary[]) => void = () => {};
+    backend.handlers['artifacts.listAll'] = () => ({ items: [], nextCursor: null });
+    backend.handlers['sessions.list'] = ({ mode, query }: { mode: Mode; query?: string }) =>
+      mode !== 'chat' ? [] : query === 'zo' ? [session('Zoo trip', 'chat', 1)] : query === 'zoq' ? new Promise((resolve) => (answer = resolve)) : [];
+    const box = await screen.findByPlaceholderText('Search chats, Code, projects and artifacts');
+    fireEvent.change(box, { target: { value: 'zo' } });
+    await screen.findByText('Zoo trip');
+    fireEvent.change(box, { target: { value: 'zoq' } });
+    expect(screen.getByText('Zoo trip')).toBeTruthy();
+    expect(screen.queryByText(/Nothing matches/)).toBeNull();
+    await waitFor(() => expect(callsTo('sessions.list')).toContainEqual(expect.objectContaining({ mode: 'chat', query: 'zoq' })));
+    await act(async () => answer([]));
+    expect(await screen.findByText('Nothing matches “zoq”.')).toBeTruthy();
+  });
+
+  it('doesn’t take an answer that is missing for “nothing”', async () => {
+    renderPalette(true);
+    backend.handlers['artifacts.listAll'] = () => ({ items: [], nextCursor: null });
+    backend.handlers['sessions.list'] = ({ query }: { query?: string }) => (query ? new Promise(() => {}) : []);
+    fireEvent.change(await screen.findByPlaceholderText('Search chats, Code, projects and artifacts'), { target: { value: 'zoq' } });
+    expect(await screen.findByText('Searching…')).toBeTruthy();
+    backend.handlers['sessions.list'] = () => {
+      throw new Error('The connection was lost');
+    };
+    fireEvent.change(screen.getByPlaceholderText('Search chats, Code, projects and artifacts'), { target: { value: 'zoqq' } });
+    expect(await screen.findByText('Search isn’t available right now.')).toBeTruthy();
   });
 });

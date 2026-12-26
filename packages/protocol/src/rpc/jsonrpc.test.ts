@@ -55,6 +55,14 @@ describe('json-rpc', () => {
     await expect(client.call('add', { a: 'x', b: 1 } as never)).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
   });
 
+  it('says in plain words that the connection was lost, with a code of its own', async () => {
+    const closing = new Set<() => void>();
+    const client = createRpcClient(test, { send: () => {}, onMessage: () => () => {}, onClose: (h) => (closing.add(h), () => void closing.delete(h)) });
+    const call = client.call('slow', {}).catch((e: unknown) => e);
+    closing.forEach((h) => h());
+    expect(await call).toMatchObject({ message: 'The connection was lost before Atelier could answer. Try again in a moment.', data: { code: 'connection_lost' } });
+  });
+
   it('propagates application errors with code and fix link', async () => {
     const { client } = setup();
     const err = await client.call('fail', {}).catch((e: unknown) => e);

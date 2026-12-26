@@ -34,17 +34,25 @@ export function CommandPalette() {
   const [query, setQuery] = useState('');
   const search = useDeferredValue(query.trim());
   const unified = useUnifiedChat();
-  const { data: sessions } = useSessions({ mode: 'chat', ...(search ? { query: search } : {}) });
-  const { data: tasks } = useSessions({ mode: 'work', ...(search ? { query: search } : {}) }, { enabled: unified });
+  const chatSearch = useSessions({ mode: 'chat', ...(search ? { query: search } : {}) });
+  const { data: sessions } = chatSearch;
+  const taskSearch = useSessions({ mode: 'work', ...(search ? { query: search } : {}) }, { enabled: unified });
+  const { data: tasks } = taskSearch;
   // Typing searches everything, as in Claude: Code sessions, projects and artifacts too, each in its own group.
-  const { data: codeSessions } = useSessions({ mode: 'code', query: search }, { enabled: !!search });
+  const codeSearch = useSessions({ mode: 'code', query: search }, { enabled: !!search });
+  const { data: codeSessions } = codeSearch;
   const { data: projects } = useProjects();
-  const { data: artifactList } = useQuery({
+  const artifactSearch = useQuery({
     queryKey: ['artifacts', 'palette'],
     queryFn: () => rpc().call('artifacts.listAll', { limit: 200 }),
     enabled: open && !!search,
     staleTime: 30_000,
   });
+  const { data: artifactList } = artifactSearch;
+  // "Nothing matches" is only true once every search has answered.
+  const searches = [chatSearch, ...(unified ? [taskSearch] : []), codeSearch, artifactSearch];
+  const searching = searches.some((q) => q.isPlaceholderData || (q.isPending && q.isFetching));
+  const failed = searches.some((q) => q.isError);
   const openArtifact = useUi((s) => s.openArtifact);
   const needle = search.toLowerCase();
   const code = search ? (codeSessions ?? []).slice(0, 8) : [];
@@ -106,7 +114,9 @@ export function CommandPalette() {
               />
             </div>
             <Command.List className="min-h-0 flex-1 overflow-y-auto pr-2.5 pb-2 pl-[11px]">
-              <Command.Empty className="px-3 py-8 text-center text-body text-fg-muted">Nothing matches “{search}”.</Command.Empty>
+              <Command.Empty className="px-3 py-8 text-center text-body text-fg-muted">
+                {searching || search !== query.trim() ? 'Searching…' : failed ? 'Search isn’t available right now.' : `Nothing matches “${search}”.`}
+              </Command.Empty>
               {actions.length > 0 && (
                 <Group heading="Actions">
                   {actions.map((a) => (

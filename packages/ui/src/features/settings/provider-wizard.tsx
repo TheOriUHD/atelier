@@ -24,6 +24,7 @@ import {
   TextField,
   cn,
   toast,
+  UnsavedGuard,
 } from '../../components/ui/index.ts';
 import { keys, useSettings } from '../../lib/queries.ts';
 import { openExternal } from '../../lib/platform.ts';
@@ -243,6 +244,7 @@ export function ProviderWizard({ open, onOpenChange, existing, detected, onSaved
               void save();
             }}
           >
+            <UnsavedGuard typed={form} />
             <div className="flex flex-col gap-4">
               {(form.type === 'mistral' || form.type === 'mistral-vibe') && <MistralIntro type={form.type} />}
               {form.preset && (

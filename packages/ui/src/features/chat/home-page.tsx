@@ -77,7 +77,7 @@ export function HomePage() {
   const [pickingModel, setPickingModel] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const attachments = useAttachments(temporary ? undefined : draftKeys.newChat);
-  const { sending, start } = useStartSession(attachments);
+  const { start } = useStartSession(attachments);
   const connectors = useNewConnectors();
   const research = useNewResearch();
   const imageModel = useNewImageModel();
@@ -89,8 +89,8 @@ export function HomePage() {
   // A fresh temporary chat gets no project context, so it offers none.
   const offersProject = !temporary || temporaryMode === 'private';
 
-  const send = (text: string) => {
-    if (!model) return;
+  const send = async (text: string) => {
+    if (!model) return false;
     const choices = {
       model: model.ref,
       effort,
@@ -98,14 +98,10 @@ export function HomePage() {
       ...(research?.on ? { research: true } : {}),
       ...(imageModel?.ref ? { imageModel: imageModel.ref } : {}),
     };
-    // While the server installs an update nothing was sent: what was typed goes back into the box.
-    const keep = (result: 'updating' | undefined) => {
-      if (result === 'updating') composer.current?.append(text);
-    };
-    if (!folder) return start({ mode: 'chat', ...choices, ...(projectId && offersProject ? { projectId } : {}), ...(temporary ? { temporary: true } : {}) }, text).then(keep);
+    if (!folder) return start({ mode: 'chat', ...choices, ...(projectId && offersProject ? { projectId } : {}), ...(temporary ? { temporary: true } : {}) }, text);
     // Sending is the gesture browsers want before they ask; Cowork tells the person when a task is done.
     if (prefs) askToNotify(prefs);
-    return start({ mode: kind, workspaceId: folder.id, ...(projectId && offersProject && unified ? { projectId } : {}), ...choices }, text).then(keep);
+    return start({ mode: kind, workspaceId: folder.id, ...(projectId && offersProject && unified ? { projectId } : {}), ...choices }, text);
   };
 
   return (
@@ -142,10 +138,10 @@ export function HomePage() {
             autoFocus
             attachments={attachments}
             model={model}
-            streaming={sending}
+            streaming={false}
             placeholder={temporary ? undefined : folder ? 'Describe a task for this folder' : hasSkills ? 'Type / for skills' : undefined}
             commands={[modelCommand(() => setPickingModel(true))]}
-            onSubmit={(text) => void send(text)}
+            onSubmit={send}
             footerStart={
               folder ? (
                 <FolderChip folder={folder} unified={unified} onRemove={() => setWorkspaceId(null)} />

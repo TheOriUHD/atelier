@@ -297,22 +297,14 @@ function ConnectorDetail({
   };
 
   const signOut = async () => {
-    try {
-      await rpc().call('mcp.signOut', { name });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('mcp.signOut', { name });
   };
 
   const remove = async () => {
-    try {
-      await rpc().call('settings.reset', { layer: 'global', path: ['mcpServers', name] });
-      await rules.forget(name);
-      await qc.invalidateQueries({ queryKey: keys.settings });
-      onBack();
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('settings.reset', { layer: 'global', path: ['mcpServers', name] });
+    await rules.forget(name);
+    await qc.invalidateQueries({ queryKey: keys.settings });
+    onBack();
   };
 
   const meta = [

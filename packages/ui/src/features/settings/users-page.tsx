@@ -111,6 +111,7 @@ function StatusBadge({ user }: { user: UserSummary }) {
 
 function UserRow({ user, self, safeguards }: { user: UserSummary; self: boolean; safeguards: SelectOption<SafeguardsOverride>[] }) {
   const act = useUserAction();
+  const qc = useQueryClient();
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -187,7 +188,10 @@ function UserRow({ user, self, safeguards }: { user: UserSummary; self: boolean;
           onOpenChange={(open) => !open && setConfirm(null)}
           title={`Delete ${user.name}?`}
           description={`${user.name}’s chats, projects and files are deleted with the account. This can’t be undone.`}
-          onConfirm={() => act(() => rpc().call('users.delete', { id: user.id })).then(() => undefined)}
+          onConfirm={async () => {
+            await rpc().call('users.delete', { id: user.id });
+            void qc.invalidateQueries({ queryKey: keys.users });
+          }}
         />
         <Dialog open={showPassword} onOpenChange={setShowPassword}>
           <DialogContent title="Temporary password">

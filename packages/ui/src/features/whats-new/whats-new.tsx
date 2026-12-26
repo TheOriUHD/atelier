@@ -168,7 +168,8 @@ export function useWhatsNewNotes(): ReleaseNotes[] {
  */
 export function WhatsNewHost() {
   const { prefs } = usePrefs();
-  const setPref = useSetPref();
+  // A server that can't keep it shows the notes again next time: nothing to bother the person with.
+  const setPref = useSetPref({ quiet: true });
   const [open, setOpen] = useState(false);
   /** Closed in this window: not shown again until the next version, even if remembering it failed. */
   const [closed, setClosed] = useState(false);

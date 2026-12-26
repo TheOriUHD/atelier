@@ -8,7 +8,7 @@ import { backend, callsTo, model, resetBackend } from '../settings/test-backend.
 import type { PaneFrameState } from '../code/pane-dock.tsx';
 import { SideChatPane } from '../code/side-chat-pane.tsx';
 import { Composer } from './composer.tsx';
-import { btwCommand, useSideChats } from './side-chat.tsx';
+import { SideChatBody, btwCommand, useSideChats } from './side-chat.tsx';
 import { useAttachments } from './use-attachments.ts';
 
 vi.mock('../../lib/rpc.ts', async (importOriginal) => {
@@ -118,7 +118,7 @@ function Session({ onSend }: { onSend(text: string): void }) {
           commands={[
             btwCommand((question) => {
               setOpen(true);
-              chats.start(question);
+              return chats.start(question);
             }),
           ]}
         />
@@ -205,13 +205,43 @@ describe('/btw', () => {
 
   it('sends a follow-up in the side chat, not in the session', async () => {
     const onSend = renderSession();
-    Object.assign(backend.handlers, { 'chat.send': () => ({ userMessageId: 'x' }) });
+    Object.assign(backend.handlers, { 'chat.queue': () => ({ id: 'x', queued: false }) });
     type(mainBox(), '/btw which parser?');
     const pane = await screen.findByRole('region', { name: 'Side chat' });
     await within(pane).findByText('It is a demo project.');
     type(within(pane).getByRole('textbox', { name: 'Message' }), 'and why?');
-    await waitFor(() => expect(callsTo('chat.send')).toEqual([{ sessionId: `side-${made}`, parts: [{ type: 'text', text: 'and why?' }] }]));
+    await waitFor(() => expect(callsTo('chat.queue')).toEqual([{ sessionId: `side-${made}`, parts: [{ type: 'text', text: 'and why?' }], clientMutationId: expect.any(String) }]));
     expect(onSend).not.toHaveBeenCalled();
   });
-});
 
+  it('a first question asked in its own box keeps its file, and stays in the box when the chat cannot start', async () => {
+    Object.assign(backend.handlers, {
+      'files.upload': () => ({ id: 'f', name: 'note.txt', mime: 'text/plain', size: 2, blob: 'b1', kind: 'upload', tokens: null, createdAt: 0 }),
+      'chat.queue': () => ({ id: 'x', queued: false }),
+    });
+    const start = backend.handlers['sideChats.start']!;
+    backend.handlers['sideChats.start'] = () => {
+      throw new Error('not now');
+    };
+    function Pane() {
+      return <SideChatBody chats={useSideChats('main')} />;
+    }
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TooltipProvider>
+          <Pane />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    await waitFor(() => expect(callsTo('models.list')).toHaveLength(1));
+    fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [new File(['hi'], 'note.txt', { type: 'text/plain' })] } });
+    type(box(), 'what is in it?');
+    await waitFor(() => expect(callsTo('sideChats.start')).toHaveLength(1));
+    await waitFor(() => expect(box().value).toBe('what is in it?'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send' })).toBeTruthy());
+    backend.handlers['sideChats.start'] = start;
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    await waitFor(() => expect(callsTo('chat.queue')).toEqual([{ sessionId: `side-${made}`, parts: [{ type: 'document', mime: 'text/plain', blob: 'b1', name: 'note.txt' }, { type: 'text', text: 'what is in it?' }], clientMutationId: expect.any(String) }]));
+  });
+});

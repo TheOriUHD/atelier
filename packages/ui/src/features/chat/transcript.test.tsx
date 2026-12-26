@@ -117,6 +117,21 @@ describe('Transcript', () => {
     expect(callsTo('chat.retry')).toEqual([]);
   });
 
+  it('takes an edit once when Enter is pressed twice while it is on its way', async () => {
+    let answer!: () => void;
+    backend.handlers['chat.edit'] = () => new Promise((resolve) => (answer = () => resolve({ userMessageId: 'u2' })));
+    show([asked, message('a1', 'assistant', { parentId: 'u1', parts: [{ type: 'text', text: 'It began' }] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit message' });
+    fireEvent.change(box, { target: { value: 'Write a gentler scene' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    answer();
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit message' })).toBeNull());
+    expect(callsTo('chat.edit')).toHaveLength(1);
+  });
+
   it("says when the model provider stopped a reply, with Edit and Retry, and doesn't retry by itself", async () => {
     show([asked, message('a1', 'assistant', { parentId: 'u1', parts: [{ type: 'text', text: 'It began' }], stopReason: 'refusal' })]);
     expect(screen.getByText('It began')).toBeTruthy();

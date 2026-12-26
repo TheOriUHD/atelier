@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '@atelier/protocol';
 import type { LiveSessionState } from '../../lib/live-session.ts';
 import { resetBackend } from '../settings/test-backend.ts';
@@ -11,7 +11,7 @@ vi.mock('../../lib/rpc.ts', async (importOriginal) => {
   return { ...(await importOriginal<object>()), rpc: () => fakeRpc };
 });
 
-const follow = { ref: createRef<HTMLDivElement>(), atBottom: true, showAt: () => {} };
+const follow = { ref: createRef<HTMLDivElement>(), atBottom: true, showAt: () => {}, stayAt: () => {} };
 const live = (status: 'loading' | 'ready') => ({ status, messages: [], streamingMessageId: null }) as unknown as LiveSessionState;
 
 describe('where a conversation opens', () => {
@@ -21,6 +21,56 @@ describe('where a conversation opens', () => {
     expect(result.current.loading).toBe(true);
     await act(async () => rerender({ ready: true, temporary: true }));
     expect(result.current.loading).toBe(false);
+  });
+
+  describe('coming back to a window that was covered while a reply was written', () => {
+    const say = (id: string, role: Message['role'], text = id) => ({ id, role, kind: 'normal', parts: [{ type: 'text', text }] }) as unknown as Message;
+    const writing = (messages: Message[], id: string | null) => ({ status: 'ready', messages, streamingMessageId: id }) as unknown as LiveSessionState;
+    const look = (state: 'hidden' | 'visible') =>
+      act(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    afterEach(() => void Reflect.deleteProperty(document, 'visibilityState'));
+    const open = async (scrollHeight: { now: number }) => {
+      resetBackend({ 'reading.get': () => Promise.resolve({ messageId: null }), 'reading.set': () => Promise.resolve({ ok: true }) });
+      const el = Object.defineProperties(document.createElement('div'), { clientHeight: { value: 400 }, scrollHeight: { get: () => scrollHeight.now } }) as HTMLDivElement;
+      el.scrollTop = scrollHeight.now - 400;
+      const followed = { ref: { current: el }, atBottom: true, showAt: vi.fn(), stayAt: vi.fn() };
+      const view = renderHook(({ live }) => useReading('s1', live, followed), { initialProps: { live: writing([say('q', 'user'), say('a1', 'assistant', 'The first')], 'a1') } });
+      await act(async () => {});
+      return { ...view, followed };
+    };
+
+    it('goes on following when the reply it was reading only went on a little', async () => {
+      const height = { now: 1000 };
+      const { result, rerender, followed } = await open(height);
+      look('hidden');
+      height.now = 1100;
+      rerender({ live: writing([say('q', 'user'), say('a1', 'assistant', 'The first words')], 'a1') });
+      look('visible');
+      expect(result.current.newFrom).toBeNull();
+      expect(followed.stayAt).not.toHaveBeenCalled();
+    });
+
+    it('stays where the reading stopped when more than a window of it came', async () => {
+      const height = { now: 1000 };
+      const { result, rerender, followed } = await open(height);
+      look('hidden');
+      height.now = 2400;
+      rerender({ live: writing([say('q', 'user'), say('a1', 'assistant', 'The first words, and many more')], null) });
+      look('visible');
+      expect(result.current.newFrom).toBeNull();
+      expect(followed.stayAt).toHaveBeenCalledWith(600);
+    });
+
+    it('puts the New line above the steps that came since, not above the one it was reading', async () => {
+      const { result, rerender } = await open({ now: 1000 });
+      look('hidden');
+      rerender({ live: writing([say('q', 'user'), say('a1', 'assistant'), say('t1', 'tool'), say('a2', 'assistant')], 'a2') });
+      look('visible');
+      expect(result.current.newFrom).toBe('t1');
+    });
   });
 
   it('the New line stays when Atelier reminds the model of something at work, and goes when the person answers', async () => {

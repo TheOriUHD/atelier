@@ -129,7 +129,8 @@ function useAppShortcuts(): void {
       // No conversation on the page: a browser's own search is the one that helps.
       if (command === 'find' && !document.querySelector('[data-transcript-turns]')) return;
       e.preventDefault();
-      run(command);
+      // Held a little long, the keys come again and again: once is what was meant.
+      if (!e.repeat) run(command);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

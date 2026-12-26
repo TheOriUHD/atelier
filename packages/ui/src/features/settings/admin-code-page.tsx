@@ -92,6 +92,7 @@ function InstructionsRow() {
       {(label) => (
         <InstructionsField
           label={label}
+          draftKey="systemInstructions"
           saved={data?.content ?? ''}
           max={INSTRUCTIONS_MAX}
           disabled={!data}

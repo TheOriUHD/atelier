@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { callsTo, model, resetBackend } from '../settings/test-backend.ts';
+import { backend, callsTo, model, resetBackend } from '../settings/test-backend.ts';
 import { Composer } from './composer.tsx';
 import { filterCommands, mentionAt, type SlashCommand } from './composer-menu.tsx';
 import type { Attachments } from './use-attachments.ts';
@@ -124,6 +124,23 @@ describe('slash menu', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('waits for the list when Enter comes before it, then picks what matches; nothing matching is sent', async () => {
+    let answer!: () => void;
+    const arrived = new Promise<void>((r) => (answer = r));
+    backend.handlers['slash.list'] = () => arrived.then(() => [{ name: 'review', description: 'Review the diff', kind: 'skill' }]);
+    const { box, type, press, onSubmit } = setup();
+    type('/rev');
+    press('Enter');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Looking…')).toBeTruthy();
+    answer();
+    await waitFor(() => expect(box.value).toBe('/review '));
+    expect(onSubmit).not.toHaveBeenCalled();
+    type('/nothing');
+    press('Enter');
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('/nothing'));
+  });
+
   it('closes on Esc until the text changes', async () => {
     const { type, press } = setup();
     type('/');
@@ -147,6 +164,17 @@ describe('mention menu', () => {
     expect(box.value).toBe('look at @app/main.ts ');
     expect(box.selectionStart).toBe(box.value.length);
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('picks from the files for what is typed, not from those shown a moment ago', async () => {
+    backend.handlers['workspaces.findFiles'] = ({ query }: { query: string }) => (query === 'app' ? ['src/app.ts'] : query === 'app/m' ? ['app/main.ts'] : []);
+    const { box, type, press, onSubmit } = setup('w1');
+    type('@app');
+    await screen.findByRole('option', { name: /app\.ts/ });
+    type('@app/m');
+    press('Enter');
+    await waitFor(() => expect(box.value).toBe('@app/main.ts '));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('says when nothing matches, and leaves Enter to send', async () => {

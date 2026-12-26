@@ -1,6 +1,7 @@
 import { APP } from '@atelier/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { browserName, copyDiagnostics, gatherDiagnostics, writeClipboard } from './copy-diagnostics.ts';
+import { writeClipboard } from './clipboard.ts';
+import { browserName, copyDiagnostics, gatherDiagnostics } from './copy-diagnostics.ts';
 import { clearLastError, recordError } from './last-error.ts';
 import { queryClient } from './queries.ts';
 

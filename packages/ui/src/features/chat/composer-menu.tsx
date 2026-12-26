@@ -8,6 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Bookmark, Bot, File, ScrollText, SquareSlash, type LucideIcon } from 'lucide-react';
 import { Icon, cn } from '../../components/ui/index.ts';
+import { isComposing, isPlainEnter } from '../../lib/composing.ts';
 import { keys } from '../../lib/queries.ts';
 import { rpc } from '../../lib/rpc.ts';
 import { useSavedPrompts } from './saved-prompts.tsx';
@@ -22,7 +23,8 @@ export interface SlashCommand {
    * Built-ins run here with the text after the name, and at once when picked if they take no argument.
    * Skills and custom commands have none: they are sent as `/name args` and the backend expands them.
    */
-  run?(args: string): void;
+  /** Carries it out. One that resolves to false failed: the command is back in the box then. */
+  run?(args: string): unknown;
 }
 
 /** Names starting with what was typed first, then names containing it (`review` finds `plugin:review`). */
@@ -88,6 +90,7 @@ export function useComposerMenu({
   models = [],
   onModel,
   onChange,
+  onEnter,
 }: {
   text: string;
   caret: number;
@@ -98,6 +101,8 @@ export function useComposerMenu({
   models?: readonly ModelMention[];
   onModel?(model: ModelMention): void;
   onChange(text: string, caret: number): void;
+  /** Enter pressed before the list was there, and nothing in it matched: what Enter does without a list. */
+  onEnter(): void;
 }) {
   const id = useId();
   const slash = /^\/(\S*)$/.exec(text)?.[1];
@@ -109,7 +114,8 @@ export function useComposerMenu({
   const [highlighted, setHighlighted] = useState({ trigger, index: 0 });
 
   const extensions = useSlashList(workspaceId, slash !== undefined);
-  const { data: prompts } = useSavedPrompts(slash !== undefined);
+  const saved = useSavedPrompts(slash !== undefined);
+  const { data: prompts } = saved;
   const files = useQuery({
     queryKey: [...keys.workspace(workspaceId ?? ''), 'find', query],
     queryFn: () => rpc().call('workspaces.findFiles', { workspaceId: workspaceId!, query: query! }),
@@ -119,6 +125,8 @@ export function useComposerMenu({
   });
 
   let items: Item[] = [];
+  /** Items at the top that go with what is typed now, whatever else is still coming. */
+  let known = 0;
   if (slash !== undefined) {
     const builtIn = new Set(commands.map((c) => c.name));
     const all: SlashCommand[] = [
@@ -163,8 +171,11 @@ export function useComposerMenu({
         }),
       );
     items = q ? [...own, ...items] : [...items, ...own];
+    // All of them match what is typed.
+    known = items.length;
   } else if (mention && query !== null && (files.data || !workspaceId)) {
     const named = onModel ? filterModels(models, mention.query) : [];
+    known = named.length;
     items = named.map((m) => ({
       icon: Bot,
       title: `${m.label} · ${m.group}`,
@@ -192,10 +203,37 @@ export function useComposerMenu({
     })));
   }
 
-  const open = trigger !== null && dismissed !== text && (items.length > 0 || (!!mention && !!workspaceId && files.data !== undefined && query !== null));
+  // The list is still that of a moment ago, or isn't there yet. A backend that fails is not waited for.
+  const coming = (q: { isLoading: boolean; failureCount: number }) => q.isLoading && !q.failureCount;
+  const catchingUp =
+    dismissed !== text &&
+    (slash !== undefined
+      ? slash !== '' && (coming(extensions) || coming(saved))
+      : !!mention && !!workspaceId && (query !== mention.query || files.isPlaceholderData || coming(files)));
+  // Enter or Tab pressed meanwhile: it picks from the list once it is there, not from the old one.
+  const [held, setHeld] = useState<{ text: string; key: 'Enter' | 'Tab' } | null>(null);
+  const holding = held?.text === text && catchingUp;
+
+  const open = trigger !== null && dismissed !== text && (holding || items.length > 0 || (!!mention && !!workspaceId && files.data !== undefined && query !== null));
   const highlight = highlighted.trigger === trigger ? Math.min(highlighted.index, Math.max(items.length - 1, 0)) : 0;
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- picks from the list as it is when it arrives; it runs once per key
+  useEffect(() => {
+    if (!held || (catchingUp && held.text === text)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the key that waited is used up
+    setHeld(null);
+    if (held.text !== text) return;
+    if (items.length) items[highlight]!.pick();
+    else if (held.key === 'Enter') onEnter();
+  });
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const picks = (e.key === 'Tab' && !isComposing(e)) || isPlainEnter(e);
+    if (picks && catchingUp && !(highlight < known)) {
+      e.preventDefault();
+      setHeld({ text, key: e.key as 'Enter' | 'Tab' });
+      return;
+    }
     if (!open) return;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -203,7 +241,7 @@ export function useComposerMenu({
     } else if (items.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       setHighlighted({ trigger, index: (highlight + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length });
-    } else if (items.length > 0 && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing))) {
+    } else if (items.length > 0 && picks) {
       e.preventDefault();
       items[highlight]!.pick();
     }
@@ -214,7 +252,8 @@ export function useComposerMenu({
       id={id}
       label={slash !== undefined ? 'Commands' : workspaceId ? 'Files' : 'Models'}
       wide={slash === undefined}
-      items={items}
+      items={holding ? [] : items}
+      loading={holding}
       highlight={highlight}
       onHighlight={(index) => setHighlighted({ trigger, index })}
     />
@@ -223,7 +262,7 @@ export function useComposerMenu({
   const inputProps = {
     'aria-autocomplete': 'list' as const,
     'aria-controls': open ? id : undefined,
-    'aria-activedescendant': open && items.length ? optionId(id, highlight) : undefined,
+    'aria-activedescendant': open && !holding && items.length ? optionId(id, highlight) : undefined,
   };
   return { menu, onKeyDown, inputProps };
 }
@@ -234,6 +273,7 @@ function SuggestionList({
   label,
   wide,
   items,
+  loading,
   highlight,
   onHighlight,
 }: {
@@ -241,6 +281,7 @@ function SuggestionList({
   label: string;
   wide: boolean;
   items: Item[];
+  loading: boolean;
   highlight: number;
   onHighlight(i: number): void;
 }) {
@@ -275,7 +316,7 @@ function SuggestionList({
       )}
     >
       {items.length === 0 ? (
-        <p className="px-2.5 py-1.5 text-fg-muted">No matching files</p>
+        <p className="px-2.5 py-1.5 text-fg-muted">{loading ? 'Looking…' : 'No matching files'}</p>
       ) : (
         items.map((item, i) => (
           <button

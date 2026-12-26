@@ -72,6 +72,17 @@ describe('the app shell', () => {
     expect(palette).toHaveBeenCalledWith(true);
   });
 
+  it('runs a shortcut once however long its keys are held', () => {
+    const sidebar = vi.spyOn(state.ui, 'toggleSidebar');
+    render(<AppShell />);
+    const down = (repeat: boolean) => fireEvent.keyDown(window, { key: 'b', code: 'KeyB', repeat, ...(isMac ? { metaKey: true } : { ctrlKey: true }) });
+    down(false);
+    // Repeats are still taken from the browser, which has its own idea of these keys.
+    expect(down(true)).toBe(false);
+    down(true);
+    expect(sidebar).toHaveBeenCalledTimes(1);
+  });
+
   it('opens “Join a co-op session” from the desktop app’s File menu', () => {
     let menu: (command: string) => void = () => {};
     state.desktop = { onMenu: (handler) => ((menu = handler), () => {}), setShortcuts: () => {} };

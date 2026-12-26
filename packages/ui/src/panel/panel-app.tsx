@@ -32,7 +32,7 @@ import { sendHooks } from '../lib/send-hooks.ts';
 import { sessionTitle } from '../lib/sessions.ts';
 import { ChatPage } from '../features/chat/chat-page.tsx';
 import { ToolCardsOpen } from '../features/code/tool-cards.tsx';
-import { Composer, FileDropZone, type ComposerHandle } from '../features/chat/composer.tsx';
+import { Composer, FileDropZone } from '../features/chat/composer.tsx';
 import { ModelPicker } from '../features/chat/model-picker.tsx';
 import { useDefaultModel } from '../features/chat/models.ts';
 import { modelCommand } from '../features/chat/session-view.tsx';
@@ -290,17 +290,16 @@ function PanelHome() {
   const [effort, setEffort] = useState<Effort | null>(null);
   const [pickingModel, setPickingModel] = useState(false);
   const attachments = useAttachments(draftKeys.newChat);
-  const { sending, start } = useStartSession(attachments);
+  const { start } = useStartSession(attachments);
   const connectors = useNewConnectors();
   const research = useNewResearch();
   const imageModel = useNewImageModel();
-  const composer = useRef<ComposerHandle>(null);
   const model = models?.find((m) => m.ref === modelRef) ?? defaultModel;
   const providerType = useProviderType(model?.providerId);
 
-  const send = (text: string) => {
-    if (!model) return;
-    void start(
+  const send = async (text: string) => {
+    if (!model) return false;
+    return start(
       {
         mode: 'chat',
         model: model.ref,
@@ -312,16 +311,13 @@ function PanelHome() {
         ...(imageModel?.ref ? { imageModel: imageModel.ref } : {}),
       },
       text,
-    ).then((result) => {
-      if (result === 'updating') composer.current?.append(text);
-    });
+    );
   };
 
   return (
     <FileDropZone onFiles={(files) => void attachments.add(files)}>
       <div className="flex min-h-0 flex-1 flex-col justify-end px-3 pb-3">
         <Composer
-          ref={composer}
           variant="new"
           draftKey={draftKeys.newChat}
           connectors={connectors}
@@ -330,7 +326,7 @@ function PanelHome() {
           autoFocus
           attachments={attachments}
           model={model}
-          streaming={sending}
+          streaming={false}
           commands={[modelCommand(() => setPickingModel(true))]}
           onSubmit={send}
           footerEnd={

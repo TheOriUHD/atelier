@@ -36,6 +36,8 @@ export {
   DialogClose,
   DialogContent,
   DialogFooter,
+  UnsavedGuard,
+  useUnsaved,
   type DialogContentProps,
   type DialogFooterProps,
 } from './dialog.tsx';

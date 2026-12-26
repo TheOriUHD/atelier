@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, CircleAlert, CircleCheck, Cloud, Server } from 'lucide-react';
 import { DECISION_SERVICE_PRESETS, type DecisionServiceConfig, type DecisionServiceDraft, type DecisionServicePreset, type DecisionServiceTest } from '@atelier/protocol';
-import { Button, Dialog, DialogClose, DialogContent, Field, Icon, Spinner, TextField, cn, toast } from '../../components/ui/index.ts';
+import { Button, Dialog, DialogClose, DialogContent, Field, Icon, Spinner, TextField, cn, toast, UnsavedGuard } from '../../components/ui/index.ts';
 import { openExternal } from '../../lib/platform.ts';
 import { keys } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
@@ -195,6 +195,7 @@ export function DecisionServiceDialog({ open, onOpenChange, existing }: Decision
               void save();
             }}
           >
+            <UnsavedGuard typed={form} />
             <div className="flex flex-col gap-4">
               <p className="text-body text-fg-secondary">{form.preset.help}</p>
               <Field label="Name" error={shown.name}>

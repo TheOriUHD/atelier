@@ -5,7 +5,8 @@ import type { ChangePreview, ElicitationRequest, PendingInteraction, PermissionR
 import { isMac, openExternal } from '../../lib/platform.ts';
 import { planComments } from './plan-comments.ts';
 import { callsTo, resetBackend } from '../settings/test-backend.ts';
-import { InteractionCard, answerText, elicitationContent, elicitationFields } from './interaction-card.tsx';
+import { SplitCell } from '../../lib/split-cell.tsx';
+import { InteractionCard, answerText, elicitationContent, elicitationFields, forgetAskAnswers } from './interaction-card.tsx';
 import { WorkspaceRoot } from './tool-cards.tsx';
 
 /** A prompt in a Code session with a folder, where "always" can mean the project. */
@@ -24,6 +25,7 @@ vi.mock('../../lib/platform.ts', async (importOriginal) => ({ ...(await importOr
 
 beforeEach(() => {
   planComments.clear('s');
+  forgetAskAnswers();
   vi.mocked(openExternal).mockClear();
   resetBackend({ 'chat.respond': () => ({ ok: true }) });
 });
@@ -588,6 +590,102 @@ describe('the whole file', () => {
   });
 });
 
+describe('keys meant for something else', () => {
+  const elsewhere = (label: string) => screen.getByRole('textbox', { name: label });
+
+  it('leaves Esc and ⌘↵ in a terminal, a filter or Find to them, and takes them from the message box', async () => {
+    const heard = vi.fn();
+    render(
+      <>
+        <textarea aria-label="Terminal input" onKeyDown={(e) => heard(e.key)} />
+        <div className="rounded-composer">
+          <InteractionCard sessionId="s" pending={permission({})} docked />
+          <textarea aria-label="Message" />
+        </div>
+      </>,
+    );
+    fireEvent.keyDown(elsewhere('Terminal input'), { key: 'Escape' });
+    fireEvent.keyDown(elsewhere('Terminal input'), { key: 'Enter', metaKey: isMac, ctrlKey: !isMac });
+    expect(heard.mock.calls).toEqual([['Escape'], ['Enter']]);
+    expect(answers()).toEqual([]);
+    fireEvent.keyDown(elsewhere('Message'), { key: 'Escape' });
+    await waitFor(() => expect(answers()).toEqual([{ behavior: 'deny' }]));
+  });
+
+  it('doesn’t take the focus from a terminal, where the next digit typed would answer it', () => {
+    const page = (asked: boolean) => (
+      <>
+        <textarea aria-label="Terminal input" />
+        {asked && <InteractionCard sessionId="s" pending={permission({})} />}
+      </>
+    );
+    const { rerender } = render(page(false));
+    elsewhere('Terminal input').focus();
+    rerender(page(true));
+    expect(document.activeElement).toBe(elsewhere('Terminal input'));
+  });
+
+  it('a held key answers nothing: the next prompt would take it', () => {
+    render(<InteractionCard sessionId="s" pending={permission({})} />);
+    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: isMac, ctrlKey: !isMac, repeat: true });
+    fireEvent.keyDown(document.body, { key: 'Escape', repeat: true });
+    fireEvent.keyDown(screen.getByRole('region'), { key: '3', repeat: true });
+    expect(answers()).toEqual([]);
+  });
+
+  it('side by side, a key answers only the session the person works in', async () => {
+    const cell = (id: string, active: boolean) => (
+      <SplitCell active={active} first last onActivate={() => {}} onClose={() => {}} onOpenSession={() => {}}>
+        <InteractionCard sessionId={id} pending={{ ...permission({}), id }} />
+      </SplitCell>
+    );
+    render(
+      <>
+        {cell('left', true)}
+        {cell('right', false)}
+      </>,
+    );
+    modEnter();
+    await waitFor(() => expect(callsTo('chat.respond')).toEqual([{ sessionId: 'left', interactionId: 'left', answer: { behavior: 'allow' } }]));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(callsTo('chat.respond')).toHaveLength(1);
+  });
+});
+
+describe('an answer begun', () => {
+  it('is still there after a look at another chat, and gone once it was sent', async () => {
+    const asked = question([{ question: 'Which database?', header: 'Database', multiSelect: false, options: [{ label: 'SQLite', description: '' }, { label: 'Postgres', description: '' }] }]);
+    const other = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your answer to “Which database?”' });
+    const first = render(<InteractionCard sessionId="s" pending={asked} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    fireEvent.change(other(), { target: { value: 'the one we have' } });
+    first.unmount();
+    const second = render(<InteractionCard sessionId="s" pending={asked} />);
+    expect(other().value).toBe('the one we have');
+    // Another option tried out in between doesn't cost the words either.
+    fireEvent.click(screen.getByRole('radio', { name: /SQLite/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    expect(other().value).toBe('the one we have');
+    // Esc leaves the field first; it doesn't skip the question with the words in it.
+    fireEvent.keyDown(other(), { key: 'Escape' });
+    expect(answers()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(answers()).toEqual([{ answers: { 'Which database?': 'the one we have' } }]));
+    second.unmount();
+    render(<InteractionCard sessionId="s" pending={asked} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('keeps the reason for a refusal too', () => {
+    const first = render(<InteractionCard sessionId="s" pending={permission({})} />);
+    fireEvent.keyDown(screen.getByRole('region'), { key: 'r' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Why not' }), { target: { value: 'use pnpm' } });
+    first.unmount();
+    render(<InteractionCard sessionId="s" pending={permission({})} />);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Why not' }).value).toBe('use pnpm');
+  });
+});
+
 describe('plan approval', () => {
   const plan = permission({ toolName: 'ExitPlanMode', input: { plan: '## Steps\n1. Write the test' }, reason: 'Approve the plan to start making changes.', suggestedRule: '' });
   const proposed = (onOpenPlan = vi.fn()) => {
@@ -645,6 +743,29 @@ describe('plan approval', () => {
       expect(answers()).toEqual([{ behavior: 'deny', message: 'Update the docs too\n\nComments on the plan:\n- On “Write the test”: Also cover the empty case' }]),
     );
     expect(planComments.get('s')).toEqual([]);
+  });
+
+  it('⌘↵ while writing what should change sends the revision, and never accepts', async () => {
+    proposed();
+    fireEvent.click(screen.getByRole('button', { name: 'Revise…' }));
+    const field = screen.getByRole('textbox', { name: 'What should change' });
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: isMac, ctrlKey: !isMac });
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: isMac, ctrlKey: !isMac, shiftKey: true });
+    expect(answers()).toEqual([]);
+    fireEvent.change(field, { target: { value: 'Use Postgres' } });
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: isMac, ctrlKey: !isMac });
+    await waitFor(() => expect(answers()).toEqual([{ behavior: 'deny', message: 'Use Postgres' }]));
+  });
+
+  it('keeps the comments when the revision couldn’t be sent', async () => {
+    resetBackend({ 'chat.respond': () => Promise.reject(new Error('Connection closed')) });
+    planComments.add('s', 'Write the test', 'Also cover the empty case');
+    proposed();
+    fireEvent.click(screen.getByRole('button', { name: 'Revise…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send revision' }));
+    await waitFor(() => expect(answers()).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send revision' }).hasAttribute('disabled')).toBe(false));
+    expect(planComments.get('s')).toHaveLength(1);
   });
 
   it('answers to its keys: ⌘↵ accepts and goes to auto mode, ⇧⌘↵ accepts, Esc opens the revision field', async () => {

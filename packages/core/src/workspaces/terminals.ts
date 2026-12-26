@@ -149,6 +149,13 @@ export class TerminalManager<Owner> {
     return status?.known ? status : null;
   }
 
+  /** The same for the connection showing the terminal, and no other. */
+  async statusFor(owner: Owner, id: string): Promise<{ busy: boolean; secret: boolean } | null> {
+    this.get(owner, id);
+    const status = await this.status(id);
+    return status && { busy: status.busy, secret: status.secret };
+  }
+
   /** Resolves once a new terminal's shell has started and waits at its prompt; false when it didn't in time. */
   async prompt(id: string, withinMs = 12_000): Promise<boolean> {
     const until = Date.now() + withinMs;

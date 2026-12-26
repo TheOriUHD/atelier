@@ -32,8 +32,10 @@ import {
   TextField,
   toast,
   type SelectOption,
+  UnsavedGuard,
 } from '../../components/ui/index.ts';
 import { relativeTime, shortDate } from '../../lib/dates.ts';
+import { newId } from '../../lib/new-id.ts';
 import { blobUrl, desktop, openExternal } from '../../lib/platform.ts';
 import { keys, useAccount, useSettings } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
@@ -179,7 +181,7 @@ function PersonalityRow() {
           <Button
             size="sm"
             disabled={value.customModes.length >= CUSTOM_PERSONALITY_LIMIT}
-            onClick={() => setEditing({ id: crypto.randomUUID(), name: '', instructions: '' })}
+            onClick={() => setEditing({ id: newId(), name: '', instructions: '' })}
           >
             Add custom mode
           </Button>
@@ -242,6 +244,7 @@ function PersonalityDialog({
         description="Communication style only, not a different model or identity. Applies to new conversations; response style stays independent."
       >
         <form noValidate onSubmit={form.onSubmit({ id: mode.id, name, instructions })} className="flex flex-col gap-4">
+          <UnsavedGuard typed={[name, instructions]} />
           <Field label="Mode name" error={form.errors.name}>
             <TextField autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
           </Field>
@@ -279,6 +282,7 @@ function PersonalInstructionsSection() {
         {(label) => (
           <InstructionsField
             label={label}
+            draftKey="atelierMd"
             saved={file.value ?? ''}
             max={PERSONAL_INSTRUCTIONS_MAX}
             monospace
@@ -418,12 +422,8 @@ function AccountSection({ account }: { account: UserSummary }) {
         description="Every browser and app signed in to your account is signed out, including this one."
         confirmLabel="Log out everywhere"
         onConfirm={async () => {
-          try {
-            // The backend then signs this connection out too, which shows the sign-in screen.
-            await rpc().call('account.logoutEverywhere', {});
-          } catch (e) {
-            toast.error(describeError(e).message);
-          }
+          // The backend then signs this connection out too, which shows the sign-in screen.
+          await rpc().call('account.logoutEverywhere', {});
         }}
       />
     </SettingsSection>
@@ -725,11 +725,7 @@ function IdentityRow({ identity }: { identity: IdentitySummary }) {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const disconnect = async () => {
-    try {
-      await rpc().call('account.removeIdentity', { id: identity.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('account.removeIdentity', { id: identity.id });
     await qc.invalidateQueries({ queryKey: keys.identities });
   };
   return (
@@ -756,11 +752,7 @@ function PasskeyRow({ passkey }: { passkey: PasskeySummary }) {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const remove = async () => {
-    try {
-      await rpc().call('account.removePasskey', { id: passkey.id });
-    } catch (e) {
-      toast.error(describeError(e).message);
-    }
+    await rpc().call('account.removePasskey', { id: passkey.id });
     await qc.invalidateQueries({ queryKey: keys.passkeys });
   };
   return (

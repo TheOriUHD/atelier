@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from './button.tsx';
 import { ConfirmDialog } from './confirm-dialog.tsx';
-import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTrigger } from './dialog.tsx';
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTrigger, useUnsaved } from './dialog.tsx';
 import { TextField } from './text-field.tsx';
 
 function CreateProject() {
@@ -103,6 +103,54 @@ describe('Dialog', () => {
   });
 });
 
+describe('a dialog with something typed in it', () => {
+  function Form() {
+    const [text, setText] = useState('saved');
+    useUnsaved(text);
+    return <TextField aria-label="Instructions" value={text} onChange={(e) => setText(e.target.value)} />;
+  }
+  function Edit() {
+    const [open, setOpen] = useState(true);
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title="Project instructions">
+          <Form />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  const beside = () => {
+    const backdrop = document.querySelector('div[class*="bg-backdrop"]')!;
+    fireEvent.pointerDown(backdrop);
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+  };
+
+  it('asks before a click beside it or Escape throws that away, and keeps it', async () => {
+    render(<Edit />);
+    const field = await screen.findByLabelText('Instructions');
+    fireEvent.change(field, { target: { value: 'saved and more' } });
+    beside();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect((screen.getByLabelText('Instructions') as HTMLInputElement).value).toBe('saved and more');
+
+    fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes without a question when nothing changed, or changed back', async () => {
+    render(<Edit />);
+    const field = await screen.findByLabelText('Instructions');
+    fireEvent.change(field, { target: { value: 'saved and more' } });
+    fireEvent.change(field, { target: { value: 'saved' } });
+    beside();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
 function DeleteChat({ onConfirm }: { onConfirm: () => void | Promise<void> }) {
   const [open, setOpen] = useState(true);
   return (
@@ -173,5 +221,32 @@ describe('ConfirmDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('closed'));
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why it failed, and stays for another try', async () => {
+    const onConfirm = vi.fn().mockRejectedValueOnce(new Error('The server refused.')).mockResolvedValueOnce(undefined);
+    render(<DeleteChat onConfirm={onConfirm} />);
+    await screen.findByRole('alertdialog');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The server refused.');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('closed'));
+  });
+
+  it('can be left when it takes long, and still runs only once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const onConfirm = vi.fn(() => new Promise<void>(() => {}));
+      render(<DeleteChat onConfirm={onConfirm} />);
+      const confirm = screen.getByRole('button', { name: 'Delete' });
+      fireEvent.click(confirm);
+      act(() => void vi.advanceTimersByTime(4_000));
+      fireEvent.click(confirm);
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.getByTestId('state').textContent).toBe('closed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

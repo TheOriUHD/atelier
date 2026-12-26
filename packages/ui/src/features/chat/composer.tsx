@@ -1,7 +1,8 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ArrowUp, Bot, CircleAlert, CornerDownLeft, FileText, Mic, Paperclip, Square, Telescope, TriangleAlert, X } from 'lucide-react';
 import type { McpServerStatus, ModelInfo } from '@atelier/protocol';
-import { Badge, Button, Dialog, DialogContent, Icon, Lightbox, Spinner, Tooltip, cn } from '../../components/ui/index.ts';
+import { Badge, Button, Dialog, DialogContent, Icon, Lightbox, Spinner, Tooltip, cn, toast } from '../../components/ui/index.ts';
+import { isComposing, isPlainEnter } from '../../lib/composing.ts';
 import { blobUrl, saveBlob } from '../../lib/platform.ts';
 import { pressIs, useShortcut } from '../../lib/shortcuts.ts';
 import { useComposerMenu, type ModelMention, type SlashCommand } from './composer-menu.tsx';
@@ -10,9 +11,9 @@ import { PlusMenu } from './plus-menu.tsx';
 import type { ImageModelChoice } from './image-model.ts';
 import type { ResearchSwitch } from './research.ts';
 import { QuoteTile } from './quote.tsx';
-import { isImage, isText, type Attachment, type Attachments } from './use-attachments.ts';
+import { isImage, isText, pastedFiles, type Attachment, type Attachments } from './use-attachments.ts';
 import { useIsActiveCell } from '../../lib/split-cell.tsx';
-import { useDraft } from '../../lib/drafts.ts';
+import { useDraft, withLine } from '../../lib/drafts.ts';
 import { desktop } from '../../lib/platform.ts';
 import { useAccount, useDictationStatus, usePrefs, useSetPref } from '../../lib/queries.ts';
 import { useOpenSettings } from '../../app/navigation.ts';
@@ -27,7 +28,7 @@ export interface ComposerHandle {
   /** Replaces the draft (e.g. with a message rewound to) and focuses the box. */
   setText(text: string): void;
   /** Adds text to the draft on a line of its own (a waiting message taken back), and focuses the box. */
-  append(text: string): void;
+  append(text: string, before?: boolean): void;
   /** Adds an `@path` file mention (a workspace file or folder, Files › Attach as context) after the draft, and focuses the box. */
   mention(path: string): void;
   focus(): void;
@@ -41,8 +42,14 @@ export interface ComposerProps {
   attachments: Attachments;
   model: ModelInfo | undefined;
   streaming: boolean;
-  /** `answerWith`: co-op, the model the person named for this message with `@` (`host:<ref>` or `own:<ref>`). */
-  onSubmit(text: string, options?: { answerWith?: string }): void;
+  /**
+   * `answerWith`: co-op, the model the person named for this message with `@` (`host:<ref>` or `own:<ref>`).
+   * The box empties at once, and who sends brings back what couldn't be sent. Or it resolves to whether the message was
+   * sent (a new conversation): nothing else goes meanwhile, and after a no the box puts the text back itself, before
+   * what was typed since, also into the draft of a page that was left.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- either nothing to wait for, or the answer
+  onSubmit(text: string, options?: { answerWith?: string }): void | Promise<boolean>;
   onStop?(): void;
   /** Built-in `/` commands; skills and custom commands come from the backend. */
   commands?: SlashCommand[];
@@ -135,7 +142,7 @@ export function Composer({
   anyModel = false,
   answerModels,
 }: ComposerProps) {
-  const [text, setText] = useDraft(draftKey);
+  const [text, setText, keptText] = useDraft(draftKey);
   // Co-op: the model this message asked for with `@`, until it is sent or removed.
   const [answerWith, setAnswerWith] = useState<ModelMention | null>(null);
   // Offered whenever the box is empty, until the next message is sent (the backend then drops it).
@@ -147,7 +154,13 @@ export function Composer({
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // The text as it is now, also between two changes that aren't drawn yet (two messages given back at once).
+  const textRef = useRef(text);
+  useLayoutEffect(() => {
+    textRef.current = text;
+  });
   const replace = (next: string, at: number) => {
+    textRef.current = next;
     setText(next);
     setCaret(at);
     placeCaret.current = at;
@@ -155,11 +168,11 @@ export function Composer({
   };
   useImperativeHandle(ref, () => ({
     setText: (next) => replace(next, next.length),
-    append: (more) => replace(text.trim() ? `${text.replace(/\s+$/, '')}\n${more}` : more, Number.MAX_SAFE_INTEGER),
+    append: (more, before) => replace(before ? withLine(more, textRef.current) : withLine(textRef.current, more), Number.MAX_SAFE_INTEGER),
     mention: (path) => replace(`${text.trim() ? `${text.replace(/\s+$/, '')} ` : ''}@${path} `, Number.MAX_SAFE_INTEGER),
     focus: () => input.current?.focus(),
   }));
-  const menu = useComposerMenu({ text, caret, commands, workspaceId, ...(answerModels?.length ? { models: answerModels, onModel: setAnswerWith } : {}), onChange: replace });
+  const menu = useComposerMenu({ text, caret, commands, workspaceId, ...(answerModels?.length ? { models: answerModels, onModel: setAnswerWith } : {}), onChange: replace, onEnter: () => submit() });
 
 
   useEffect(() => {
@@ -185,7 +198,8 @@ export function Composer({
   const mirror = useRef<HTMLDivElement>(null);
   const command = /^\/(\S+)\s*([\s\S]*)$/.exec(text);
   const builtIn = command ? commands.find((c) => c.run && c.name === command[1]) : undefined;
-  const sendable = (value: string) => (!!model || anyModel) && !attachments.uploading && (value.trim().length > 0 || attachments.items.some((a) => a.status === 'ready'));
+  const hasModel = !!model || anyModel;
+  const sendable = (value: string) => hasModel && !attachments.uploading && (value.trim().length > 0 || attachments.items.some((a) => a.status === 'ready'));
 
   // Dictation (ARCHITECTURE §27): the words go where the caret was, shown as they are heard and kept once it stops.
   const { prefs } = usePrefs();
@@ -203,10 +217,6 @@ export function Composer({
   const dictationPrefs = prefs?.dictation ?? { language: 'auto', holdToRecord: true };
   const [spoken, setSpoken] = useState<SpokenPlace | null>(null);
   const spokenRef = useRef<SpokenPlace | null>(null);
-  const textRef = useRef(text);
-  useLayoutEffect(() => {
-    textRef.current = text;
-  });
   /** Puts the words in the place they were spoken for; `then` gets the message and where the caret went. */
   const keepSpoken = (words: string, then?: (value: string, caret: number) => void) => {
     const place = spokenRef.current;
@@ -223,15 +233,34 @@ export function Composer({
   const dictation = useDictation({ language: dictationPrefs.language, mac: onMac, onEnded: (heard) => keepSpoken(heard) });
   const dictating = spoken !== null;
   const shownText = spoken ? placeWords(spoken, dictation.heard).value : text;
-  const canSend = sendable(shownText);
+  const empty = !shownText.trim() && !attachments.items.length;
+  const canSend = hasModel && !empty;
 
   const early = useRef(0);
+  // Enter while a file was still uploading: the message goes once it is there.
+  const [afterUpload, setAfterUpload] = useState(false);
+  // A message is on its way to a conversation that is only being made: the next one waits in the box.
+  const [leaving, setLeaving] = useState(false);
+  const giveBack = useRef((_text: string) => {});
+  useLayoutEffect(() => {
+    giveBack.current = (unsent) => replace(withLine(unsent, keptText() ?? textRef.current), Number.MAX_SAFE_INTEGER);
+  });
   const submit = (value: string = text) => {
+    if (leaving) return;
     const lead = /^\/(\S+)\s*([\s\S]*)$/.exec(value);
     const run = lead ? commands.find((c) => c.run && c.name === lead[1]) : undefined;
     if (run) {
       setText('');
-      run.run!(lead![2]!.trim());
+      void Promise.resolve(run.run!(lead![2]!.trim())).then((done) => done === false && giveBack.current(value));
+      return;
+    }
+    const failed = attachments.items.find((a) => a.status === 'error');
+    if (failed) {
+      toast.error(`“${failed.name}” couldn’t be attached, so nothing was sent. ${failed.retry ? 'Try it again or remove it.' : 'Remove it to send the rest.'}`);
+      return;
+    }
+    if (attachments.uploading) {
+      setAfterUpload(true);
       return;
     }
     // While the agent works the message is sent all the same: it waits for the agent's next step (or Send now).
@@ -240,11 +269,25 @@ export function Composer({
       early.current = model ? 0 : Date.now();
       return;
     }
-    if (answerWith) onSubmit(value.trim(), { answerWith: answerWith.value });
-    else onSubmit(value.trim());
+    const sent = answerWith ? onSubmit(value.trim(), { answerWith: answerWith.value }) : onSubmit(value.trim());
+    textRef.current = '';
     setText('');
     setAnswerWith(null);
+    if (!sent) return;
+    setLeaving(true);
+    void sent
+      .catch(() => false)
+      .then((ok) => ok || giveBack.current(value))
+      .finally(() => setLeaving(false));
   };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- sends what the box holds when the upload ends; it runs once per Enter
+  useEffect(() => {
+    if (!afterUpload || attachments.uploading) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the Enter that waited is used up
+    setAfterUpload(false);
+    submit();
+  });
 
   useEffect(() => {
     if (!model || !early.current) return;
@@ -304,14 +347,14 @@ export function Composer({
     input.current?.focus();
   };
   // Leaving with words heard keeps them in the draft.
-  const leaving = useRef(() => {});
+  const keepHeard = useRef(() => {});
   useLayoutEffect(() => {
-    leaving.current = () => {
+    keepHeard.current = () => {
       const place = spokenRef.current;
       if (place && dictation.heard.trim()) setText(placeWords(place, dictation.heard).value);
     };
   });
-  useEffect(() => () => leaving.current(), []);
+  useEffect(() => () => keepHeard.current(), []);
 
   // Escape drops what is being dictated wherever the focus is (the box hands it on to its own keys otherwise).
   useEffect(() => {
@@ -540,6 +583,7 @@ export function Composer({
             onChange={(e) => {
               if (spokenRef.current) return;
               early.current = 0;
+              setAfterUpload(false);
               setText(e.target.value);
               setCaret(e.target.selectionStart);
               if (e.target.value.trim()) onTyping?.();
@@ -549,7 +593,7 @@ export function Composer({
               if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop;
             }}
             onPaste={(e) => {
-              const files = [...e.clipboardData.files];
+              const files = pastedFiles(e.clipboardData);
               if (files.length) {
                 e.preventDefault();
                 void attachments.add(files);
@@ -558,11 +602,11 @@ export function Composer({
             onKeyDown={(e) => {
               // While dictating: Escape drops what was said, Enter sends it, typing ends it and goes on from there.
               if (spokenRef.current) {
-                if (e.nativeEvent.isComposing || pressIs(dictateKey, e)) return;
+                if (isComposing(e) || pressIs(dictateKey, e)) return;
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   cancelDictation();
-                } else if (e.key === 'Enter' && !e.shiftKey) {
+                } else if (isPlainEnter(e)) {
                   e.preventDefault();
                   void stopDictation({ send: true });
                 } else if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Backspace' || e.key === 'Delete') {
@@ -574,7 +618,7 @@ export function Composer({
               onKeyDown?.(e);
               if (e.defaultPrevented) return;
               // Tab takes the suggestion as the person's own text, to send, change or delete.
-              if (e.key === 'Tab' && !e.shiftKey && suggested && !e.nativeEvent.isComposing) {
+              if (e.key === 'Tab' && !e.shiftKey && suggested && !isComposing(e)) {
                 e.preventDefault();
                 setText(suggested);
                 setCaret(suggested.length);
@@ -582,13 +626,18 @@ export function Composer({
               }
               menu.onKeyDown(e);
               if (e.defaultPrevented) return;
+              if (e.key === 'Escape' && afterUpload) {
+                e.preventDefault();
+                setAfterUpload(false);
+                return;
+              }
               // Escape interrupts the agent while the box is empty (with text it is left alone).
-              if (e.key === 'Escape' && streaming && onStop && text === '' && !e.nativeEvent.isComposing) {
+              if (e.key === 'Escape' && streaming && onStop && text === '' && !isComposing(e)) {
                 e.preventDefault();
                 onStop();
                 return;
               }
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (isPlainEnter(e)) {
                 e.preventDefault();
                 submit();
               }
@@ -603,14 +652,14 @@ export function Composer({
           />
           </div>
           {bar?.end}
-          {variant === 'reply' && <SendOrStop streaming={streaming} canSend={canSend || !!builtIn} onSend={onSend} onStop={onStop} idleHint={!bar} dim={!!bar} code={compact} />}
+          {variant === 'reply' && <SendOrStop stop={streaming && empty} waiting={afterUpload || leaving} canSend={canSend || !!builtIn} onSend={onSend} onStop={onStop} idleHint={!bar} dim={!!bar} code={compact} />}
           {variant === 'reply' && !bar && dictateButton}
         </div>
         {variant === 'new' && (
           <div className="mt-2 flex items-center gap-1">
             {attachButton}
             <span className="flex-1" />
-            <SendOrStop streaming={streaming} canSend={canSend || !!builtIn} onSend={onSend} onStop={onStop} code={compact} />
+            <SendOrStop stop={streaming && empty} waiting={afterUpload || leaving} canSend={canSend || !!builtIn} onSend={onSend} onStop={onStop} code={compact} />
             {dictateButton}
           </div>
         )}
@@ -640,7 +689,8 @@ export function Composer({
  * The reply box shows the muted return glyph while empty either way.
  */
 function SendOrStop({
-  streaming,
+  stop,
+  waiting,
   canSend,
   onSend,
   onStop,
@@ -648,7 +698,10 @@ function SendOrStop({
   dim,
   code,
 }: {
-  streaming: boolean;
+  /** The agent works and there is nothing in the box. */
+  stop: boolean;
+  /** The message goes by itself in a moment, or is on its way. */
+  waiting: boolean;
   canSend: boolean;
   onSend(): void;
   onStop?: () => void;
@@ -657,7 +710,13 @@ function SendOrStop({
   dim?: boolean;
   code?: boolean | undefined;
 }) {
-  if (streaming && !canSend)
+  if (waiting)
+    return (
+      <span role="status" aria-label="Sending" className="flex size-8 shrink-0 items-center justify-center text-fg-muted">
+        <Spinner size="sm" />
+      </span>
+    );
+  if (stop && !canSend)
     return (
       <Tooltip content="Stop">
         <button
@@ -719,7 +778,7 @@ function AttachmentTile({ attachment: a, model, onRemove }: { attachment: Attach
         <>
           <span className="line-clamp-2 text-body break-all text-fg">{a.name}</span>
           <span className="mt-0.5 truncate text-caption text-fg-muted">
-            {a.status === 'error' ? a.error : a.lines != null ? `${a.lines} ${a.lines === 1 ? 'line' : 'lines'}` : formatBytes(a.size)}
+            {a.lines != null ? `${a.lines} ${a.lines === 1 ? 'line' : 'lines'}` : formatBytes(a.size)}
           </span>
           <Badge className="mt-auto self-start">
             {a.mime === 'application/pdf' ? <Icon icon={FileText} size="sm" className="mr-1 size-3" /> : null}
@@ -732,7 +791,17 @@ function AttachmentTile({ attachment: a, model, onRemove }: { attachment: Attach
           <Spinner />
         </span>
       )}
-      {warning && (
+      {a.status === 'error' && (
+        <span role="alert" className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-start gap-0.5 bg-popover px-2 py-1.5 text-caption text-danger-text">
+          <span className="line-clamp-2">{a.error}</span>
+          {a.retry && (
+            <button type="button" onClick={a.retry} className="rounded-xs font-medium underline-offset-2 outline-none hover:underline focus-ring">
+              Try again
+            </button>
+          )}
+        </span>
+      )}
+      {warning && a.status !== 'error' && (
         <Tooltip content={warning}>
           <span className="absolute bottom-2 left-2 flex size-6 items-center justify-center rounded-sm bg-warning-subtle text-warning-text">
             <Icon icon={TriangleAlert} size="sm" />
@@ -743,7 +812,7 @@ function AttachmentTile({ attachment: a, model, onRemove }: { attachment: Attach
         type="button"
         aria-label={`Remove ${a.name}`}
         onClick={onRemove}
-        className="absolute top-1.5 right-1.5 z-20 hidden size-6 items-center justify-center rounded-full bg-popover text-fg-secondary shadow-sm outline-none group-hover/tile:flex focus-visible:flex focus-ring"
+        className="absolute top-1.5 right-1.5 z-20 hidden size-6 items-center justify-center rounded-full bg-popover text-fg-secondary shadow-sm outline-none group-hover/tile:flex pointer-coarse:flex focus-visible:flex focus-ring"
       >
         <Icon icon={X} size="sm" className="size-3.5" />
       </button>

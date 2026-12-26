@@ -15,6 +15,8 @@ import {
 } from '@atelier/protocol';
 import { Button, ConfirmDialog, Dialog, DialogContent, DialogFooter, Icon, Spinner, Switch, TextArea, TextField, cn } from '../../components/ui/index.ts';
 import { useOpenMemory } from '../../app/navigation.ts';
+import { isComposing } from '../../lib/composing.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { relativeTime, shortDate } from '../../lib/dates.ts';
 import { openExternal } from '../../lib/platform.ts';
 import { keys, useAccount, useMemory, useModels, usePrefs, useProjects, useSettings } from '../../lib/queries.ts';
@@ -299,7 +301,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const memoryModel = useMemoryModel();
 
   const copy = async () => {
-    await navigator.clipboard?.writeText(MEMORY_IMPORT_PROMPT).catch(() => undefined);
+    if (!(await copyText(MEMORY_IMPORT_PROMPT))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -628,7 +630,7 @@ export function MemoryBar({
     }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !isComposing(e)) {
       e.preventDefault();
       void submit();
     }

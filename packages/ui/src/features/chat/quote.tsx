@@ -19,7 +19,7 @@ export function QuoteTile({ text, onRemove }: { text: string; onRemove(): void }
         type="button"
         aria-label="Remove quoted text"
         onClick={onRemove}
-        className="absolute top-1.5 right-1.5 hidden size-6 items-center justify-center rounded-full bg-popover text-fg-secondary shadow-sm outline-none group-hover/tile:flex focus-visible:flex focus-ring"
+        className="absolute top-1.5 right-1.5 hidden size-6 items-center justify-center rounded-full bg-popover text-fg-secondary shadow-sm outline-none group-hover/tile:flex pointer-coarse:flex focus-visible:flex focus-ring"
       >
         <Icon icon={X} size="sm" className="size-3.5" />
       </button>

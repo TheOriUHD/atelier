@@ -27,6 +27,8 @@ interface Follow {
   atBottom: boolean;
   /** Puts `el` near the top of the window and stops following the end. */
   showAt(el: HTMLElement, above: number): void;
+  /** Puts the page at `top` and stops following the end, unless that is the end. */
+  stayAt(top: number): void;
 }
 
 /** `loading` until it is known where to open; `newFrom` is the message the "New" line stands above. */
@@ -75,27 +77,38 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
   // Still being written, the last message isn't read yet.
   const end = messages.findLast((m) => m.id !== live.streamingMessageId)?.id;
   // Coming back to a window that was hidden or covered: what came meanwhile is new, if the end was on screen before.
-  const now = useRef({ messages, end, atBottom: follow.atBottom });
+  const { stayAt } = follow;
+  const current = { messages, end, writing: live.streamingMessageId, atBottom: follow.atBottom, stayAt };
+  const now = useRef(current);
   useLayoutEffect(() => {
-    now.current = { messages, end, atBottom: follow.atBottom };
+    now.current = current;
   });
   useEffect(() => {
     if (!enabled || !ready) return;
-    let left: string | null = null;
+    let left: { to: string | null; writing: string | null; top: number } | null = null;
     const changed = () => {
       if (document.visibilityState !== 'visible') {
-        left = now.current.atBottom ? (now.current.end ?? null) : null;
+        const { atBottom, end, writing } = now.current;
+        left = atBottom ? { to: end ?? null, writing, top: ref.current?.scrollTop ?? 0 } : null;
         return;
       }
-      const from = firstUnread(now.current.messages, left);
+      if (!left) return;
+      const { to, writing, top } = left;
       left = null;
-      if (!from) return;
+      // The message being written was on screen as far as it went: what is new begins after it.
+      const from = firstUnread(now.current.messages, writing ?? to);
+      const el = ref.current;
+      if (!from) {
+        // Only that message went on. By more than a window: it opens where the reading stopped, not at its end.
+        if (writing && el && el.scrollHeight - el.clientHeight - top > el.clientHeight) now.current.stayAt(top);
+        return;
+      }
       shown.current = false;
       setNewFrom(from);
     };
     document.addEventListener('visibilitychange', changed);
     return () => document.removeEventListener('visibilitychange', changed);
-  }, [enabled, ready, sessionId]);
+  }, [enabled, ready, sessionId, ref]);
 
   const saved = useRef<string | null>(null);
   useEffect(() => {

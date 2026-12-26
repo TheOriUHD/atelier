@@ -217,13 +217,9 @@ function ImageProviderRow({
         description="Its models leave the image model picker and its stored API key is deleted. Images it already made stay in their chats."
         confirmLabel="Remove"
         onConfirm={async () => {
-          try {
-            await rpc().call('imageProviders.remove', { id: config.id });
-            void qc.invalidateQueries({ queryKey: keys.secrets });
-            void qc.invalidateQueries({ queryKey: detectImageKey });
-          } catch (e) {
-            toast.error(describeError(e).message);
-          }
+          await rpc().call('imageProviders.remove', { id: config.id });
+          void qc.invalidateQueries({ queryKey: keys.secrets });
+          void qc.invalidateQueries({ queryKey: detectImageKey });
         }}
       />
     </div>

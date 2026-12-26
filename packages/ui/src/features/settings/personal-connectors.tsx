@@ -29,6 +29,7 @@ import {
   TextArea,
   TextField,
   toast,
+  useUnsaved,
 } from '../../components/ui/index.ts';
 import { changeLending, isLocalAddress, useLending } from '../../lib/lending.ts';
 import { desktop, openExternal } from '../../lib/platform.ts';
@@ -297,6 +298,7 @@ function PersonalEditor({ existing, here, taken, onBack, onDone }: { existing?: 
   const [url, setUrl] = useState(existing?.url ?? '');
   const [oauth, setOauth] = useState(!!existing?.auth);
   const [pairs, setPairs] = useState<Pair[]>(() => (existing ? (existing.type === 'stdio' ? existing.envKeys : existing.headerKeys).map((n) => ({ name: n, value: '', saved: true })) : []));
+  useUnsaved([name, command, args, url, pairs]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stdio = type === 'stdio';

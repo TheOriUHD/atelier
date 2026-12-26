@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import type { FileRef } from '@atelier/protocol';
 import { toast } from '../../components/ui/index.ts';
 import { draftAttachments, draftKeys, saveDraftAttachments, useDraftScope } from '../../lib/drafts.ts';
+import { newId } from '../../lib/new-id.ts';
 import { blobUrl } from '../../lib/platform.ts';
 
 /**
@@ -25,7 +26,7 @@ export function useInNewChat(): (image: { blob: string; mime: string }) => Promi
         const size = await fetch(blobUrl(image.blob)).then((r) => (r.ok ? r.blob() : null)).then((b) => b?.size ?? 0, () => 0);
         const name = `Image.${image.mime.split('/')[1] ?? 'png'}`;
         const file: FileRef = { id: '', name, mime: image.mime, size, blob: image.blob, kind: 'upload', tokens: null, createdAt: 0 };
-        saveDraftAttachments(key, [...kept, { key: crypto.randomUUID(), name, mime: image.mime, size, file }]);
+        saveDraftAttachments(key, [...kept, { key: newId(), name, mime: image.mime, size, file }]);
       }
       await navigate({ to: '/' });
     },

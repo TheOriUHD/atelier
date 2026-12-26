@@ -97,6 +97,7 @@ export function SelectionReply({ container, onReply }: { container: RefObject<HT
     <button
       type="button"
       aria-label="Reply to the selected text"
+      data-selection-reply
       // A press must not clear the selection it is about to quote.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {

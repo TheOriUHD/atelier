@@ -527,8 +527,10 @@ export const contract = {
     /**
      * Sends a message while the agent works: it is shown as waiting, joins the conversation at the agent's next step,
      * and can be taken back (`chat.unqueue`) or sent at once (`chat.sendNow`). When no run is going it is a plain send.
+     * The same `clientMutationId` again (after a lost connection) is the same message, not a second one; a backend whose
+     * `app.info` has no `sendsOnce` ignores it.
      */
-    'chat.queue': { input: z.object({ sessionId: z.string(), parts: z.array(Part).min(1), joinTurn: z.boolean().optional(), answerWith: z.string().max(300).optional() }), output: z.object({ id: z.string(), queued: z.boolean() }) },
+    'chat.queue': { input: z.object({ sessionId: z.string(), parts: z.array(Part).min(1), joinTurn: z.boolean().optional(), answerWith: z.string().max(300).optional(), clientMutationId: z.string().uuid().optional() }), output: z.object({ id: z.string(), queued: z.boolean() }) },
     /** Co-op: the same question answered again by another model the caller may use, as a sibling of `messageId` (an assistant reply). */
     'chat.secondOpinion': { input: z.object({ sessionId: z.string(), messageId: z.string(), model: z.string().min(1).max(300) }), output: Ok },
     /** Co-op: puts an emoji on a message, or takes it off. */
@@ -773,6 +775,8 @@ export const contract = {
     'terminals.write': { input: z.object({ terminalId: z.string(), data: z.string().max(65_536) }), output: Ok },
     /** The person ran `command` here with a code block's Play button: the session's assistant hears how it went. Sent just before the command is. */
     'terminals.watch': { input: z.object({ terminalId: z.string(), command: z.string().max(65_536), title: z.string().max(300) }), output: Ok },
+    /** Whether a program runs in the terminal, and whether it reads a line unseen (a password); null where that can't be told. */
+    'terminals.status': { input: z.object({ terminalId: z.string() }), output: z.object({ busy: z.boolean(), secret: z.boolean() }).nullable() },
     'terminals.resize': { input: z.object({ terminalId: z.string(), cols: TerminalSize, rows: TerminalSize }), output: Ok },
     'terminals.close': { input: z.object({ terminalId: z.string() }), output: Ok },
     /**

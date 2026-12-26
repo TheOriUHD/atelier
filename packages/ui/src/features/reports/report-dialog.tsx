@@ -10,6 +10,7 @@ import { useParams } from '@tanstack/react-router';
 import { Activity, Bug, Check, Copy, ImagePlus, Lightbulb, MessageCircle, MessagesSquare, SquareTerminal, X } from 'lucide-react';
 import { REPORT_LIMITS, reportTextProblem, type ReportChat, type ReportKind } from '@atelier/protocol';
 import { Button, Dialog, DialogContent, DialogFooter, Field, Icon, IconButton, Lightbox, SegmentedControl, Switch, TextArea, TextField, cn } from '../../components/ui/index.ts';
+import { copyText } from '../../lib/clipboard.ts';
 import { relativeTime } from '../../lib/dates.ts';
 import { openExternal } from '../../lib/platform.ts';
 import { useAppInfo, useSessions } from '../../lib/queries.ts';
@@ -182,8 +183,11 @@ export function ReportDialog() {
                 size="sm"
                 leadingIcon={copied ? Check : Copy}
                 onClick={() => {
-                  void navigator.clipboard?.writeText(receipt.id).then(() => setCopied(true));
-                  setTimeout(() => setCopied(false), 1500);
+                  void copyText(receipt.id).then((ok) => {
+                    if (!ok) return;
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  });
                 }}
               >
                 {copied ? 'Copied' : 'Copy'}

@@ -190,8 +190,8 @@ export class SessionRepo {
     return toSummary(row);
   }
 
-  /** Updates fields without touching updatedAt (status bookkeeping must not reorder Recents). */
-  async patchQuietly(id: string, patch: Partial<Pick<SessionRow, 'status' | 'pending' | 'seq' | 'finishedUnseenAt' | 'finishedAsking' | 'groupId' | 'archivedAt' | 'remindAt' | 'overrides'>>): Promise<void> {
+  /** Updates fields without touching updatedAt (housekeeping and status bookkeeping must not reorder Recents). */
+  async patchQuietly(id: string, patch: Partial<Pick<SessionRow, 'title' | 'pinnedAt' | 'projectId' | 'status' | 'pending' | 'seq' | 'finishedUnseenAt' | 'finishedAsking' | 'groupId' | 'archivedAt' | 'remindAt' | 'overrides'>>): Promise<void> {
     await this.db.update(sessions).set(patch).where(eq(sessions.id, id));
   }
 

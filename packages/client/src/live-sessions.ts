@@ -75,7 +75,10 @@ export function createLiveSessions(options: LiveSessionsOptions) {
       const rpc = options.rpc();
       const snapshot = await rpc.call('sessions.subscribe', { id: sessionId });
       const artifacts = await rpc.call('artifacts.list', { sessionId });
-      let state = fromSnapshot(snapshot, artifacts);
+      // An artifact that is as it was keeps its object: a new one says that the session showed it again (the Artifact
+      // pane opens), which loading the session afresh doesn't.
+      const had = entry.store.getState().artifacts;
+      let state = fromSnapshot(snapshot, artifacts.map((a) => (JSON.stringify(had[a.id]) === JSON.stringify(a) ? had[a.id]! : a)));
       for (const { seq, event } of entry.buffer) {
         if (fromGateway(sessionId, event)) {
           state = applyEvent(state, event);

@@ -256,16 +256,12 @@ function ProviderRow({
         }
         confirmLabel="Remove"
         onConfirm={async () => {
-          try {
-            await rpc().call('providers.remove', { id: config.id });
-            void qc.invalidateQueries({ queryKey: keys.chatgpt });
-            void qc.invalidateQueries({ queryKey: keys.copilot });
-            void qc.invalidateQueries({ queryKey: keys.claudeCode });
-            void qc.invalidateQueries({ queryKey: keys.secrets });
-            void qc.invalidateQueries({ queryKey: detectKey });
-          } catch (e) {
-            toast.error(describeError(e).message);
-          }
+          await rpc().call('providers.remove', { id: config.id });
+          void qc.invalidateQueries({ queryKey: keys.chatgpt });
+          void qc.invalidateQueries({ queryKey: keys.copilot });
+          void qc.invalidateQueries({ queryKey: keys.claudeCode });
+          void qc.invalidateQueries({ queryKey: keys.secrets });
+          void qc.invalidateQueries({ queryKey: detectKey });
         }}
       />
     </div>
