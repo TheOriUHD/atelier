@@ -722,8 +722,8 @@ function Actions({ children, align = 'end', shown = false }: { children: ReactNo
     <div
       className={cn(
         'flex h-6 items-center gap-0.5 text-fg-muted opacity-0 transition-opacity delay-100 duration-(--at-duration-snap) ease-snap group-focus-within/msg:opacity-100 group-hover/msg:opacity-100',
-        // Touch screens have no hover: narrow ones always show them.
-        'max-md:opacity-100',
+        // Narrow and touch screens always show them: there is no hover.
+        'max-md:opacity-100 [@media(hover:none)]:opacity-100',
         shown && 'opacity-100',
         align === 'end' ? 'justify-end' : 'justify-start',
       )}

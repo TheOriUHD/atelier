@@ -86,7 +86,7 @@ export function InlineDiff({
                 <span>{tokens ? <LineView line={tokens} /> : row.text}</span>
                 {row.kind === 'hunk' && hunkAction && group.hunk !== null && (
                   // Pinned to the visible right edge when long lines scroll sideways.
-                  <span className="sticky right-2 ml-auto pl-3 font-sans opacity-0 group-focus-within/hunk:opacity-100 group-hover/hunk:opacity-100">
+                  <span className="sticky right-2 ml-auto pl-3 font-sans opacity-0 group-focus-within/hunk:opacity-100 group-hover/hunk:opacity-100 [@media(hover:none)]:opacity-100">
                     {hunkAction(group.hunk)}
                   </span>
                 )}
