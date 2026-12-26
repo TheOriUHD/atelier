@@ -38,7 +38,8 @@ const LANGUAGE_EXTENSIONS: Record<string, string> = {
 
 /** File extension for a download: by type, or by the code's language (short language ids are used as-is). */
 export function artifactExtension(type: ArtifactType, language: string | null): string {
-  if (type !== 'code') return TYPE_EXTENSIONS[type];
+  const own = type === 'code' ? undefined : TYPE_EXTENSIONS[type];
+  if (own) return own;
   const lang = language?.trim().toLowerCase() ?? '';
   return LANGUAGE_EXTENSIONS[lang] ?? (/^[a-z0-9]{1,5}$/.test(lang) ? lang : 'txt');
 }
@@ -47,11 +48,10 @@ export function artifactFilename(artifact: Pick<ArtifactSummary, 'identifier' | 
   return `${artifact.identifier}.${artifactExtension(artifact.type, artifact.language)}`;
 }
 
-/** Shiki language for the source view. */
+/** Shiki language for the source view. A kind this build doesn't know (kept by a newer server) reads as code. */
 export function sourceLanguage(type: ArtifactType, language: string | null): string {
-  return { html: 'html', react: 'tsx', svg: 'xml', mermaid: 'mermaid', markdown: 'markdown', code: language ?? '' }[
-    type
-  ];
+  const known: Partial<Record<ArtifactType, string>> = { html: 'html', react: 'tsx', svg: 'xml', mermaid: 'mermaid', markdown: 'markdown' };
+  return known[type] ?? language ?? '';
 }
 
 export function downloadText(filename: string, content: string): void {

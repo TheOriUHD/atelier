@@ -11,7 +11,8 @@ import { rpc } from '../../lib/rpc.ts';
 import { sessionTitle } from '../../lib/sessions.ts';
 import { useResolvedTheme } from '../../lib/theme.ts';
 import { useUi } from '../../lib/ui-store.ts';
-import { ARTIFACT_TYPES } from '../chat/artifact-card.tsx';
+import { ARTIFACT_TYPES, artifactKind } from '../chat/artifact-card.tsx';
+import { PREVIEWABLE } from './artifact-files.ts';
 import { ArtifactFrame } from './artifact-frame.tsx';
 
 const PAGE = 60;
@@ -109,7 +110,7 @@ export function artifactRoute(artifact: ArtifactListItem) {
 
 function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
   const openArtifact = useUi((s) => s.openArtifact);
-  const type = ARTIFACT_TYPES[artifact.type];
+  const type = artifactKind(artifact.type);
   return (
     <Link
       to={artifactRoute(artifact)}
@@ -154,7 +155,7 @@ export function ArtifactThumbnail({ artifact, className }: { artifact: ArtifactL
     staleTime: Infinity,
   });
   const content = query.data?.content.content;
-  const drawn = artifact.type !== 'markdown' && artifact.type !== 'code';
+  const drawn = artifact.type !== 'markdown' && PREVIEWABLE.has(artifact.type);
   return (
     <div
       ref={box}

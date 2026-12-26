@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArtifactListItem } from '@atelier/protocol';
 import { useUi } from '../../lib/ui-store.ts';
 import { callsTo, resetBackend } from '../settings/test-backend.ts';
+import { ArtifactBody, type LoadedArtifact } from './artifact-panel.tsx';
 import { ArtifactsPage } from './artifacts-page.tsx';
 
 vi.mock('../../lib/rpc.ts', async (importOriginal) => {
@@ -43,6 +44,18 @@ function renderPage() {
 beforeEach(() => useUi.setState({ artifact: null }));
 
 describe('ArtifactsPage', () => {
+  it('lists and shows an artifact of a kind this build does not know, as code', async () => {
+    const unknown = 'hologram' as ArtifactListItem['type'];
+    resetBackend({ 'artifacts.listAll': () => ({ items: [item('new', unknown)], nextCursor: null }) });
+    renderPage();
+    const list = await screen.findByRole('list', { name: 'Artifacts' });
+    expect(within(list).getByText('Artifact new')).toBeTruthy();
+
+    const data = { ...item('new', unknown), content: { version: 1, content: 'from a newer Atelier', createdAt: 0 } } as unknown as LoadedArtifact;
+    render(<ArtifactBody data={data} error={null} view="preview" />);
+    expect(screen.getByText('from a newer Atelier')).toBeTruthy();
+  });
+
   it('lists artifacts a page at a time, filters by type, and opens one in its chat with the panel open', async () => {
     resetBackend({
       'artifacts.listAll': ({ cursor, type }: { cursor?: string; type?: string }) =>
