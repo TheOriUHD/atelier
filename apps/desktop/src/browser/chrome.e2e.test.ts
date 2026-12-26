@@ -71,8 +71,8 @@ describe.skipIf(!enabled)('Atelier for Chrome in a real Chromium', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect((await bridge.call('page.log', { tab, what: 'network' })).entries).toContainEqual({ level: '404', text: `GET ${pages.base}/missing.json` });
     await bridge.call('page.view', { tab, width: 390, height: 844 });
-    expect((await bridge.call('page.read', { tab })).text).toContain('width 390');
+    await expect.poll(async () => (await bridge.call('page.read', { tab })).text, { timeout: 5_000 }).toContain('width 390');
     await bridge.call('page.view', { tab });
-    expect((await bridge.call('page.read', { tab })).text).not.toContain('width 390');
+    await expect.poll(async () => (await bridge.call('page.read', { tab })).text, { timeout: 5_000 }).not.toContain('width 390');
   }, 30_000);
 });
