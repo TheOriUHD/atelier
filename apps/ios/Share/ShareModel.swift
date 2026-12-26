@@ -84,13 +84,23 @@ struct ShareItem: Identifiable {
         do {
             rpc.connect(try serverURL(sign.server), token: sign.token)
             for index in items.indices { try await upload(index) }
-            if session == nil { session = try await rpc.call("sessions.create", ["mode": "chat"])["id"].string }
+            if session == nil {
+                var chat: [String: JSON] = ["mode": "chat"]
+                if let model = await preferredModel() { chat["model"] = .string(model) }
+                session = try await rpc.call("sessions.create", chat)["id"].string
+            }
             _ = try await rpc.call("chat.send", ["sessionId": .string(session ?? ""), "parts": .array(parts), "clientMutationId": .string(mutation)])
             return true
         } catch {
             problem = (error as? MobileError).map { $0.errorDescription ?? "" } ?? "Your server can't be reached. Try again when it is."
             return false
         }
+    }
+
+    /// The person's default model, while it can answer; without one the server takes its own.
+    private func preferredModel() async -> String? {
+        guard let ref = try? await rpc.call("prefs.get")["models"]["chat"].stringOrNil, let models = try? await rpc.call("models.list").array else { return nil }
+        return models.contains { $0["ref"].string == ref && !$0["hidden"].bool && $0["available"] != .bool(false) } ? ref : nil
     }
 
     var parts: [JSON] {

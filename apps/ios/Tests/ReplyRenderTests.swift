@@ -70,6 +70,27 @@ import XCTest
         XCTAssertEqual(pages.page("https://example.com/a#part"), ReplySource(url: "https://www.example.com/a/", title: "The title", snippet: "What it says."))
     }
 
+    /// At every width a chip stands on one line, whole.
+    @MainActor func testASourceChipIsNeverSplit() {
+        let source = "Hold left trigger, pick Browse, then Zombix. [viceboard.com](https://viceboard.com/a) You can carry five, so buy it with whoever you play. [the-game-guide.com](https://the-game-guide.com/b)"
+        let text = ReplyTextBuilder.build(ReplyTextContent(source: source, role: .body, font: .systemFont(ofSize: 17), dark: true))
+        var chips: [NSRange] = []
+        text.enumerateAttribute(.replyGround, in: NSRange(location: 0, length: text.length)) { value, range, _ in if value as? String == "chip" { chips.append(range) } }
+        XCTAssertEqual(chips.count, 2)
+        let storage = NSTextStorage(attributedString: text), layout = ReplyLayoutManager(), container = NSTextContainer(size: .zero)
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container); storage.addLayoutManager(layout)
+        for width in 160...420 {
+            container.size = CGSize(width: CGFloat(width), height: .greatestFiniteMagnitude)
+            layout.ensureLayout(for: container)
+            for chip in chips {
+                var lines = 0
+                layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(forCharacterRange: chip, actualCharacterRange: nil)) { _, _, _, _, _ in lines += 1 }
+                XCTAssertEqual(lines, 1, "\(width) wide")
+            }
+        }
+    }
+
     func testALinkInASentenceStaysText() {
         for (before, after) in [("strings, publicly available on ", ". "), ("laut ", " kostet er mehr."), ("OpenIV's ", " repository."), ("", " hosts the code."), ("npm, PyPI, ", " and more")] { XCTAssertTrue(ReplySources.isWord(before: before, after: after), before) }
         for (before, after) in [("There is no PC version yet. ", ""), ("There is no PC version yet ", ". And"), ("It ships in May. IGN ", ""), ("It ships in May. ", " and CNBC"), ("", "")] { XCTAssertFalse(ReplySources.isWord(before: before, after: after), before) }

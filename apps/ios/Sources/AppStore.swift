@@ -28,6 +28,8 @@ import UniformTypeIdentifiers
     var draft = ""
     var attachments: [JSON] = []
     var selectedModel = ""
+    /// The person chose the model on the page for a new conversation: their default no longer changes it there.
+    var modelPicked = false
     var selectedEffort = ""
     var project: String?
     var search = ""
@@ -228,7 +230,8 @@ import UniformTypeIdentifiers
         selected = nil; project = nil; transcript = Transcript(); artifacts = []; buffered = []
         pendingSend = nil; uncertainDelivery = false
         if let id { sessions.removeAll { $0.id == id } }
-        draft = text; attachments = files
+        draft = text; attachments = files; modelPicked = false
+        ChatHub.of(self).startWithDefault()
         ChatHub.of(self).endedNote = temporary
             ? "That temporary chat has ended and was deleted. This happens when iOS closes the app to free memory or when the server restarts."
             : "That conversation no longer exists."
@@ -266,7 +269,10 @@ import UniformTypeIdentifiers
         sessions = active + away
         models = try await rpc.call("models.list").array
         projects = try await rpc.call("projects.list").array
-        if selectedModel.isEmpty { selectedModel = ChatModels.starting(models) }
+        let hub = ChatHub.of(self)
+        await hub.loadDefaults()
+        hub.startWithDefault()
+        if selectedModel.isEmpty { selectedModel = hub.defaultModel(mode: "chat", models: models) }
     }
     func open(_ id: String) async throws {
         saveDraft()
@@ -295,7 +301,8 @@ import UniformTypeIdentifiers
     func newConversation() {
         saveDraft()
         if let selected { perform { _ = try await self.rpc.call("sessions.unsubscribe", ["id": .string(selected)]) } }
-        arrived = []; selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; newFrom = nil; draft = loadDraft()
+        arrived = []; selected = nil; project = nil; transcript = Transcript(); artifacts = []; attachments = []; newFrom = nil; draft = loadDraft(); modelPicked = false
+        ChatHub.of(self).startWithDefault()
         ChatHub.of(self).endedNote = nil
     }
     /// Sends the draft, or `words` instead of it (a suggestion), which then never stand in the box.

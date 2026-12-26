@@ -79,6 +79,7 @@ struct ModelPicker: View {
 
     private func choose(_ model: JSON) {
         let ref = model["ref"].string
+        if store.selected == nil { store.modelPicked = true }
         guard ref != store.selectedModel else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         store.selectedModel = ref

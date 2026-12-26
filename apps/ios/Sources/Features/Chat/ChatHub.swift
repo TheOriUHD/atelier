@@ -77,7 +77,7 @@ import UniformTypeIdentifiers
         switch method {
         case "auth.signedOut": signedOutMessage = "Your sign-in ended. Sign in again to carry on."
         case "groups.changed": groups = value.array
-        case "prefs.changed": prefs = value; ReplyLook.take(value)
+        case "prefs.changed": prefs = value; ReplyLook.take(value); if store?.draft.isEmpty == true { startWithDefault() }
         case "settings.changed": settings = value["effective"]
         case "mcp.changed": mcp = value.array
         case "savedPrompts.changed": savedPrompts = value.array
@@ -137,6 +137,7 @@ import UniformTypeIdentifiers
         if let value = try? await store.rpc.call("groups.list") { groups = value.array }
         if let value = try? await store.rpc.call("settings.get") { settings = value["effective"] }
         if let value = try? await store.rpc.call("prefs.get") { prefs = value; ReplyLook.take(value) }
+        startWithDefault()
         if let value = try? await store.rpc.call("mcp.status") { mcp = value.array }
         if let value = try? await store.rpc.call("imageModels.list") { imageModels = value.array }
         if let value = try? await store.rpc.call("workspaces.list") { workspaces = value.array }
@@ -144,6 +145,13 @@ import UniformTypeIdentifiers
         if let value = try? await store.rpc.call("dictation.status"), value != .null { dictationOn = value["enabled"].bool }
         await loadSavedPrompts()
         shellLoaded = true
+    }
+
+    /// What decides the model of a new conversation, before the page for one shows a model at all.
+    func loadDefaults() async {
+        guard let store else { return }
+        if prefs == .null, let value = try? await store.rpc.call("prefs.get") { prefs = value; ReplyLook.take(value) }
+        if settings == .null, let value = try? await store.rpc.call("settings.get") { settings = value["effective"] }
     }
 
     func loadSavedPrompts() async {
@@ -202,14 +210,25 @@ import UniformTypeIdentifiers
         imageModels.filter { !$0["hidden"].bool && ($0["kind"].string.isEmpty || $0["kind"].string == "image" || $0["kinds"].array.map(\.string).contains("image")) }
     }
 
-    /// The model a new conversation in `mode` starts with: the person's own pick, the server's default, else the first.
+    /// Gives the page for a new conversation its model, unless the person has already chosen one there.
+    func startWithDefault() {
+        guard let store, store.selected == nil, !store.modelPicked, prefs != .null || settings != .null else { return }
+        let model = defaultModel(mode: "chat", models: store.models)
+        guard !model.isEmpty, model != store.selectedModel else { return }
+        store.selectedModel = model
+        store.selectedEffort = ""
+    }
+
+    /// The model a new conversation in `mode` starts with: the person's own pick, the server's default (Code follows the one
+    /// for chats until it has its own), else the first.
     func defaultModel(mode: String, models: [JSON]) -> String {
         let usable = models.filter { !$0["hidden"].bool && $0["available"] != .bool(false) }
         let preferred = prefs["models"][mode == "code" ? "code" : "chat"].string
         if usable.contains(where: { $0["ref"].string == preferred }) { return preferred }
-        let fallback = settings["models"]["defaults"][mode == "code" ? "code" : "chat"].string
+        let defaults = settings["models"]["defaults"]
+        let fallback = (mode == "code" ? defaults["code"].stringOrNil : nil) ?? defaults["chat"].string
         if usable.contains(where: { $0["ref"].string == fallback }) { return fallback }
-        return (usable.first { $0["personal"] == .null } ?? usable.first)?["ref"].string ?? ""
+        return (usable.first { $0["personal"] == .null } ?? usable.first)?["ref"].string ?? ChatModels.starting(models)
     }
 
     // MARK: preferences

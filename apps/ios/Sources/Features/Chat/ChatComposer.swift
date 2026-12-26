@@ -146,6 +146,25 @@ extension ChatHub {
     }
 }
 
+/// The page's own ground behind the message box and below it, as on the desktop: the conversation goes behind the box and is cut
+/// off cleanly where the box's top corners stop curving, instead of coming out again underneath.
+struct ChatDock: ViewModifier {
+    let on: Bool
+    var radius: CGFloat = 28
+
+    func body(content: Content) -> some View {
+        content.background {
+            if on {
+                // To the edges of the page (the box stands 12 in from them) and past the bottom of the screen.
+                Theme.background.padding(.top, radius).padding(.horizontal, -12).padding(.bottom, -400)
+                    // What is hidden here can't be tapped either.
+                    .contentShape(Rectangle()).onTapGesture {}
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 /// The message box: the text, what is attached, and the controls under it.
 struct ChatComposer: View {
     @Bindable var store: AppStore
@@ -157,6 +176,8 @@ struct ChatComposer: View {
     var compactChips = false
     var hooks: ChatSend.Hooks
     var onSent: () -> Void = {}
+    /// It stands at the bottom of the screen over a conversation, which goes behind it.
+    var docked = false
     @Binding var modelPicker: Bool
     @State private var filePicker = false
     @State private var camera = false
@@ -205,7 +226,7 @@ struct ChatComposer: View {
 
     var body: some View {
         if let readOnly {
-            Label(readOnly, systemImage: "eye").font(.subheadline).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(16).raisedBox(radius: 24)
+            Label(readOnly, systemImage: "eye").font(.subheadline).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(16).raisedBox(radius: 24).modifier(ChatDock(on: docked, radius: 24))
         } else {
             VStack(spacing: 8) {
                 if !commandMatches.isEmpty { slashMenu.transition(.move(edge: .bottom).combined(with: .opacity)) }
@@ -224,6 +245,7 @@ struct ChatComposer: View {
 
     private var box: some View {
         composerBox
+            .modifier(ChatDock(on: docked && !effortOpen))
             .opacity(effortOpen ? 0 : 1)
             .allowsHitTesting(!effortOpen)
             .overlay(alignment: .bottom) {

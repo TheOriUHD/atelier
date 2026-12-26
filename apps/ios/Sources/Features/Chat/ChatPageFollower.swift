@@ -9,7 +9,8 @@ import UIKit
         didSet {
             guard scroll !== oldValue else { return }
             velocity = 0
-            watching = scroll?.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.fingerMoved() } }
+            watching = scroll?.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.fingerMoved(); self?.look() } }
+            growing = scroll?.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.look() } }
             wake()
         }
     }
@@ -22,7 +23,12 @@ import UIKit
     /// The person brought the page back to its end: it follows again.
     var cameHome: (() -> Void)?
 
-    private var watching: NSKeyValueObservation?
+    /// Told when the page comes to its end or leaves it. Read from the scroll view itself: SwiftUI's own report leaves out what
+    /// the message box covers, and keeps to a wrong answer after the page was placed.
+    var place: ((ChatPageEnd) -> Void)? { didSet { told = nil; look() } }
+    private var told: ChatPageEnd?
+
+    private var watching: NSKeyValueObservation?, growing: NSKeyValueObservation?
     /// Where the finger met the end of the page, until it goes back up.
     private var met: CGFloat?
     /// The finger let go and the page still glides by itself.
@@ -43,8 +49,9 @@ import UIKit
     /// has it, so the next few frames are looked at as well.
     func wake() {
         still = 0
+        look()
         guard following, let scroll, !scroll.isTracking, !scroll.isDecelerating else { return }
-        if Date.now < settled || reduceMotion { place() }
+        if Date.now < settled || reduceMotion { jump() }
         guard link == nil else { return }
         position = scroll.contentOffset.y
         start()
@@ -57,7 +64,19 @@ import UIKit
         scroll.contentOffset.y = max(Self.start(of: scroll), position)
     }
 
-    private func place() {
+    /// Outside the layout this may be called from, and as things are by then.
+    private func look() {
+        guard place != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let scroll else { return }
+            let now = ChatPageEnd(scroll)
+            guard now != told else { return }
+            told = now
+            place?(now)
+        }
+    }
+
+    private func jump() {
         guard let scroll else { return }
         velocity = 0
         scroll.contentOffset.y = Self.end(of: scroll)
@@ -79,7 +98,7 @@ import UIKit
         guard let scroll, scroll.isTracking else { return }
         let y = scroll.contentOffset.y
         if Self.end(of: scroll) - y < 2 { met = max(met ?? y, y) }
-        else if let was = met, y < was - 24 { met = nil }
+        else if let was = met, y < was - Self.near { met = nil }
     }
 
     func touched() { met = nil; gliding = false }
@@ -98,12 +117,12 @@ import UIKit
     }
 
     /// Whether a page let go at this speed gets to its end by itself (it loses 0.2 % of its speed each millisecond).
-    static func reaches(distance: CGFloat, speed: CGFloat) -> Bool { distance < 56 || speed > 0 && speed / 2 > distance - 56 }
+    static func reaches(distance: CGFloat, speed: CGFloat) -> Bool { distance < near || speed > 0 && speed / 2 > distance - near }
 
     /// The moment to go over from gliding to following: when the glide is as fast as following would be from here, so that the one
     /// goes on where the other ends.
     static func joins(distance: CGFloat, speed: CGFloat, homeward: Bool, resting: Bool) -> Bool {
-        distance <= 1 || speed > 0 && speed >= pace * distance || homeward && abs(speed) < 240 || resting && (homeward || distance < 56)
+        distance <= 1 || speed > 0 && speed >= pace * distance || homeward && abs(speed) < 240 || resting && (homeward || distance < near)
     }
 
     private func glide(_ link: CADisplayLink, _ scroll: UIScrollView) {
@@ -137,7 +156,7 @@ import UIKit
         if abs(scroll.contentOffset.y - position) > 1 { position = scroll.contentOffset.y }
         let jumps = Date.now < settled || reduceMotion
         if jumps || abs(end - position) < 0.3 && abs(velocity) < 4 {
-            if scroll.contentOffset.y != end { place() }
+            if scroll.contentOffset.y != end { jump() }
             position = scroll.contentOffset.y; velocity = 0; still += 1
             if still > 6 { stop() }
             return
@@ -154,6 +173,8 @@ import UIKit
         max(start(of: scroll), scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
     }
 
+    /// This close to its end the page is at its end. Anywhere above, it stays where the person left it.
+    static let near: CGFloat = 4
     /// How fast following closes in on the end.
     static let pace: CGFloat = 18
 
@@ -163,6 +184,20 @@ import UIKit
         let next = end + (away + pull * time) * fade
         if away < 0, next > end { return (end, 0) }
         return (next, (velocity - stiffness * pull * time) * fade)
+    }
+}
+
+/// How close a page is to its end, counting what the message box covers.
+struct ChatPageEnd: Equatable {
+    /// The last lines are on the screen.
+    let near: Bool
+    /// The page stands at its very end.
+    let reached: Bool
+
+    @MainActor init(_ scroll: UIScrollView) {
+        let left = ChatPageFollower.end(of: scroll) - scroll.contentOffset.y
+        near = left < 56
+        reached = left < ChatPageFollower.near
     }
 }
 

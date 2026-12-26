@@ -21,7 +21,10 @@ struct ConversationView: View {
     @State private var sheet: ChatSheet?
     /// Whether the page follows the newest text. It stops when the person scrolls away and starts again when they are back at the end.
     @State private var follow = true
+    /// The last lines are on the screen: they count as read, and nothing needs to lead there.
     @State private var nearBottom = true
+    /// The page stands at its very end, not only close to it.
+    @State private var atEnd = true
     @State private var scrolling = false
     /// The person has moved the page and it is still coasting: where it comes to rest decides whether it follows again.
     @State private var touched = false
@@ -98,9 +101,9 @@ struct ConversationView: View {
         .sheet(item: $editing) { ChatEditSheet(store: store, turn: $0) }
         .sheet(item: Binding(get: { openingArtifact.map { ArtifactBox(artifact: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.artifact, store: store) }
         .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.outgoing = nil; hub.retrying = nil }
-        .task(id: "\(store.opened) \(nearBottom && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
+        .task(id: "\(store.opened) \((follow || nearBottom) && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
             // Read means: the end of it was on screen for a moment.
-            guard nearBottom, visible, !find.open, store.newFrom == nil || placed == store.opened else { return }
+            guard follow || nearBottom, visible, !find.open, store.newFrom == nil || placed == store.opened else { return }
             try? await Task.sleep(for: .milliseconds(700))
             if !Task.isCancelled { await store.markRead() }
         }
@@ -322,25 +325,26 @@ struct ConversationView: View {
             .defaultScrollAnchor(placing ? .bottom : nil, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollDismissesKeyboard(.interactively)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
-            // Soft at both ends: the hard style fills the top with the system's black on some iPadOS versions (a black bar across the
+            // The text goes behind the message box and is cut off there (`ChatDock`): nothing fades above it.
+            .scrollEdgeEffectHidden(true, for: .bottom)
+            // Soft at the top: the hard style fills the top with the system's black on some iPadOS versions (a black bar across the
             // page once the keyboard pushes the text under the bar), where the soft one fades like the page.
             .scrollEdgeEffectStyle(.soft, for: .top)
             .onScrollPhaseChange { before, phase in
                 scrolling = phase == .interacting
                 // Only where the person's own movement ends decides: the page gliding after the text never lets go of it.
-                if phase == .interacting { follow = false; touched = true } else if phase == .idle, touched { touched = false; follow = follow || nearBottom }
+                if phase == .interacting { follow = false; touched = true } else if phase == .idle, touched { touched = false; follow = follow || atEnd }
                 if phase == .interacting { follower.touched() } else if before == .interacting { follower.released() }
                 if phase == .idle { follower.wake() }
             }
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height - geometry.visibleRect.maxY < 56
-            } action: { _, atEnd in
-                nearBottom = atEnd
-                if atEnd, !scrolling { follow = true }
-            }
             .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.containerSize.height, height: $0.contentSize.height) } action: { _, _ in
                 follower.wake()
+            }
+            .onAppear {
+                follower.place = { now in
+                    nearBottom = now.near; atEnd = now.reached
+                    if now.reached, !scrolling { follow = true }
+                }
             }
             .onChange(of: follow && !scrolling, initial: true) { _, on in follower.following = on }
             .onChange(of: reduceMotion, initial: true) { _, on in follower.reduceMotion = on }
@@ -362,7 +366,7 @@ struct ConversationView: View {
                 proxy.scrollTo(ChatNewLine.place, anchor: .top)
                 // Where all of it fits, this is the end, and it goes on being followed.
                 try? await Task.sleep(for: .milliseconds(120))
-                if !scrolling, nearBottom { follow = true }
+                if !scrolling, atEnd { follow = true }
             }
             .task(id: "\(store.opened) \(running)") {
                 offer = false; offered = false
@@ -546,6 +550,7 @@ struct ConversationView: View {
             readOnly: readOnly,
             hooks: hooks,
             onSent: { follow = true },
+            docked: !(isEmpty && wide),
             modelPicker: $modelPicker
         )
     }

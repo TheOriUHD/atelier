@@ -42,7 +42,21 @@ import XCTest
         XCTAssertTrue(joins(200, 100, home: true), "the text went on while the page came")
         XCTAssertFalse(joins(200, 100), "a slow drag that ends above the end stays there")
         XCTAssertFalse(joins(200, 0, resting: true))
-        XCTAssertTrue(joins(40, 0, resting: true))
+        XCTAssertFalse(joins(20, 0, resting: true), "close to the end is not at the end")
+        XCTAssertTrue(joins(3, 0, resting: true))
+        XCTAssertFalse(ChatPageFollower.reaches(distance: 20, speed: 0))
+    }
+
+    /// Numbers of a real page: 874 high, 184 of it behind the message box.
+    func testWhatTheMessageBoxCoversIsNotTheEnd() {
+        let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.contentSize = CGSize(width: 402, height: 3026); scroll.contentInset.bottom = 184
+        func place(_ above: CGFloat) -> ChatPageEnd { scroll.contentOffset.y = 3026 + 184 - 874 - above; return ChatPageEnd(scroll) }
+        XCTAssertTrue(place(0).reached)
+        XCTAssertFalse(place(20).reached)
+        XCTAssertTrue(place(20).near)
+        XCTAssertFalse(place(150).near, "the end is still hidden behind the box")
     }
 
     func testGoingOverKeepsTheSpeedOfTheFling() {

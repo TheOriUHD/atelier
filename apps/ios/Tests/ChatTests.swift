@@ -512,6 +512,39 @@ import SwiftUI
         hub.prefs = ["models": ["chat": "a/x"]]
         XCTAssertEqual(hub.defaultModel(mode: "chat", models: models), "a/x")
         XCTAssertEqual(hub.defaultModel(mode: "code", models: []), "")
+        XCTAssertEqual(hub.defaultModel(mode: "code", models: models), "a/z", "Code follows the default for chats until it has its own")
+    }
+
+    func testAfterSigningInThePageForANewConversationShowsTheDefault() async throws {
+        let store = AppStore()
+        store.rpc.stub = { method, _ in
+            switch method {
+            case "models.list": return [["ref": "a/first"], ["ref": "a/mine"]]
+            case "prefs.get": return ["models": ["chat": "a/mine"]]
+            case "settings.get": return ["effective": ["models": ["defaults": ["chat": "a/first"]]]]
+            default: return []
+            }
+        }
+        try await store.refresh()
+        XCTAssertEqual(store.selectedModel, "a/mine")
+    }
+
+    func testANewConversationTakesTheDefaultAndNotTheModelOfTheLastOne() {
+        let store = AppStore(), hub = ChatHub.of(store)
+        store.models = [.obj(["ref": "a/first"]), .obj(["ref": "a/mine"]), .obj(["ref": "a/other"])]
+        hub.prefs = ["models": ["chat": "a/mine"]]
+        store.selected = "c"; store.selectedModel = "a/other"; store.selectedEffort = "high"
+        hub.startWithDefault()
+        XCTAssertEqual(store.selectedModel, "a/other", "an open conversation keeps its model")
+        store.selected = nil
+        store.newConversation()
+        XCTAssertEqual(store.selectedModel, "a/mine")
+        XCTAssertEqual(store.selectedEffort, "")
+        store.selectedModel = "a/first"; store.modelPicked = true
+        hub.startWithDefault()
+        XCTAssertEqual(store.selectedModel, "a/first", "what the person chose on the page stands")
+        store.newConversation()
+        XCTAssertEqual(store.selectedModel, "a/mine")
     }
 
     func testTheAreaMaskIsBlackWithWhiteWhereThePersonPainted() throws {

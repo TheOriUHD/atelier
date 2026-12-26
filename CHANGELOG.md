@@ -19,6 +19,10 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **The folder menu closes again.** Opened with **Move to a folder…** under a reply, it stayed open and blocked the whole window.
 - **Room under the reply box.** The buttons below it touched the window's bottom edge.
 - **Dictation keeps working when its service is down.** If the speech service an admin chose fails or takes more than three seconds to start, Atelier's own speech model takes over, when it is already downloaded. Before, dictation waited and ended with an error.
+- **Your default model on iPhone and iPad.** A new chat started with the first model of the list, or with that of the chat you had open. It now starts with your default, also from the share sheet and in Code.
+- **The page stays where you leave it on iPhone and iPad.** Up to a whole message box away from the end, a chat jumped back down. It follows the text again only from the very end.
+- **Text goes behind the message box on iPhone and iPad.** It came out again underneath it.
+- **Source chips stay in one piece on iPhone and iPad.** One at the end of a line could leave a sliver of itself there.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22

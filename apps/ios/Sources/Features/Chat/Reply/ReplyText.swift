@@ -211,10 +211,10 @@ enum ReplyTextBuilder {
             var place = target.flatMap { destination($0, label: label, content: content) }
             if case .source(let url)? = place, ReplySources.isWord(before: String(text[..<range.lowerBound].characters), after: String(text[range.upperBound...].characters)) { place = .link(url) }
             if case .source(let url)? = place {
-                // A thin space at each end is the chip's own margin; the words inside stay on one line.
+                // A space at each end is the chip's own margin. No line breaks at it, nor in the chip (`ReplyLayoutManager`).
                 let name = label.count > 26 ? String(label.prefix(25)).trimmingCharacters(in: .whitespaces) + "…" : label
                 let small = UIFont.systemFont(ofSize: (content.font.pointSize * 0.76).rounded())
-                result.append(NSAttributedString(string: "\u{2005}" + name.replacingOccurrences(of: " ", with: "\u{00A0}") + "\u{2005}", attributes: [.font: small, .foregroundColor: secondary, .link: url, .replyGround: "chip", .baselineOffset: content.font.pointSize * 0.06]))
+                result.append(NSAttributedString(string: "\u{00A0}" + name.replacingOccurrences(of: " ", with: "\u{00A0}") + "\u{00A0}", attributes: [.font: small, .foregroundColor: secondary, .link: url, .replyGround: "chip", .baselineOffset: content.font.pointSize * 0.06]))
                 continue
             }
             for run in text[range].runs {
@@ -309,15 +309,26 @@ enum ReplyTextBuilder {
         var result = ""
         text.enumerateAttributes(in: range) { attributes, place, _ in
             if let source = attributes[.replySource] as? String { result += source }
-            else if attributes[.replyGround] as? String == "chip" { result += (text.string as NSString).substring(with: place).replacingOccurrences(of: "\u{2005}", with: "").replacingOccurrences(of: "\u{00A0}", with: " ") }
+            else if attributes[.replyGround] as? String == "chip" { result += (text.string as NSString).substring(with: place).replacingOccurrences(of: "\u{00A0}", with: " ").trimmingCharacters(in: .whitespaces) }
             else { result += (text.string as NSString).substring(with: place) }
         }
         return result
     }
 }
 
-/// Draws the rounded grounds behind inline code and chips.
-private final class ReplyLayoutManager: NSLayoutManager {
+/// Draws the rounded grounds behind inline code and chips, and keeps a chip in one piece: it goes to the next line whole.
+final class ReplyLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+    override init() { super.init(); delegate = self }
+    required init?(coder: NSCoder) { fatalError("made in code only") }
+
+    func layoutManager(_ layoutManager: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt index: Int) -> Bool {
+        guard index > 0, let storage = textStorage, index < storage.length else { return true }
+        guard storage.attribute(.replyGround, at: index, effectiveRange: nil) as? String == "chip" else { return true }
+        var chip = NSRange()
+        _ = storage.attribute(.link, at: index, longestEffectiveRange: &chip, in: NSRange(location: 0, length: storage.length))
+        return index == chip.location
+    }
+
     override func drawBackground(forGlyphRange glyphs: NSRange, at origin: CGPoint) {
         super.drawBackground(forGlyphRange: glyphs, at: origin)
         guard let storage = textStorage, let container = textContainers.first else { return }

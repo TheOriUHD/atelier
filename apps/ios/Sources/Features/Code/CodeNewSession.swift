@@ -26,7 +26,6 @@ struct NewCodeSessionPage: View {
     @State private var problem: String?
     @State private var openRepo = false
     @State private var addSsh = false
-    @State private var preferredModel: String?
     /// What the person wants done first; the session starts with it.
     @State private var draft = CodeStartDraft()
     @State private var statsOpen = false
@@ -110,8 +109,10 @@ struct NewCodeSessionPage: View {
                 await folders.load(devices: true)
                 await system.load()
                 if model.isEmpty {
-                    if let prefs = try? await store.rpc.call("prefs.get"), let ref = prefs["models"]["code"].stringOrNil, store.models.contains(where: { $0["ref"].string == ref }) { preferredModel = ref }
-                    model = preferredModel ?? (store.models.contains { $0["ref"].string == store.selectedModel } ? store.selectedModel : store.models.first?["ref"].string ?? "")
+                    let hub = ChatHub.of(store)
+                    if let prefs = try? await store.rpc.call("prefs.get") { hub.prefs = prefs }
+                    await hub.loadDefaults()
+                    model = hub.defaultModel(mode: "code", models: store.models)
                 }
                 if targetID == nil, let first = CodeTarget.initial(targets, remembered: rememberedTarget.isEmpty ? nil : rememberedTarget) { choose(target: first.id) }
                 #if DEBUG

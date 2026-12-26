@@ -98,6 +98,8 @@ import XCTest
             calls.append((method, .object(params)))
             switch method {
             case "files.upload": return ["blob": .string("b-" + params["name"]!.string)]
+            case "prefs.get": return ["models": ["chat": "a/mine"]]
+            case "models.list": return [["ref": "a/first"], ["ref": "a/mine"]]
             case "sessions.create": return ["id": "new"]
             default: if fails { fails = false; throw MobileError.message("Lost") }; return ["ok": true]
             }
@@ -105,9 +107,10 @@ import XCTest
         let first = await model.send(); XCTAssertFalse(first)
         XCTAssertEqual(model.problem, "Lost")
         let second = await model.send(); XCTAssertTrue(second)
-        XCTAssertEqual(calls.map(\.0), ["files.upload", "files.upload", "sessions.create", "chat.send", "chat.send"])
-        XCTAssertEqual(calls[3].1, calls[4].1, "The same message, so the server takes it once")
-        XCTAssertEqual(calls[4].1["parts"], [
+        XCTAssertEqual(calls.map(\.0), ["files.upload", "files.upload", "prefs.get", "models.list", "sessions.create", "chat.send", "chat.send"])
+        XCTAssertEqual(calls[4].1["model"], "a/mine", "The person's default model")
+        XCTAssertEqual(calls[5].1, calls[6].1, "The same message, so the server takes it once")
+        XCTAssertEqual(calls[6].1["parts"], [
             ["type": "document", "blob": "b-Plan.pdf", "mime": "application/pdf", "name": "Plan.pdf"],
             ["type": "image", "blob": "b-Photo.png", "mime": "image/png", "name": "Photo.png"],
             ["type": "text", "text": "Summarise this\n\nhttps://example.com/a"],
