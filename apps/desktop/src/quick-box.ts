@@ -16,6 +16,14 @@ const CHAT_HEIGHT = 560;
 const GAP = 12;
 /** Put away for longer than this, the next time starts with an empty box. */
 const FRESH_AFTER_MS = 5 * 60_000;
+/** A page that hasn't drawn its bar by then shows what it has: a sign-in, an error. */
+const SHOW_ANYWAY_MS = 5000;
+/**
+ * Keys held down come again (Windows, X11): the first time after up to a second, then many times a second. The open bar
+ * hears them let go. Once it is closed another app hears that, so then only the usual first wait counts.
+ */
+const REPEAT_OPEN_MS = 1100;
+const REPEAT_CLOSED_MS = 600;
 
 export const quickSize = (flat = false) => (flat ? BAR : { width: BAR.width + 2 * QUICK_MARGIN, height: BAR.height + 2 * QUICK_MARGIN });
 
@@ -57,10 +65,32 @@ export class QuickBox {
   /** Where it was last put, to notice that the system moved it (the chat's header, the bar's mark). */
   private placed: Rectangle | null = null;
   private drag: { x: number; y: number; from: Rectangle } | null = null;
+  /** The bar is drawn. Before, its window is see-through and empty. */
+  private ready = false;
+  /** Asked for, and not on the screen yet. */
+  private reveal: (() => void) | null = null;
+  private createdAt = 0;
+  /** When the keys last came, while they may still be held down. */
+  private heldAt: number | null = null;
 
   constructor(private readonly deps: QuickBoxDeps) {}
 
+  /** The keys that work in every app. */
+  pressed(): void {
+    const now = this.now();
+    const repeat = this.heldAt !== null && now - this.heldAt < (this.win?.isVisible() || this.reveal ? REPEAT_OPEN_MS : REPEAT_CLOSED_MS);
+    this.heldAt = now;
+    if (!repeat) this.toggle();
+  }
+
+  /** Loads the page ahead, so that the first time is as quick as the others. */
+  prepare(): void {
+    if (!this.win || this.win.isDestroyed()) this.load();
+  }
+
   toggle(): void {
+    // Still loading: it comes by itself.
+    if (this.reveal) return;
     if (this.win && !this.win.isDestroyed() && this.win.isVisible() && this.win.isFocused()) this.hide();
     else this.show();
   }
@@ -78,7 +108,11 @@ export class QuickBox {
   resize(height: number): void {
     if (this.asked || !this.win || this.win.isDestroyed()) return;
     this.wanted = Math.round(Math.max(quickSize(this.deps.flat).height, Math.min(height, CHAT_HEIGHT)));
-    this.tall(this.wanted);
+    // Loaded ahead, it has no place yet.
+    if (this.placed) this.tall(this.wanted);
+    // The bar says how tall it is as soon as it is there.
+    this.ready = true;
+    this.reveal?.();
   }
 
   /** The person drags the bar: `at` is the pointer on the screen, null once it is let go. */
@@ -179,25 +213,37 @@ export class QuickBox {
     this.win = null;
     this.asked = false;
     this.drag = null;
+    this.reveal = null;
+  }
+
+  private load(): void {
+    const win = this.deps.create();
+    this.win = win;
+    this.asked = false;
+    this.ready = false;
+    this.reveal = null;
+    this.createdAt = this.now();
+    this.placed = null;
+    this.wanted = quickSize(this.deps.flat).height;
+    win.on('blur', () => {
+      if (!this.asked && !this.busy) this.hide();
+    });
+    win.on('closed', () => {
+      if (this.win !== win) return;
+      this.win = null;
+      this.reveal = null;
+    });
+    win.webContents.on('before-input-event', (_event, input) => {
+      if (input.type === 'keyUp') this.heldAt = null;
+    });
   }
 
   private show(): void {
-    const fresh = !this.win || this.win.isDestroyed();
-    if (fresh) {
-      const win = this.deps.create();
-      this.win = win;
-      this.asked = false;
-      this.placed = null;
-      this.wanted = quickSize(this.deps.flat).height;
-      win.on('blur', () => {
-        if (!this.asked && !this.busy) this.hide();
-      });
-      win.on('closed', () => {
-        if (this.win === win) this.win = null;
-      });
-    }
+    // Loaded ahead and still without a bar (no connection then, signed out): it starts over.
+    if (this.win && !this.win.isDestroyed() && !this.ready && !this.win.isVisible() && this.now() - this.createdAt > SHOW_ANYWAY_MS) this.forget();
+    this.prepare();
     const win = this.win!;
-    if (!fresh && this.asked && this.now() - this.hiddenAt > FRESH_AFTER_MS) {
+    if (this.asked && this.now() - this.hiddenAt > FRESH_AFTER_MS) {
       this.asked = false;
       win.webContents.send('quick:fresh');
     }
@@ -211,7 +257,8 @@ export class QuickBox {
       this.tall(this.wanted);
     }
     const reveal = () => {
-      if (win.isDestroyed()) return;
+      if (this.win !== win || win.isDestroyed()) return;
+      this.reveal = null;
       if (!this.deps.unseen) {
         win.show();
         win.focus();
@@ -219,9 +266,10 @@ export class QuickBox {
       win.webContents.send('quick:shown');
       if (!this.asked) this.takeDrags();
     };
-    // Before its first paint it would be an empty white box.
-    if (fresh) win.once('ready-to-show', reveal);
-    else reveal();
+    // Before the bar is drawn there would be nothing to see but the hint of the layer for screenshots.
+    if (this.ready) return reveal();
+    this.reveal = reveal;
+    setTimeout(() => this.reveal === reveal && reveal(), SHOW_ANYWAY_MS);
   }
 
   /** The layer for screenshots, and the bar over it: only macOS keeps an order between windows that stay on top. */

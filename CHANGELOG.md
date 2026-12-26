@@ -5,6 +5,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 ## [Unreleased]
 
 - **The taskbar stays on Windows.** While the quick question was open, the taskbar went behind other windows.
+- **The quick question opens on the first press.** The first time, only the "Drag to take a screenshot" hint could show while the bar was still loading. The bar is now loaded ahead, and the hint comes only with it. On Windows and Linux, keys held a little longer opened and closed it several times.
 
 ## [0.11.1] — 2026-12-26
 

@@ -3,6 +3,7 @@ import type { BrowserWindow, Rectangle } from 'electron';
 import { describe, expect, it } from 'vitest';
 import { QuickBox, quickPlace, quickSize } from './quick-box.ts';
 
+const BAR = quickSize().height;
 const area = { x: 100, y: 25, width: 1440, height: 875 };
 
 class Win extends EventEmitter {
@@ -10,7 +11,7 @@ class Win extends EventEmitter {
   bounds: Rectangle = { x: 0, y: 0, width: 0, height: 0 };
   visible = false;
   gone = false;
-  webContents = { send: (channel: string) => void this.sent.push(channel) };
+  webContents = Object.assign(new EventEmitter(), { send: (channel: string) => void this.sent.push(channel) });
   opacity = 1;
   setOpacity = (o: number) => void (this.opacity = o);
   isDestroyed = () => this.gone;
@@ -50,11 +51,11 @@ describe('the quick question', () => {
     expect(quickPlace({ x: 0, y: 0, width: 500, height: 300 }, 560)).toEqual({ x: 0, y: 0, width: 500, height: 312 });
   });
 
-  it('shows once it has painted, and the keys put it away again and bring the same one back', () => {
+  it('shows once the bar is drawn, and the keys put it away again and bring the same one back', () => {
     const { box, wins } = make();
     box.toggle();
     expect(wins[0]!.visible).toBe(false);
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     expect(wins[0]!.visible).toBe(true);
     box.toggle();
     expect(wins[0]!.visible).toBe(false);
@@ -75,7 +76,7 @@ describe('the quick question', () => {
   it('a click elsewhere puts an empty box away, but not an answer', () => {
     const { box, wins } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     wins[0]!.emit('blur');
     expect(wins[0]!.visible).toBe(false);
     box.toggle();
@@ -88,7 +89,7 @@ describe('the quick question', () => {
   it('comes back to the answer shortly after, and empty later', () => {
     const { box, wins, pass } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     box.conversation(true);
     box.toggle();
     pass(60_000);
@@ -101,10 +102,10 @@ describe('the quick question', () => {
   });
 
   it('takes screenshots only while something can still be asked', async () => {
-    const { box, wins, snip } = make();
+    const { box, snip } = make();
     box.toggle();
     expect(snip.open).toBe(false);
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     expect(snip.open).toBe(true);
     box.conversation(true);
     expect(snip.open).toBe(false);
@@ -117,7 +118,7 @@ describe('the quick question', () => {
   it('is not in the picture, and stays while it is taken', async () => {
     const { box, wins } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     const seen: number[] = [];
     const over = (y: number) =>
       box.screenshot(async (aside) => {
@@ -138,7 +139,7 @@ describe('the quick question', () => {
   it('lies over the layer that takes the drags, and says where it is', async () => {
     const { box, wins } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     await Promise.resolve();
     expect(wins[0]!.tops).toBe(1);
     expect(box.covers({ x: 800, y: 850 })).toBe(true);
@@ -150,7 +151,7 @@ describe('the quick question', () => {
   it('follows a drag, stays on the screen, and opens again where it was left', () => {
     const { box, wins } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     box.move({ x: 700, y: 850 });
     box.move({ x: 600, y: 450 });
     expect(wins[0]!.bounds).toEqual({ x: 356, y: 408, width: 728, height: 104 });
@@ -175,7 +176,7 @@ describe('the quick question', () => {
   it('keeps the place the system moved it to', () => {
     const { box, wins } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     box.conversation(true);
     wins[0]!.bounds = { ...wins[0]!.bounds, x: 300, y: 100 };
     box.conversation(false);
@@ -185,10 +186,70 @@ describe('the quick question', () => {
   it('opens as tall as what is still in it', () => {
     const { box, wins } = make();
     box.toggle();
-    wins[0]!.emit('ready-to-show');
+    box.resize(BAR);
     box.resize(240);
     box.toggle();
     box.toggle();
     expect(wins[0]!.bounds).toMatchObject({ y: 672, height: 240 });
+  });
+
+  it('shows neither the bar nor the hint for screenshots while its page is empty, however often the keys come', () => {
+    const { box, wins, snip, pass } = make();
+    box.pressed();
+    wins[0]!.emit('ready-to-show');
+    pass(2000);
+    box.pressed();
+    expect(wins[0]!.visible).toBe(false);
+    expect(snip.open).toBe(false);
+    box.resize(BAR);
+    expect(wins).toHaveLength(1);
+    expect(wins[0]!.visible).toBe(true);
+    expect(snip.open).toBe(true);
+  });
+
+  it('is there at once when it was loaded ahead, and starts over when that found no bar', () => {
+    const ahead = make();
+    ahead.box.prepare();
+    ahead.box.resize(BAR);
+    expect(ahead.wins[0]!.visible).toBe(false);
+    ahead.box.pressed();
+    expect(ahead.wins).toHaveLength(1);
+    expect(ahead.wins[0]!.visible).toBe(true);
+
+    const stuck = make();
+    stuck.box.prepare();
+    stuck.pass(60_000);
+    stuck.box.pressed();
+    expect(stuck.wins).toHaveLength(2);
+    expect(stuck.wins[0]!.gone).toBe(true);
+    stuck.box.resize(BAR);
+    expect(stuck.wins[1]!.visible).toBe(true);
+  });
+
+  it('keys held down count once; let go, they count again', () => {
+    const { box, wins, pass } = make();
+    box.prepare();
+    box.resize(BAR);
+    const hold = () => {
+      box.pressed();
+      pass(500);
+      for (let i = 0; i < 20; i++) {
+        box.pressed();
+        pass(33);
+      }
+    };
+    hold();
+    expect(wins[0]!.visible).toBe(true);
+    wins[0]!.webContents.emit('before-input-event', {}, { type: 'keyUp' });
+    hold();
+    expect(wins[0]!.visible).toBe(false);
+    // Closed, the bar hears of no key let go.
+    pass(700);
+    box.pressed();
+    expect(wins[0]!.visible).toBe(true);
+    wins[0]!.webContents.emit('before-input-event', {}, { type: 'keyUp' });
+    pass(100);
+    box.pressed();
+    expect(wins[0]!.visible).toBe(false);
   });
 });

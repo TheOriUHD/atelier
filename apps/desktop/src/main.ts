@@ -337,6 +337,16 @@ const quick = new QuickBox({
   display: (at) => (at ? screen.getDisplayMatching(at) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())),
   unseen: !!process.env.ATELIER_HIDE_WINDOW,
 });
+/** Its page is loaded shortly after the start and after a change of server, so that the keys show the bar at once. */
+let quickSoon: ReturnType<typeof setTimeout> | undefined;
+function prepareQuick(): void {
+  clearTimeout(quickSoon);
+  quickSoon = setTimeout(() => quickKeys && connection && !process.env.ATELIER_HIDE_WINDOW && quick.prepare(), 3000);
+}
+function forgetQuick(): void {
+  quick.forget();
+  prepareQuick();
+}
 /** The quick question's keys, in force in every app while Atelier runs; a combination another app holds stays theirs. */
 let quickKeys: string | undefined;
 function registerQuickKeys(): void {
@@ -347,7 +357,8 @@ function registerQuickKeys(): void {
   // A test run takes no keys from the computer it runs on.
   if (!keys || process.env.ATELIER_HIDE_WINDOW) return;
   try {
-    if (!globalShortcut.register(keys, () => quick.toggle())) logMain(`quick question: ${keys} is taken by another app`);
+    if (globalShortcut.register(keys, () => quick.pressed())) prepareQuick();
+    else logMain(`quick question: ${keys} is taken by another app`);
   } catch (error) {
     logMain(`quick question: ${keys} can't be used: ${describe(error)}`);
   }
@@ -1010,7 +1021,8 @@ function registerIpc(): void {
   };
   ipcMain.on('menu:shortcuts', (event, input: unknown) => {
     const parsed = ShortcutPrefs.safeParse(input);
-    if (!parsed.success) return;
+    // The quick question's page loads unseen and starts with the defaults: they mustn't replace the person's own keys.
+    if (!parsed.success || quick.owns(BrowserWindow.fromWebContents(event.sender))) return;
     const id = event.sender.id;
     if (!shortcutsByWindow.has(id)) {
       event.sender.once('destroyed', () => {
@@ -1102,7 +1114,7 @@ function registerIpc(): void {
     // A second switch may have finished while this one waited; its backend already matches `connection`.
     if (!backend) startBackend();
     // Every window follows the new connection, not only the one that chose it.
-    quick.forget();
+    forgetQuick();
     for (const win of atelierWindows()) win.webContents.reload();
     return null;
   });
@@ -1116,7 +1128,7 @@ function registerIpc(): void {
     followConnection();
     buildMenu();
     await stopBackend();
-    quick.forget();
+    forgetQuick();
     for (const win of atelierWindows()) win.webContents.reload();
   });
   // The first-run choice's "Found on your network"; each server is sent to the page as it answers.
@@ -1300,7 +1312,7 @@ function registerIpc(): void {
   ipcMain.on('quick:open', (event, input: unknown) => {
     const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).safeParse(input);
     if (!fromQuick(event) || !id.success) return;
-    quick.forget();
+    forgetQuick();
     showRoute(`#/chat/${id.data}`);
   });
   // How many chats need the person. Windows has no numbers on its taskbar icons: a dot there, the number read out.
