@@ -24,10 +24,22 @@ export function cropOf(area: Rectangle, display: { width: number; height: number
 
 export const overlaps = (a: Rectangle, b: Rectangle): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+/**
+ * Where the see-through window over a display goes. Windows takes one that covers a whole screen for an app in full
+ * screen and drops the taskbar behind the other windows, so there it leaves the taskbar out, or a line at the bottom when
+ * the taskbar hides itself and leaves no room of its own.
+ */
+export function coverBounds({ bounds, workArea }: Pick<Display, 'bounds' | 'workArea'>, platform: string): Rectangle {
+  if (platform !== 'win32') return bounds;
+  const whole = workArea.width >= bounds.width && workArea.height >= bounds.height;
+  return whole ? { ...bounds, height: bounds.height - 1 } : workArea;
+}
+
 export type SnipResult = { png: Buffer } | { problem: 'permission' | 'failed' };
 
 export interface SnipDeps {
-  displays(): Pick<Display, 'id' | 'bounds' | 'scaleFactor'>[];
+  displays(): Pick<Display, 'id' | 'bounds' | 'workArea' | 'scaleFactor'>[];
+  platform?: string;
   /** The see-through page over a display, not shown yet. */
   create(bounds: Rectangle): BrowserWindow;
   /** The display as it is now; null without the permission to see it. */
@@ -41,7 +53,9 @@ export interface SnipDeps {
 
 interface Cover {
   win: BrowserWindow;
-  display: Pick<Display, 'id' | 'bounds' | 'scaleFactor'>;
+  display: Pick<Display, 'id' | 'bounds' | 'workArea' | 'scaleFactor'>;
+  /** Where the window is. */
+  place: Rectangle;
   frozen: NativeImage | null;
 }
 
@@ -56,11 +70,14 @@ export class Snip {
     if (this.open) return;
     this.open = true;
     const displays = this.deps.displays();
-    const key = (list: Pick<Display, 'id' | 'bounds'>[]) => JSON.stringify(list.map((d) => [d.id, d.bounds]));
-    // A monitor came, went or moved.
+    const key = (list: Pick<Display, 'id' | 'bounds' | 'workArea'>[]) => JSON.stringify(list.map((d) => [d.id, d.bounds, d.workArea]));
+    // A monitor or the taskbar came, went or moved.
     if (key(displays) !== key(this.covers.map((c) => c.display)) || this.covers.some((c) => c.win.isDestroyed())) {
       this.destroyAll();
-      this.covers = displays.map((display) => ({ display, win: this.deps.create(display.bounds), frozen: null }));
+      this.covers = displays.map((display) => {
+        const place = coverBounds(display, this.deps.platform ?? process.platform);
+        return { display, place, win: this.deps.create(place), frozen: null };
+      });
     }
     await Promise.all(
       this.covers.map(async (cover) => {
@@ -81,7 +98,7 @@ export class Snip {
       const at = this.deps.cursor();
       const covered = this.deps.covered(at);
       if (last === (last = `${at.x} ${at.y} ${covered}`)) return;
-      for (const { win, display } of this.covers) if (!win.isDestroyed() && win.isVisible()) win.webContents.send('snip:pointer', covered ? null : { x: at.x - display.bounds.x, y: at.y - display.bounds.y });
+      for (const { win, place } of this.covers) if (!win.isDestroyed() && win.isVisible()) win.webContents.send('snip:pointer', covered ? null : { x: at.x - place.x, y: at.y - place.y });
     }, 30);
   }
 
@@ -99,12 +116,13 @@ export class Snip {
   async take(from: BrowserWindow, area: Rectangle, aside: (onScreen: Rectangle) => Promise<() => void>): Promise<SnipResult> {
     const cover = this.covers.find((c) => c.win === from);
     if (!cover) return { problem: 'failed' };
-    const { bounds } = cover.display;
-    const back = cover.frozen ? () => {} : await aside({ ...area, x: area.x + bounds.x, y: area.y + bounds.y });
+    const { place, display } = cover;
+    const onScreen = { ...area, x: area.x + place.x, y: area.y + place.y };
+    const back = cover.frozen ? () => {} : await aside(onScreen);
     try {
       const picture = cover.frozen ?? (await this.deps.picture(cover.display));
       if (!picture) return { problem: 'permission' };
-      const crop = cropOf(area, bounds, picture.getSize(1));
+      const crop = cropOf({ ...onScreen, x: onScreen.x - display.bounds.x, y: onScreen.y - display.bounds.y }, display.bounds, picture.getSize(1));
       return crop ? { png: picture.crop(crop).toPNG() } : { problem: 'failed' };
     } catch {
       return { problem: 'failed' };
