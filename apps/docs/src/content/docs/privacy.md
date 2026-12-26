@@ -169,6 +169,8 @@ when you delete or archive the chat.
   browser the desktop app relays), the name and server the desktop app on this computer told it (to suggest a name and
   address), and your choice whether its chats are on. Signed in to a server, also the server's address, this browser's
   name and its sign-in token, until you sign out.
+- **Files:** when you ask for an upload, the file you named (from the chat or its folder) goes to that website and nowhere
+  else. A file from the folder is asked about first.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.
@@ -203,6 +205,8 @@ archive the chat.
   browser clears when it closes. In the add-on's local storage, from its first start until you remove the add-on: a
   random id for this installation, which it gives the desktop app and a server you sign it in to. Signed in to a server,
   also the server's address, this browser's name and its sign-in token, until you sign out.
+- **Files:** when you ask for an upload, the file you named (from the chat or its folder) goes to that website and nowhere
+  else. A file from the folder is asked about first.
 - **Your sign-ins:** pages in its tabs load with your browser's cookies, so the assistant can see what you see there when
   you're signed in. It never types passwords or completes a purchase, and it asks before it accepts terms or sends
   anything.

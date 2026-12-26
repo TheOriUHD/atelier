@@ -75,6 +75,19 @@ async function main() {
     legalComments: 'none',
     logLevel: 'warning',
   });
+  // What runs inside pages, as one script for chrome.scripting.executeScript (src/kit/index.ts).
+  await build({
+    entryPoints: { kit: join(root, 'src/kit/index.ts') },
+    outdir: out,
+    alias: { '@atelier/protocol': join(packages, 'protocol', 'src', 'index.ts') },
+    absWorkingDir: root,
+    bundle: true,
+    format: 'iife',
+    target: firefox ? 'firefox140' : 'chrome120',
+    minify: false,
+    legalComments: 'none',
+    logLevel: 'warning',
+  });
   // The side panel: the app's chat, built by the UI package's own vite (its pages panel.html and microphone.html, and their assets/).
   const vite = await import(pathToFileURL(createRequire(join(ui, 'package.json')).resolve('vite')).href);
   await vite.build({ root: ui, configFile: join(ui, 'vite.panel.config.ts'), logLevel: 'warn' });

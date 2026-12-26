@@ -94,7 +94,7 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
   for (const call of calls) {
     const connector = call.name.startsWith('mcp__') ? call.name.split('__')[1] : undefined;
     // The browser only looking at a page reads it, as WebFetch does: one count for both.
-    const reading = call.name === 'Browser' && ['read', 'find', 'screenshot', 'tabs'].includes(str(asRecord(call.input).action));
+    const reading = call.name === 'Browser' && ['read', 'find', 'screenshot', 'tabs', 'wait', 'console', 'network'].includes(str(asRecord(call.input).action));
     const group = connector
       ? `mcp:${connector}`
       : reading
@@ -183,7 +183,7 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
         return plural(actions, 'used the computer once', 'used the computer # times');
       }
       case 'Browser': {
-        const looked = list.every((c) => ['read', 'find', 'screenshot', 'tabs'].includes(str(asRecord(c.input).action)));
+        const looked = list.every((c) => ['read', 'find', 'screenshot', 'tabs', 'wait', 'console', 'network'].includes(str(asRecord(c.input).action)));
         return looked ? plural(n, 'read a page', 'read # pages') : plural(n, 'used the browser once', 'used the browser # times');
       }
       case 'SendMessage':

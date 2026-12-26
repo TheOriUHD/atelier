@@ -57,7 +57,7 @@ describe('Browser tool', () => {
     const { call } = fake({ 'page.screenshot': () => ({ data: Buffer.from('jpeg').toString('base64'), width: 1280, height: 720, tab: 3, url: page.url, title: page.title }) });
     const out = await createBrowserTool({ call, blobs: { put } as never }).run({ action: 'screenshot', tab: 3 }, ctx);
     expect(out.content[1]).toEqual({ type: 'image', mime: 'image/jpeg', blob: 'abc' });
-    expect(text(out)).toContain('1280×720 CSS pixels');
+    expect(text(out)).toContain('1280×720 pixels');
   });
 
   it('runs a batch of clicks without reading between them, and reads the page once at the end', async () => {
@@ -110,22 +110,32 @@ describe('Browser tool', () => {
 describe('Browser tool with Atelier for Chrome 0.2.0', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0));
   let nextTab = 10;
-  const modern = (extra: Parameters<typeof fake>[0] = {}) =>
-    fake({
+  const modern = (extra: Parameters<typeof fake>[0] = {}) => {
+    const open = new Map<number, string>();
+    return fake({
       status: () => ({ connected: true, extensionVersion: '0.2.0' }),
-      'tabs.open': ({ url }) => ({ tab: nextTab++, url, title: '' }),
-      'tabs.list': () => ({ tabs: [] }),
-      'tabs.close': () => ({}),
+      'tabs.open': ({ url }) => {
+        open.set(nextTab, url);
+        return { tab: nextTab++, url, title: '' };
+      },
+      'tabs.list': () => ({ tabs: [...open].map(([tab, url]) => ({ tab, url, title: '' })) }),
+      'tabs.close': ({ tab }) => {
+        open.delete(tab);
+        return {};
+      },
       'tabs.closeSession': () => ({ closed: 1 }),
       'tabs.rename': () => ({}),
       'overlay.step': () => ({}),
       'overlay.end': () => ({}),
       'page.read': ({ tab }) => ({ ...page, tab }),
       'page.click': ({ tab }) => ({ tab, url: page.url, title: page.title }),
+      'page.type': ({ tab }) => ({ tab, url: page.url, title: page.title }),
+      'page.select': ({ tab }) => ({ tab, url: page.url, title: page.title }),
       ...extra,
     });
+  };
 
-  it('opens tabs in the chat’s group, shows each step in the page, and leaves the tabs open when the turn ends', async () => {
+  it('opens tabs in the chat’s group, shows each step in the page, and closes one it only looked in when the turn ends', async () => {
     const { call, calls } = modern();
     const tool = createBrowserTool({ call, blobs: { put: vi.fn() }, title: async () => 'Lab Rax research' });
     await tool.run({ action: 'open', url: 'https://duckduckgo.com/?q=lab+rax+project' }, ctx);
@@ -141,12 +151,86 @@ describe('Browser tool with Atelier for Chrome 0.2.0', () => {
 
     calls.length = 0;
     await tool.endTurn('s', false);
-    expect(calls).toEqual([{ method: 'overlay.end', params: { session: 's', state: 'done' } }]);
+    expect(calls.filter((c) => c.method !== 'tabs.list')).toEqual([{ method: 'overlay.end', params: { session: 's', state: 'done' } }, { method: 'tabs.close', params: { tab: 10 } }]);
     // A turn that didn't use the browser asks it nothing.
     calls.length = 0;
     await tool.endTurn('s', false);
     await tool.endTurn('other', true);
     expect(calls).toEqual([]);
+  });
+
+  it('leaves a tab open that has something for the person, and closes the ones it only looked things up in', async () => {
+    const { call, calls } = modern();
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
+    const opened = async (input: object = {}) => {
+      await tool.run({ action: 'open', url: 'https://example.com', ...input }, ctx);
+      return (await call('s', 'tabs.list', { session: 's' })).tabs.at(-1)!.tab;
+    };
+    const price = await opened();
+    const asked = await opened({ keep: true });
+    const search = await opened();
+    await tool.run({ action: 'type', tab: search, ref: 4, text: 'ssd 2 tb', submit: true }, ctx);
+    const form = await opened();
+    await tool.run({ action: 'type', tab: form, ref: 4, text: 'Ada' }, ctx);
+    const cart = await opened();
+    await tool.run({ action: 'click', tab: cart, ref: 4, keep: true, summary: 'Adds it to the cart' }, ctx);
+    const chosen = await opened();
+    await tool.run({ action: 'batch', tab: chosen, steps: [{ action: 'select', ref: 4, option: 'Large' }] }, ctx);
+    // It asks the person something in between: nothing closes under them.
+    await tool.endTurn('s', true);
+    expect(calls.some((c) => c.method === 'tabs.close')).toBe(false);
+    await tool.endTurn('s', false);
+    expect(calls.filter((c) => c.method === 'tabs.close').map((c) => (c.params as { tab: number }).tab)).toEqual([price, search]);
+    expect((await call('s', 'tabs.list', { session: 's' })).tabs.map((t) => t.tab)).toEqual([asked, form, cart, chosen]);
+    // A later turn knows where it was.
+    expect(text(await tool.run({ action: 'tabs' }, ctx))).toContain('Closed after an earlier reply, as you only looked something up there');
+  });
+
+  it('never closes a tab the person has in front of them', async () => {
+    const { call, calls } = fake({
+      status: () => ({ connected: true, extensionVersion: '0.6.0' }),
+      'tabs.open': ({ url }) => ({ tab: 10, url, title: 'Shop' }),
+      'tabs.list': () => ({ tabs: [{ tab: 10, url: 'https://example.com', title: 'Shop', front: true }] }),
+      'page.read': ({ tab }) => ({ ...page, tab }),
+      'overlay.step': () => ({}),
+      'overlay.end': () => ({}),
+      'tabs.close': () => ({}),
+    });
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
+    await tool.run({ action: 'open', url: 'https://example.com' }, ctx);
+    await tool.endTurn('s', false);
+    expect(calls.some((c) => c.method === 'tabs.close')).toBe(false);
+  });
+
+  it('gives a page files in pieces a browser takes, and says how they went in', async () => {
+    const { call, calls } = fake({
+      status: () => ({ connected: true, extensionVersion: '0.6.0' }),
+      'page.file': () => ({}),
+      'page.upload': ({ tab }) => ({ tab, url: page.url, title: page.title, how: 'dropped', note: 'The field asks for .pdf, which big.txt isn’t.' }),
+      'page.read': () => page,
+      'overlay.step': () => ({}),
+    });
+    const bytes = new Uint8Array(1_000_000).fill(7);
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() }, file: async (name) => ({ name: `${name}.txt`, mime: 'text/plain', bytes }) });
+    const out = await tool.run({ action: 'upload', tab: 3, ref: 4, files: ['big'] }, ctx);
+    const pieces = calls.filter((c) => c.method === 'page.file').map((c) => c.params as { data: string; last?: boolean; name: string });
+    expect(pieces).toHaveLength(3);
+    expect(pieces.every((p) => p.data.length <= 600_000 && p.name === 'big.txt')).toBe(true);
+    expect(pieces.map((p) => !!p.last)).toEqual([false, false, true]);
+    expect(Buffer.from(pieces.map((p) => p.data).join(''), 'base64').equals(Buffer.from(bytes))).toBe(true);
+    expect(calls.find((c) => c.method === 'page.upload')!.params).toEqual({ tab: 3, ref: 4, files: ['c-0'] });
+    expect(text(out)).toMatch(/^Dropped: big\. The page may still be taking it in[^\n]*\nThe field asks for \.pdf/);
+  });
+
+  it('asks before a file of the folder goes to a website, not for a picture of the chat', () => {
+    const context = { mode: 'default', roots: ['/w'], cwd: '/w', isReadOnly: () => false, rules: { allow: [], ask: [], deny: [] } } as never;
+    const upload = (files: string[]) => decide({ name: 'Browser', input: { action: 'upload', tab: 1, files } }, context).behavior;
+    expect(upload(['img_1a2b3c4d'])).toBe('allow');
+    expect(upload(['img_1a2b3c4d', 'taxes.pdf'])).toBe('ask');
+  });
+
+  it('says that the extension is older when it doesn’t know an action', () => {
+    expect(withRecovery({ action: 'drag', tab: 1 }, 'Atelier for Chrome doesn\'t know "page.drag": update it.')).toContain('extension is older than this');
   });
 
   it('says it waits on the person when the turn stops for a question', async () => {
