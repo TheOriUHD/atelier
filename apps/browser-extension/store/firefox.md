@@ -59,18 +59,21 @@ own chat, and the chats are ordinary Atelier chats you can go on with in the app
 For everything else it works in tabs of its own, in the background, in an orange tab group named after the chat. Your
 other tabs stay yours: it never reads them and never takes the front of your screen. Tabs it only looked something up in close when it is done; one
 with something in it for you, a filled cart or a form, stays open. You keep working while it works, and you can watch: the tab it
-works in glows orange, and a label at the bottom left says what it is doing right now ("Reading page…").
+works in glows orange, a small orange cursor glides to each button it presses, and a label at the bottom left says what it
+is doing right now ("Reading page…").
 
 How it works
 • The assistant opens a page in its own tab, reads its text and its links, buttons and fields, and clicks, types, chooses
-  from lists and scrolls by name.
+  from lists and scrolls by name. It hovers, drags, swipes, uploads files you give it in the chat, and downloads the ones
+  you ask for into the chat.
 • Everything it reads goes to the Atelier desktop app on the same computer, through Firefox's native messaging, or, if
-  you sign the browser in to your own Atelier server in its settings, to that server. It makes no other network
-  requests, has no analytics and loads no code from anywhere. Its source is public.
+  you sign the browser in to your own Atelier server in its settings, to that server. The only other thing
+  it loads is a file you ask it to download, from that site. It has no analytics and loads no code from anywhere. Its
+  source is public.
 • It never types passwords or completes a purchase, and it asks in the chat before it accepts terms or sends anything.
   Permission rules you set in Atelier for the browser apply.
-• Clicks and typing happen inside the page. Almost every site takes them; a few that need real input (drag and drop, file
-  pickers, some editors and anti-bot checks) may not, and the assistant tells you then.
+• Clicks and typing happen inside the page. Almost every site takes them; a few that need real input (some editors
+  and anti-bot checks) may not, and the assistant tells you then.
 
 Signed in to an Atelier server, the browser becomes one of your devices there: your Atelier sessions from your phone or
 another computer can do web tasks in it, with no app running on this computer (a switch in its settings turns that off).
@@ -109,8 +112,11 @@ Signed in to a server: only if you sign the browser in to an Atelier server in t
 that server directly, over a WebSocket to the address you entered, with the sign-in the server gave it. Your sessions on
 that server can then use this browser from your other devices, unless you turn that off in the add-on's settings.
 
-What it sends itself: nothing else. The add-on makes no other network requests, carries no analytics and loads no
-code from anywhere. An artifact or visual in a sidebar chat is shown in a sandboxed frame from the Atelier app on the same
+Files: when you ask for an upload, the file you named goes to that website and nowhere else. When you ask for a download,
+the add-on fetches that file from its site, with your sign-in there, and passes it on like a page it reads.
+
+What it sends itself: nothing else. Apart from such a file, the add-on makes no other network requests, carries no
+analytics and loads no code from anywhere. An artifact or visual in a sidebar chat is shown in a sandboxed frame from the Atelier app on the same
 computer (127.0.0.1), as in the app's own window, or from the server's own address when the sidebar chats there.
 
 What it stores: the numbers of its own tabs, its chats' tab groups and which chat a shared tab belongs to, in the

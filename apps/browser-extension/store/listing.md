@@ -34,8 +34,8 @@ How it works
   from lists and scrolls by name. It hovers, drags, swipes, uploads files you give it in the chat, and downloads
   the ones you ask for into the chat.
 • Everything it reads goes to the Atelier desktop app on the same computer, through Chrome's native messaging, or, if
-  you sign the browser in to your own Atelier server in its settings, to that server. It makes no other network
-  requests, has no analytics and loads no code from anywhere.
+  you sign the browser in to your own Atelier server in its settings, to that server. The only other thing
+  it loads is a file you ask it to download, from that site. It has no analytics and loads no code from anywhere.
 • It never types passwords or completes a purchase, and it asks in the chat before it accepts terms or sends anything.
   Permission rules you set in Atelier for the browser apply.
 • While it acts in a page, Chrome shows a bar saying Atelier started debugging the browser; Cancel there stops it.

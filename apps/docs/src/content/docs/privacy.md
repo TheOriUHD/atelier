@@ -160,7 +160,7 @@ when you delete or archive the chat.
   for its sessions' calls, `/api/ws` for the side panel's chats), with the sign-in the server gave it. The side panel's
   pictures come from that server's `/api/blobs` with the same sign-in. Sessions of yours on that server can then use
   this browser from your other devices, unless you turn that off in the extension's settings.
-- **What it sends itself:** nothing else. The extension makes no other network requests, carries no analytics and loads
+- **What it sends itself:** nothing else. Apart from a file you ask it to download, the extension makes no other network requests, carries no analytics and loads
   no code from anywhere. An artifact or visual in a side panel chat is shown in a sandboxed frame from the Atelier app on
   this computer (`127.0.0.1`), as in the app's own window, or from the server's own address when the panel chats there.
 - **What it stores:** the numbers of its own tabs and which chat a shared tab belongs to, in the browser's session storage, which the browser clears when it
@@ -197,7 +197,7 @@ archive the chat.
   the server gave it. The sidebar's pictures come from that server's `/api/blobs` with the same sign-in. Sessions of
   yours on that server can then use this browser from your other devices, unless you turn that off in the add-on's
   settings.
-- **What it sends itself:** nothing else. The extension makes no other network requests, carries no analytics and
+- **What it sends itself:** nothing else. Apart from a file you ask it to download, the extension makes no other network requests, carries no analytics and
   loads no code from anywhere; its source is public. An artifact or visual in a sidebar chat is shown in a sandboxed
   frame from the Atelier app on this computer (`127.0.0.1`), as in the app's own window, or from the server's own
   address when the sidebar chats there.
