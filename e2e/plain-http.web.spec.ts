@@ -22,7 +22,8 @@ test('works over plain http: signs in, sends, attaches a file and copies', async
   const text = `plain http ${Date.now()}`;
   await box.fill(text);
   await box.press('Enter');
-  await expect(page.getByText(`You said: ${text}`)).toBeVisible({ timeout: 20_000 });
+  // The file's text comes first in the scripted answer.
+  await expect(page.getByText('You said: from the home network')).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole('button', { name: 'Copy', exact: true }).last().click();
   await expect(page.getByRole('button', { name: 'Copied', exact: true }).first()).toBeVisible();
