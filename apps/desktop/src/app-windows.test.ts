@@ -35,4 +35,16 @@ describe('AppWindows', () => {
     windows.add(window(true));
     expect(windows.list()).toEqual([]);
   });
+
+  it('opens a chat in the whole app, never in a pop-out used last', () => {
+    const windows = new AppWindows<ReturnType<typeof window>>();
+    const [app, popOut] = [window(), window()];
+    windows.add(app);
+    windows.add(popOut, false);
+    windows.focused(popOut);
+    expect(windows.list()[0]).toBe(popOut);
+    expect(windows.main()).toBe(app);
+    windows.remove(app);
+    expect(windows.main()).toBeUndefined();
+  });
 });

@@ -25,12 +25,16 @@ const SHOW_ANYWAY_MS = 5000;
 const REPEAT_OPEN_MS = 1100;
 const REPEAT_CLOSED_MS = 600;
 
-export const quickSize = (flat = false) => (flat ? BAR : { width: BAR.width + 2 * QUICK_MARGIN, height: BAR.height + 2 * QUICK_MARGIN });
+/** `zoom`: the app's, which the bar's page has too. */
+export const quickSize = (flat = false, zoom = 1) => {
+  const margin = flat ? 0 : QUICK_MARGIN;
+  return { width: Math.round((BAR.width + 2 * margin) * zoom), height: Math.round((BAR.height + 2 * margin) * zoom) };
+};
 
 /** Centered, just above the Dock or taskbar; as wide and tall as the screen allows. */
-export function quickPlace(area: Rectangle, height: number, flat = false): Rectangle {
-  const under = flat ? 0 : QUICK_MARGIN;
-  const width = Math.min(quickSize(flat).width, area.width);
+export function quickPlace(area: Rectangle, height: number, flat = false, zoom = 1): Rectangle {
+  const under = flat ? 0 : Math.round(QUICK_MARGIN * zoom);
+  const width = Math.min(quickSize(flat, zoom).width, area.width);
   const fits = Math.min(height, area.height - GAP + under);
   return { x: Math.round(area.x + (area.width - width) / 2), y: area.y + area.height - GAP + under - fits, width, height: fits };
 }
@@ -56,7 +60,8 @@ export class QuickBox {
   private hiddenAt = 0;
   /** A screenshot is being taken: losing the focus meanwhile doesn't put it away. */
   private busy = false;
-  /** How tall what is in the box is, also while it is put away. */
+  private menu = false;
+  /** How tall what is in the box is, before zoom, also while it is put away. */
   private wanted = 0;
   /** Where its lower edge belongs; near the top of the screen a tall box reaches below it. */
   private bottom = 0;
@@ -74,6 +79,21 @@ export class QuickBox {
   private heldAt: number | null = null;
 
   constructor(private readonly deps: QuickBoxDeps) {}
+
+  private get zoom(): number {
+    return this.win?.webContents.getZoomFactor() ?? 1;
+  }
+
+  /** The see-through room around the bar on the screen. */
+  private get margin(): number {
+    return this.deps.flat ? 0 : Math.round(QUICK_MARGIN * this.zoom);
+  }
+
+  /** Its right-click menu is open: that takes no focus the bar would go away for. Returns what to call once it closes. */
+  menuOpen(): () => void {
+    this.menu = true;
+    return () => void (this.menu = false);
+  }
 
   /** The keys that work in every app. */
   pressed(): void {
@@ -109,7 +129,7 @@ export class QuickBox {
     if (this.asked || !this.win || this.win.isDestroyed()) return;
     this.wanted = Math.round(Math.max(quickSize(this.deps.flat).height, Math.min(height, CHAT_HEIGHT)));
     // Loaded ahead, it has no place yet.
-    if (this.placed) this.tall(this.wanted);
+    if (this.placed && !this.reveal) this.tall(this.wanted);
     // The bar says how tall it is as soon as it is there.
     this.ready = true;
     this.reveal?.();
@@ -130,7 +150,7 @@ export class QuickBox {
     // Let go half outside, it comes back in; its see-through margin may reach over the edge.
     const now = win.getBounds();
     const { workArea: area } = this.deps.display(now);
-    const over = this.deps.flat ? 0 : QUICK_MARGIN;
+    const over = this.margin;
     const x = Math.max(area.x - over, Math.min(now.x, area.x + area.width + over - now.width));
     const y = Math.max(area.y - over, Math.min(now.y, area.y + area.height + over - now.height));
     this.bottom = y + now.height;
@@ -153,13 +173,14 @@ export class QuickBox {
     this.spot = { x, bottom: this.bottom };
   }
 
+  /** `height` before zoom. */
   private tall(height: number, animate = false): void {
     const win = this.win!;
     this.settle();
     const bounds = win.getBounds();
     const { workArea: area } = this.deps.display(bounds);
-    const over = this.deps.flat ? 0 : QUICK_MARGIN;
-    const next = Math.min(height, area.height + 2 * over);
+    const over = this.margin;
+    const next = Math.min(Math.round(height * this.zoom), area.height + 2 * over);
     // Upwards; where the person moved it close to the top, what doesn't fit there goes below.
     const y = Math.max(area.y - over, this.bottom - next);
     if (next !== bounds.height || y !== bounds.y) this.place({ ...bounds, height: next, y }, animate);
@@ -226,7 +247,7 @@ export class QuickBox {
     this.placed = null;
     this.wanted = quickSize(this.deps.flat).height;
     win.on('blur', () => {
-      if (!this.asked && !this.busy) this.hide();
+      if (!this.asked && !this.busy && !this.menu) this.hide();
     });
     win.on('closed', () => {
       if (this.win !== win) return;
@@ -247,18 +268,10 @@ export class QuickBox {
       this.asked = false;
       win.webContents.send('quick:fresh');
     }
-    if (!this.asked) {
-      const { workArea: area } = this.deps.display();
-      const place = quickPlace(area, quickSize(this.deps.flat).height, this.deps.flat);
-      const spot = this.spot && overlaps({ x: this.spot.x, y: this.spot.bottom - place.height, width: place.width, height: place.height }, area) ? this.spot : null;
-      this.bottom = spot?.bottom ?? place.y + place.height;
-      this.place({ ...place, x: spot?.x ?? place.x, y: this.bottom - place.height });
-      // A picture or a longer text may still be in it from the last time.
-      this.tall(this.wanted);
-    }
     const reveal = () => {
       if (this.win !== win || win.isDestroyed()) return;
       this.reveal = null;
+      if (!this.asked) this.arrange();
       if (!this.deps.unseen) {
         win.show();
         win.focus();
@@ -270,6 +283,17 @@ export class QuickBox {
     if (this.ready) return reveal();
     this.reveal = reveal;
     setTimeout(() => this.reveal === reveal && reveal(), SHOW_ANYWAY_MS);
+  }
+
+  /** Where it opens. Once its page is there: only then is the app's zoom known. */
+  private arrange(): void {
+    const { workArea: area } = this.deps.display();
+    const place = quickPlace(area, quickSize(this.deps.flat, this.zoom).height, this.deps.flat, this.zoom);
+    const spot = this.spot && overlaps({ x: this.spot.x, y: this.spot.bottom - place.height, width: place.width, height: place.height }, area) ? this.spot : null;
+    this.bottom = spot?.bottom ?? place.y + place.height;
+    this.place({ ...place, x: spot?.x ?? place.x, y: this.bottom - place.height });
+    // A picture or a longer text may still be in it from the last time.
+    this.tall(this.wanted);
   }
 
   /** The layer for screenshots, and the bar over it: only macOS keeps an order between windows that stay on top. */

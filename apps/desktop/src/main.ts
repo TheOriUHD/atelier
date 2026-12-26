@@ -4,7 +4,7 @@
  * a relay to the Atelier server (remote.ts).
  */
 import { MacSpeech } from './speech.ts';
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences, utilityProcess, webContents, type UtilityProcess, type WebContents } from 'electron';
 import { AppWindows } from './app-windows.ts';
 import { QuickBox, quickSize } from './quick-box.ts';
 import { Snip, SNIP_PAGE } from './snip.ts';
@@ -47,6 +47,8 @@ import { createOverlay, type ScreenOverlay } from './computer/overlay.ts';
 import { stepAside, stepBack } from './computer/step-aside.ts';
 import { displayFor, isOn, moveAway, moveBack, type Moved } from './computer/move-away.ts';
 import { collectDesktopDiagnostics } from './diagnostics.ts';
+import { addContextMenu } from './context-menu.ts';
+import { MIN_WINDOW, placeWindow, readPlace, writePlace } from './window-place.ts';
 import { describe, logMain, openMainLog, readMainLogTail } from './main-log.ts';
 import {
   clearConnection,
@@ -112,7 +114,7 @@ function openInvite(url: string): void {
 }
 /** Atelier's window on `route`, in front; a new one when none is open. */
 function showRoute(route: string): void {
-  const win = atelierWindows()[0];
+  const win = appWindows.main();
   if (!win) return void createWindow(route);
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
@@ -664,6 +666,33 @@ const THEME_OVERLAY = {
   dark: { color: '#00000000', symbolColor: '#C3C2B7', height: 36 },
 };
 
+const placeFile = () => join(app.getPath('userData'), 'window.json');
+/** The window's size and place, for the next one: a moment after it changed, and as it closes. */
+function rememberPlace(win: BrowserWindow): void {
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const save = () => {
+    clearTimeout(soon);
+    // Hidden or on another monitor for computer use, it isn't where the person put it.
+    if (win.isDestroyed() || win.isMinimized() || movedAway.some((m) => m.win === win)) return;
+    writePlace(placeFile(), { ...win.getNormalBounds(), maximized: win.isMaximized() });
+  };
+  const changed = () => {
+    clearTimeout(soon);
+    soon = setTimeout(save, 800);
+  };
+  win.on('resize', changed);
+  win.on('move', changed);
+  win.on('close', save);
+  win.on('closed', () => clearTimeout(soon));
+}
+
+function popup(win: BrowserWindow, items: Electron.MenuItemConstructorOptions[]): void {
+  if (win.isDestroyed()) return;
+  // The quick question goes away when it loses the focus; its own menu doesn't count.
+  const done = quick.owns(win) ? quick.menuOpen() : undefined;
+  Menu.buildFromTemplate(items).popup({ window: win, ...(done ? { callback: done } : {}) });
+}
+
 /**
  * `hash` opens a window on a route of the app ("#/code/<id>"), for "Open in new window". `live`: a task's live view
  * popped out, small and above the other windows.
@@ -671,8 +700,15 @@ const THEME_OVERLAY = {
 function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): BrowserWindow {
   const live = kind === 'live';
   const box = kind === 'quick';
+  // The whole app, as opposed to one session's own window.
+  const full = kind === 'app' && !hash.includes('solo=1');
+  const saved = readPlace(placeFile());
+  const primary = screen.getPrimaryDisplay();
+  const areas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
+  const place = placeWindow(saved, areas, kind === 'app' ? appWindows.main()?.getNormalBounds() : undefined);
+  const maximize = full && !!saved?.maximized && !appWindows.main();
   const win = new BrowserWindow({
-    ...(live ? { width: 420, height: 300, minWidth: 240, minHeight: 170, alwaysOnTop: true, fullscreenable: false } : { width: 1440, height: 900, minWidth: 760, minHeight: 520 }),
+    ...(live ? { width: 420, height: 300, minWidth: 240, minHeight: 170, alwaysOnTop: true, fullscreenable: false } : { ...place, minWidth: MIN_WINDOW.width, minHeight: MIN_WINDOW.height }),
     ...(box
       ? {
           ...quickSize(quickFlat),
@@ -715,7 +751,12 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
     // Over the layer that takes the drags for screenshots: a higher number is further up.
     win.setAlwaysOnTop(true, 'pop-up-menu', 1);
     if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-  } else appWindows.add(win);
+  } else appWindows.add(win, full);
+  if (full) rememberPlace(win);
+  addContextMenu(win.webContents, (items) => popup(win, items), (text) => clipboard.writeText(text));
+  win.webContents.on('before-input-event', (_event, input) => {
+    keyRepeats = input.type === 'keyDown' && input.isAutoRepeat;
+  });
   win.on('closed', () => {
     appWindows.remove(win);
     // A hidden window of the app may stay open, so `window-all-closed` wouldn't come and Atelier would run on unseen.
@@ -726,6 +767,7 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
     let painted = false;
     win.once('ready-to-show', () => {
       painted = true;
+      if (maximize) win.maximize();
       win.show();
     });
     // A page that never paints (a GPU or driver problem, a stuck renderer) mustn't leave the app running with no window.
@@ -745,7 +787,10 @@ function createWindow(hash = '', kind: 'app' | 'live' | 'quick' = 'app'): Browse
   win.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     if (!hardenWebview(webPreferences, params)) event.preventDefault();
   });
-  win.webContents.on('did-attach-webview', (_event, guest) => attachGuest(guest, win.webContents, browserEvents));
+  win.webContents.on('did-attach-webview', (_event, guest) => {
+    attachGuest(guest, win.webContents, browserEvents);
+    addContextMenu(guest, (items) => popup(win, items), (text) => clipboard.writeText(text));
+  });
   // A reload or a crash starts the page over: it says again what it keeps awake.
   const id = win.webContents.id;
   win.webContents.on('did-start-navigation', (details) => {
@@ -784,17 +829,38 @@ function badgeDot(): Electron.NativeImage {
   return nativeImage.createFromBitmap(pixels, { width: size, height: size, scaleFactor: 2 });
 }
 
-function sendMenu(command: MenuCommand): void {
+/** The key going down is one held down: a command from it was already carried out. */
+let keyRepeats = false;
+/** Commands for a window whose page isn't listening yet, by its page's id. */
+const commandsWaiting = new Map<number, MenuCommand>();
+
+function sendMenu(command: MenuCommand, event?: Electron.KeyboardEvent): void {
+  if (event?.triggeredByAccelerator && keyRepeats) return;
   const focused = BrowserWindow.getFocusedWindow();
-  // The quick question is one box: whatever else is asked for belongs in the app's window.
-  if (!quick.owns(focused) || command === 'find') return void focused?.webContents.send('menu', command);
-  quick.hide();
-  const win = atelierWindows()[0];
-  if (!win) return void createWindow();
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  win.webContents.send('menu', command);
+  if (focused && quick.owns(focused) && command === 'find') return focused.webContents.send('menu', command);
+  // Any window with the app in it takes it, also one session's own. The quick question and a live view are only what
+  // they show, and on a Mac Atelier runs on with every window closed.
+  const front = focused && atelierWindows().includes(focused) && ![...liveWindows.values()].includes(focused) ? focused : null;
+  if (front) return deliverMenu(front, command);
+  if (quick.owns(focused)) quick.hide();
+  const open = appWindows.main();
+  const win = open ?? createWindow();
+  if (open && !process.env.ATELIER_HIDE_WINDOW) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  deliverMenu(win, command);
+}
+
+const menuCommand = (command: MenuCommand) => (_item: Electron.MenuItem, _win: Electron.BaseWindow | undefined, event: Electron.KeyboardEvent) => sendMenu(command, event);
+
+function deliverMenu(win: BrowserWindow, command: MenuCommand): void {
+  const { id } = win.webContents;
+  // A page says its shortcuts once it listens (menu:shortcuts).
+  if (shortcutsByWindow.has(id)) return win.webContents.send('menu', command);
+  commandsWaiting.set(id, command);
+  win.once('closed', () => commandsWaiting.delete(id));
 }
 
 function buildMenu(): void {
@@ -806,7 +872,7 @@ function buildMenu(): void {
             submenu: [
               { role: 'about' as const },
               { type: 'separator' as const },
-              { label: 'Settings…', accelerator: accelerator('settings'), click: () => sendMenu('settings') },
+              { label: 'Settings…', accelerator: accelerator('settings'), click: menuCommand('settings') },
               { type: 'separator' as const },
               { role: 'services' as const },
               { type: 'separator' as const },
@@ -822,29 +888,32 @@ function buildMenu(): void {
     {
       label: 'File',
       submenu: [
-        { label: 'New Chat', accelerator: accelerator('new-chat'), click: () => sendMenu('new-chat') },
-        { label: 'New Temporary Chat', accelerator: accelerator('new-temporary-chat'), click: () => sendMenu('new-temporary-chat') },
+        { label: 'New Chat', accelerator: accelerator('new-chat'), click: menuCommand('new-chat') },
+        { label: 'New Temporary Chat', accelerator: accelerator('new-temporary-chat'), click: menuCommand('new-temporary-chat') },
         { label: 'Quick Question', ...(quickKeys ? { accelerator: quickKeys, registerAccelerator: false } : {}), click: () => quick.toggle() },
         { type: 'separator' as const },
         // For a link that didn't open Atelier by itself: paste it.
-        { label: 'Join a Co-op Session…', click: () => sendMenu('join-coop') },
+        { label: 'Join a Co-op Session…', click: menuCommand('join-coop') },
         // Only the built-in backend has a screen lock; a server's sign-in is its own.
-        ...(connection?.mode === 'local' ? [{ type: 'separator' as const }, { label: 'Lock Atelier', accelerator: accelerator('lock'), click: () => sendMenu('lock') }] : []),
-        ...(isMac ? [] : [{ label: 'Settings…', accelerator: accelerator('settings'), click: () => sendMenu('settings') }, { type: 'separator' as const }, { role: 'quit' as const }]),
+        ...(connection?.mode === 'local' ? [{ type: 'separator' as const }, { label: 'Lock Atelier', accelerator: accelerator('lock'), click: menuCommand('lock') }] : []),
+        ...(isMac ? [] : [{ label: 'Settings…', accelerator: accelerator('settings'), click: menuCommand('settings') }, { type: 'separator' as const }, { role: 'quit' as const }]),
       ],
     },
     { role: 'editMenu' },
     {
       label: 'View',
       submenu: [
-        { label: 'Toggle Sidebar', accelerator: accelerator('toggle-sidebar'), click: () => sendMenu('toggle-sidebar') },
-        { label: 'Search', accelerator: accelerator('search'), click: () => sendMenu('command-palette') },
-        { label: 'Next Chat That Needs You', accelerator: accelerator('next-session'), click: () => sendMenu('next-session') },
-        { label: 'Find in This Chat…', accelerator: accelerator('find'), click: () => sendMenu('find') },
+        { label: 'Toggle Sidebar', accelerator: accelerator('toggle-sidebar'), click: menuCommand('toggle-sidebar') },
+        { label: 'Search', accelerator: accelerator('search'), click: menuCommand('command-palette') },
+        { label: 'Next Chat That Needs You', accelerator: accelerator('next-session'), click: menuCommand('next-session') },
+        { label: 'Find in This Chat…', accelerator: accelerator('find'), click: menuCommand('find') },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
+        // The same without Shift, and on the number pad, as in a browser.
+        ...(['CommandOrControl+=', 'CommandOrControl+numadd'] as const).map((keys) => ({ role: 'zoomIn' as const, accelerator: keys, visible: false, acceleratorWorksWhenHidden: true })),
+        { role: 'zoomOut', accelerator: 'CommandOrControl+numsub', visible: false, acceleratorWorksWhenHidden: true },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }, { role: 'reload' as const }]),
@@ -855,8 +924,8 @@ function buildMenu(): void {
       role: 'help',
       submenu: [
         // The report shortcut attaches a picture of the window as it was when pressed (the window takes it).
-        { label: 'Report an Issue…', accelerator: accelerator('report-issue'), click: () => sendMenu('report-issue') },
-        { label: 'Request a Feature…', click: () => sendMenu('request-feature') },
+        { label: 'Report an Issue…', accelerator: accelerator('report-issue'), click: menuCommand('report-issue') },
+        { label: 'Request a Feature…', click: menuCommand('request-feature') },
         { type: 'separator' },
         { label: 'Atelier Documentation', click: () => void shell.openExternal('https://docs.atelierhq.dev') },
       ],
@@ -1040,6 +1109,9 @@ function registerIpc(): void {
     shortcutsByWindow.set(id, next);
     shortcutsFrom = id;
     applyShortcuts(next);
+    const waiting = commandsWaiting.get(id);
+    commandsWaiting.delete(id);
+    if (waiting) event.sender.send('menu', waiting);
   });
   ipcMain.on('theme', (event, input: unknown) => {
     const theme = Theme.safeParse(input);
@@ -1442,7 +1514,7 @@ function openPanel(deliver: (message: unknown) => void, ended: () => void): Pane
 function revealFromPanel(reveal: PanelReveal): void {
   if (!app.isReady() || !registeredIpc) return;
   const route = reveal.session ? `#/chat/${reveal.session}` : reveal.settings ? `#/?settings=${reveal.settings}` : '#/';
-  const win = atelierWindows()[0];
+  const win = appWindows.main();
   if (!win) return void createWindow(route);
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
@@ -1585,7 +1657,7 @@ async function startApp(): Promise<void> {
   // After the window: a slow disk mustn't hold up the start.
   setTimeout(() => void repairOwnShortcuts().catch((e: unknown) => logMain(`shortcut check failed: ${describe(e)}`)), 3000);
   app.on('activate', () => {
-    if (atelierWindows().length === 0) createWindow();
+    if (!appWindows.main()) createWindow();
   });
 }
 
@@ -1597,7 +1669,7 @@ app.on('second-instance', (_event, argv) => {
     openInvite(invite);
     return;
   }
-  const win = atelierWindows()[0];
+  const win = appWindows.main();
   if (!win) {
     if (app.isReady() && registeredIpc) createWindow();
     return;
