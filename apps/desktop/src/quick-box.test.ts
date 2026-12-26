@@ -8,10 +8,11 @@ const area = { x: 100, y: 25, width: 1440, height: 875 };
 
 class Win extends EventEmitter {
   sent: string[] = [];
+  zoom = 1;
   bounds: Rectangle = { x: 0, y: 0, width: 0, height: 0 };
   visible = false;
   gone = false;
-  webContents = Object.assign(new EventEmitter(), { send: (channel: string) => void this.sent.push(channel) });
+  webContents = Object.assign(new EventEmitter(), { send: (channel: string) => void this.sent.push(channel), getZoomFactor: () => this.zoom });
   opacity = 1;
   setOpacity = (o: number) => void (this.opacity = o);
   isDestroyed = () => this.gone;
@@ -250,6 +251,31 @@ describe('the quick question', () => {
     wins[0]!.webContents.emit('before-input-event', {}, { type: 'keyUp' });
     pass(100);
     box.pressed();
+    expect(wins[0]!.visible).toBe(false);
+  });
+
+  it('is as large as its page when the app is zoomed', () => {
+    const { box, wins } = make();
+    box.toggle();
+    wins[0]!.zoom = 1.5;
+    box.resize(BAR);
+    box.toggle();
+    box.toggle();
+    // Its lower edge keeps 12 px to the Dock, the margin around it grows along.
+    expect(wins[0]!.bounds).toEqual({ x: 274, y: 768, width: 1092, height: 156 });
+    box.resize(200);
+    expect(wins[0]!.bounds).toMatchObject({ y: 624, height: 300 });
+  });
+
+  it('stays while its own right-click menu is open', () => {
+    const { box, wins } = make();
+    box.toggle();
+    box.resize(BAR);
+    const closed = box.menuOpen();
+    wins[0]!.emit('blur');
+    expect(wins[0]!.visible).toBe(true);
+    closed();
+    wins[0]!.emit('blur');
     expect(wins[0]!.visible).toBe(false);
   });
 });
