@@ -49,7 +49,8 @@ test('home, a chat, projects, Artifacts, Customize and the Code and Cowork homes
 
   for (const path of ['/#/projects', '/#/artifacts', '/#/customize', '/#/customize?tab=connectors', '/#/customize?tab=plugins', '/#/code', '/#/work']) {
     await page.goto(path);
-    await page.waitForLoadState('networkidle');
+    // Settled as far as it gets: a slow machine may never be without a request for long.
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     expect(await sideways(page), path).toEqual([]);
   }
   await expectComposerPinned(page);

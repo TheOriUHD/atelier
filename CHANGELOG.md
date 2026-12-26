@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **The taskbar stays on Windows.** While the quick question was open, the taskbar went behind other windows.
+
 ## [0.11.1] — 2026-12-26
 
 - **One steady line while a chat works.** Between two steps the finished summary and a separate "Thinking…" line stood under each other, and the conversation jumped by a row each time. One line now says what is going on from the first thought to the last step, and becomes the summary at the end.
