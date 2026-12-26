@@ -1,12 +1,15 @@
 /**
  * `pnpm eval --model <provider>/<model> [--task <name>] [--base-url <url>] [--tier full|compact] [--context <tokens>]
- * [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|widgets|all] [--tools native|prompted] [--scripted]`: runs the eval tasks
+ * [--effort <level>] [--label <text>] [--suite core|behaviour|images|cards|widgets|all] [--tools native|prompted] [--scripted]
+ * [--instructions <text>]`: runs the eval tasks
  * against one model on a throwaway backend (same code as the app, desktop surface, the runner from runner/bin) and
  * writes a JSON and a Markdown report to packages/core/evals/reports/. `--tier`, `--context` and `--tools` become the
  * model's override (Settings › Admin › Models), `--effort` the sessions' level. The core suite (the default) checks the work;
  * `behaviour` checks conduct: planted instructions, the reply's language, refusals Atelier shouldn't add; `images` checks
  * image generation against the scripted image server (e2e/fake-images.mjs); `cards` checks when `Show` is used (needs the network). `--scripted` runs the tasks that have a
  * script for e2e/fake-ollama.mjs instead of their prose: it proves the plumbing and the checks, not any model.
+ *
+ * `--instructions` are the person's own (Settings › Personalization), such as a tone of voice.
  *
  * The run is hermetic: HOME points at the throwaway folder, so the person's own skills, plugins, CLAUDE.md and
  * Claude Code settings on this computer neither reach the model nor change the results.
@@ -51,6 +54,7 @@ const { values } = parseArgs({
     suite: { type: 'string' },
     tools: { type: 'string' },
     scripted: { type: 'boolean' },
+    instructions: { type: 'string' },
   },
 });
 const ref = values.model;
@@ -105,6 +109,7 @@ const [clientSide, serverSide] = createMemoryTransportPair();
 backend.connect(serverSide, { client: { clientKind: 'desktop' } });
 const rpc = createRpcClient(contract, clientSide);
 await rpc.call('auth.setup', { username: 'eval', name: 'Eval', password: 'eval-password-1', clientKind: 'desktop' });
+if (values.instructions) await rpc.call('prefs.set', { path: ['personalization', 'instructions'], value: values.instructions });
 
 interface Result {
   task: string;

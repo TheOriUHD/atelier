@@ -25,6 +25,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 - **Text goes behind the message box on iPhone and iPad.** It came out again underneath it.
 - **Source chips stay in one piece on iPhone and iPad.** One at the end of a line could leave a sliver of itself there.
 - **Artifacts from a newer Atelier no longer crash the window.** An app older than its server stopped with "Atelier ran into a problem" at a kind of artifact it didn't know. It now shows the source.
+- **Product cards don't overlap.** With a long shop name, the columns of a product comparison ran into each other. What only one product has now stands in its own column instead of a row of dashes.
+- **What to buy comes as a comparison card more reliably.** Some models left it as text, more so with a tone of voice of your own.
 - **No stars in suggested replies and chat titles.** A bold word in them showed as `**word**`.
 
 ## [0.11.0] — 2026-12-22
