@@ -100,16 +100,17 @@ commands as you in that folder, as a desktop app's trusted folder does ([Securit
 | Enter | Send. While a reply runs, the message waits its turn (↑ takes it back). |
 | Ctrl+S | Send into the reply that is running. |
 | Shift+Enter, Alt+Enter, Ctrl+J, `\` then Enter | A new line. |
-| Esc | Stop the reply. Twice on an empty box: go back to an earlier message. |
+| Esc | Stop the command you started with `!`, else the reply. Twice on an empty box: go back to an earlier message. |
 | Shift+Tab | Auto → Ask → Accept edits → Plan. |
 | Tab | Take the suggested next message. |
 | Ctrl+O | Show thinking, then every step in full (the transcript is printed again). |
 | Ctrl+T | Show or hide the task list. |
 | Ctrl+R | Open another session. |
-| Ctrl+G | Write the message in your editor (`$VISUAL`, `$EDITOR`). |
+| Ctrl+G | Go on writing the message in your editor (`$VISUAL`, `$EDITOR`). |
+| Ctrl+U | Clear the line. On an empty box: remove the attached pictures. |
 | Ctrl+V | Paste an image from the clipboard (or drop an image file's path). |
 | `@` | A file in this folder. |
-| `!` | Run a command here; its output goes with your next message. |
+| `!` | Run a command here; its output goes with your next message. Esc or Ctrl+C stops it. |
 | Ctrl+C twice, Ctrl+D | Leave. A reply that is running goes on; `atelier -c` picks the session up. |
 
 `/` opens the commands: the terminal's own (below) and the skills and commands of this folder and your account, which

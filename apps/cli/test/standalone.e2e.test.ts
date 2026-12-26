@@ -112,6 +112,8 @@ it.skipIf(!canRun())('sets up on this computer, asks about the folder, and answe
     await s.press('enter');
     await s.waitFor(/Create .*notes\.md\?/, 30_000);
     show('permission', s);
+    // A question takes no key until none came for half a second (the person may be typing).
+    await new Promise((r) => setTimeout(r, 1000));
     await s.press('enter');
     await s.waitFor(/Created .*notes\.md/, 30_000);
     show('written', s);
@@ -125,9 +127,6 @@ it.skipIf(!canRun())('sets up on this computer, asks about the folder, and answe
     // A model that thinks: its thought is one line, and a click shows it.
     await s.type('/model');
     await s.press('enter');
-    // The first Enter may only take the command from the list of completions.
-    await s.waitFor(/fake-think|❯ \/model/, 10_000);
-    if (!/fake-think/.test(s.text())) await s.press('enter');
     await s.waitFor(/fake-think/, 10_000);
     await s.select(/fake-think/);
     await s.press('enter');

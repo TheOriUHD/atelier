@@ -112,6 +112,8 @@ it.skipIf(!ready())('signs in through the browser, lends the folder and works in
     await s.type(`call Write {"file_path": "${join(project, 'notes.md').replace(/\\/g, '\\\\')}", "content": "from the server\\n"}`);
     await s.press('enter');
     await s.waitFor(/Create .*notes\.md\?/, 60_000);
+    // A question takes no key until none came for half a second (the person may be typing).
+    await new Promise((r) => setTimeout(r, 1000));
     await s.press('enter');
     await s.waitFor(/Created .*notes\.md/, 60_000);
     show('written', s);

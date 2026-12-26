@@ -77,6 +77,15 @@ export function parse(argv: string[]) {
   };
 }
 
+/**
+ * What a session's command line opens and says first: `-r` alone lists the sessions to pick from, `-r <id>` opens that
+ * one (the id is no message), and the words left are the first prompt.
+ */
+export function startWith(values: Record<string, unknown>, positionals: string[]): { prompt: string; resume: string | null; pick: boolean } {
+  const resume = values.resume && !values.continue ? (positionals[0] ?? null) : null;
+  return { prompt: positionals.slice(resume ? 1 : 0).join(' ').trim(), resume, pick: !!values.resume && !values.continue && !resume && !values.session };
+}
+
 export function helpText(paint: { fg(role: 'accent' | 'muted', t: string): string; bold(t: string): string }): string {
   const commands = COMMAND_HELP.map(([c, h]) => `  ${paint.fg('accent', c.padEnd(42))}${h}`);
   const flags = FLAGS.filter((f) => f.help).map((f) => `  ${paint.fg('accent', `${f.short ? `-${f.short}, ` : '    '}--${f.name}${f.value ? ` <${f.value}>` : ''}`.padEnd(42))}${f.help}`);

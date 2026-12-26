@@ -3,7 +3,7 @@ import { render } from 'ink-testing-library';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { Paint, palette } from '../style.ts';
-import { Choices, FilterList, Form, type Choice } from './inputs.tsx';
+import { Choices, FilterList, Form, withCursor, type Choice } from './inputs.tsx';
 
 const paint = new Paint(palette('dark', 0));
 const wait = () => new Promise((r) => setTimeout(r, 30));
@@ -174,5 +174,12 @@ describe('a text field under fast typing', () => {
     ui.stdin.write('\r');
     await wait();
     expect(sent).toEqual([{ password: 'wrong' }, { password: 'right-one' }]);
+  });
+});
+
+describe('the cursor', () => {
+  it('covers a whole emoji, not half of one', () => {
+    expect(withCursor('hi 😀!', 3, paint)).toBe('hi \x1b[7m😀\x1b[27m!');
+    expect(withCursor('👩‍👩‍👧', 0, paint)).toBe('\x1b[7m👩‍👩‍👧\x1b[27m');
   });
 });
