@@ -44,7 +44,7 @@ Signed in to an Atelier server, the browser becomes one of your devices there: y
 another computer can do web tasks in it, with no app running on this computer (a switch in its settings turns that off).
 
 Requires the Atelier desktop app 0.10.16 or later (macOS, Windows or Linux) from https://atelierhq.dev, or an Atelier server to sign in
-to. Works in Chrome, Brave, Edge and Arc.
+to. Uploads, downloads, dragging and tabs that close by themselves need a version newer than 0.11.1. Works in Chrome, Brave, Edge and Arc.
 
 **Homepage:** https://atelierhq.dev
 **Support:** https://docs.atelierhq.dev/computer-use/#web-pages-atelier-for-chrome (contact@atelierhq.dev)
