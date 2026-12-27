@@ -60,7 +60,7 @@ struct CodeSessionStrip: View {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.inkMuted)
                 }
                 .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 14).frame(minHeight: 36)
-                .glassEffect(.regular, in: .capsule).frame(minHeight: 44).contentShape(Rectangle())
+                .background(Theme.fill, in: Capsule()).background(Theme.background, in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Opens the background tasks")
             Spacer(minLength: 0)
         }.padding(.vertical, -4)

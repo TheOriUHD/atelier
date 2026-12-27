@@ -337,7 +337,6 @@ struct ChatComposer: View {
                 .lineLimit(1...8).focused($focused).font(.system(.body))
                 .allowsHitTesting(!dictation.active)
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
-                .submitLabel(.send)
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
                     // A hardware keyboard: Return sends, Shift+Return and Option+Return start a new line. It never stops a reply:
                     // pressed twice, it would stop the one just asked for.

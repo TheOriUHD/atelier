@@ -310,7 +310,7 @@ struct ConversationView: View {
                     if !turns.isEmpty, let outgoing = hub.outgoing ?? hub.onItsWay {
                         VStack(alignment: .trailing, spacing: 0) {
                             ChatStartingBubble(starting: outgoing, store: store, flight: flight)
-                            ChatSendingNote()
+                            ChatSendingNote(asks: store.asksAboutDelivery)
                         }.id("outgoing").transition(.opacity)
                     }
                     if store.transcript.status == "interrupted" {
@@ -855,9 +855,11 @@ struct BoxStack: Layout {
 
 /// Under a message the server hasn't confirmed: only once that takes a moment, so a quick one doesn't flash it.
 struct ChatSendingNote: View {
+    /// It waits for the person's word, which the line over the box asks for.
+    var asks = false
     @State private var late = false
     var body: some View {
-        ZStack { if late { Text("Sending…").font(.footnote).foregroundStyle(Theme.inkMuted).padding(.top, 6).transition(.opacity) } }
+        ZStack { if late { Text(asks ? "Not sent yet" : "Sending…").font(.footnote).foregroundStyle(Theme.inkMuted).padding(.top, 6).transition(.opacity) } }
             .task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { withAnimation { late = true } } }
     }
 }

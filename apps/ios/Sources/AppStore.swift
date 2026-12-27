@@ -153,7 +153,7 @@ enum Reconnecting {
     @ObservationIgnored private var networkWay: String?
     private var active = true
     private var restoring = false
-    /// A QR sign-in is in progress: nothing else may take the connection (or try to restore an old sign-in) meanwhile.
+    /// A sign-in is in progress: nothing else may take the connection (or try to restore an old sign-in) meanwhile.
     private var pairing = false
     /// The socket may have been closed while the app was in the background: look once when it comes back.
     private var needsCheck = false
@@ -206,12 +206,18 @@ enum Reconnecting {
     func login(username: String, password: String) async throws {
         let url = try serverURL(address)
         busy = true; defer { busy = false }
+        pairing = true
+        defer { pairing = false }
+        stopReconnecting()
         try await checkServer(url)
         rpc.connect(url, token: nil)
         let result = try await rpc.call("auth.login", ["username": .string(username), "password": .string(password), "clientKind": .string("mobile")])
         guard !result["token"].string.isEmpty else { throw MobileError.message("The server did not return a sign-in token.") }
         try CredentialStore.save(result["token"].string, server: url.absoluteString)
         address = url.absoluteString; UserDefaults.standard.set(address, forKey: "server")
+        // Another account's connection may still count as made.
+        connected = false
+        pairing = false
         try await restore()
     }
     /// Signs in with what a QR code on the person's computer holds: a one-time sign-in they approved there. The addresses are
@@ -727,7 +733,8 @@ enum Reconnecting {
             let elapsed = started.duration(to: .now)
             DeveloperOptions.shared.noteCheck(latency: Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000), problem: nil)
             needsCheck = false
-            if !connected { connected = true }
+            // Only `restore` makes a connection: it also brings the models, the chats and what waits to be sent.
+            if !connected { await reconnectQuietly() }
         } catch {
             DeveloperOptions.shared.noteCheck(latency: nil, problem: ChatError.text(error))
             rpc.close()

@@ -153,7 +153,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests
-        excludes: [SmokeUITests.swift, integration-server.mjs]
+        excludes: [SmokeUITests.swift, SendingUITests.swift, integration-server.mjs]
       # Extensions can't be loaded into a test: what one does is compiled in here.
       - path: Share/ShareModel.swift
     dependencies:
@@ -165,7 +165,7 @@ targets:
   AtelierUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Tests/SmokeUITests.swift]
+    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift]
     dependencies:
       - target: Atelier
     settings:

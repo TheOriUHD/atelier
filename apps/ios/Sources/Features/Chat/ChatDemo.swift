@@ -38,6 +38,7 @@ enum ChatDemo {
         hub.imageModels = imageModels
         hub.slash = slash
         if state == "queued" { hub.suggestion["c1"] = "" }
+        if let suggested = Launch.value("--suggest") { hub.suggestion["c1"] = suggested }
     }
 
     @MainActor static func prepareSignIn(_ model: ChatSignIn, store: AppStore) {

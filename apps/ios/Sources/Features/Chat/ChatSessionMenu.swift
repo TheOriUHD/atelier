@@ -154,13 +154,16 @@ struct ChatSessionPrompts: ViewModifier {
                     }
                 }
             }
-            .confirmationDialog(deleteTitle, isPresented: Binding(get: { prompt.delete != nil }, set: { if !$0 { prompt.delete = nil } }), titleVisibility: .visible) {
+            // Alerts, not a dialog: iOS draws that as a bubble, here with its arrow at some other chat and no Cancel.
+            .alert(deleteTitle, isPresented: Binding(get: { prompt.delete != nil }, set: { if !$0 { prompt.delete = nil } })) {
+                Button("Cancel", role: .cancel) { prompt.delete = nil }
                 Button(prompt.delete?.isGuest == true ? "Remove" : "Delete", role: .destructive) {
                     guard let session = prompt.delete else { return }
                     Task { do { try await ChatActions.delete(store, session.id); onGone(session.id) } catch { store.error = ChatError.text(error) } }
                 }
             } message: { Text(deleteMessage) }
-            .confirmationDialog(prompt.leave.map { $0.coopHost.isEmpty ? "Leave this session?" : "Leave \($0.coopHost)’s session?" } ?? "Leave this session?", isPresented: Binding(get: { prompt.leave != nil }, set: { if !$0 { prompt.leave = nil } }), titleVisibility: .visible) {
+            .alert(prompt.leave.map { $0.coopHost.isEmpty ? "Leave this session?" : "Leave \($0.coopHost)’s session?" } ?? "Leave this session?", isPresented: Binding(get: { prompt.leave != nil }, set: { if !$0 { prompt.leave = nil } })) {
+                Button("Cancel", role: .cancel) { prompt.leave = nil }
                 Button("Leave", role: .destructive) {
                     guard let session = prompt.leave else { return }
                     Task { do { try await ChatActions.leaveCoop(store, session.id); onGone(session.id) } catch { store.error = ChatError.text(error) } }
