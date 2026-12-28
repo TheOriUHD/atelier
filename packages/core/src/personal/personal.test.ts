@@ -7,8 +7,9 @@ import { contract, createMemoryTransportPair, createRpcClient, type AppContract,
 import { createBackend } from '../backend/backend.ts';
 import { Attention } from './attention.ts';
 import { answerableAway, pendingLine } from './pending-line.ts';
-import { LiveProgress } from './live-progress.ts';
-import { cut, seal } from './phone-push.ts';
+import { LiveProgress, standing } from './live-progress.ts';
+import { stepWords } from './step-words.ts';
+import { PhonePush, cut, seal } from './phone-push.ts';
 
 const key = randomBytes(32).toString('base64');
 const open = (sealed: string): PhoneNotice => {
@@ -108,6 +109,14 @@ describe('what follows a person between devices', () => {
     expect(await mac.call('sessions.update', { id: chat.id, archived: false })).toMatchObject({ remindAt: null, archivedAt: null });
   });
 
+  it('sends the words of the progress sealed, and none to an app that has no key', async () => {
+    const chat = await mac.call('sessions.create', { mode: 'chat' });
+    const state = { phase: 'working', done: 0, total: 0, doing: null } as const;
+    await phone.call('phones.follow', { conversation: chat.id, token: 'ef'.repeat(40), sandbox: true, key, state });
+    expect(pushed.at(-1)!.body).toMatchObject({ kind: 'activity', end: true, state: { phase: 'done' } });
+    expect(pushed.at(-1)!.body).not.toHaveProperty('sealed');
+  });
+
   it('forgets a phone whose app is gone', async () => {
     await phone.call('phones.register', { token: 'cd'.repeat(32), key, sandbox: false });
     expect(await phone.call('phones.test', {})).toEqual({ sent: 1 });
@@ -189,11 +198,13 @@ it('cuts what a phone is told by its size, not through a letter', () => {
 
 describe('progress on the lock screen', () => {
   const phone = { token: 'ab'.repeat(32), sandbox: false };
-  const start = { phase: 'working', done: 0, total: 0, doing: null } as const;
+  const state = { phase: 'working', done: 0, total: 0, doing: null } as const;
+  const start = { state, words: { step: null, task: null } };
   const make = (result: 'sent' | 'gone' | 'failed' = 'sent') => {
     const sent: string[] = [];
-    const live = new LiveProgress({ everyMs: 1000, send: async (_phone, state, end) => (sent.push(`${state.phase} ${state.done}/${state.total} ${state.doing}${end ? ' end' : ''}`), result) });
-    return { live, sent };
+    const said: { step: string | null; task: string | null }[] = [];
+    const live = new LiveProgress({ everyMs: 1000, send: async (_phone, state, words, end) => (said.push(words), sent.push(`${state.phase} ${state.done}/${state.total} ${state.doing}${end ? ' end' : ''}`), result) });
+    return { live, sent, said };
   };
   const tool = (name: string) => ({ type: 'part', messageId: 'm', index: 0, part: { type: 'tool_call', id: 'c', name, input: { command: 'cat diary.txt' } } }) as const;
   beforeEach(() => vi.useFakeTimers());
@@ -229,8 +240,60 @@ describe('progress on the lock screen', () => {
 
   it('ends at once what was over before the phone had asked', async () => {
     const { live, sent } = make();
-    expect(await live.follow('s', phone, { ...start, phase: 'done' })).toBe(true);
+    expect(await live.follow('s', phone, { ...start, state: { ...state, phase: 'done' } })).toBe(true);
     live.event('s', { type: 'status', status: 'running' });
     expect(sent).toEqual(['done 0/0 null end']);
   });
+
+  it('says in words what it does, which task that belongs to and what it asks', () => {
+    const { live, said } = make();
+    const now = () => (vi.advanceTimersByTime(1000), said.at(-1));
+    const call = (name: string, input: object) => live.event('s', { type: 'part', messageId: 'm', index: 0, part: { type: 'tool_call', id: 'c', name, input } });
+    void live.follow('s', phone, start);
+    live.event('s', { type: 'todos', todos: [{ content: 'Read it', status: 'pending' }, { content: 'Build it', activeForm: 'Building it', status: 'in_progress' }] });
+    call('Read', { file_path: '/a/loop.ts' });
+    expect(now()).toEqual({ step: 'Reading loop.ts', task: 'Building it' });
+    // The next call's input is still being written, and thinking comes before it.
+    call('Edit', {});
+    live.event('s', { type: 'delta', messageId: 'm', index: 1, kind: 'thinking', text: 'Hm' });
+    expect(now()).toEqual({ step: 'Reading loop.ts', task: 'Building it' });
+    live.event('s', { type: 'delta', messageId: 'm', index: 2, kind: 'text', text: 'Done' });
+    expect(now()).toEqual({ step: null, task: 'Building it' });
+    live.event('s', { type: 'pending', pending: { kind: 'permission', id: 'p', payload: { callId: 'c', toolName: 'Bash', input: { command: 'npm test' }, reason: 'r', suggestedRule: '' } } });
+    live.event('s', { type: 'status', status: 'waiting' });
+    expect(said.at(-1)?.step).toBe('Run: npm test');
+    live.event('s', { type: 'status', status: 'idle' });
+    expect(said.at(-1)).toEqual({ step: null, task: null });
+  });
+
+  it('knows the step a chat is at when a phone starts to follow it', () => {
+    const chat = (status: string, extra: object = {}) =>
+      ({ session: { status }, pending: null, todos: [{ content: 'Build it', status: 'in_progress' }, { content: 'Plan it', status: 'completed' }], messages: [{ id: 'u', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }, { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'I look.' }, { type: 'tool_call', id: 'c', name: 'WebFetch', input: { url: 'https://www.example.com/a' } }] }, { id: 'b', role: 'assistant', parts: [] }], ...extra }) as unknown as Parameters<typeof standing>[0];
+    expect(standing(chat('running'))).toEqual({ state: { phase: 'working', done: 1, total: 2, doing: 'web' }, words: { step: 'Reading example.com', task: 'Build it' } });
+    expect(standing(chat('waiting', { pending: { kind: 'question', id: 'q', payload: { questions: [] } } })).words.step).toBe('It has a question for you.');
+    expect(standing(chat('idle')).words).toEqual({ step: null, task: null });
+  });
+
+  it('has words for the usual steps, and none it would have to make up', () => {
+    expect(stepWords('Bash', { command: 'pnpm test', description: 'Run the tests' })).toBe('Run the tests');
+    expect(stepWords('Bash', { command: 'pnpm\n test' })).toBe('Running pnpm test');
+    expect(stepWords('Edit', { file_path: 'C:\\a\\b.ts' })).toBe('Changing b.ts');
+    expect(stepWords('Browser', { action: 'open', url: 'https://example.com/docs' })).toBe('Opening example.com/docs');
+    expect(stepWords('mcp__home_assistant__call', {})).toBe('Using home assistant');
+    expect(stepWords('WebSearch', { query: 'x'.repeat(300) })!.length).toBeLessThanOrEqual(120);
+    for (const none of [stepWords('Read', {}), stepWords('Browser', { action: 'batch' }), stepWords('Other', { text: 'x' }), stepWords('Bash', null)]) expect(none).toBeNull();
+  });
+});
+
+it('seals the words of the progress for the phone that gave a key', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const push = new PhonePush({ db: null as never, relayUrl: () => 'https://push.test', badge: async () => 0, warn: () => {}, fetch: async (_url, init) => (bodies.push(JSON.parse(String(init.body))), new Response(null)) });
+  const state = { phase: 'working', done: 0, total: 0, doing: 'run' } as const;
+  const words = { step: 'Reading my mail '.repeat(40), task: 'Tidying up' };
+  await push.progress({ token: 't', sandbox: true, key }, state, words, false);
+  await push.progress({ token: 't', sandbox: true }, state, words, false);
+  expect(JSON.stringify(bodies)).not.toMatch(/mail|Tidying/);
+  expect(open(bodies[0]!.sealed as string)).toMatchObject({ step: expect.stringMatching(/^Reading my mail.*…$/), task: 'Tidying up' });
+  expect((bodies[0]!.sealed as string).length).toBeLessThan(1200);
+  expect(bodies[1]).not.toHaveProperty('sealed');
 });

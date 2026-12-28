@@ -1,35 +1,47 @@
 /**
  * The progress of a long task on a phone's lock screen. The phone starts showing it and says so here; from then on it is
- * told when something changes, also with the app closed. Nothing of what the chat says goes along: Apple would see it.
+ * told when something changes, also with the app closed. What Apple can read says nothing of the chat; the step and the task
+ * go along sealed for the phone (phone-push.ts).
  */
-import type { LiveProgressState, RunEvent, SessionStatus } from '@atelier/protocol';
+import type { LiveProgressState, LiveProgressWords, PendingInteraction, RunEvent, SessionSnapshot, SessionStatus, Todo } from '@atelier/protocol';
+import { pendingLine } from './pending-line.ts';
+import { stepWords } from './step-words.ts';
 
-/** Apple slows down an app that sends more; a change that matters (it waits, it is done) goes at once. */
-const EVERY_MS = 15_000;
+/** Steps go together, with the priority Apple doesn't count; a change that matters (it waits, it is done) goes at once. */
+const EVERY_MS = 8_000;
 /** Apple ends these after eight hours. */
 const KEPT_MS = 8 * 60 * 60_000;
 const MAX_PER_CHAT = 10;
 
 const DOING: Record<string, LiveProgressState['doing']> = {
-  Bash: 'run', Read: 'read', Edit: 'edit', Write: 'edit', NotebookEdit: 'edit', Grep: 'search', Glob: 'search', WebSearch: 'web', WebFetch: 'web', Agent: 'agent',
+  Bash: 'run', Read: 'read', Edit: 'edit', Write: 'edit', NotebookEdit: 'edit', Grep: 'search', Glob: 'search', WebSearch: 'web', WebFetch: 'web', Browser: 'web', Agent: 'agent',
   artifact: 'write', GenerateImage: 'draw', GenerateVideo: 'draw', GenerateAudio: 'draw',
 };
 
 export interface LivePhone {
   token: string;
   sandbox: boolean;
+  /** What its words are sealed with; an older app sends none and gets none. */
+  key?: string;
 }
 
 interface Followed {
   phones: Map<string, LivePhone & { until: number }>;
   state: LiveProgressState;
+  words: LiveProgressWords;
   sent: string;
   sentAt: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+/** How a chat stands: for everyone to see, and in words. */
+export interface Standing {
+  state: LiveProgressState;
+  words: LiveProgressWords;
+}
+
 export interface LiveProgressDeps {
-  send(phone: LivePhone, state: LiveProgressState, end: boolean): Promise<'sent' | 'gone' | 'failed'>;
+  send(phone: LivePhone, state: LiveProgressState, words: LiveProgressWords, end: boolean): Promise<'sent' | 'gone' | 'failed'>;
   everyMs?: number;
 }
 
@@ -39,16 +51,16 @@ export class LiveProgress {
   constructor(private readonly deps: LiveProgressDeps) {}
 
   /** Tells the phone how it stands and goes on telling it. False when it can't be told: it shouldn't show it then. */
-  async follow(sessionId: string, phone: LivePhone, state: LiveProgressState): Promise<boolean> {
+  async follow(sessionId: string, phone: LivePhone, { state, words }: Standing): Promise<boolean> {
     // It ended while the phone was still asking.
-    if (isOver(state)) return (await this.deps.send(phone, state, true)) === 'sent';
+    if (isOver(state)) return (await this.deps.send(phone, state, words, true)) === 'sent';
     let chat = this.chats.get(sessionId);
-    if (!chat) this.chats.set(sessionId, (chat = { phones: new Map(), state, sent: JSON.stringify(state), sentAt: Date.now(), timer: null }));
+    if (!chat) this.chats.set(sessionId, (chat = { phones: new Map(), state, words, sent: JSON.stringify([state, words]), sentAt: Date.now(), timer: null }));
     // One phone, one line for a chat: the newest.
     chat.phones.delete(phone.token);
     chat.phones.set(phone.token, { ...phone, until: Date.now() + KEPT_MS });
     for (const old of [...chat.phones.keys()].slice(0, -MAX_PER_CHAT)) chat.phones.delete(old);
-    if ((await this.deps.send(phone, chat.state, false)) === 'sent') return true;
+    if ((await this.deps.send(phone, chat.state, chat.words, false)) === 'sent') return true;
     this.drop(sessionId, chat, phone.token);
     return false;
   }
@@ -57,9 +69,11 @@ export class LiveProgress {
     const chat = this.chats.get(sessionId);
     if (!chat) return;
     const next = after(chat.state, event);
-    if (next === chat.state) return;
+    const words = wordsAfter(chat.words, event);
+    if (next === chat.state && words === chat.words) return;
     const turned = next.phase !== chat.state.phase;
     chat.state = next;
+    chat.words = words;
     const over = isOver(next);
     if (over) this.chats.delete(sessionId);
     if (turned || over) return this.tell(sessionId, chat, over);
@@ -75,14 +89,14 @@ export class LiveProgress {
   private tell(sessionId: string, chat: Followed, end: boolean): void {
     if (chat.timer) clearTimeout(chat.timer);
     chat.timer = null;
-    const now = JSON.stringify(chat.state);
+    const now = JSON.stringify([chat.state, chat.words]);
     if (now === chat.sent && !end) return;
     chat.sent = now;
     chat.sentAt = Date.now();
     for (const [token, phone] of chat.phones) {
       if (phone.until < Date.now()) chat.phones.delete(token);
       else
-        void this.deps.send(phone, chat.state, end).then((result) => {
+        void this.deps.send(phone, chat.state, chat.words, end).then((result) => {
           if (result === 'gone') this.drop(sessionId, chat, token);
         });
     }
@@ -120,5 +134,55 @@ function after(state: LiveProgressState, event: RunEvent): LiveProgressState {
     }
     default:
       return state;
+  }
+}
+
+/** How a chat stands right now, for a phone that starts to follow it in the middle of its work. */
+export function standing(snapshot: Pick<SessionSnapshot, 'session' | 'messages' | 'todos' | 'pending'>): Standing {
+  const { todos } = snapshot;
+  let state: LiveProgressState = { phase: phaseOf(snapshot.session.status), done: todos.filter((t) => t.status === 'completed').length, total: todos.length, doing: null };
+  if (isOver(state)) return { state, words: { step: null, task: null } };
+  let words: LiveProgressWords = { step: null, task: taskOf(todos) };
+  // Its last message with something in it: a new one starts empty.
+  const last = snapshot.messages.findLast((m) => m.role === 'assistant' && m.parts.length > 0);
+  for (const [index, part] of (last?.parts ?? []).entries()) {
+    const event = { type: 'part', messageId: last!.id, index, part } as const;
+    state = after(state, event);
+    words = wordsAfter(words, event);
+  }
+  if (state.phase === 'waiting' && snapshot.pending) words = { ...words, step: asked(snapshot.pending) };
+  return { state, words };
+}
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+const asked = (pending: PendingInteraction): string => oneLine(pendingLine(pending));
+
+/** Several can be under way at once, in any order: the first of them. */
+function taskOf(todos: readonly Todo[]): string | null {
+  const now = todos.find((t) => t.status === 'in_progress');
+  return now ? oneLine(now.activeForm || now.content) || null : null;
+}
+
+function wordsAfter(words: LiveProgressWords, event: RunEvent): LiveProgressWords {
+  const step = (next: string | null): LiveProgressWords => (next === words.step ? words : { ...words, step: next });
+  switch (event.type) {
+    case 'todos': {
+      const task = taskOf(event.todos);
+      return task === words.task ? words : { ...words, task };
+    }
+    // Thinking leaves the last step standing: it is still about that. An answer being written is a step of its own.
+    case 'part':
+      if (event.part.type === 'text') return step(null);
+      // The list has its own line. Input that isn't there yet has no words, and the step before stays until it has.
+      if (event.part.type !== 'tool_call' || event.part.name === 'TodoWrite') return words;
+      return step(stepWords(event.part.name, event.part.input) ?? (Object.keys(event.part.input ?? {}).length ? null : words.step));
+    case 'delta':
+      return event.kind === 'text' ? step(null) : words;
+    case 'pending':
+      return step(event.pending && asked(event.pending));
+    case 'status':
+      return event.status === 'running' || event.status === 'waiting' ? words : { step: null, task: null };
+    default:
+      return words;
   }
 }

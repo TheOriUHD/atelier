@@ -834,8 +834,8 @@ export const contract = {
     /** An iPhone or iPad to notify with the app closed, and a test. */
     'phones.register': { input: PhoneRegistration, output: Ok },
     'phones.unregister': { input: z.object({ token: z.string().max(200) }), output: Ok },
-    /** The phone shows a running chat on its lock screen under `token`, and is told how it goes on until it ends. False: it won't be told, so it shouldn't show it. */
-    'phones.follow': { input: z.object({ conversation: z.string().max(200), token: PhoneRegistration.shape.token, sandbox: z.boolean(), state: LiveProgressState }), output: z.object({ following: z.boolean() }) },
+    /** The phone shows a running chat on its lock screen under `token`, and is told how it goes on until it ends. With `key`, also in words, sealed with it. False: it won't be told, so it shouldn't show it. */
+    'phones.follow': { input: z.object({ conversation: z.string().max(200), token: PhoneRegistration.shape.token, sandbox: z.boolean(), key: PhoneRegistration.shape.key.optional(), state: LiveProgressState }), output: z.object({ following: z.boolean() }) },
     'phones.test': { input: Empty, output: z.object({ sent: z.number().int() }) },
     /** Unsent messages, the same on all the person's devices. `origin` names the window that typed, which needs no echo. */
     'drafts.list': { input: Empty, output: z.array(Draft) },

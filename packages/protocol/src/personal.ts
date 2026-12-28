@@ -37,7 +37,8 @@ export type PhoneRegistration = z.infer<typeof PhoneRegistration>;
 
 /**
  * A running task as a phone's lock screen shows it. Apple carries it unsealed, so it says nothing of the chat: how it
- * stands, how much of its list is done, and one of a few words for what it does.
+ * stands, how much of its list is done, and one of a few words for what it does. What it is really about goes beside it,
+ * sealed (`LiveProgressWords`).
  */
 export const LiveProgressState = z.object({
   phase: z.enum(['working', 'waiting', 'done', 'failed']),
@@ -46,6 +47,14 @@ export const LiveProgressState = z.object({
   doing: z.enum(['think', 'write', 'run', 'read', 'edit', 'search', 'web', 'agent', 'draw', 'work']).nullable(),
 });
 export type LiveProgressState = z.infer<typeof LiveProgressState>;
+
+/** The words that belong to it, which only the phone can open. */
+export interface LiveProgressWords {
+  /** What it does right now, or what it asks while it waits. */
+  step: string | null;
+  /** The item of its task list it is at. */
+  task: string | null;
+}
 
 /** What a sealed message holds once the phone opened it. */
 export interface PhoneNotice {
