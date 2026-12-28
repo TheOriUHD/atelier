@@ -33,19 +33,36 @@ test('hands a notification to Apple, its words still sealed', async () => {
 
 test('signs as Apple asks, and keeps the signature a while', async () => {
   const now = Date.now();
-  const jwt = await signature(env, now);
+  const jwt = await signature(env, false, now);
   const [head, claims, sig] = jwt.split('.');
   assert.deepEqual(JSON.parse(Buffer.from(head, 'base64url')), { alg: 'ES256', kid: 'KEY1234567' });
   assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).iss, 'TEAM123456');
   assert.ok(createVerify('SHA256').update(`${head}.${claims}`).verify({ key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
-  assert.equal(await signature(env, now + 30 * 60_000), jwt);
-  assert.notEqual(await signature(env, now + 41 * 60_000), jwt);
+  assert.equal(await signature(env, false, now + 30 * 60_000), jwt);
+  assert.notEqual(await signature(env, false, now + 41 * 60_000), jwt);
 });
 
 test('a test build’s phone is asked for at Apple’s other service', async () => {
   apple();
   await send({ ...alert, sandbox: true });
   assert.match(asked[0].url, /^https:\/\/api\.sandbox\.push\.apple\.com\//);
+});
+
+test('a test build’s phone gets the key for test builds, when there is one', async () => {
+  const other = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const both = { APNS_KEY_SANDBOX: other.privateKey.export({ type: 'pkcs8', format: 'pem' }), APNS_KEY_ID_SANDBOX: 'KEYSANDBOX' };
+  const signedWith = ({ headers }, key) => {
+    const [head, claims, sig] = headers.authorization.slice('bearer '.length).split('.');
+    assert.ok(createVerify('SHA256').update(`${head}.${claims}`).verify({ key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
+    return JSON.parse(Buffer.from(head, 'base64url')).kid;
+  };
+  apple();
+  await send({ ...alert, sandbox: true }, both);
+  await send(alert, both);
+  await send({ ...alert, sandbox: true });
+  assert.equal(signedWith(asked[0], other.publicKey), 'KEYSANDBOX');
+  assert.equal(signedWith(asked[1], publicKey), 'KEY1234567');
+  assert.equal(signedWith(asked[2], publicKey), 'KEY1234567');
 });
 
 test('takes a notification back without showing anything', () => {

@@ -24,4 +24,5 @@ name = "ADDRESS_LIMITER"
 namespace_id = "5102"
 simple = { limit = 300, period = 60 }
 
-# Secrets (not here): APNS_KEY (the .p8 file's text), APNS_KEY_ID, APPLE_TEAM_ID.
+# Secrets (not here): APNS_KEY (the .p8 file's text), APNS_KEY_ID, APPLE_TEAM_ID; for test builds' own key also
+# APNS_KEY_SANDBOX and APNS_KEY_ID_SANDBOX.
