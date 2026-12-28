@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **The “New” line goes once you have seen it.** A chat you opened and left again without scrolling to its end showed it every time.
 - **Large files upload on slow connections.** An upload that took longer than about a minute was cut off and failed every time.
 - **A model whose server takes no tools works.** Servers such as vLLM without tool calling refused every message; Atelier now describes the tools in words instead.
 - **A message you sent doesn't come back into the box** on another device or after a reload when the connection broke while sending.

@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '@atelier/protocol';
 import type { LiveSessionState } from '../../lib/live-session.ts';
-import { resetBackend } from '../settings/test-backend.ts';
+import { callsTo, resetBackend } from '../settings/test-backend.ts';
 import { firstUnread, useReading } from './reading.ts';
 
 vi.mock('../../lib/rpc.ts', async (importOriginal) => {
@@ -21,6 +21,24 @@ describe('where a conversation opens', () => {
     expect(result.current.loading).toBe(true);
     await act(async () => rerender({ ready: true, temporary: true }));
     expect(result.current.loading).toBe(false);
+  });
+
+  it('counts as read once it was looked at for a moment, also without going to its end', async () => {
+    vi.useFakeTimers();
+    try {
+      const long = { status: 'ready', messages: [{ id: 'q', role: 'user', parts: [] }, { id: 'a', role: 'assistant', parts: [] }], streamingMessageId: null } as unknown as LiveSessionState;
+      for (const [ms, told] of [[300, 0], [2000, 1]] as const) {
+        resetBackend({ 'reading.get': () => Promise.resolve({ messageId: 'q' }), 'reading.set': () => Promise.resolve({ ok: true }) });
+        const view = renderHook(() => useReading('s1', long, { ...follow, atBottom: false }));
+        await act(() => vi.advanceTimersByTimeAsync(ms));
+        expect(view.result.current.newFrom).toBe('a');
+        expect(callsTo('reading.set')).toHaveLength(0);
+        view.unmount();
+        expect(callsTo('reading.set')).toHaveLength(told);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('coming back to a window that was covered while a reply was written', () => {

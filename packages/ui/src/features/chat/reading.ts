@@ -1,7 +1,8 @@
 /**
  * Where the person stopped reading, on any of their devices: a conversation with something new opens there, under a "New"
  * line, instead of at its end; a reply still at work, too, between the steps already seen and the ones since. The same for
- * one that stayed open while its window was out of sight. Read means: the end of it was on screen.
+ * one that stayed open while its window was out of sight. Read means: the end of it was on screen, or it was left again
+ * after being looked at for a moment, for what was seen once isn't new the next time.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { nudgeNote } from '@atelier/client/turns.ts';
@@ -10,6 +11,8 @@ import type { LiveSessionState } from '../../lib/live-session.ts';
 import { rpc } from '../../lib/rpc.ts';
 
 const MARK_MS = 600;
+/** In front of the person for this long: looked at. */
+const LOOKED_MS = 1_500;
 /** Room above the line, so the end of what was read shows. */
 const ABOVE_PX = 72;
 
@@ -129,6 +132,28 @@ export function useReading(sessionId: string, live: LiveSessionState, follow: Fo
       document.removeEventListener('visibilitychange', mark);
     };
   }, [enabled, ready, follow.atBottom, end, sessionId]);
+
+  // Left again without going to its end.
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!enabled || !ready) return;
+    const since = Date.now();
+    const leave = () => {
+      const last = seen.current;
+      if (!last || saved.current === last || Date.now() - since < LOOKED_MS || document.visibilityState !== 'visible') return;
+      saved.current = last;
+      void rpc().call('reading.set', { conversation: sessionId, messageId: last }).catch(() => undefined);
+    };
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [enabled, ready, sessionId]);
+  // After the one above: while a conversation is left, this is still its own last message.
+  useEffect(() => {
+    seen.current = end ?? null;
+  }, [end]);
 
   return { loading: live.status === 'loading' || (live.status === 'ready' && !ready), newFrom };
 }
