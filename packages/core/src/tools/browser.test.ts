@@ -107,13 +107,13 @@ describe('Browser tool', () => {
 
 });
 
-describe('Browser tool with Atelier for Chrome 0.2.0', () => {
+describe('Browser tool with Atelier for Chrome 0.6.0', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0));
   let nextTab = 10;
   const modern = (extra: Parameters<typeof fake>[0] = {}) => {
     const open = new Map<number, string>();
     return fake({
-      status: () => ({ connected: true, extensionVersion: '0.2.0' }),
+      status: () => ({ connected: true, extensionVersion: '0.6.0' }),
       'tabs.open': ({ url }) => {
         open.set(nextTab, url);
         return { tab: nextTab++, url, title: '' };
@@ -151,7 +151,7 @@ describe('Browser tool with Atelier for Chrome 0.2.0', () => {
 
     calls.length = 0;
     await tool.endTurn('s', false);
-    expect(calls.filter((c) => c.method !== 'tabs.list')).toEqual([{ method: 'overlay.end', params: { session: 's', state: 'done' } }, { method: 'tabs.close', params: { tab: 10 } }]);
+    expect(calls.filter((c) => c.method !== 'tabs.list' && c.method !== 'status')).toEqual([{ method: 'overlay.end', params: { session: 's', state: 'done' } }, { method: 'tabs.close', params: { tab: 10 } }]);
     // A turn that didn't use the browser asks it nothing.
     calls.length = 0;
     await tool.endTurn('s', false);
@@ -207,6 +207,22 @@ describe('Browser tool with Atelier for Chrome 0.2.0', () => {
       status: () => ({ connected: true, extensionVersion: '0.6.0' }),
       'tabs.open': ({ url }) => ({ tab: 10, url, title: 'Shop' }),
       'tabs.list': () => ({ tabs: [{ tab: 10, url: 'https://example.com', title: 'Shop', front: true }] }),
+      'page.read': ({ tab }) => ({ ...page, tab }),
+      'overlay.step': () => ({}),
+      'overlay.end': () => ({}),
+      'tabs.close': () => ({}),
+    });
+    const tool = createBrowserTool({ call, blobs: { put: vi.fn() } });
+    await tool.run({ action: 'open', url: 'https://example.com' }, ctx);
+    await tool.endTurn('s', false);
+    expect(calls.some((c) => c.method === 'tabs.close')).toBe(false);
+  });
+
+  it('leaves every tab open with an extension that can’t say which one is in front', async () => {
+    const { call, calls } = fake({
+      status: () => ({ connected: true, extensionVersion: '0.5.0' }),
+      'tabs.open': ({ url }) => ({ tab: 10, url, title: 'Shop' }),
+      'tabs.list': () => ({ tabs: [{ tab: 10, url: 'https://example.com', title: 'Shop' }] }),
       'page.read': ({ tab }) => ({ ...page, tab }),
       'overlay.step': () => ({}),
       'overlay.end': () => ({}),

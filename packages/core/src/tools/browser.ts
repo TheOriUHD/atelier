@@ -371,7 +371,10 @@ export function createBrowserTool(deps: BrowserToolDeps): BrowserTool {
   const closeLookups = async (sessionId: string): Promise<void> => {
     const chat = chats.get(sessionId);
     if (!chat?.lookups.size) return;
-    // One the person has in front of them is theirs now; an extension from before 0.6.0 doesn't say.
+    // An extension from before 0.6.0 doesn't say which tab the person has in front of them: all of them stay then, as they did.
+    const status = await deps.call(sessionId, 'status', {}).catch(() => null);
+    if (!browserFeatures(status?.extensionVersion).tools) return chat.lookups.clear();
+    // One the person has in front of them is theirs now.
     const open = await openTabs(sessionId).catch(() => null);
     for (const tab of [...chat.lookups]) {
       const now = open?.find((t) => t.tab === tab);

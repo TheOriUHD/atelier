@@ -6,7 +6,7 @@
  *
  * A slow connection is not a dead one: silence alone never ends it. Only when a second connection to the same address
  * was answered first (or refused) while this one still said nothing is it given up. While an answer is awaited anyway,
- * which can be a large file on its way, it gets a minute.
+ * which can be a large file on its way, it gets a minute, and as long as something of ours is still being taken it is alive.
  */
 import type { RpcId, RpcMessage } from './jsonrpc.ts';
 
@@ -29,6 +29,8 @@ export interface LivenessOptions {
   dead(): void;
   /** Neither connection answers (true), or this one was heard again (false). */
   silent(on: boolean): void;
+  /** How much of what was sent still waits to go out (a socket's `bufferedAmount`). */
+  sending?(): number;
   /** Whether to ask while it is quiet (not in a tab nobody sees). */
   watched?(): boolean;
 }
@@ -92,7 +94,16 @@ export class Liveness {
     this.settle();
     const check = (this.check = new AbortController());
     this.options.send({ jsonrpc: '2.0', id: `alive:${++this.asked}`, method: 'app.info', params: {} });
-    this.timer = setTimeout(() => {
+    const patience = !woke && this.awaited.size ? BUSY_ANSWER_MS : ANSWER_MS;
+    let waiting = this.options.sending?.() ?? 0;
+    const late = () => {
+      // The question stands in line behind a file, and the line moves: a slow upload, not a dead connection.
+      const now = this.options.sending?.() ?? 0;
+      if (now < waiting) {
+        waiting = now;
+        this.timer = setTimeout(late, BUSY_ANSWER_MS);
+        return;
+      }
       this.timer = setTimeout(() => {
         this.saidSilent = true;
         this.options.silent(true);
@@ -102,7 +113,8 @@ export class Liveness {
         this.settle();
         this.options.dead();
       });
-    }, !woke && this.awaited.size ? BUSY_ANSWER_MS : ANSWER_MS);
+    };
+    this.timer = setTimeout(late, patience);
   }
 
   private settle(): void {

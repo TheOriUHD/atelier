@@ -74,6 +74,7 @@ export function createRelay(serverUrl: string, openSocket: OpenSocket = (url, he
       };
       const live = new Liveness({
         send: post,
+        sending: () => socket?.bufferedAmount ?? 0,
         reach: (signal) => reachSocket(() => openSocket(socketUrl, headers), signal),
         // The window asks for a new link at once, and the server was just seen to answer.
         dead: () => {
