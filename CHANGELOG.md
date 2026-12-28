@@ -4,6 +4,11 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Large files upload on slow connections.** An upload that took longer than about a minute was cut off and failed every time.
+- **A model whose server takes no tools works.** Servers such as vLLM without tool calling refused every message; Atelier now describes the tools in words instead.
+- **A message you sent doesn't come back into the box** on another device or after a reload when the connection broke while sending.
+- **Server setup:** it no longer asks for an Ollama address it didn't use, and says at the end how to add Ollama.
+- **Security.** A phone whose sign-in ended hears nothing more of a chat it followed on the lock screen, and a file a website offers can't pose as a folder's instructions.
 - **Costs for the newest models, also for what you already used.** Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, GPT-6.3 and 6.2 and Mistral 5 have their list prices. Requests that were made while Atelier didn't know a model's price get their cost now, in Usage and in each session, and so does earlier use of a model you set a price for yourself.
 - **A chat that an error stopped has a pulsing red dot.** In the sidebar, on the Chat and Code tabs, in the terminal and on the iPhone, until you open it or it goes on. Before, it looked like one with nothing to say.
 - **The iPhone's lock screen says what a chat is doing.** Progress there shows the current step in words, such as “Reading loop.ts”, and the task it belongs to, also while the app is closed. The words are encrypted on your server and only your phone can read them.

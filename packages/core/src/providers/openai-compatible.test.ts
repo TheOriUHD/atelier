@@ -430,3 +430,34 @@ describe('openai-compatible adapter', () => {
     expect(health.error).toContain('rejected the credentials');
   });
 });
+
+describe('a server that takes no tools', () => {
+  const tools = [{ name: 'Read', description: 'Reads a file.', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }];
+  const refusal = (text: string) => jsonResponse({ error: { message: text, type: 'BadRequestError' } }, 400);
+
+  it.each([
+    '"auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set',
+    'This model does not support tools.',
+    'No endpoints found that support tool use.',
+    'tools is not supported in this model',
+    'Function calling is not enabled for models/x',
+  ])('goes on without them after "%s", and remembers it', async (text) => {
+    const { fetch, calls } = fakeFetch({ 'POST /v1/chat/completions': (call) => ((call.body as { tools?: unknown }).tools ? refusal(text) : streamResponse(TEXT)) });
+    const adapter = createOpenAICompatibleAdapter(instance, deps(fetch));
+    const first = await collect(adapter.stream(chatRequest({ tools })));
+    expect([textOf(first), finishOf(first).reason]).toEqual(['Hi there', 'end']);
+    await collect(adapter.stream(chatRequest({ tools })));
+    expect(calls.map((c) => !!(c.body as { tools?: unknown }).tools)).toEqual([true, false, false]);
+    // The model is told of them in words.
+    expect(JSON.stringify(calls[1]!.body)).toContain('Reads a file.');
+  });
+
+  it('shows any other refusal, also one that names a tool', async () => {
+    for (const text of ['tools.0.function.parameters: invalid schema', 'context length exceeded', 'tool_call_id not found in previous messages']) {
+      const { fetch, calls } = fakeFetch({ 'POST /v1/chat/completions': () => refusal(text) });
+      const events = await collect(createOpenAICompatibleAdapter(instance, deps(fetch)).stream(chatRequest({ tools })));
+      expect(finishOf(events).error?.message).toContain(text);
+      expect(calls).toHaveLength(1);
+    }
+  });
+});

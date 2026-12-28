@@ -297,9 +297,8 @@ func TestOptionsIsOneMenu(t *testing.T) {
 	m = down(m, "sandbox")
 	contains(t, view(m), "› [✓] Chat sandbox")
 	m = press(m, "space") // switches the sandbox off
-	m = down(m, "ollama")
-	m = typeText(m, "http://10.0.0.5:11434")
-	m = press(m, "up", "up") // and back to the sandbox row: still off
+	m = down(m, "updater")
+	m = press(m, "up") // and back to the sandbox row: still off
 	if m.(Model).optForm.on("sandbox") {
 		t.Error("Space did not switch the sandbox off")
 	}
@@ -308,8 +307,8 @@ func TestOptionsIsOneMenu(t *testing.T) {
 	if cur.screen != scReview {
 		t.Fatalf("Enter on a switch row did not continue: screen %v", cur.screen)
 	}
-	if cur.ans.Sandbox || !cur.ans.Updater || cur.ans.OllamaURL != "http://10.0.0.5:11434" {
-		t.Errorf("answers = sandbox %v updater %v ollama %q", cur.ans.Sandbox, cur.ans.Updater, cur.ans.OllamaURL)
+	if cur.ans.Sandbox || !cur.ans.Updater {
+		t.Errorf("answers = sandbox %v updater %v", cur.ans.Sandbox, cur.ans.Updater)
 	}
 }
 

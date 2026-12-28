@@ -2,6 +2,7 @@
  * OpenAI-compatible Chat Completions adapter (LM Studio, vLLM, OpenRouter, Groq, …). The request/stream core is
  * exported for the llama.cpp adapter, which speaks the same protocol plus a few server-specific endpoints.
  */
+import { withPromptedTools } from './prompted-tools.ts';
 import { presetOf, type MessageError, type Part, type StopReason, type Usage } from '@atelier/protocol';
 import { DEFAULT_CONTEXT, listedModel } from './catalog.ts';
 import { bearer, classifyError, guardStream, jsonHeaders, postStream, probe, requestJson } from './http.ts';
@@ -343,6 +344,11 @@ export function streamChatCompletions(config: ChatCompletionsConfig, request: Ch
   return guardStream(request, config.instance, () => runChatCompletions(config, request));
 }
 
+/** What servers say that were started without tool calling (vLLM, SGLang), or whose model has none. Anything else about a tool is a fault to show. */
+export const refusesTools = (message: string): boolean =>
+  /\(400\)|\(404\)|\(422\)|\(501\)/.test(message) &&
+  /(does(?: not|n['’]t)|not) (?:support|supported|enabled?)[^.]{0,40}\b(?:tools?|function call)|(?:tools?|tool[ _-](?:use|call\w*|choice)|function calling)\b[^.]{0,60}(?:requires? --|(?:is|are) not (?:supported|enabled|available)|not supported|unsupported)|--enable-auto-tool-choice|no endpoints found that support tool/i.test(message);
+
 const NON_CHAT = /embed|whisper|tts|dall-e|moderation|rerank|transcri/i;
 
 /** Model entry from `/v1/models`, enriched by OpenRouter/vLLM/Groq metadata when present. */
@@ -403,7 +409,9 @@ export function createOpenAICompatibleAdapter(instance: ProviderInstance, deps: 
     headers,
   };
 
-  return {
+  /** Models whose server refused tools: they are told of them in words instead (prompted-tools.ts). */
+  const promptedModels = new Set<string>();
+  const adapter: ProviderAdapter = {
     type: instance.type,
 
     async listModels(signal) {
@@ -425,7 +433,23 @@ export function createOpenAICompatibleAdapter(instance: ProviderInstance, deps: 
     },
 
     stream(request) {
-      return streamChatCompletions(config, request);
+      return guardStream(request, instance, async function* () {
+        if (request.tools?.length && !promptedModels.has(request.model)) {
+          for await (const event of runChatCompletions(config, request)) {
+            if (event.type !== 'finish' || !event.error || !refusesTools(event.error.message)) {
+              yield event;
+              continue;
+            }
+            promptedModels.add(request.model);
+            deps.log?.(`${instance.name}: ${request.model} takes no tools from this server; it is told of them in words`);
+            break;
+          }
+          if (!promptedModels.has(request.model)) return;
+        }
+        yield* request.tools?.length ? prompted.stream(request) : runChatCompletions(config, request);
+      });
     },
   };
+  const prompted = withPromptedTools(adapter);
+  return adapter;
 }
