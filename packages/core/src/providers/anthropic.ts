@@ -2,9 +2,9 @@
  * Anthropic Messages API adapter (`/v1/messages` SSE, `/v1/messages/count_tokens`, `/v1/models`).
  * Request rules: adaptive thinking with summarized display and `output_config.effort` on current models, budget
  * thinking on ≤4.5, no sampling parameters on 4.7+/5.x, never a forced tool_choice, ≤4 cache breakpoints, and
- * signed thinking blocks replayed verbatim.
+ * signed thinking blocks replayed verbatim. A refused signature is recovered from here (`ThinkingRepair`).
  */
-import type { DocumentPart, Effort, Part, StopReason, Usage } from '@atelier/protocol';
+import type { DocumentPart, Effort, Message, Part, StopReason, Usage } from '@atelier/protocol';
 import { ANTHROPIC_EFFORTS, anthropicCatalog, anthropicRecommendedEffort, clampEffort, listedModel, providerEffort } from './catalog.ts';
 import { classifyError, guardStream, jsonHeaders, postStream, probe, requestJson } from './http.ts';
 import { parseSSE } from './sse.ts';
@@ -14,6 +14,27 @@ import { apiUrl, arr, isRecord, isTextDocument, num, parseToolInput, rec, str, s
 export const ANTHROPIC_VERSION = '2023-06-01';
 const MAX_BREAKPOINTS = 4;
 const EPHEMERAL = { type: 'ephemeral' } as const;
+
+/**
+ * Current models tie each thinking block to everything sent before it and answer 400 when that changed. Atelier changes
+ * it on purpose at times (older screenshots and tool output leave, a compaction, tools loaded later, a new system
+ * prompt), and older chats may hold a damaged block. The conversation then goes on in one of two ways:
+ * - `drop`: the API leaves out the blocks that no longer fit (`block_binding`, adaptive thinking only);
+ * - `strip`: every earlier thinking block is left out here, for servers without that setting and other refusals.
+ * The API doesn't remember the setting, so it goes with every later request of the conversation.
+ */
+export type ThinkingRepair = 'drop' | 'strip';
+export const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+/** Conversations whose repair is remembered; a forgotten one is refused once more and repaired again. */
+const MAX_REPAIRS = 1_000;
+
+/** What to try after a request was refused with `message`; null when the refusal isn't about earlier thinking. */
+export function nextThinkingRepair(current: ThinkingRepair | undefined, message: string, adaptive: boolean): ThinkingRepair | null {
+  if (current === 'strip') return null;
+  if (!current && adaptive && /bound to a different conversation/i.test(message)) return 'drop';
+  const aboutThinking = /bound to a different conversation|invalid `?signature`?|`?(?:redacted_)?thinking`? blocks?\b.*cannot be modified/i.test(message);
+  return aboutThinking || (current === 'drop' && /block_binding|anthropic-beta|thinking-binding/i.test(message)) ? 'strip' : null;
+}
 
 type Block = Record<string, unknown>;
 interface AnthropicMessage {
@@ -155,6 +176,10 @@ export async function toAnthropicMessages(
   return out;
 }
 
+function withoutThinking(messages: readonly Message[]): Message[] {
+  return messages.map((m) => (m.role === 'assistant' ? { ...m, parts: m.parts.filter((p) => p.type !== 'thinking') } : m));
+}
+
 function cacheable(block: Block): boolean {
   return block.type !== 'thinking' && block.type !== 'redacted_thinking';
 }
@@ -190,13 +215,14 @@ export async function buildAnthropicBody(
   request: Omit<ChatRequest, 'signal'>,
   deps: AdapterDeps,
   hints: ModelHints | undefined,
+  repair?: ThinkingRepair,
 ): Promise<Record<string, unknown>> {
   const system: Block[] = request.system.map((b) => ({ type: 'text', text: b.text }));
   const systemCached = request.system.flatMap((b, i) => (b.cache ? [i] : []));
   const tools: Block[] | undefined = request.tools?.length
     ? request.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }))
     : undefined;
-  const messages = await toAnthropicMessages(request, deps);
+  const messages = await toAnthropicMessages(repair === 'strip' ? { messages: withoutThinking(request.messages) } : request, deps);
   applyCacheControl(tools, system, systemCached, messages);
 
   const body: Record<string, unknown> = { model: request.model, max_tokens: request.maxOutputTokens, messages };
@@ -212,13 +238,18 @@ export async function buildAnthropicBody(
     const level = providerEffort(request.effort);
     const budget = hints?.reasoning ? hints.reasoning === 'budget' : usesBudgetThinking(request.model);
     if (budget) {
+      // These models want a tool round to start with its thinking, so without the blocks they don't think.
       const tokens = Math.min(BUDGETS[level], request.maxOutputTokens - MIN_BUDGET);
-      if (tokens >= MIN_BUDGET) {
+      if (tokens >= MIN_BUDGET && repair !== 'strip') {
         body.thinking = { type: 'enabled', budget_tokens: tokens };
         thinking = true;
       }
     } else if (hints?.reasoning !== 'none') {
-      body.thinking = { type: 'adaptive', display: 'summarized' };
+      body.thinking = {
+        type: 'adaptive',
+        display: 'summarized',
+        ...(repair === 'drop' ? { block_binding: { prefix_mismatch_behavior: 'drop_block' } } : {}),
+      };
       body.output_config = { effort: clampEffort(level, hints?.effortLevels, ANTHROPIC_EFFORTS) };
       thinking = true;
     }
@@ -402,11 +433,18 @@ export function anthropicModel(instance: ProviderInstance, raw: unknown): Listed
 }
 
 export function createAnthropicAdapter(instance: ProviderInstance, deps: AdapterDeps): ProviderAdapter {
-  const headers = (): Record<string, string> =>
-    jsonHeaders(instance, {
+  const headers = (beta?: string): Record<string, string> => {
+    const all = jsonHeaders(instance, {
       ...(instance.apiKey ? { 'x-api-key': instance.apiKey } : {}),
       'anthropic-version': ANTHROPIC_VERSION,
     });
+    if (!beta) return all;
+    // Beside the beta features the person set for this provider, not instead of them.
+    const own = Object.keys(all).filter((name) => name.toLowerCase() === 'anthropic-beta');
+    const values = [...own.map((name) => all[name]!), beta];
+    for (const name of own) delete all[name];
+    return { ...all, 'anthropic-beta': values.join(',') };
+  };
   const url = (path: string): string => apiUrl(instance.baseUrl, path);
   const discovered = new Map<string, ListedModel>();
 
@@ -426,14 +464,36 @@ export function createAnthropicAdapter(instance: ProviderInstance, deps: Adapter
     return undefined;
   }
 
+  /** How each conversation with refused thinking goes on, by model and first message (a compaction starts afresh). */
+  const repairs = new Map<string, ThinkingRepair>();
+  const repairKey = (request: Pick<ChatRequest, 'model' | 'messages'>): string => `${request.model}\n${request.messages[0]?.id ?? ''}`;
+
+  /** The request's body and headers, with the conversation's repair when it needs one. */
+  async function build(request: Omit<ChatRequest, 'signal'>, repair: ThinkingRepair | undefined) {
+    const body = await buildAnthropicBody(request, deps, hintsFor(request.model), repair);
+    return { body, headers: headers(rec(body.thinking).block_binding ? THINKING_BINDING_BETA : undefined) };
+  }
+
   async function* run(request: ChatRequest): AsyncGenerator<StreamEvent> {
-    const body = { ...(await buildAnthropicBody(request, deps, hintsFor(request.model))), stream: true };
-    const res = await postStream(deps, instance, url('/v1/messages'), headers(), body, request.signal);
-    if (!res.ok) {
-      yield { type: 'finish', reason: 'error', error: res.error };
-      return;
+    const key = repairKey(request);
+    let repair = repairs.get(key);
+    for (;;) {
+      const { body, headers: sent } = await build(request, repair);
+      const res = await postStream(deps, instance, url('/v1/messages'), sent, { ...body, stream: true }, request.signal);
+      if (res.ok) {
+        yield* parseAnthropicStream(instance, res.body, request.signal);
+        return;
+      }
+      const next = res.status === 400 ? nextThinkingRepair(repair, res.error.message, rec(body.thinking).type === 'adaptive') : null;
+      if (!next) {
+        yield { type: 'finish', reason: 'error', error: res.error };
+        return;
+      }
+      repair = next;
+      if (repairs.size >= MAX_REPAIRS) repairs.delete(repairs.keys().next().value!);
+      repairs.set(key, repair);
+      deps.log?.(`${instance.name}: ${request.model} refused earlier thinking; going on ${repair === 'drop' ? 'without the blocks that no longer fit' : 'without earlier thinking'}`);
     }
-    yield* parseAnthropicStream(instance, res.body, request.signal);
   }
 
   return {
@@ -460,11 +520,11 @@ export function createAnthropicAdapter(instance: ProviderInstance, deps: Adapter
     },
 
     async countTokens(request) {
-      const full = await buildAnthropicBody(request, deps, hintsFor(request.model));
+      const { body: full, headers: sent } = await build(request, repairs.get(repairKey(request)));
       const body = Object.fromEntries(Object.entries(full).filter(([key]) => COUNT_TOKENS_FIELDS.has(key)));
       const json = await requestJson(deps, instance, url('/v1/messages/count_tokens'), {
         method: 'POST',
-        headers: headers(),
+        headers: sent,
         body,
         ...(request.signal ? { signal: request.signal } : {}),
       });

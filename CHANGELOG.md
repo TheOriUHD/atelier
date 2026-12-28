@@ -5,6 +5,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 ## [Unreleased]
 
 - **The iPhone's lock screen says what a chat is doing.** Progress there shows the current step in words, such as “Reading loop.ts”, and the task it belongs to, also while the app is closed. The words are encrypted on your server and only your phone can read them.
+- **Long tasks with Claude no longer stop with "Invalid signature in thinking block".** When Claude thought in several steps in a row, Atelier kept only the last one, and Claude Opus 5.6 then refused the rest of the conversation. Every step is kept now. If Claude still refuses earlier thinking, Atelier goes on without it by itself, and chats that were stuck on this error work again when you send a message.
 - **The web app opens over plain http again.** On a server opened as `http://192.168.1.20:7340`, the page stayed blank since 0.11.0. `https` and `localhost` were not affected. **Copy** works there now too.
 - **What you wrote is never lost.** When a message can't be sent, its text, files and quotes come back into the message box of that chat, also when you moved on meanwhile. After a lost connection it is sent again by itself, and never twice. Stop gives back every waiting message, not only the last. Switching a new chat to temporary takes along what you typed.
 - **You see when the connection is gone.** A small "Reconnecting…" says so. After sleep or a change of network, Atelier looks for a dead connection by itself instead of letting your first click fail.
