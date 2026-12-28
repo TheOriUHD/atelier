@@ -18,8 +18,8 @@ struct LiveTaskWidget: Widget {
                 .widgetURL(context.attributes.link)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { AtelierMark(size: 26).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.trailing, 4) }
+                DynamicIslandExpandedRegion(.leading) { AtelierMark(size: 24).padding(.leading, 8).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.trailing, 8).padding(.top, 6) }
                 // Under the camera, where there is room for a title.
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
