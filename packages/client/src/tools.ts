@@ -2,7 +2,7 @@
  * What a tool call did, in words: "Read src/app.ts · 40 lines", "Ran 3 commands, read app.ts", how a Bash command
  * ended. The app's tool cards and the terminal's transcript say the same things.
  */
-import { pageAddress, type BackgroundTask, type Todo, type ToolCallPart, type ToolResultPart } from '@atelier/protocol';
+import { bareStepInput, pageAddress, stepLine, type BackgroundTask, type Todo, type ToolCallPart, type ToolResultPart } from '@atelier/protocol';
 import { messageTargetKind } from './activity.ts';
 import { editRows, writeRows } from './diff.ts';
 import { displayPath } from './paths.ts';
@@ -231,6 +231,53 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
     }
   });
   return phrases;
+}
+
+type Call = Pick<ToolCallPart, 'name' | 'input'>;
+
+/** The call without the model's words for it, for the line that says what it did: "Ran npm test", not "Ran Checking…". */
+export function bareCall<C extends Call>(call: C): C {
+  const input = bareStepInput(call);
+  return input === call.input ? call : { ...call, input };
+}
+
+/** Steps whose own label says all there is to say, so they don't count as ones the model left without a description. */
+const SELF_EXPLAINING = new Set(['TodoWrite', 'AskUser', 'ExitPlanMode', 'ToolSearch', 'Skill', 'MemorySearch', 'MemoryView', 'MemoryUpdate', 'ChatSearch', 'ChatRead', 'Time', 'Usage']);
+/** Steps that make the result, rather than look or try: the last of them is what a run came to. */
+const MAKES = new Set(['Edit', 'Write', 'SaveImage', 'SaveVideo', 'SaveAudio', 'SendMessage', 'artifact']);
+
+/**
+ * What a finished run of calls was for, from the model's descriptions of its steps: where it started and what it came
+ * to ("Finding where prices are rounded, fixing the rounding and 3 more"). Null when it described no more than half of
+ * them (an older chat, where only commands had a description, or a small model): `activitySummary` then says what was done.
+ */
+export function purposeSummary(calls: readonly Call[]): string | null {
+  const said = calls.flatMap((call) => {
+    const line = stepLine(call);
+    return line ? [{ line, makes: MAKES.has(call.name) }] : [];
+  });
+  const expected = calls.filter((call) => stepLine(call) || !SELF_EXPLAINING.has(call.name)).length;
+  if (!said.length || said.length * 2 <= expected) return null;
+  const distinct = new Set(said.map((s) => s.line)).size;
+  const first = said[0]!.line;
+  const last = (said.findLast((s) => s.makes && s.line !== first) ?? said.findLast((s) => s.line !== first))?.line;
+  if (!last) return first;
+  // English only: in other languages the first word may keep its capital.
+  const second = /^[A-Z][a-z]+ing\b/.test(last) ? last.charAt(0).toLowerCase() + last.slice(1) : last;
+  return `${first}, ${second}${distinct > 2 ? ` and ${distinct - 2} more` : ''}`;
+}
+
+/** The description each step's row shows, by the step's key: none where it only repeats the row above. */
+export function stepPurposes(steps: readonly ({ kind: 'tool'; key: string; call: Call } | { kind: string; key: string })[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let last: string | null = null;
+  for (const step of steps) {
+    if (!('call' in step)) continue;
+    const line = stepLine(step.call);
+    if (line && line !== last) out.set(step.key, line);
+    last = line;
+  }
+  return out;
 }
 
 /**

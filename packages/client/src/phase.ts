@@ -1,5 +1,5 @@
 /** Words for what a run is doing and how long it has taken, shared by the app and the terminal. */
-import type { RunPhase } from '@atelier/protocol';
+import { withoutStepField, type RunPhase } from '@atelier/protocol';
 
 export interface PhaseStep {
   /** Seconds into the phase from which this text is shown. */
@@ -50,5 +50,5 @@ export function formatElapsed(ms: number): string {
 /** The first string in a tool call's input: what a one-line summary shows for a tool it doesn't know. */
 export function inputPreview(input: unknown): string {
   if (!input || typeof input !== 'object') return '';
-  return Object.values(input).find((v): v is string => typeof v === 'string') ?? '';
+  return Object.values(withoutStepField(input)).find((v): v is string => typeof v === 'string') ?? '';
 }

@@ -60,7 +60,7 @@ import {
   type Usage,
   type UserPrefs,
 } from '@atelier/protocol';
-import { appError, audioId, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith, parseLentToolName, REACTIONS, UPDATING_ERROR_CODE, type ClientKind, type CoopSettings, type ImageProgress, type ScheduledDraft, type ScheduledItem, type ShowKind } from '@atelier/protocol';
+import { appError, audioId, imageId, LIMIT_REACHED, lentToolOf, parseAnswerWith, parseLentToolName, REACTIONS, UPDATING_ERROR_CODE, withoutStepField, type ClientKind, type CoopSettings, type ImageProgress, type ScheduledDraft, type ScheduledItem, type ShowKind } from '@atelier/protocol';
 import type { Admission } from '../usage/limits.ts';
 import { createHash } from 'node:crypto';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
@@ -139,6 +139,7 @@ import { deferConnectors, shouldDeferConnectors } from '../tools/deferred-connec
 import { createWebFetchTool, fetchPicture } from '../tools/web-fetch.ts';
 import { createWebSearchTool } from '../tools/web-search.ts';
 import { resolveSearchConfig, SearchService } from '../search/service.ts';
+import { withStepField } from '../tools/step-purpose.ts';
 import { describeTool, orderTools, textOutput, type DescribedTool, type Tool, type ToolContext, type ToolOutput } from '../tools/types.ts';
 import { newId } from '../util/ids.ts';
 import type { CodeContext } from '../workspaces/code-context.ts';
@@ -2923,7 +2924,7 @@ export class ChatService {
     for (const m of history) {
       for (const p of m.parts) {
         if (p.type === 'text' && p.text) lines.push(`[${m.role === 'assistant' ? 'assistant' : 'person'}]\n${p.text}`);
-        else if (p.type === 'tool_call') lines.push(`[assistant called ${p.name}] ${JSON.stringify(p.input ?? {}).slice(0, 300)}`);
+        else if (p.type === 'tool_call') lines.push(`[assistant called ${p.name}] ${JSON.stringify(withoutStepField(p.input) ?? {}).slice(0, 300)}`);
         else if (p.type === 'tool_result') lines.push(`[result${p.isError ? ' (error)' : ''}] ${p.content.map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join(' ').slice(0, 1200)}`);
       }
     }
@@ -3869,8 +3870,10 @@ export class ChatService {
       const def = frozen.get(t.name);
       return def ? { ...t, description: def.description, inputSchema: def.inputSchema } : t;
     });
-    const deferred = shouldDeferConnectors(describedTools) ? deferConnectors(describedTools, await this.deps.repo.history(session.id)) : null;
-    const tools = deferred?.tools ?? describedTools;
+    // Connector tools ask what the step is for too. Added after the snapshot froze them, so it keeps what their server sent.
+    const asking = info.tier === 'compact' ? describedTools : describedTools.map(withStepField);
+    const deferred = shouldDeferConnectors(describedTools) ? deferConnectors(asking, await this.deps.repo.history(session.id)) : null;
+    const tools = deferred?.tools ?? asking;
     const toolDefs = (deferred?.available() ?? tools).map(toolDef);
     const system = snapshot.blocks;
     const effort = this.resolveEffort(session, info);

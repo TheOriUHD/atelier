@@ -3,7 +3,7 @@
  * everything the person said or allowed (messages, answers to questions, an approved plan, actions they let through) and
  * the agent's earlier calls, never what a tool brought back, so a hostile file or page can't talk to it.
  */
-import type { Message } from '@atelier/protocol';
+import { withoutStepField, type Message } from '@atelier/protocol';
 import { approvedMode } from '../tools/exit-plan-mode.ts';
 
 /** Blocks in a row, and in all, after which Auto mode pauses and the person is asked again. */
@@ -48,9 +48,10 @@ const said = (m: Message) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text
 
 /**
  * An Edit's or Write's `reason` (Settings › Code › Explain each change) is the agent arguing for its own call, and it
- * may have been talked into it by what it read: the review judges what the call does.
+ * may have been talked into it by what it read: the review judges what the call does. So is what it says a step is for.
  */
-function withoutPlea(name: string, input: unknown): unknown {
+function withoutPlea(name: string, sent: unknown): unknown {
+  const input = withoutStepField(sent);
   if ((name !== 'Edit' && name !== 'Write') || !input || typeof input !== 'object') return input ?? {};
   const { reason: _, ...rest } = input as Record<string, unknown>;
   return rest;

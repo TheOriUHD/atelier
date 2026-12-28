@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Each step says what it is for.** While Atelier works, its line reads "Finding where prices are rounded" instead of "Running a command", and a finished run says what it was for instead of "Ran 2 commands, read 4 files". Open it and each step shows its purpose with what it did under it: the file, the command, the lines changed. In chats, in Code and in the terminal app. Small local models keep the short labels.
 - **The web app opens over plain http again.** On a server opened as `http://192.168.1.20:7340`, the page stayed blank since 0.11.0. `https` and `localhost` were not affected. **Copy** works there now too.
 - **What you wrote is never lost.** When a message can't be sent, its text, files and quotes come back into the message box of that chat, also when you moved on meanwhile. After a lost connection it is sent again by itself, and never twice. Stop gives back every waiting message, not only the last. Switching a new chat to temporary takes along what you typed.
 - **You see when the connection is gone.** A small "Reconnecting…" says so. After sleep or a change of network, Atelier looks for a dead connection by itself instead of letting your first click fail.

@@ -152,7 +152,7 @@ const SCHEMA = {
   type: 'object',
   properties: {
     action: { type: 'string', enum: [...ACTIONS] },
-    summary: { type: 'string', description: 'What the action does, for actions that change something.' },
+    summary: { type: 'string', description: 'What the step is for; when it changes something, its effect.' },
     url: { type: 'string', description: 'open, navigate, download: the address. wait: until the tab’s holds this.' },
     tab: { type: 'integer', description: 'The tab, from open or tabs.' },
     ref: { type: 'integer', description: 'An element from the latest read or find.' },

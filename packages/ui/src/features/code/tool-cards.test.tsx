@@ -368,7 +368,7 @@ describe('compact transcript (Normal view)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Read app\.ts, ran a command/ }));
     const group = screen.getByRole('group', { name: 'Steps' });
     const rows = within(group).getAllByRole('button');
-    expect(rows.map((r) => r.textContent)).toEqual(['Read src/app.ts1 line', 'Run the testsExit code 1', 'Edited src/app.ts']);
+    expect(rows.map((r) => r.textContent)).toEqual(['Read src/app.ts1 line', 'Run the testsnpm testExit code 1', 'Edited src/app.ts']);
     expect(rows.every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true);
     // Closed rows show nothing of their step; a row opens to its own body.
     expect(screen.queryByRole('group', { name: 'Command' })).toBeNull();

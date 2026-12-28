@@ -120,7 +120,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 14, 20454 characters of JSON
+# Tools: 14, 20457 characters of JSON
 
 [
   {
@@ -147,7 +147,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
   },
   {
     "name": "TodoWrite",
-    "description": "Keeps the task list for this session, which the person watches while you work.\n- Use it for work with three or more distinct steps, for several requests in one message, or for a plan that was just approved. Skip it for one small change or a question.\n- Send the whole list every time. Each item has `content` in the imperative (\"Run the tests\"), `activeForm` in the continuous form shown while it is under way (\"Running the tests\") and a `status`.\n- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, not in batches.\n- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one that describes the blocker.\n- Add follow-up items you discover, and remove items that are no longer needed.\n- List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.\n- In a conversation, skip it for a single artifact, a plan, an itinerary or any answer you write in one go: those need no list.",
+    "description": "Keeps the task list for this session, which the person watches while you work.\n- Use it for work with three or more distinct steps, for several requests in one message, or for a plan that was just approved. Skip it for one small change or a question.\n- Send the whole list every time. Each item has `content` in the imperative (\"Run the tests\"), `activeForm` in the continuous form shown while it is under way (\"Running the tests\") and a `status`.\n- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, in any order, not in batches.\n- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one for the blocker.\n- The order isn't binding: add, reword, move or remove items as you learn more.\n- List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.\n- In a conversation, skip it for a single artifact, a plan, an itinerary or any answer you write in one go: those need no list.",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -2,7 +2,7 @@
  * Summarizing for compaction (ARCHITECTURE §8). The summarizer may be a small model with a smaller window than the
  * conversation: the transcript then goes in chunks that fit, and the chunk summaries are merged (map-reduce).
  */
-import { escapeTags, type Message, type Todo } from '@atelier/protocol';
+import { escapeTags, withoutStepField, type Message, type Todo } from '@atelier/protocol';
 import { headTail } from './context.ts';
 
 /** Room for the instructions and the request's framing around the transcript, in tokens. */
@@ -34,7 +34,7 @@ export function renderForSummary(m: Message): string {
           // Keep the explanation, not executable HTML, in compaction and side-chat context.
           const input = p.name === 'inline_visual' && p.input && typeof p.input === 'object'
             ? { title: (p.input as Record<string, unknown>).title, description: (p.input as Record<string, unknown>).description }
-            : p.input ?? {};
+            : withoutStepField(p.input) ?? {};
           return `[called ${p.name} ${short(JSON.stringify(input), CALL_CHARS)}]`;
         }
         case 'tool_result': {

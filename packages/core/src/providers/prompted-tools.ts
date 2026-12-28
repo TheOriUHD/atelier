@@ -6,6 +6,7 @@
  */
 import { Ajv, type ValidateFunction } from 'ajv';
 import type { Message, Part, StopReason } from '@atelier/protocol';
+import { ownSchema, toolInput } from '../tools/step-purpose.ts';
 import type { ChatRequest, JsonSchema, ProviderAdapter, StreamEvent, ToolDef } from './types.ts';
 import { isRecord, newCallId, parseJsonLoose, rec, str, textOf } from './util.ts';
 
@@ -197,8 +198,9 @@ export class PromptedToolParser {
       const available = this.tools.map((t) => t.name).join(', ') || 'none';
       return { ok: false, error: `Unknown tool "${name}". Available tools: ${available}.` };
     }
-    const validate = this.validatorFor(tool);
-    if (validate && !validate(args)) {
+    // What the step is for is a courtesy to the person: a call never fails over it.
+    const validate = this.validatorFor({ ...tool, inputSchema: ownSchema(tool.inputSchema) });
+    if (validate && !validate(toolInput(tool, args))) {
       const details = (validate.errors ?? []).map((e) => {
         const extra = str(rec(e.params).additionalProperty);
         return `${e.instancePath || '/'} ${e.message ?? 'is invalid'}${extra ? ` ("${extra}")` : ''}`;

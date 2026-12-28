@@ -91,7 +91,7 @@ Sound models you can use with GenerateAudio, and what each makes:
 - eleven/music_v2_5 (Eleven Music): music; 3 to 600 seconds, usually 30; sings lyrics, or instrumental
 </context-update>
 
-# Tools: 18, 12746 characters of JSON
+# Tools: 18, 12739 characters of JSON
 
 [
   {
@@ -286,7 +286,7 @@ Sound models you can use with GenerateAudio, and what each makes:
         },
         "description": {
           "type": "string",
-          "description": "What the command achieves, in 5 to 10 words in the active voice, shown to the person (\"Run the unit tests\"). Don't repeat the command."
+          "description": "What the command is for, in 3 to 10 words, shown to the person (\"Checking that the unit tests pass\"). Don't repeat the command."
         }
       },
       "required": [
