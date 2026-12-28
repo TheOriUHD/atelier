@@ -86,8 +86,6 @@ type Answers struct {
 	Images     Images
 	// SetupToken lets the wizard create the first admin; it is removed from .env afterwards.
 	SetupToken string
-	// OllamaURL, when set, is written to settings.json as an Ollama provider.
-	OllamaURL string
 }
 
 // Defaults returns the answers a person gets when they accept everything.

@@ -50,7 +50,6 @@ Flags for plan and install:
   --tag TAG             image version (default latest)
   --registry PREFIX     image registry path (default ghcr.io/theoriuhd)
   --local-images        use atelier:local, atelier-sandbox:local and atelier-updater:local, no pull
-  --ollama URL          add an Ollama provider
   --admin-user NAME --admin-name NAME --admin-password-file FILE   create the first account (install)
   --insecure-tls        accept a self-signed certificate in the live test
 `
@@ -164,7 +163,10 @@ func (f answersFlags) answers() plan.Answers {
 	if img := f.images(); img != nil {
 		a.Images = *img
 	}
-	a.OllamaURL = f.ollama
+	if f.ollama != "" {
+		// Accepted so that older scripts go on working; it never had an effect.
+		fmt.Fprintln(os.Stderr, "--ollama is no longer an option: add Ollama in Settings, Admin, Providers once the server runs.")
+	}
 	a.SetupToken = apply.NewToken()
 	return a
 }

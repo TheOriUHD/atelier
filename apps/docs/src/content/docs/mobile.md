@@ -9,9 +9,10 @@ Atelier for iPhone and iPad is a native app for an [Atelier server](/self-hostin
 ## What it needs
 
 - An iPhone or iPad with iOS or iPadOS 26 or later.
-- An Atelier server it can reach over HTTPS, on version 0.10.2 or later, or a desktop app with
-  [Share on your network](/accounts/#settings--connection) on. The app has no mode of its own without one of them,
-  apart from [models that run on the device](/local-models/#models-on-your-iphone-or-ipad).
+- An Atelier server on version 0.10.2 or later, or a desktop app with [Share on your
+  network](/accounts/#settings--connection) on. The app reaches it over HTTPS, or over plain HTTP on your own network. It
+  has no mode of its own without one of them: [models that run on the device](/local-models/#models-on-your-iphone-or-ipad)
+  need a server to sign in to as well.
 
 ## Signing in
 

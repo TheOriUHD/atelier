@@ -489,7 +489,6 @@ func (m Model) onProbe(info system.Info) (tea.Model, tea.Cmd) {
 		if m.cfg.Images != nil {
 			m.ans.Images = *m.cfg.Images
 		}
-		m.ans.OllamaURL = info.Ollama
 	}
 	m.checks = system.Checks(info)
 	m.screen = scChecks
@@ -664,7 +663,6 @@ func (m Model) toOptions() (tea.Model, tea.Cmd) {
 	if a.Images.Local {
 		fields = fields[:len(fields)-1]
 	}
-	fields = append(fields, textField("ollama", "Ollama address (optional)", "Atelier can use models from an Ollama server. Leave empty to add providers later in Settings.", a.OllamaURL, false, nil))
 	m.optForm = newForm(fields...)
 	m.optForm.submitOnEnter = true
 	m.screen = scOptions
@@ -716,7 +714,6 @@ func (m Model) submitOptions() (tea.Model, tea.Cmd) {
 	if t := f.value("tag"); t != "" {
 		m.ans.Images.Tag = t
 	}
-	m.ans.OllamaURL = f.value("ollama")
 	if m.ans.SetupToken == "" {
 		m.ans.SetupToken = apply.NewToken()
 	}
@@ -1297,7 +1294,16 @@ func (m Model) viewDone() string {
 	b.WriteString("Open  " + styAccent.Render(m.plan.URL) + "\n")
 	b.WriteString(styFaint.Render("In the desktop app: Connect to a server, and enter that address.") + "\n\n")
 	if qr, err := qrcode.New(m.plan.URL, qrcode.Low); err == nil {
-		b.WriteString(styCode.Render(strings.TrimRight(qr.ToSmallString(false), "\n")) + "\n\n")
+		b.WriteString(styCode.Render(strings.TrimRight(qr.ToSmallString(false), "\n")) + "\n")
+		b.WriteString(styFaint.Render("This code opens the address in a phone's browser.") + "\n\n")
+	}
+	if m.info.Ollama != "" {
+		// The server runs in a container, where this machine's own 127.0.0.1 is somewhere else.
+		host := "this machine's address"
+		if len(m.info.Addrs) > 0 {
+			host = m.info.Addrs[0]
+		}
+		b.WriteString(styTitle.Render("Ollama") + "  " + strings.ReplaceAll(wrap("runs here. Add it in Settings, Admin, Providers as http://"+host+":11434. It has to listen on the network for that (OLLAMA_HOST=0.0.0.0).", m.bodyWidth()-8), "\n", "\n        ") + "\n")
 	}
 	b.WriteString(styTitle.Render("Files") + "  " + m.ans.Dir + "\n")
 	b.WriteString(styTitle.Render("Update") + "  " + styCode.Render("atelier-setup update") + styFaint.Render("  (or the Update server button in Settings)") + "\n")
