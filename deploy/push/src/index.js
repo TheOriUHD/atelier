@@ -23,15 +23,21 @@ const fail = (status, error, headers) => json({ error }, status, headers);
 const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 const encoder = new TextEncoder();
 
-let signed = { for: '', at: 0, token: '' };
-export async function signature(env, now = Date.now()) {
-  const who = `${env.APPLE_TEAM_ID} ${env.APNS_KEY_ID}`;
-  if (signed.for === who && now - signed.at < SIGNATURE_MS) return signed.token;
-  const der = Uint8Array.from(atob(env.APNS_KEY.replace(/-----[A-Z ]+-----|\s/g, '')), (c) => c.charCodeAt(0));
+/** Apple binds a key that is limited to one app to one of its two services: test builds have their own, when there is one. */
+const keyFor = (env, sandbox) =>
+  sandbox && env.APNS_KEY_SANDBOX && env.APNS_KEY_ID_SANDBOX ? { id: env.APNS_KEY_ID_SANDBOX, pem: env.APNS_KEY_SANDBOX } : { id: env.APNS_KEY_ID, pem: env.APNS_KEY };
+
+const signed = new Map();
+export async function signature(env, sandbox = false, now = Date.now()) {
+  const { id, pem } = keyFor(env, sandbox);
+  const who = `${env.APPLE_TEAM_ID} ${id}`;
+  const kept = signed.get(who);
+  if (kept && now - kept.at < SIGNATURE_MS) return kept.token;
+  const der = Uint8Array.from(atob(pem.replace(/-----[A-Z ]+-----|\s/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-  const head = [{ alg: 'ES256', kid: env.APNS_KEY_ID }, { iss: env.APPLE_TEAM_ID, iat: Math.floor(now / 1000) }].map((part) => base64url(encoder.encode(JSON.stringify(part)))).join('.');
+  const head = [{ alg: 'ES256', kid: id }, { iss: env.APPLE_TEAM_ID, iat: Math.floor(now / 1000) }].map((part) => base64url(encoder.encode(JSON.stringify(part)))).join('.');
   const token = `${head}.${base64url(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, encoder.encode(head)))}`;
-  signed = { for: who, at: now, token };
+  signed.set(who, { at: now, token });
   return token;
 }
 
@@ -97,7 +103,7 @@ async function push(request, env) {
   try {
     answer = await fetch(`https://${message.sandbox ? 'api.sandbox.push.apple.com' : 'api.push.apple.com'}/3/device/${message.token}`, {
       method: 'POST',
-      headers: { ...apple.headers, authorization: `bearer ${await signature(env)}`, 'content-type': 'application/json' },
+      headers: { ...apple.headers, authorization: `bearer ${await signature(env, message.sandbox)}`, 'content-type': 'application/json' },
       body: JSON.stringify(apple.payload),
       signal: AbortSignal.timeout(15_000),
     });

@@ -25,16 +25,21 @@ the server forgets it.
 
 ## Deploy
 
-1. In the Apple developer account, under Certificates, Identifiers & Profiles › Keys, make a key with **Apple Push
-   Notifications service (APNs)** for both environments. The `.p8` file can be downloaded once.
+1. In the Apple developer account, under Certificates, Identifiers & Profiles › Keys, make two keys with **Apple Push
+   Notifications service (APNs)**, each limited to the topic `dev.atelierhq.mobile`: one for production (App Store and
+   TestFlight) and one for sandbox (builds put on a phone by Xcode). Each `.p8` file can be downloaded once.
 2. From this folder:
 
    ```sh
    npx wrangler deploy
-   npx wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
-   npx wrangler secret put APNS_KEY_ID
    npx wrangler secret put APPLE_TEAM_ID
+   npx wrangler secret put APNS_KEY_ID
+   npx wrangler secret put APNS_KEY < AuthKey_PRODUCTION.p8
+   npx wrangler secret put APNS_KEY_ID_SANDBOX
+   npx wrangler secret put APNS_KEY_SANDBOX < AuthKey_SANDBOX.p8
    ```
+
+   One key for both services works too: leave out the two `_SANDBOX` secrets.
 
 3. In the app, Settings › General › Send a test.
 
