@@ -4443,7 +4443,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     },
     'widgets.list': (_input, ctx) => widgets.list(me(ctx).id),
     'widgets.sync': (input, ctx) => ofWidget(input.id, ctx, (userId) => widgets.sync(userId, input)),
-    'widgets.fetch': (input, ctx) => ofWidget(input.id, ctx, (userId) => widgets.fetch(userId, input)),
+    'widgets.fetch': (input, ctx) => ofWidget(input.id, ctx, (userId) => widgets.fetch(userId, input, (sessionId, url) => chat.readsFreely(sessionId, url))),
     'widgets.ask': ({ id, prompt, system }, ctx) => ofWidget(id, ctx, async (userId) => ({ text: await widgets.ask(userId, id, prompt, system) })),
     'artifacts.listAll': (page, ctx) => artifacts.listForUser(me(ctx).id, page),
 

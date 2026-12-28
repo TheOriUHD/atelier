@@ -3251,7 +3251,7 @@ export class ChatService {
   }
 
   /** Whether WebFetch could read this address in the session without anyone being asked. */
-  private async readsFreely(sessionId: string, url: string): Promise<boolean> {
+  async readsFreely(sessionId: string, url: string): Promise<boolean> {
     const judge = this.deps.settings().capabilities.webFetch ? await this.deps.permissionContext?.(await this.requireSession(sessionId)) : null;
     return !!judge && decide({ name: 'WebFetch', input: { url } }, judge).behavior === 'allow';
   }

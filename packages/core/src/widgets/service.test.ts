@@ -62,17 +62,22 @@ it('reads only from the hosts the script names, and never inside the network', a
   pages['https://api.example.com/a'] = () => new Response('{"a":1}');
   pages['https://api.example.com/moved'] = () => new Response(null, { status: 302, headers: { location: 'https://evil.example/' } });
   const { id } = await make(CODE.replace("['api.example.com']", "['api.example.com', 'inside.example.com']"));
-  const get = (url: string) => service.fetch('ada', { id, url, method: 'GET', headers: {} });
+  let allowed = true;
+  const get = (url: string) => service.fetch('ada', { id, url, method: 'GET', headers: {} }, async () => allowed);
   expect(await get('https://api.example.com/a')).toEqual({ status: 200, body: '{"a":1}' });
   await expect(get('https://evil.example/?q=1')).rejects.toThrow("not in the widget's hosts");
   await expect(get('http://api.example.com/a')).rejects.toThrow('HTTPS');
   await expect(get('https://api.example.com/moved')).rejects.toThrow('moved to');
   await expect(get('https://inside.example.com/')).rejects.toThrow();
+  allowed = false;
+  await expect(get('https://api.example.com/a')).rejects.toThrow('permission rules');
 });
 
 it('asks a model a limited number of times a day', async () => {
   const { id } = await make();
-  for (let i = 0; i < 30; i++) await service.ask('ada', id, 'Hi');
+  // All at once, as a script could.
+  const many = await Promise.allSettled(Array.from({ length: 40 }, () => service.ask('ada', id, 'Hi')));
+  expect(many.filter((r) => r.status === 'fulfilled')).toHaveLength(30);
   await expect(service.ask('ada', id, 'Hi')).rejects.toThrow('30 times today');
   now += 86_400_000;
   expect(await service.ask('ada', id, 'Hi')).toBe('hello');

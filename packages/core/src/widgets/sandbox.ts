@@ -7,7 +7,9 @@ import { WIDGET_ICONS, WIDGET_RUNTIME, WIDGET_SIZES, type WidgetAnswer, type Wid
 import { newQuickJSWASMModuleFromVariant, type QuickJSContext, type QuickJSWASMModule } from 'quickjs-emscripten-core';
 
 const MEMORY = 48 * 1024 * 1024;
-const STEP_MS = 2_000;
+const STEP_MS = 1_000;
+/** All a script may compute in one trial: it runs on the server's own thread, where everybody waits for it. */
+const BUDGET_MS = 4_000;
 const TOTAL_MS = 25_000;
 
 let engine: Promise<QuickJSWASMModule> | undefined;
@@ -34,6 +36,10 @@ export interface WidgetHost {
   timeZone: string;
 }
 
+/** What the script may have of Node's Intl, by name: this call runs outside the sealed engine, so nothing else may be reached through it. */
+const FORMATS = { DateTimeFormat: Intl.DateTimeFormat, NumberFormat: Intl.NumberFormat, RelativeTimeFormat: Intl.RelativeTimeFormat, PluralRules: Intl.PluralRules, ListFormat: Intl.ListFormat };
+const METHODS = ['format', 'formatToParts', 'select', 'resolvedOptions'];
+
 /** QuickJS has no Intl: the script's dates and numbers are written by Node's, as the devices write them by their own. */
 const INTL = `(function (G) {
   var ask = G.__intl;
@@ -43,16 +49,19 @@ const INTL = `(function (G) {
     this.select = function (a) { return JSON.parse(ask(kind, l, o, JSON.stringify([a]), 'select')); };
     this.resolvedOptions = function () { return JSON.parse(ask(kind, l, o, '[]', 'resolvedOptions')); }; }; }
   var I = {}; ['DateTimeFormat', 'NumberFormat', 'RelativeTimeFormat', 'PluralRules', 'ListFormat'].forEach(function (k) { var C = make(k); I[k] = function (l, o) { return new C(l, o); }; });
-  G.Intl = I;
+  G.Intl = I; delete G.__intl;
   Number.prototype.toLocaleString = function (l, o) { return I.NumberFormat(l, o).format(Number(this)); };
   function date(defaults) { return function (l, o) { o = Object.assign({}, o || {}); if (!['weekday', 'year', 'month', 'day', 'hour', 'minute', 'second', 'dateStyle', 'timeStyle'].some(function (k) { return o[k] !== undefined; })) Object.assign(o, defaults); return I.DateTimeFormat(l, o).format(this); }; }
   var d = { year: 'numeric', month: 'numeric', day: 'numeric' }, t = { hour: 'numeric', minute: 'numeric', second: 'numeric' };
   Date.prototype.toLocaleDateString = date(d); Date.prototype.toLocaleTimeString = date(t); Date.prototype.toLocaleString = date(Object.assign({}, d, t));
 })(globalThis);`;
 
+const TOO_LONG = 'It computed for more than a second without an end: is there an endless loop?';
+
 class Run {
   private vm: QuickJSContext;
   private until = 0;
+  private left = BUDGET_MS;
   private effects = new Set<Promise<void>>();
   private ended: ((r: { ok: boolean; value: unknown }) => void) | null = null;
   about: WidgetAbout = { hosts: [], refresh: 60, loads: false, actions: [], state: {} };
@@ -73,9 +82,12 @@ class Run {
       const name = vm.getString(kind);
       const o = read(options) as Record<string, unknown>;
       if (name === 'DateTimeFormat' && !o.timeZone) o.timeZone = this.host.timeZone;
-      const made = new (Intl as unknown as Record<string, new (l: unknown, o: unknown) => Record<string, (...a: unknown[]) => unknown>>)[name]!(read(locale) ?? this.host.locale, o);
+      const Format = Object.hasOwn(FORMATS, name) ? (FORMATS as unknown as Record<string, new (l: unknown, o: unknown) => Record<string, (...a: unknown[]) => unknown>>)[name] : undefined;
+      const how = vm.getString(method);
+      if (!Format || !METHODS.includes(how)) throw new Error('Intl has no such format.');
+      const made = new Format(read(locale) ?? this.host.locale, o);
       const values = (read(args) as unknown[]).map((a) => a ?? undefined);
-      return vm.newString(JSON.stringify(made[vm.getString(method)]!(...values)));
+      return vm.newString(JSON.stringify(made[how]!(...values)));
     });
     this.eval(INTL);
     this.eval(WIDGET_RUNTIME);
@@ -86,21 +98,35 @@ class Run {
     this.about = JSON.parse(this.call('__about', JSON.stringify(Object.keys(WIDGET_ICONS))) as string) as WidgetAbout;
   }
 
+  /** Lets the script compute for a moment, out of what it has left. */
+  private timed<T>(run: () => T): T {
+    if (this.left <= 0) throw new Error(TOO_LONG);
+    const start = Date.now();
+    this.until = start + Math.min(STEP_MS, this.left);
+    try {
+      return run();
+    } finally {
+      this.left -= Date.now() - start;
+    }
+  }
+
   eval(code: string, file = 'runtime.js'): void {
-    this.until = Date.now() + STEP_MS;
-    const r = this.vm.evalCode(code, file);
+    const r = this.timed(() => this.vm.evalCode(code, file));
     if (r.error) this.raise(r.error);
     else r.value.dispose();
   }
 
   call(name: string, ...args: (string | number | boolean)[]): unknown {
-    this.until = Date.now() + STEP_MS;
     const vm = this.vm;
     const fn = vm.getProp(vm.global, name);
     const handles = args.map((a) => (typeof a === 'string' ? vm.newString(a) : typeof a === 'number' ? vm.newNumber(a) : a ? vm.true : vm.false));
-    const r = vm.callFunction(fn, vm.undefined, ...handles);
-    fn.dispose();
-    for (const h of handles) if (h !== vm.true && h !== vm.false) h.dispose();
+    let r: ReturnType<QuickJSContext['callFunction']>;
+    try {
+      r = this.timed(() => vm.callFunction(fn, vm.undefined, ...handles));
+    } finally {
+      fn.dispose();
+      for (const h of handles) if (h !== vm.true && h !== vm.false) h.dispose();
+    }
     if (r.error) return this.raise(r.error);
     const value = vm.dump(r.value) as unknown;
     r.value.dispose();
@@ -111,7 +137,7 @@ class Run {
     const e = this.vm.dump(error) as { name?: string; message?: string; stack?: string } | string;
     error.dispose();
     if (typeof e === 'string') throw new Error(e);
-    if (e.message === 'interrupted') throw new Error('It ran for more than two seconds without an end: is there an endless loop?');
+    if (e.message === 'interrupted') throw new Error(TOO_LONG);
     const line = /widget\.js:(\d+)/.exec(e.stack ?? '')?.[1];
     throw new Error(`${e.name ?? 'Error'}: ${e.message ?? ''}${line ? ` (line ${line})` : ''}`);
   }
@@ -135,8 +161,7 @@ class Run {
   }
 
   private jobs(): void {
-    this.until = Date.now() + STEP_MS;
-    const r = this.vm.runtime.executePendingJobs();
+    const r = this.timed(() => this.vm.runtime.executePendingJobs());
     if (r.error) this.raise(r.error);
   }
 

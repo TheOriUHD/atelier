@@ -44,6 +44,21 @@ describe('trying a widget', () => {
   });
   it('has nothing to reach out with', async () => {
     const trial = await tryWidget(`widget({ view: () => Text([typeof process, typeof require, typeof XMLHttpRequest, typeof __intl].join(' ')) })`, host);
-    expect(trial.shows.small).toBe('undefined undefined undefined function');
+    expect(trial.shows.small).toBe('undefined undefined undefined undefined');
   });
+  it('reaches nothing of the server through the formats', async () => {
+    // Intl.constructor is Object: with a String in it, a pattern that never ends would run outside the sealed engine.
+    const probe = (call: string) => `var kept = globalThis.__intl; widget({ view: () => { try { return Text(String(${call})) } catch (e) { return Text('refused') } } })`;
+    const start = Date.now();
+    for (const call of [`kept('constructor', JSON.stringify('a'.repeat(60) + '!'), '{}', '["^(a+)+$"]', 'match')`, `Intl.constructor`, `new Intl.NumberFormat('en').format.constructor('return process')()`]) {
+      const { shows } = await tryWidget(probe(call), host);
+      expect(shows.small).not.toMatch(/a{10}|\[object process/);
+    }
+    expect(Date.now() - start).toBeLessThan(5_000);
+  });
+  it('holds the server up for a few seconds at most', async () => {
+    const start = Date.now();
+    await tryWidget('widget({ load() { return 1 }, view(ctx) { if (ctx.data) return Text("x"); while (true) {} } })', host);
+    expect(Date.now() - start).toBeLessThan(6_000);
+  }, 30_000);
 });

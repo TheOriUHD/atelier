@@ -2,7 +2,7 @@
  * Widgets (ARCHITECTURE › Widgets): the artifacts of type `widget` as a person's devices get them, with what was set in
  * each kept the same on all of them, and the two things a widget may ask the server for: a page and a model's answer.
  */
-import { and, desc, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { WIDGET_ASKS_PER_DAY, WIDGET_FETCH_MAX, widgetMayLoad, type WidgetAnswer, type WidgetCopy, type WidgetFetch, type WidgetSummary, type WidgetSync } from '@atelier/protocol';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
 import { notTemporary } from '../sessions/temporary.ts';
@@ -161,8 +161,8 @@ export class WidgetService {
     );
   }
 
-  /** A page for a widget's preview: only from the hosts its script names. */
-  async fetch(userId: string, input: WidgetFetch): Promise<WidgetAnswer> {
+  /** A page for a widget's preview: only from the hosts its script names, and where the person's rules let the web be read without asking. */
+  async fetch(userId: string, input: WidgetFetch, mayFetch: (sessionId: string, url: string) => Promise<boolean>): Promise<WidgetAnswer> {
     const { artifact } = await this.own(userId, input.id);
     const latest = await this.deps.artifacts.latest(artifact.id);
     const key = `${artifact.id}:${latest.version}`;
@@ -172,6 +172,7 @@ export class WidgetService {
       if (this.hosts.size > 200) this.hosts.clear();
       this.hosts.set(key, hosts);
     }
+    if (widgetMayLoad(input.url, hosts) && !(await mayFetch(artifact.sessionId, input.url))) throw new WidgetError('Your permission rules don’t let this address be read without asking.');
     return this.read(input, hosts);
   }
 
@@ -197,11 +198,16 @@ export class WidgetService {
 
   /** A widget's `ask`, counted per widget and day. */
   async ask(userId: string, id: string, prompt: string, system?: string): Promise<string> {
-    const { artifact, state } = await this.own(userId, id);
+    const { artifact } = await this.own(userId, id);
     const day = new Date(this.now()).toISOString().slice(0, 10);
-    const asked = state?.askedOn === day ? state.asked : 0;
-    if (asked >= WIDGET_ASKS_PER_DAY) throw new WidgetError(`This widget has asked ${WIDGET_ASKS_PER_DAY} times today, the most it may.`);
-    await this.keep(id, { askedOn: day, asked: asked + 1 });
+    await this.deps.db.insert(widgetStates).values({ artifactId: id }).onConflictDoNothing();
+    // Counted in one step: many questions at once can't all see the same number.
+    const counted = await this.deps.db
+      .update(widgetStates)
+      .set({ asked: sql`CASE WHEN ${widgetStates.askedOn} = ${day} THEN ${widgetStates.asked} + 1 ELSE 1 END`, askedOn: day })
+      .where(and(eq(widgetStates.artifactId, id), or(isNull(widgetStates.askedOn), ne(widgetStates.askedOn, day), lt(widgetStates.asked, WIDGET_ASKS_PER_DAY))))
+      .returning({ asked: widgetStates.asked });
+    if (!counted.length) throw new WidgetError(`This widget has asked ${WIDGET_ASKS_PER_DAY} times today, the most it may.`);
     const text = await this.deps.ask(userId, artifact.sessionId, prompt, system, AbortSignal.timeout(25_000));
     if (text === null) throw new WidgetError('No model can answer right now.');
     return text;
