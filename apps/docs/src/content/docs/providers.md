@@ -560,15 +560,16 @@ address counts as local when it is a loopback, link-local or private-network IP 
 ## Cost
 
 - **Anthropic, OpenAI and Mistral** models use the providers' published **list prices**, built in (including cache reads and
-  writes, and the long-prompt tier where one applies). Prices were taken from the providers' pages on 2026-10-15 (Mistral's on
-  2026-11-06) and are updated by hand; a model that is not in the table shows no cost rather than a guess.
+  writes, and the long-prompt tier where one applies). Prices were taken from the providers' pages on 2026-12-28 and are updated by hand; a model that is not in the
+  table shows no cost rather than a guess, until an update of Atelier knows its price. Requests made before then get their cost
+  as well.
 - **Mistral** prices cover the models listed under [Mistral](#mistral) except GLM 5.2, under their dated and `-latest` names
   too. GLM 5.2 has no built-in price and shows no cost until you set one. Writing
   Mistral's cache costs nothing. The built-in prices are the global ones: on `api.eu.mistral.ai`, where Mistral charges 1.1 times
   them, set your own.
 - **Your own prices** win. As an admin, open **Settings › Usage**, **Prices › Add price**: choose a model and enter dollars per
   million tokens for input, output, and optionally cache read and cache write ("As input" when empty). A price counts for requests
-  made after you set it. This is the way to price OpenAI-compatible, OpenRouter, Copilot and local models.
+  made after you set it, and for earlier ones that had no price. A cost that was already there stays as it is. This is the way to price OpenAI-compatible, OpenRouter, Copilot and local models.
 - **No price, no cost:** every other provider, including ChatGPT Plan and Mistral Vibe, counts tokens only. A subscription's
   allowance is the limit, not a price.
 - Where you see it: **Settings › Usage**, and the context ring's popover shows the session's cost for Anthropic, OpenAI,

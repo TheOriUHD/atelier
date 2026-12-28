@@ -141,6 +141,15 @@ export class UsageLimits {
     this.prune(counter, this.now());
   }
 
+  /** A request counted without a price has one now (usage/backfill.ts). */
+  priced(userId: string | null, ts: number, costUsd: number): void {
+    // Someone not counted yet is read from the table, which has the price.
+    const bucket = userId ? this.counters.get(userId)?.days.get(dayStart(ts)) : undefined;
+    if (!bucket) return;
+    bucket.cost += costUsd;
+    bucket.unpriced = Math.max(0, bucket.unpriced - 1);
+  }
+
   /** The rows for the limits in `values`, as they stand now. */
   private rows(counter: Counter, values: LimitsSettings, system: LimitsSettings, now: number): LimitStatusRow[] {
     this.prune(counter, now);

@@ -4,6 +4,7 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Costs for the newest models, also for what you already used.** Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, GPT-6.3 and 6.2 and Mistral 5 have their list prices. Requests that were made while Atelier didn't know a model's price get their cost now, in Usage and in each session, and so does earlier use of a model you set a price for yourself.
 - **A chat that an error stopped has a pulsing red dot.** In the sidebar, on the Chat and Code tabs, in the terminal and on the iPhone, until you open it or it goes on. Before, it looked like one with nothing to say.
 - **The iPhone's lock screen says what a chat is doing.** Progress there shows the current step in words, such as “Reading loop.ts”, and the task it belongs to, also while the app is closed. The words are encrypted on your server and only your phone can read them.
 - **Long tasks with Claude no longer stop with "Invalid signature in thinking block".** When Claude thought in several steps in a row, Atelier kept only the last one, and Claude Opus 5.6 then refused the rest of the conversation. Every step is kept now. If Claude still refuses earlier thinking, Atelier goes on without it by itself, and chats that were stuck on this error work again when you send a message.
