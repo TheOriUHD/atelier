@@ -30,11 +30,14 @@ export interface MacWidgetsOptions {
 const CALLS = ['widgets.list', 'widgets.sync', 'widgets.ask'] as const;
 type Call = (typeof CALLS)[number];
 const MOST = 1_000_000;
+/** How long after a lost link a new one is tried. */
+const AGAIN_MS = 5_000;
 
 export class MacWidgets {
   private server: Server | null = null;
   private link: { rpc: RpcClient<AppContract>; port: WidgetLinkPort } | null = null;
   private soon: NodeJS.Timeout | null = null;
+  private retry: NodeJS.Timeout | null = null;
   private stopped = false;
 
   constructor(private readonly options: MacWidgetsOptions) {}
@@ -74,6 +77,7 @@ export class MacWidgets {
   stop(): void {
     this.stopped = true;
     if (this.soon) clearTimeout(this.soon);
+    if (this.retry) clearTimeout(this.retry);
     this.drop();
     this.server?.close();
     this.server = null;
@@ -93,10 +97,15 @@ export class MacWidgets {
       (message) => deliver(message as RpcMessage),
       () => {
         closed();
-        if (this.link?.port === port) this.link = null;
+        if (this.link?.port !== port) return;
+        this.link = null;
+        this.again();
       },
     );
-    if (typeof port === 'string') return null;
+    if (typeof port === 'string') {
+      this.again();
+      return null;
+    }
     const rpc = createRpcClient(contract, {
       send: (message) => port.post(message),
       onMessage: (handler) => ((deliver = handler), () => (deliver = () => {})),
@@ -105,6 +114,17 @@ export class MacWidgets {
     rpc.on('widgets.changed', () => this.redraw());
     this.link = { rpc, port };
     return rpc;
+  }
+
+  /** After sleep or a change of network the link is gone: without a new one, no widget hears of a change any more. */
+  private again(): void {
+    if (this.retry || this.stopped) return;
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      if (this.stopped || !this.server || this.link || !this.options.signedIn()) return;
+      if (this.connect()) this.redraw();
+    }, AGAIN_MS);
+    this.retry.unref?.();
   }
 
   /** Several changes in a row are one redrawing. */

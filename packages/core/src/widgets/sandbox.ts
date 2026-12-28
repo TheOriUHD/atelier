@@ -187,7 +187,7 @@ class Run {
   async dispose(): Promise<void> {
     await Promise.race([Promise.allSettled([...this.effects]), new Promise((r) => setTimeout(r, 200))]);
     // Freed only when nothing can call into it any more; an answer still on its way keeps it until then.
-    if (this.effects.size) return;
+    if (this.effects.size) return void Promise.allSettled([...this.effects]).then(() => this.dispose());
     const runtime = this.vm.runtime;
     try {
       this.vm.dispose();
@@ -235,7 +235,10 @@ export async function tryWidget(code: string, host: WidgetHost, feed: unknown = 
     const now = host.now();
     return { state: {}, data: null, feed, size, ...WIDGET_SIZES[size], now, today: new Intl.DateTimeFormat('en-CA', { timeZone: host.timeZone }).format(now), locale: host.locale, timeZone: host.timeZone, error: null, ...more };
   };
+  // One endless loop is enough to know: every further try would hold the server up again.
+  let endless = false;
   const look = (size: WidgetSize, more: object, when: string): WidgetNode | null => {
+    if (endless) return null;
     try {
       const { tree, notes } = JSON.parse(run.call('__view', JSON.stringify(context(size, more))) as string) as { tree: WidgetNode; notes: string[] };
       notes.forEach(say);
@@ -243,6 +246,7 @@ export async function tryWidget(code: string, host: WidgetHost, feed: unknown = 
       wrong.forEach((w) => say(`${size}${when}: ${w}`));
       return tree;
     } catch (e) {
+      endless = (e as Error).message === TOO_LONG;
       say(`${size}${when}: view fails: ${(e as Error).message}`);
       return null;
     }
@@ -273,7 +277,7 @@ export async function tryWidget(code: string, host: WidgetHost, feed: unknown = 
       if (buttons(tree).length && (size === 'rectangular' || size === 'circular')) say(`${size}: the lock screen has no buttons; show only values there.`);
     }
     for (const tap of taps.slice(0, 12)) {
-      if (Date.now() > deadline) break;
+      if (endless || Date.now() > deadline) break;
       try {
         const { state } = await run.start('action', context(tap.size, { data }), tap.do, tap.with);
         look(tap.size, { data, state }, ` after "${tap.do}"`);

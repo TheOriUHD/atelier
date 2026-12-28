@@ -9,6 +9,8 @@ let widgets: MacWidgets;
 let signedIn = true;
 let posted: { id: number; method: string; params: unknown }[];
 let deliver: (message: unknown) => void;
+let lose: () => void;
+let opened = 0;
 const reload = vi.fn();
 
 // Sockets don't exist as files on Windows, and only a Mac has these widgets.
@@ -34,8 +36,10 @@ beforeEach(async () => {
     signedIn: () => signedIn,
     log: () => {},
     run: async (args) => (args.length ? dir : (reload(), '')),
-    open: (to) => {
+    open: (to, ended) => {
       deliver = to;
+      lose = ended;
+      opened += 1;
       return {
         post: (m) => {
           const message = m as (typeof posted)[number];
@@ -70,3 +74,16 @@ there('draws them again once for several changes', async () => {
   await new Promise((r) => setTimeout(r, 600));
   expect(reload).toHaveBeenCalledTimes(2);
 });
+
+there('links up again after the connection was lost, and redraws', async () => {
+  await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+  reload.mockClear();
+  const before = opened;
+  lose();
+  await vi.waitFor(() => expect(opened).toBe(before + 1), { timeout: 8000 });
+  await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+  signedIn = false;
+  lose();
+  await new Promise((r) => setTimeout(r, 5500));
+  expect(opened).toBe(before + 1);
+}, 20_000);
