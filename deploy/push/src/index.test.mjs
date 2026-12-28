@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { afterEach, test } from 'node:test';
-import worker, { forApple, signature } from './index.js';
+import worker, { forApple, network, signature } from './index.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const env = { APNS_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }), APNS_KEY_ID: 'KEY1234567', APPLE_TEAM_ID: 'TEAM123456' };
@@ -115,6 +115,19 @@ test('says when a phone is gone, and when Apple refuses the relay itself', async
   const refused = await send(alert);
   assert.equal(refused.status, 502);
   assert.match((await refused.json()).error, /InvalidProviderToken/);
+});
+
+test('counts a phone and a network once, however they are written', async () => {
+  apple();
+  const keys = [];
+  const limiter = { limit: async ({ key }) => (keys.push(key), { success: true }) };
+  await send({ ...alert, token: 'AB'.repeat(32) }, { PHONE_LIMITER: limiter });
+  assert.deepEqual([keys[0], asked[0].url.endsWith(token)], [token, true]);
+  assert.equal(network('203.0.113.7'), '203.0.113.7');
+  assert.equal(network('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64');
+  assert.equal(network('2001:0DB8:0001:0002::9'), '2001:db8:1:2::/64');
+  assert.equal(network('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(network('::1'), '0:0:0:0::/64');
 });
 
 test('refuses what is too much, too long or not set up', async () => {

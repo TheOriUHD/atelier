@@ -738,6 +738,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
   const signInsEnded = (pick: (signInId: string, userId: string) => boolean) => {
     signOutWhere((c) => pick(c.auth!.sessionId, c.auth!.user.id));
     links.closeSignedOut(pick);
+    liveProgress.signedOut(pick);
   };
 
   const inspector = new RequestInspector(() => settings.effective.developer.inspector);
@@ -3801,7 +3802,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     'phones.follow': async ({ conversation, token, sandbox, key }, ctx) => {
       await sessionOrThrow(conversation, ctx);
       // How it stands now, not when the phone asked.
-      return { following: await liveProgress.follow(conversation, { token, sandbox, key }, standing(await chat.snapshot(conversation))) };
+      return { following: await liveProgress.follow(conversation, { token, sandbox, key, signIn: { id: ctx.connection().auth!.sessionId, userId: me(ctx).id } }, standing(await chat.snapshot(conversation))) };
     },
     'phones.test': async (_input, ctx) => ({ sent: await phonePush.send(me(ctx).id, { title: 'Atelier', body: 'Notifications work on this device.', sessionId: null, mode: null }) }),
     'drafts.list': async (_input, ctx) => followed.drafts(me(ctx).id),

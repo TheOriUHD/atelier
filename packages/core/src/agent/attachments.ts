@@ -8,6 +8,7 @@
  *
  * A file whose name is taken by another gets ` (2)`, ` (3)`, …; the same file sent again keeps its place.
  */
+import { INSTRUCTION_NAMES } from '../instructions/instructions.ts';
 import { createHash } from 'node:crypto';
 import { RpcError, RunnerErrorCode, type DocumentPart, type Part } from '@atelier/protocol';
 import { toBase64 } from '../providers/util.ts';
@@ -34,6 +35,8 @@ export function numbered(name: string, n: number): string {
   return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
 }
 
+const INSTRUCTIONS = new Set(INSTRUCTION_NAMES.map((n) => n.toLowerCase()));
+
 const conflict = (e: unknown) => e instanceof RpcError && e.code === RunnerErrorCode.Conflict;
 
 /**
@@ -43,7 +46,7 @@ const conflict = (e: unknown) => e instanceof RpcError && e.code === RunnerError
  */
 export async function placeAttachments(
   workspace: Pick<Workspace, 'runner'>,
-  opts: { scratch: boolean; read(blob: string): Promise<Uint8Array>; signal?: AbortSignal; onError?(name: string, error: unknown): void },
+  opts: { scratch: boolean; untrusted?: boolean; read(blob: string): Promise<Uint8Array>; signal?: AbortSignal; onError?(name: string, error: unknown): void },
   parts: Part[],
 ): Promise<Part[]> {
   if (!parts.some((p) => p.type === 'document' && !p.path)) return parts;
@@ -70,7 +73,9 @@ export async function placeAttachments(
     const bytes = await opts.read(part.blob);
     const content = toBase64(bytes);
     const sha = createHash('sha256').update(bytes).digest('hex');
-    const name = attachmentName(part.name);
+    const given = attachmentName(part.name);
+    // A website names its downloads, and a file of such a name would be read as the folder's instructions.
+    const name = opts.untrusted && INSTRUCTIONS.has(given.toLowerCase()) ? `downloaded-${given}` : given;
     for (let n = 1; n <= MAX_TRIES; n++) {
       const path = `${dir}${numbered(name, n)}`;
       try {
