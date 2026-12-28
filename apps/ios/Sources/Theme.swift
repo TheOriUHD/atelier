@@ -154,20 +154,38 @@ struct AtelierMark: View {
     }
 }
 
-/// A conversation's state at a glance: working (grey), waiting for an answer (yellow), or a reply you haven't seen (blue).
+/// A conversation's state at a glance: working (grey), waiting for an answer (yellow), stopped by an error (red), or a reply you haven't seen (blue).
 struct StatusDot: View {
     enum Kind {
-        case running, waiting, finished
-        var label: String { self == .running ? "Running" : self == .waiting ? "Needs your attention" : "Finished" }
+        case running, waiting, failed, finished
+        var label: String {
+            switch self {
+            case .running: "Running"
+            case .waiting: "Needs your attention"
+            case .failed: "Stopped by an error"
+            case .finished: "Finished"
+            }
+        }
+        var color: Color {
+            switch self {
+            case .running: Theme.inkMuted
+            case .waiting: Theme.waiting
+            case .failed: Theme.dangerFill
+            case .finished: Theme.finished
+            }
+        }
+        var pulses: Bool { self == .running || self == .failed }
     }
     let kind: Kind
     @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
+        let pulses = kind.pulses && !still
         Circle()
-            .fill(kind == .waiting ? Theme.waiting : kind == .running ? Theme.inkMuted : Theme.finished)
+            .fill(kind.color)
             .frame(width: 8, height: 8)
-            .opacity(kind == .running ? (pulse ? 0.35 : 1) : 1)
-            .animation(kind == .running ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: pulse)
+            .opacity(pulses && pulse ? 0.35 : 1)
+            .animation(pulses ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: pulse)
             .onAppear { pulse = true }
             .accessibilityLabel(kind.label)
     }

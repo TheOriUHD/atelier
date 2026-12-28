@@ -52,6 +52,7 @@ targets:
         UIAppFonts: [OpenDyslexic-Regular.otf, OpenDyslexic-Italic.otf, OpenDyslexic-Bold.otf, OpenDyslexic-BoldItalic.otf]
         # The progress of a chat on the lock screen, and taking back a notification seen on another device.
         NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         UIBackgroundModes: [remote-notification]
         # Looking for a server on the same Wi-Fi, and talking to one there without HTTPS (a desktop sharing itself).
         NSLocalNetworkUsageDescription: Find your Atelier server on this network.
@@ -132,7 +133,7 @@ targets:
   AtelierWidgets:
     type: app-extension
     platform: iOS
-    sources: [Widgets, Shared/LiveTask.swift, Shared/Widgets, Shared/WidgetLink.swift, Sources/Theme.swift, Sources/Wire.swift, Sources/Connection.swift]
+    sources: [Widgets, Shared/LiveTask.swift, Shared/PhoneKey.swift, Shared/Widgets, Shared/WidgetLink.swift, Sources/Theme.swift, Sources/Wire.swift, Sources/Connection.swift]
     info:
       path: Widgets/Info.plist
       properties:
@@ -153,7 +154,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests
-        excludes: [SmokeUITests.swift, SendingUITests.swift, integration-server.mjs]
+        excludes: [SmokeUITests.swift, SendingUITests.swift, LiveTaskUITests.swift, integration-server.mjs]
       # Extensions can't be loaded into a test: what one does is compiled in here.
       - path: Share/ShareModel.swift
     dependencies:
@@ -165,7 +166,7 @@ targets:
   AtelierUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift]
+    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift, Tests/LiveTaskUITests.swift]
     dependencies:
       - target: Atelier
     settings:

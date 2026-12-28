@@ -92,7 +92,7 @@ struct PersonalPricesPage: View {
                         }
                     }
                 } footer: {
-                    Text("Dollars per million tokens, per model, in place of the provider's list price (Anthropic, OpenAI and Mistral models without one here use it). A price counts for requests made after it is set.")
+                    Text("Dollars per million tokens, per model, in place of the provider's list price (Anthropic, OpenAI and Mistral models without one here use it). A price counts for requests made after it is set, and for earlier ones that had none.")
                 }
                 Section { ActionRow(title: "Add a price", symbol: "plus") { editing = PersonalPriceDraft(entry: nil) } }
             }

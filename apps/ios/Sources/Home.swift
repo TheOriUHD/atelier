@@ -76,20 +76,22 @@ extension Conversation {
         switch status {
         case "running": return .running
         case "waiting": return coop["waitingOnYou"] == .bool(false) ? .running : .waiting
-        default: return unseen ? (raw["finishedAsking"].bool ? .waiting : .finished) : nil
+        default:
+            guard unseen else { return nil }
+            return raw["finishedAsking"].bool ? .waiting : status == "error" ? .failed : .finished
         }
     }
 }
 
 extension StatusDot.Kind {
-    /// The same rule as `urgentDot` in packages/protocol/src/session-state.ts: a finished chat is news for an hour, then
+    /// The same rule as `urgentDot` in packages/protocol/src/session-state.ts: a finished or failed chat is news for an hour, then
     /// what works now goes first.
     static func mostUrgent(in sessions: [Conversation], now: Date = .now) -> Self? {
         let shown = Set(sessions.compactMap(\.dot))
         if shown.contains(.waiting) { return .waiting }
-        let news = sessions.contains { $0.dot == .finished && $0.updated >= now.addingTimeInterval(-3600) }
-        if shown.contains(.running), !news { return .running }
-        return shown.contains(.finished) ? .finished : nil
+        let ended: [Self] = [.failed, .finished]
+        if let news = ended.first(where: { kind in sessions.contains { $0.dot == kind && $0.updated >= now.addingTimeInterval(-3600) } }) { return news }
+        return shown.contains(.running) ? .running : ended.first(where: shown.contains)
     }
 }
 

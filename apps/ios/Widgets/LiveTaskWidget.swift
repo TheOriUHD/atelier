@@ -19,9 +19,16 @@ struct LiveTaskWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { AtelierMark(size: 26).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).padding(.trailing, 4) }
-                DynamicIslandExpandedRegion(.center) { Text(context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1) }
-                DynamicIslandExpandedRegion(.bottom) { LiveTaskProgress(state: context.state, stale: context.isStale).padding(.horizontal, 4) }
+                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.trailing, 4) }
+                // Under the camera, where there is room for a title.
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(context.attributes.title).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1).minimumScaleFactor(0.85)
+                        LiveTaskProgress(state: context.state, stale: context.isStale)
+                    }
+                    // Clear of the island's round corners.
+                    .padding(.horizontal, 8).padding(.bottom, 8)
+                }
             } compactLeading: {
                 AtelierMark(size: 20)
             } compactTrailing: {
@@ -42,10 +49,10 @@ struct LiveTaskCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                AtelierMark(size: 28)
-                Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                AtelierMark(size: 22)
+                Text(task.title).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 4)
                 LiveTaskTime(task: task, state: state, stale: stale).font(.footnote).foregroundStyle(Theme.inkMuted)
             }
             LiveTaskProgress(state: state, stale: stale)
@@ -55,22 +62,31 @@ struct LiveTaskCard: View {
     }
 }
 
-/// What it does, and how much of its list is done.
+/// What it does right now, large; under it the task that belongs to, and how much of its list is done.
 struct LiveTaskProgress: View {
     let state: LiveTask.ContentState
     let stale: Bool
 
     var body: some View {
+        let words = stale || state.isOver ? .init() : state.words()
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                if !stale, let symbol = state.symbol { Image(systemName: symbol).foregroundStyle(state.color) }
-                Text(stale && !state.isOver ? "Open Atelier to see how it stands" : state.line).lineLimit(1)
-                Spacer(minLength: 8)
-                if let steps = state.steps { Text(steps).monospacedDigit() }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if !stale || state.isOver, let symbol = state.symbol { Image(systemName: symbol).foregroundStyle(state.color) }
+                Text(stale && !state.isOver ? "Open Atelier to see how it stands" : words.step ?? state.line)
+                    .foregroundStyle(Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.footnote).foregroundStyle(Theme.inkSecondary)
+            .font(.subheadline.weight(.semibold))
+            if words.task != nil || state.steps != nil {
+                HStack(spacing: 8) {
+                    if let task = words.task { Text(task).lineLimit(1) }
+                    Spacer(minLength: 0)
+                    if let steps = state.steps { Text(steps).monospacedDigit().layoutPriority(1) }
+                }
+                .font(.footnote).foregroundStyle(Theme.inkSecondary)
+            }
             if state.total > 1 { ProgressView(value: Double(min(state.done, state.total)), total: Double(state.total)).tint(state.phase == "working" ? Theme.clay : state.color) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -89,7 +105,7 @@ private struct LiveTaskBadge: View {
     var body: some View {
         if let symbol = state.symbol { Image(systemName: symbol).foregroundStyle(state.color) }
         else if state.total > 1 { Text("\(min(state.done, state.total))/\(state.total)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.clayBright) }
-        else { Image(systemName: "ellipsis").foregroundStyle(Theme.clayBright) }
+        else { Image(systemName: state.doingSymbol).foregroundStyle(Theme.clayBright) }
     }
 }
 

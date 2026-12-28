@@ -1,3 +1,4 @@
+import CryptoKit
 import UserNotifications
 import XCTest
 @testable import Atelier
@@ -72,6 +73,17 @@ import XCTest
         let state = try JSONDecoder().decode(LiveTask.ContentState.self, from: Data(#"{"phase":"working","done":2,"total":5,"doing":null}"#.utf8))
         XCTAssertEqual(state.line, "Working")
         XCTAssertEqual(try JSONDecoder().decode(LiveTask.ContentState.self, from: Data(#"{"phase":"working","done":0,"total":0,"doing":"run"}"#.utf8)).line, "Running a command")
+    }
+
+    func testOnlyThePhonesKeyOpensWhatItIsDoing() throws {
+        let key = Data(repeating: 7, count: 32), words = Data(#"{"step":"Reading loop.ts","task":null}"#.utf8)
+        let sealed = try XCTUnwrap(AES.GCM.seal(words, using: SymmetricKey(data: key)).combined).base64EncodedString()
+        let state = try JSONDecoder().decode(LiveTask.ContentState.self, from: Data(#"{"phase":"working","done":0,"total":0,"doing":"read","sealed":"\#(sealed)"}"#.utf8))
+        XCTAssertEqual(state.words(key: key), .init(step: "Reading loop.ts", task: nil))
+        XCTAssertEqual(state.words(key: Data(repeating: 8, count: 32)), .init())
+        XCTAssertEqual(LiveTask.ContentState(phase: "working", done: 0, total: 0).words(key: key), .init())
+        XCTAssertEqual(LiveTasks.follow("s", token: "ab", key: key, state: .null)["key"]?.string, key.base64EncodedString())
+        XCTAssertNil(LiveTasks.follow("s", token: "ab", key: nil, state: .null)["key"])
     }
 
     // MARK: the share sheet

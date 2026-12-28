@@ -3,11 +3,11 @@ import SwiftUI
 /// What follows a person between their devices: unsent messages, how far they read, and chats put away until later.
 /// The rules are the ones of packages/protocol/src (session-state.ts, remind-times.ts) and packages/ui/src: change both together.
 enum Following {
-    /// Where "next chat that needs you" goes: the ones waiting for the person first, then the finished ones, the longest waiting
+    /// Where "next chat that needs you" goes: the ones waiting for the person first, then the ones an error stopped, then the finished ones, the longest waiting
     /// first. What is on screen doesn't count.
     static func next(_ sessions: [Conversation], current: String?) -> Conversation? {
         let open = sessions.filter { $0.id != current && !$0.archived && !$0.isTemporary }
-        for kind in [StatusDot.Kind.waiting, .finished] {
+        for kind in [StatusDot.Kind.waiting, .failed, .finished] {
             if let first = open.filter({ $0.dot == kind }).min(by: { $0.updated < $1.updated }) { return first }
         }
         return nil

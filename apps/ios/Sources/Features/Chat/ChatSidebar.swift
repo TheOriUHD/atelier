@@ -595,7 +595,8 @@ struct ChatSessionRow: View {
                     }.font(.footnote).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer(minLength: 8)
-                if let dot = session.dot { StatusDot(kind: dot) }
+                // Opening one that an error stopped doesn't make it go on.
+                if let dot = session.dot ?? (selected && session.status == "error" ? .failed : nil) { StatusDot(kind: dot) }
             }
             .padding(.vertical, 7).contentShape(Rectangle())
         }

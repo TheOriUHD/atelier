@@ -184,6 +184,7 @@ enum ChatArrange {
         case .state:
             let states: [(String, String, (Conversation) -> Bool)] = [
                 ("waiting", "Needs your attention", { $0.dot == .waiting }),
+                ("failed", "Stopped by an error", { $0.dot == .failed }),
                 ("running", "Running", { $0.dot == .running }),
                 ("unread", "Finished", { $0.dot == .finished }),
                 ("idle", "Idle", { _ in true }),
