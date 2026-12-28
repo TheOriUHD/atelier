@@ -7,6 +7,7 @@
 import { APP, type Mode, type PromptSize, type PromptTier, type UserPrefs } from '@atelier/protocol';
 import { renderInstructions, type InstructionFile } from '../instructions/instructions.ts';
 import type { SystemBlock } from '../providers/types.ts';
+import { describesSteps } from '../tools/step-purpose.ts';
 import { BUILTIN_TOOLS, type Tool } from '../tools/types.ts';
 import { envBlock, type ModelFacts, type SubagentFacts, type WorkspaceFacts } from './env.ts';
 import { escapeAttr, escapeTags } from './escape.ts';
@@ -164,6 +165,8 @@ export function buildSystemPrompt(ctx: PromptContext): SystemBlock[] {
   if (has('GenerateAudio') && !ctx.subagent) prefix.push(fill(`fragments/audio.${ctx.tier}`));
   if (!ctx.subagent && (has('MemorySearch') || has('MemoryUpdate') || has('ChatSearch')))
     prefix.push(fill('fragments/memory'));
+  // Sub-agents too: their steps show in the parent's transcript.
+  if (ctx.tier === 'full' && ctx.tools.some((t) => describesSteps(t))) prefix.push(fill('fragments/steps.full'));
   const blocks: SystemBlock[] = prefix.map((text) => ({ text }));
   blocks[blocks.length - 1]!.cache = true;
 

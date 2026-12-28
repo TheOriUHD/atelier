@@ -84,7 +84,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 13, 11405 characters of JSON
+# Tools: 13, 11398 characters of JSON
 
 [
   {
@@ -279,7 +279,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
         },
         "description": {
           "type": "string",
-          "description": "What the command achieves, in 5 to 10 words in the active voice, shown to the person (\"Run the unit tests\"). Don't repeat the command."
+          "description": "What the command is for, in 3 to 10 words, shown to the person (\"Checking that the unit tests pass\"). Don't repeat the command."
         }
       },
       "required": [

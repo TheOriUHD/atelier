@@ -16,6 +16,16 @@ const wrote: ToolResultPart = { type: 'tool_result', callId: 'w', content: [{ ty
 const bash: ToolCallPart = { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'pnpm test' } };
 const ran: ToolResultPart = { type: 'tool_result', callId: 'b', content: [{ type: 'text', text: lines(20) }] };
 
+describe('a step the model described', () => {
+  it('says what it is for, then what it did', () => {
+    const read: ToolCallPart = { type: 'tool_call', id: 'r', name: 'Read', input: { step_purpose: 'Finding where prices are rounded', file_path: '/repo/a.ts' } };
+    expect(shown(<ToolRow call={read} result={undefined} ctx={ctx()} />)).toMatch(/Finding where prices are rounded\n\s+Read a\.ts/);
+    const test: ToolCallPart = { ...bash, input: { command: 'pnpm test', description: 'Checking that the tests pass' } };
+    expect(shown(<ToolRow call={test} result={undefined} ctx={ctx()} />)).toMatch(/Checking that the tests pass\n\s+Ran pnpm test/);
+    expect(shown(<ToolRow call={bash} result={undefined} ctx={ctx()} />)).toMatch(/^○ Ran pnpm test\s*$/);
+  });
+});
+
 describe('cut-short rows say how to see the rest', () => {
   it('a thought: one line with the hint, its text once opened', () => {
     expect(shown(<ThinkingRow text="Check the parser first." seconds={4} ctx={ctx()} />)).toBe('∴ Thought for 4s · click to show');

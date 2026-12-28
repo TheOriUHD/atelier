@@ -1,3 +1,4 @@
+import { withStepField } from '../tools/step-purpose.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -255,7 +256,7 @@ describe('ChatService', () => {
     await chat.send(s.id, [{ type: 'text', text: 'Read document seven' }]);
     await chat.settle(s.id);
     expect(seen).toHaveLength(4);
-    expect(seen[2]!.tools!.filter(t => t.name.startsWith('mcp__'))).toEqual([expect.objectContaining({ name: 'mcp__docs__tool_7', inputSchema: connectors[7]!.inputSchema, description: connectors[7]!.description })]);
+    expect(seen[2]!.tools!.filter(t => t.name.startsWith('mcp__'))).toEqual([expect.objectContaining({ name: 'mcp__docs__tool_7', inputSchema: withStepField(connectors[7]!).inputSchema, description: connectors[7]!.description })]);
     expect(executions).toBe(1);
 
     await chat.send(s.id, [{ type: 'text', text: 'Thanks' }]);

@@ -381,7 +381,7 @@ Runs a command in the shell and returns what it printed.
 | `command` | string | yes | The command to run. |
 | `timeout` | number | no | Milliseconds before the command is stopped (default 120000, at most 600000). |
 | `run_in_background` | boolean | no | Start the command and return at once with an ID for BashOutput and KillShell. For servers and watchers. |
-| `description` | string | no | What the command achieves, in 5 to 10 words in the active voice, shown to the person ("Run the unit tests"). Don't repeat the command. |
+| `description` | string | no | What the command is for, in 3 to 10 words, shown to the person ("Checking that the unit tests pass"). Don't repeat the command. |
 
 ## BashOutput
 
@@ -490,9 +490,9 @@ Stops background tasks of this conversation: sub-agents started with the Agent t
 Keeps the task list for this session, which the person watches while you work.
 - Use it for work with three or more distinct steps, for several requests in one message, or for a plan that was just approved. Skip it for one small change or a question.
 - Send the whole list every time. Each item has `content` in the imperative ("Run the tests"), `activeForm` in the continuous form shown while it is under way ("Running the tests") and a `status`.
-- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, not in batches.
-- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one that describes the blocker.
-- Add follow-up items you discover, and remove items that are no longer needed.
+- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, in any order, not in batches.
+- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one for the blocker.
+- The order isn't binding: add, reword, move or remove items as you learn more.
 - List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.
 ````
 
@@ -507,9 +507,9 @@ A description depends on the prompt tier, the mode and which other tools the ses
 Keeps the task list for this session, which the person watches while you work.
 - Use it for work with three or more distinct steps, for several requests in one message, or for a plan that was just approved. Skip it for one small change or a question.
 - Send the whole list every time. Each item has `content` in the imperative ("Run the tests"), `activeForm` in the continuous form shown while it is under way ("Running the tests") and a `status`.
-- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, not in batches.
-- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one that describes the blocker.
-- Add follow-up items you discover, and remove items that are no longer needed.
+- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, in any order, not in batches.
+- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one for the blocker.
+- The order isn't binding: add, reword, move or remove items as you learn more.
 - List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.
 - In a conversation, skip it for a single artifact, a plan, an itinerary or any answer you write in one go: those need no list.
 ````
@@ -858,6 +858,7 @@ Searches the web; up to 10 results (title, URL, snippet).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `query` | string | yes | A short search query. |
 | `allowed_domains` | array of string | no | Only results from these domains. |
 | `blocked_domains` | array of string | no | No results from these domains. |
@@ -909,6 +910,7 @@ Fetches a web page and returns its text, or an answer to `prompt` about it.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `url` | string | yes | The full http or https URL to fetch. |
 | `prompt` | string | no | What to find out from the page; say exactly what to extract. |
 
@@ -981,6 +983,7 @@ Lists apps on the person's computer (running ones first), with the ones you may 
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `query` | string | no |  |
 
 ## OpenApp
@@ -997,6 +1000,7 @@ Opens an app, first asking the person for it when you may not use it yet. In the
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `app` | string | yes | Its name ("Calculator", "Numbers"). |
 | `reason` | string | no | What you will do in it, in a sentence the person reads if they are asked. |
 
@@ -1014,6 +1018,7 @@ Shows the screen (Full control), or in the background one app’s window as it i
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `app` | string | no | Background: the app whose window to see and work in from now on (one at a time). |
 | `display` | string | no | Full control: another display by name; the main one by default. |
 
@@ -1067,6 +1072,7 @@ Clicks, types, presses keys and scrolls on the screen, in order. Coordinates are
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `actions` | array of object | yes |  |
 
 ## Browser
@@ -1109,7 +1115,7 @@ Works in web pages in tabs of its own: open a URL, read the page (text and eleme
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `action` | "open" \| "navigate" \| "back" \| "read" \| "find" \| "click" \| "type" \| "key" \| "scroll" \| "select" \| "set" \| "hover" \| "drag" \| "upload" \| "download" \| "wait" \| "screenshot" \| "console" \| "network" \| "resize" \| "tabs" \| "close" \| "batch" | yes |  |
-| `summary` | string | no | What the action does, for actions that change something. |
+| `summary` | string | no | What the step is for; when it changes something, its effect. |
 | `url` | string | no | open, navigate, download: the address. wait: until the tab’s holds this. |
 | `tab` | integer | no | The tab, from open or tabs. |
 | `ref` | integer | no | An element from the latest read or find. |
@@ -1475,6 +1481,7 @@ Opens a web page in the browser pane beside the chat: an .html file in the works
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `page` | string | yes | An .html file in the workspace, or an address such as http://localhost:5173. |
 
 ## Panes
@@ -1509,6 +1516,7 @@ What the person has open in panes beside the chat: list them, read a terminal or
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
+| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
 | `action` | "list" \| "read" \| "screenshot" \| "open_terminal" | yes |  |
 | `pane` | string | no | read, screenshot: a name from list, such as terminal/k3f9, or terminal or browser for the one in front. |
 | `lines` | integer | no | read: how many of a terminal’s last lines. |

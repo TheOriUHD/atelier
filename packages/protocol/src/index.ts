@@ -41,3 +41,4 @@ export * from './dictation.ts';
 export * from './decisions.ts';
 export * from './widgets.ts';
 export * from './widget-runtime.ts';
+export * from './step-line.ts';

@@ -1,5 +1,6 @@
 import type { EditPlace, GeneratedImageMeta, ImagePart, Mode, PromptTier, RunEvent, Shown, TextPart } from '@atelier/protocol';
 import type { JsonSchema } from '../providers/types.ts';
+import { withStepField } from './step-purpose.ts';
 
 export interface ToolContext {
   sessionId: string;
@@ -53,7 +54,10 @@ export type DescribedTool = Tool & { description: string };
 
 export function describeTool(tool: Tool, ctx: DescribeContext): DescribedTool {
   const sized = ctx.tier === 'compact' && tool.compactSchema ? { ...tool, inputSchema: tool.compactSchema } : tool;
-  return typeof sized.description === 'string' ? (sized as DescribedTool) : { ...sized, description: sized.description(ctx) };
+  const described = typeof sized.description === 'string' ? (sized as DescribedTool) : { ...sized, description: sized.description(ctx) };
+  // Small models keep the plain schemas: their prompt has no room, and one more field is one more thing to get wrong.
+  // Connector tools get the field once their definitions are frozen (chat-service.ts requestContext).
+  return ctx.tier === 'compact' || described.name.startsWith('mcp__') ? described : withStepField(described);
 }
 
 /**

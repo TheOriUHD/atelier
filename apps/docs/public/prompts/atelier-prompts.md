@@ -27,6 +27,7 @@ Every prompt template Atelier ships, verbatim, in one file. Generated from `pack
 - fragments/search.compact
 - fragments/search.full
 - fragments/search.max
+- fragments/steps.full
 - fragments/tasks.compact
 - fragments/tasks.full
 - fragments/tasks.max
@@ -879,6 +880,23 @@ The rules above say when and how to search. This is how to run a search that end
 - When a page won't load, try it once more, then the site's own search, a cached or printable version, or another source for the same fact. Come back to it at the end if the rest of the work can go on meanwhile.
 - Know when you are done: every claim in your answer traces to something you read, the newest sources agree or you have said how they differ, and a further search turns up nothing new. Then stop searching and write.
 - In the answer, separate what the sources say from what you conclude from them, put the date on anything that will age, and say what you could not confirm. An honest gap, named, is part of a good answer.
+````
+
+---
+
+## fragments/steps.full
+
+File: packages/core/prompts/fragments/steps.full.md
+
+````text
+# Saying what each step is for
+
+The person follows your work through a line you write with each tool call, in `step_purpose`<!-- if:Bash --> (Bash: `description`)<!-- endif --><!-- if:Browser --> (Browser: `summary`)<!-- endif -->. Fill it in every time:
+
+- Say what the step is for. The tool and the file show beside it already: "Finding where prices are rounded", not "Searching for round" or "Reading cart.ts".
+- 3 to 10 words, for something under way ("Checking…", "Fixing…"), in the person's language.
+- Calls made together for one purpose may share a line; otherwise say what this step adds.
+- What the person must know or decide still goes in your message.
 ````
 
 ---
@@ -2243,7 +2261,7 @@ Pull requests (only when the person asks):
     },
     "description": {
       "type": "string",
-      "description": "What the command achieves, in 5 to 10 words in the active voice, shown to the person (\"Run the unit tests\"). Don't repeat the command."
+      "description": "What the command is for, in 3 to 10 words, shown to the person (\"Checking that the unit tests pass\"). Don't repeat the command."
     }
   },
   "required": [
@@ -2339,9 +2357,9 @@ Stops background tasks of this conversation: commands started with Bash `run_in_
 Keeps the task list for this session, which the person watches while you work.
 - Use it for work with three or more distinct steps, for several requests in one message, or for a plan that was just approved. Skip it for one small change or a question.
 - Send the whole list every time. Each item has `content` in the imperative ("Run the tests"), `activeForm` in the continuous form shown while it is under way ("Running the tests") and a `status`.
-- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, not in batches.
-- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one that describes the blocker.
-- Add follow-up items you discover, and remove items that are no longer needed.
+- Keep exactly one item `in_progress` while you work (one per track while sub-agents work on several at once). Mark an item `completed` as soon as it is done, in any order, not in batches.
+- Completed means really done: not with failing tests, not half-built, not blocked. When something blocks an item, keep it open and add one for the blocker.
+- The order isn't binding: add, reword, move or remove items as you learn more.
 - List only your own work. Never add an item for the person (testing, approving, deciding, installing); say what you need from them in your message instead.
 ````
 
@@ -2800,6 +2818,10 @@ Searches the web and returns up to 10 numbered results, each with a title, URL a
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "query": {
       "type": "string",
       "description": "A short search query."
@@ -2839,6 +2861,7 @@ Searches the web and returns up to 10 numbered results, each with a title, URL a
     }
   },
   "required": [
+    "step_purpose",
     "query"
   ],
   "additionalProperties": false
@@ -2860,6 +2883,10 @@ Fetches a URL and returns its readable content as Markdown. With `prompt`, a hel
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "url": {
       "type": "string",
       "description": "The full http or https URL to fetch."
@@ -2870,6 +2897,7 @@ Fetches a URL and returns its readable content as Markdown. With `prompt`, a hel
     }
   },
   "required": [
+    "step_purpose",
     "url"
   ],
   "additionalProperties": false
@@ -2924,11 +2952,18 @@ Lists apps on the person's computer (running ones first), with the ones you may 
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "query": {
       "type": "string"
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "required": [
+    "step_purpose"
+  ]
 }
 ````
 
@@ -2942,6 +2977,10 @@ Opens an app, first asking the person for it when you may not use it yet. In the
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "app": {
       "type": "string",
       "description": "Its name (\"Calculator\", \"Numbers\")."
@@ -2952,6 +2991,7 @@ Opens an app, first asking the person for it when you may not use it yet. In the
     }
   },
   "required": [
+    "step_purpose",
     "app"
   ],
   "additionalProperties": false
@@ -2968,6 +3008,10 @@ Shows the screen (Full control), or in the background one app’s window as it i
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "app": {
       "type": "string",
       "description": "Background: the app whose window to see and work in from now on (one at a time)."
@@ -2977,7 +3021,10 @@ Shows the screen (Full control), or in the background one app’s window as it i
       "description": "Full control: another display by name; the main one by default."
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "required": [
+    "step_purpose"
+  ]
 }
 ````
 
@@ -3026,6 +3073,10 @@ Clicks, types, presses keys and scrolls in the apps you may use: a list of actio
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "actions": {
       "type": "array",
       "minItems": 1,
@@ -3121,6 +3172,7 @@ Clicks, types, presses keys and scrolls in the apps you may use: a list of actio
     }
   },
   "required": [
+    "step_purpose",
     "actions"
   ],
   "additionalProperties": false
@@ -3179,7 +3231,7 @@ Works in web pages for the person, in tabs of its own in their browser (Atelier 
     },
     "summary": {
       "type": "string",
-      "description": "What the action does, for actions that change something."
+      "description": "What the step is for; when it changes something, its effect."
     },
     "url": {
       "type": "string",
@@ -3768,12 +3820,17 @@ Opens a web page in the browser pane beside the conversation, where the person s
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "page": {
       "type": "string",
       "description": "An .html file in the workspace, or an address such as http://localhost:5173."
     }
   },
   "required": [
+    "step_purpose",
     "page"
   ],
   "additionalProperties": false
@@ -3795,6 +3852,10 @@ What the person has open in panes beside this conversation: their terminals, the
 {
   "type": "object",
   "properties": {
+    "step_purpose": {
+      "type": "string",
+      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+    },
     "action": {
       "type": "string",
       "enum": [
@@ -3818,6 +3879,7 @@ What the person has open in panes beside this conversation: their terminals, the
     }
   },
   "required": [
+    "step_purpose",
     "action"
   ],
   "additionalProperties": false
