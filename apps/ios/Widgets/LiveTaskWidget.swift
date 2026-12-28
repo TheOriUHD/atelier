@@ -18,13 +18,14 @@ struct LiveTaskWidget: Widget {
                 .widgetURL(context.attributes.link)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { AtelierMark(size: 24).padding(.leading, 8).padding(.top, 6) }
-                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.trailing, 8).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.leading) { AtelierMark(size: 24).padding(.leading, 8).padding(.top, 3) }
+                DynamicIslandExpandedRegion(.trailing) { LiveTaskTime(task: context.attributes, state: context.state, stale: context.isStale).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.trailing, 8).padding(.top, 3) }
                 // Under the camera, where there is room for a title.
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    // The island grows to 160 points and no further: with two lines for the step, every gap counts.
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(context.attributes.title).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1).minimumScaleFactor(0.85)
-                        LiveTaskProgress(state: context.state, stale: context.isStale)
+                        LiveTaskProgress(state: context.state, stale: context.isStale, spacing: 5)
                     }
                     // Clear of the island's round corners.
                     .padding(.horizontal, 8).padding(.bottom, 8)
@@ -66,10 +67,11 @@ struct LiveTaskCard: View {
 struct LiveTaskProgress: View {
     let state: LiveTask.ContentState
     let stale: Bool
+    var spacing: CGFloat = 8
 
     var body: some View {
         let words = stale || state.isOver ? .init() : state.words()
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: spacing) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if !stale || state.isOver, let symbol = state.symbol { Image(systemName: symbol).foregroundStyle(state.color) }
                 Text(stale && !state.isOver ? "Open Atelier to see how it stands" : words.step ?? state.line)
