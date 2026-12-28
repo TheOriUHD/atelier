@@ -5,7 +5,7 @@
  */
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import type { LiveProgressState, PhoneNotice, PhoneRegistration } from '@atelier/protocol';
+import type { LiveProgressState, LiveProgressWords, PhoneNotice, PhoneRegistration } from '@atelier/protocol';
 import type { Db } from '../store/db.ts';
 import { phones } from '../store/schema.ts';
 
@@ -14,6 +14,8 @@ const MAX_PER_USER = 10;
 /** In bytes: Apple takes 4 KB in all, and sealing and base64 add a third. A phone shows a few lines. */
 const TITLE_MAX = 200;
 const BODY_MAX = 1_000;
+/** Two lines on a lock screen. */
+const STEP_MAX = 240;
 
 /** The one thing said openly (deploy/push/src/index.js): it picks the words a phone shows when it can't open the sealed ones. */
 export type PhoneAbout = 'permission' | 'question' | 'finished' | 'reminder';
@@ -29,10 +31,10 @@ export interface PhonePushDeps {
 }
 
 /** nonce + ciphertext + tag, as CryptoKit's `AES.GCM.SealedBox(combined:)` reads it. */
-export function seal(key: string, notice: PhoneNotice): string {
+export function seal(key: string, words: PhoneNotice | LiveProgressWords): string {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), nonce);
-  return Buffer.concat([nonce, cipher.update(JSON.stringify(notice), 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64');
+  return Buffer.concat([nonce, cipher.update(JSON.stringify(words), 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64');
 }
 
 /** `text` in at most `max` bytes, never through the middle of a letter. */
@@ -74,10 +76,12 @@ export class PhonePush {
   }
 
   /** The lock screen's progress; `gone` when that phone doesn't show it any more. */
-  async progress(phone: { token: string; sandbox: boolean }, state: LiveProgressState, end: boolean): Promise<'sent' | 'gone' | 'failed'> {
+  async progress(phone: { token: string; sandbox: boolean; key?: string }, state: LiveProgressState, words: LiveProgressWords, end: boolean): Promise<'sent' | 'gone' | 'failed'> {
     const relay = this.deps.relayUrl();
     if (!relay) return 'gone';
-    return this.post(relay, { token: phone.token, sandbox: phone.sandbox, kind: 'activity', state, ...(end ? { end } : {}) });
+    const short = { step: words.step && cut(words.step, STEP_MAX), task: words.task && cut(words.task, STEP_MAX) };
+    const sealed = phone.key && (short.step || short.task) ? seal(phone.key, short) : null;
+    return this.post(relay, { token: phone.token, sandbox: phone.sandbox, kind: 'activity', state, ...(sealed ? { sealed } : {}), ...(end ? { end } : {}) });
   }
 
   private async each(userId: string, message: (phone: typeof phones.$inferSelect) => object): Promise<number> {

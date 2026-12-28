@@ -131,7 +131,7 @@ import { LoopLimitError } from '../agent/loops.ts';
 import { PracticeService } from '../scheduled/practice.ts';
 import { PushService } from '../scheduled/push.ts';
 import { Attention } from '../personal/attention.ts';
-import { LiveProgress, phaseOf } from '../personal/live-progress.ts';
+import { LiveProgress, standing } from '../personal/live-progress.ts';
 import { ChatReminders } from '../personal/chat-reminders.ts';
 import { answerableAway, pendingLine } from '../personal/pending-line.ts';
 import { PersonalRepo } from '../personal/personal-repo.ts';
@@ -1550,7 +1550,7 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     badge: async (userId) => needingYou(await sessions.list({ userId, limit: 200 })),
     warn: (message, data) => platform.logger.info(message, data),
   });
-  const liveProgress = new LiveProgress({ send: (phone, state, end) => phonePush.progress(phone, state, end) });
+  const liveProgress = new LiveProgress({ send: (phone, state, words, end) => phonePush.progress(phone, state, words, end) });
   const attention = new Attention({
     now: async (userId, id) => {
       const summary = await sessions.get(id);
@@ -3777,10 +3777,10 @@ export async function createBackend(platform: Platform): Promise<Backend> {
       await phonePush.unregister(me(ctx).id, token);
       return { ok: true as const };
     },
-    'phones.follow': async ({ conversation, state, ...phone }, ctx) => {
+    'phones.follow': async ({ conversation, token, sandbox, key }, ctx) => {
+      await sessionOrThrow(conversation, ctx);
       // How it stands now, not when the phone asked.
-      const { status } = await sessionOrThrow(conversation, ctx);
-      return { following: await liveProgress.follow(conversation, phone, { ...state, phase: phaseOf(status) }) };
+      return { following: await liveProgress.follow(conversation, { token, sandbox, key }, standing(await chat.snapshot(conversation))) };
     },
     'phones.test': async (_input, ctx) => ({ sent: await phonePush.send(me(ctx).id, { title: 'Atelier', body: 'Notifications work on this device.', sessionId: null, mode: null }) }),
     'drafts.list': async (_input, ctx) => followed.drafts(me(ctx).id),

@@ -13,8 +13,8 @@ an app, signed with the maker's key, and Atelier runs on people's own servers: t
   with it (AES-256-GCM), and only the phone opens them. The relay and Apple see the phone's address, the number on the
   app's icon, an id that keeps one chat's notifications together, and which of four kinds it is: `permission`,
   `question`, `finished` or `reminder`. The kind picks the fixed words shown if the phone can't open the sealed ones.
-- **Progress on the lock screen** is not sealed, and holds no words of the chat: whether it works, waits, is done or failed,
-  how many steps of how many are done, and one of a few fixed words such as `run` or `web`. The chat's name is put there by
+- **Progress on the lock screen** says openly whether it works, waits, is done or failed, how many steps of how many are
+  done, and one of a few fixed words such as `run` or `web`. What it does in words is sealed like an alert. The chat's name is put there by
   the app and never leaves the phone.
 - Nothing is stored and nothing is logged (observability is off in `wrangler.toml`).
 

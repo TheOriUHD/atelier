@@ -77,6 +77,8 @@ test('moves the progress on the lock screen, and ends it', () => {
   assert.equal(step.headers['apns-topic'], 'dev.atelierhq.mobile.push-type.liveactivity');
   assert.equal(step.headers['apns-priority'], '5');
   assert.deepEqual(step.payload.aps['content-state'], state);
+  const said = forApple({ token, sandbox: false, kind: 'activity', state, sealed: 'c2VhbGVk' }, 1_000_000);
+  assert.deepEqual(said.payload.aps['content-state'], { ...state, sealed: 'c2VhbGVk' });
   const end = forApple({ token, sandbox: false, kind: 'activity', state: { ...state, phase: 'done', doing: null }, end: true }, 1_000_000);
   assert.deepEqual([end.payload.aps.event, end.payload.aps['dismissal-date'], end.headers['apns-priority']], ['end', 1300, '10']);
 });
@@ -97,6 +99,8 @@ test('passes nothing readable on: only sealed words, fixed words and numbers', (
     { ...alert, kind: 'other' },
     { token, sandbox: false, kind: 'activity', state: { phase: 'working', done: 0, total: 0, doing: 'Reading my mail' } },
     { ...alert, sealed: 'a'.repeat(4000) },
+    { token, sandbox: false, kind: 'activity', state: { phase: 'working', done: 0, total: 0, doing: null }, sealed: 'Reading my mail' },
+    { token, sandbox: false, kind: 'activity', state: { phase: 'working', done: 0, total: 0, doing: null }, sealed: 'a'.repeat(1300) },
     null,
   ])
     assert.equal(forApple(wrong), null);

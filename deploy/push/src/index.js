@@ -5,7 +5,7 @@
  *
  *   POST /v1/push  { token, sandbox, badge, kind: "alert", sealed, thread?, about? }   a notification
  *                  { token, sandbox, badge, kind: "clear", thread }            it was seen elsewhere: take it back
- *                  { token, sandbox, kind: "activity", state, end? }           the progress on the lock screen
+ *                  { token, sandbox, kind: "activity", state, sealed?, end? }  the progress on the lock screen
  *
  * 410: Apple doesn't know the phone (any more), forget it.
  */
@@ -13,6 +13,8 @@ const TOPIC = 'dev.atelierhq.mobile';
 const BODY_MAX = 6_000;
 /** Apple refuses more than 4 KB, and the rest of the message needs room. */
 const SEALED_MAX = 3_400;
+/** A step and a task, two lines each. */
+const SEALED_STATE_MAX = 1_200;
 /** Apple wants a signature younger than an hour, and no new one more often than every 20 minutes. */
 const SIGNATURE_MS = 40 * 60_000;
 
@@ -44,6 +46,7 @@ export async function signature(env, sandbox = false, now = Date.now()) {
 const isText = (value, max, shape = /./) => typeof value === 'string' && value.length > 0 && value.length <= max && shape.test(value);
 const isCount = (value) => Number.isInteger(value) && value >= 0 && value <= 9_999;
 const PHASES = new Set(['working', 'waiting', 'done', 'failed']);
+const BASE64 = /^[A-Za-z0-9+/]+=*$/;
 const THREAD = /^[A-Za-z0-9_-]+$/;
 
 /** Shown when the phone can't open the sealed words: what kind of news it is, never what it says. */
@@ -62,10 +65,11 @@ export function forApple(m, now = Date.now()) {
   if (m.kind === 'activity') {
     const { phase, done, total, doing } = m.state ?? {};
     if (!PHASES.has(phase) || !isCount(done) || !isCount(total) || !(doing === null || isText(doing, 20, /^[a-z]+$/))) return null;
+    if (m.sealed !== undefined && !isText(m.sealed, SEALED_STATE_MAX, BASE64)) return null;
     const turning = m.end === true || phase === 'waiting';
     return {
       headers: { 'apns-topic': `${TOPIC}.push-type.liveactivity`, 'apns-push-type': 'liveactivity', 'apns-priority': turning ? '10' : '5', 'apns-expiration': String(seconds + 3600) },
-      payload: { aps: { timestamp: seconds, event: m.end === true ? 'end' : 'update', 'content-state': { phase, done, total, doing }, 'stale-date': seconds + 3600, ...(m.end === true ? { 'dismissal-date': seconds + 300 } : {}) } },
+      payload: { aps: { timestamp: seconds, event: m.end === true ? 'end' : 'update', 'content-state': { phase, done, total, doing, ...(m.sealed ? { sealed: m.sealed } : {}) }, 'stale-date': seconds + 3600, ...(m.end === true ? { 'dismissal-date': seconds + 300 } : {}) } },
     };
   }
   if (!isCount(m.badge)) return null;
@@ -76,7 +80,7 @@ export function forApple(m, now = Date.now()) {
       payload: { aps: { 'content-available': 1 }, clear: m.thread, badge: m.badge },
     };
   }
-  if (m.kind !== 'alert' || !isText(m.sealed, SEALED_MAX, /^[A-Za-z0-9+/]+=*$/) || (m.thread !== undefined && !isText(m.thread, 100, THREAD))) return null;
+  if (m.kind !== 'alert' || !isText(m.sealed, SEALED_MAX, BASE64) || (m.thread !== undefined && !isText(m.thread, 100, THREAD))) return null;
   return {
     headers: { 'apns-topic': TOPIC, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': String(seconds + 86_400) },
     payload: { aps: { alert: PLAIN.get(m.about) ?? PLAIN_OTHER, sound: 'default', badge: m.badge, 'mutable-content': 1, ...(m.thread ? { 'thread-id': m.thread } : {}) }, sealed: m.sealed },
