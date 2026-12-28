@@ -1,4 +1,5 @@
 /** One step of a running task in a few words, for the lock screen: "Reading loop.ts", "Searching for “heat pumps”". */
+import { stepLine } from '@atelier/protocol';
 import { stepLabel, type BrowserInput } from '../tools/browser.ts';
 
 const STEP_MAX = 120;
@@ -21,8 +22,9 @@ export function stepWords(name: string, input: unknown): string | null {
   const given = (input ?? {}) as Record<string, unknown>;
   const text = (key: string): string | null => (typeof given[key] === 'string' && given[key].trim() ? given[key].trim() : null);
   const words = (): string | null => {
-    // The model's own words for it, where a tool asks for them.
-    if ((name === 'Bash' || name === 'Agent') && text('description')) return text('description');
+    // The model's own words for it come first, as on the chat's own line.
+    const said = stepLine({ name, input });
+    if (said) return said;
     const path = text('file_path') ?? text('notebook_path');
     switch (name) {
       case 'Bash':
