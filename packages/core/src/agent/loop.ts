@@ -282,7 +282,8 @@ async function streamAssistantMessage(
   };
   const appendText = (kind: 'text' | 'thinking', delta: string) => {
     let last = parts[parts.length - 1];
-    if (!last || last.type !== kind) {
+    // Thinking that has its signature is complete: what follows is the next block, with a signature of its own.
+    if (!last || last.type !== kind || (last.type === 'thinking' && last.replay !== undefined)) {
       last = kind === 'text' ? { type: 'text', text: '' } : { type: 'thinking', text: '', provider: opts.adapter.type };
       parts.push(last);
       opts.emit({ type: 'part', messageId: message.id, index: parts.length - 1, part: structuredClone(last) });
@@ -353,7 +354,9 @@ async function streamAssistantMessage(
           }
           case 'thinking_replay': {
             let last = parts[parts.length - 1];
-            const fresh = !last || last.type !== 'thinking';
+            // A model can write several blocks in a row, some of them encrypted or without text. Each goes back as a
+            // block of its own: Claude refuses the conversation when one is missing or two became one.
+            const fresh = !last || last.type !== 'thinking' || last.replay !== undefined || !!ev.redacted;
             if (fresh) parts.push((last = { type: 'thinking', text: '', provider: opts.adapter.type }));
             const thinking = last as Extract<Part, { type: 'thinking' }>;
             thinking.replay = ev.data;

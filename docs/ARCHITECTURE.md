@@ -852,6 +852,11 @@ and their tests. In short:
   plan mode, model, skills, connectors, safeguards, Research, reminders) reaches the model as a short
   `<context-update>` note on the next user turn or tool result, stored as a hidden `context` part whose `state` records
   what was announced, so each branch of the tree knows what it was told.
+- **Signed thinking.** Claude ties each thinking block to everything sent before it, so every block is stored and sent
+  back as its own part, also several in a row or without text. Where Atelier changes what came before (older
+  screenshots and output, a compaction, a rebuilt snapshot) or an older chat holds a damaged block, the API refuses the
+  request once; the adapter then sends that conversation with `block_binding: drop_block`, or without earlier thinking
+  where a server doesn't know the setting (`ThinkingRepair` in `providers/anthropic.ts`).
 - **Persistence.** The assembled prompt, the facts it was built from and the frozen connector tools are **persisted**
   as `sessions.system_snapshot` (a column holding a blob reference), so a backend restart or resume replays them
   byte-identically. The built-in tools are derived again each turn; their descriptions are deterministic.

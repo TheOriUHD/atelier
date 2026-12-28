@@ -16,7 +16,7 @@ import {
   usageOf,
   userText,
 } from './__fixtures__/harness.ts';
-import { allowsSampling, claudeVersion, createAnthropicAdapter, usesBudgetThinking } from './anthropic.ts';
+import { allowsSampling, claudeVersion, createAnthropicAdapter, nextThinkingRepair, usesBudgetThinking } from './anthropic.ts';
 import type { ChatRequest, StreamEvent } from './types.ts';
 
 const instance = providerInstance('anthropic', 'https://api.anthropic.com', API_KEY);
@@ -464,5 +464,68 @@ describe('anthropic adapter', () => {
     const { fetch, calls } = fakeFetch({ 'GET /v1/models?limit=1': () => jsonResponse({ data: [] }) });
     expect(await createAnthropicAdapter(instance, deps(fetch)).health()).toMatchObject({ ok: true });
     expect(calls[0]!.url).toBe('https://api.anthropic.com/v1/models?limit=1');
+  });
+});
+
+describe('refused thinking', () => {
+  const BOUND = 'messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to "drop_block".';
+  const refusal = (text: string) => jsonResponse({ type: 'error', error: { type: 'invalid_request_error', message: text } }, 400);
+  const history = () => [
+    userText('Read it.'),
+    message('assistant', [{ type: 'thinking', text: 'Hm', provider: 'anthropic', replay: 'sig' }, { type: 'tool_call', id: 't1', name: 'read_file', input: {} }]),
+    message('tool', [{ type: 'tool_result', callId: 't1', content: [{ type: 'text', text: 'ok' }] }]),
+  ];
+
+  it('recognizes what is about earlier thinking and tries each way once', () => {
+    expect(nextThinkingRepair(undefined, BOUND, true)).toBe('drop');
+    expect(nextThinkingRepair('drop', BOUND, true)).toBe('strip');
+    expect(nextThinkingRepair('strip', BOUND, true)).toBeNull();
+    expect(nextThinkingRepair(undefined, BOUND, false)).toBe('strip');
+    expect(nextThinkingRepair(undefined, 'messages.1.content.0: Invalid `signature` in `thinking` block', true)).toBe('strip');
+    expect(nextThinkingRepair(undefined, 'messages.3.content.1: `thinking` or `redacted_thinking` blocks in the latest assistant message cannot be modified.', true)).toBe('strip');
+    expect(nextThinkingRepair('drop', 'thinking.adaptive.block_binding: Extra inputs are not permitted', true)).toBe('strip');
+    expect(nextThinkingRepair(undefined, 'max_tokens: must be greater than thinking.budget_tokens', true)).toBeNull();
+    expect(nextThinkingRepair(undefined, 'tools.0.input_schema: invalid', true)).toBeNull();
+  });
+
+  it('remembers the drop setting for the conversation, token counts included, and keeps the beta headers of the provider', async () => {
+    let refused = 0;
+    const { fetch, calls } = fakeFetch({
+      'POST /v1/messages': (call) => (JSON.stringify(call.body).includes('drop_block') ? streamResponse(THINKING_STREAM) : (refused++, refusal(BOUND))),
+      'POST /v1/messages/count_tokens': () => jsonResponse({ input_tokens: 5 }),
+    });
+    const adapter = createAnthropicAdapter({ ...instance, headers: { 'Anthropic-Beta': 'mine-2026-01-01' } }, deps(fetch));
+    const request = chatRequest({ model: 'claude-opus-5-6', effort: 'high', messages: history(), tools: TOOLS });
+    expect(finishOf(await collect(adapter.stream(request))).reason).toBe('end');
+    expect(finishOf(await collect(adapter.stream(request))).reason).toBe('end');
+    await adapter.countTokens!(request);
+    expect(refused).toBe(1);
+    expect(calls).toHaveLength(4);
+    expect(calls[0]!.headers['anthropic-beta']).toBe('mine-2026-01-01');
+    for (const call of calls.slice(1)) {
+      expect(call.headers['anthropic-beta']).toBe('mine-2026-01-01,thinking-binding-controls-2026-08-01');
+      expect(call.body).toMatchObject({ thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } } });
+    }
+    // Another conversation is sent as usual.
+    await collect(adapter.stream(chatRequest({ model: 'claude-opus-5-6', effort: 'high', messages: history() })));
+    expect(calls[4]!.body).not.toHaveProperty('thinking.block_binding');
+  });
+
+  it('sends a model with a thinking budget on without thinking, which a tool round there must start with', async () => {
+    const { fetch, calls } = fakeFetch({ 'POST /v1/messages': (call) => (JSON.stringify(call.body).includes('"signature"') ? refusal('messages.1.content.0: Invalid `signature` in `thinking` block') : streamResponse(THINKING_STREAM)) });
+    const events = await collect(createAnthropicAdapter(instance, deps(fetch)).stream(chatRequest({ model: 'claude-sonnet-4-5', effort: 'high', maxOutputTokens: 32_000, messages: history(), tools: TOOLS })));
+    expect(finishOf(events).reason).toBe('end');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.body).not.toHaveProperty('thinking');
+  });
+
+  it('ends with the error when nothing helps, and does not repeat other refusals', async () => {
+    const always = fakeFetch({ 'POST /v1/messages': () => refusal(BOUND) });
+    const events = await collect(createAnthropicAdapter(instance, deps(always.fetch)).stream(chatRequest({ model: 'claude-opus-5-6', effort: 'high', messages: history() })));
+    expect(finishOf(events).error?.message).toContain('bound to a different conversation');
+    expect(always.calls).toHaveLength(3);
+    const other = fakeFetch({ 'POST /v1/messages': () => refusal('tools.0.input_schema: invalid') });
+    await collect(createAnthropicAdapter(instance, deps(other.fetch)).stream(chatRequest({ model: 'claude-opus-5-6', effort: 'high', messages: history() })));
+    expect(other.calls).toHaveLength(1);
   });
 });
