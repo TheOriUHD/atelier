@@ -270,16 +270,23 @@ struct UsageSettings: View {
         let models = PersonalUsage.byModel(rows)
         let top = Array(models.prefix(6))
         return Section {
-            Chart(top) { m in
-                BarMark(x: .value("Tokens", m.tokens), y: .value("Model", model.model(m.providerID, m.modelID)))
-                    .foregroundStyle(PersonalSeries.chat).cornerRadius(4)
-                    .annotation(position: .trailing, alignment: .leading) { Text(PersonalUsage.tokens(m.tokens)).font(.caption2).foregroundStyle(Theme.inkMuted) }
+            let most = max(top.map(\.tokens).max() ?? 1, 1)
+            VStack(spacing: 14) {
+                ForEach(top) { m in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Text(model.model(m.providerID, m.modelID)).font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(PersonalUsage.tokens(m.tokens)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.inkMuted)
+                        }
+                        Capsule().fill(Theme.fill).frame(height: 8).overlay {
+                            GeometryReader { room in Capsule().fill(PersonalSeries.chat).frame(width: max(8, room.size.width * Double(m.tokens) / Double(most))) }
+                        }
+                    }
+                }
             }
-            .chartXAxis(.hidden)
-            .chartYAxis { AxisMarks { _ in AxisValueLabel().font(.caption) } }
-            .frame(height: CGFloat(top.count) * 34 + 8)
-            .padding(.vertical, 6)
-            .accessibilityLabel("Tokens by model")
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine).accessibilityLabel("Tokens by model")
             ForEach(models) { m in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {

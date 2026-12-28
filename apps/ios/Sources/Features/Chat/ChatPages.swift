@@ -92,7 +92,7 @@ struct ChatRecentArtifacts: View {
             guard store.connected, let page = try? await store.rpc.call("artifacts.listAll", ["limit": 3]) else { return }
             items = Array(page["items"].array.prefix(3))
         }
-        .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store) }
+        .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store).presentationSizing(.page) }
     }
 
     private func tile(_ artifact: JSON) -> some View {

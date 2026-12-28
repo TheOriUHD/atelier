@@ -346,7 +346,7 @@ struct PersonalMemoryEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     private func save() {

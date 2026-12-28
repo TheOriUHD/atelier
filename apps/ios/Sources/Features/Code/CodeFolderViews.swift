@@ -277,7 +277,7 @@ struct CodeAddSshFolderSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     private func add(host: String, path: String) async {

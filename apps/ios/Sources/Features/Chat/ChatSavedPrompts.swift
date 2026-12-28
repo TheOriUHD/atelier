@@ -62,7 +62,7 @@ struct SavedPromptSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!ready) }
             }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     private func save() {

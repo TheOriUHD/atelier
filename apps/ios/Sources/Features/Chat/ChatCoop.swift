@@ -97,7 +97,7 @@ struct ChatCoopSheet: View {
                 Button("Leave", role: .destructive) { run { try await ChatCoopActions.leave(store); dismiss(); ChatNav.newConversation(store) } }
             } message: { Text(state["settings"]["guestsKeepCopy"].bool ? "You keep a copy of the conversation in your list." : "It goes from your list. You need a new invite to come back.") }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     // MARK: not started
@@ -329,7 +329,7 @@ struct ChatJoinCoopSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Join") { join() }.disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-        }.tint(Theme.clay).presentationDetents([.medium, .large])
+        }.tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     private func join() {

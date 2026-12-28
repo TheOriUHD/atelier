@@ -5,14 +5,14 @@ import SwiftUI
 enum Theme {
     static let clay = Color(hex: 0xC6613F)
     static let clayBright = Color(hex: 0xD97757)
-    static let background = Color.adaptive(light: 0xFCFCFB, dark: 0x151515)
+    static let background = Color.adaptive(light: 0xFCFCFB, dark: 0x151515, window: 0x1E1E1D)
     /// The list beside the page on an iPad.
     static let sidebar = Color.adaptive(light: 0xFAFAF8, dark: 0x111111)
     /// Behind lists and sidebars: a step away from the page.
-    static let sunken = Color.adaptive(light: 0xF9F9F7, dark: 0x0B0B0B)
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1A19)
+    static let sunken = Color.adaptive(light: 0xF9F9F7, dark: 0x0B0B0B, window: 0x1E1E1D)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1A19, window: 0x2A2A29)
     /// What floats over the page: the message box, panels and popovers.
-    static let raised = Color.adaptive(light: 0xFFFFFF, dark: 0x20201F)
+    static let raised = Color.adaptive(light: 0xFFFFFF, dark: 0x20201F, window: 0x2E2E2D)
     static let ink = Color.adaptive(light: 0x0B0B0B, dark: 0xF0EFEC)
     static let inkSecondary = Color.adaptive(light: 0x52514E, dark: 0xC3C2B7)
     static let inkMuted = Color.adaptive(light: 0x686762, dark: 0x9C9A94)
@@ -52,9 +52,11 @@ extension Color {
     init(hex: UInt32, opacity: Double = 1) {
         self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, opacity: opacity)
     }
-    static func adaptive(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1) -> Color {
+    /// `window`: on an iPad, in the dark, what stands over the page (a sheet, a popover) is lighter than the page, as the system does it.
+    static func adaptive(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1, window: UInt32? = nil) -> Color {
         Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(hex: dark, alpha: darkAlpha) : UIColor(hex: light, alpha: lightAlpha)
+            if let window, traits.userInterfaceStyle == .dark, traits.userInterfaceLevel == .elevated, traits.userInterfaceIdiom == .pad { return UIColor(hex: window, alpha: darkAlpha) }
+            return traits.userInterfaceStyle == .dark ? UIColor(hex: dark, alpha: darkAlpha) : UIColor(hex: light, alpha: lightAlpha)
         })
     }
 }

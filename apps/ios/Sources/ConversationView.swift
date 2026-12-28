@@ -18,7 +18,8 @@ struct ConversationView: View {
     @State private var offered = false
     @State private var modelPicker = false
     @State private var showArtifacts = false
-    @State private var sheet: ChatSheet?
+    @State private var sheet: ChatSheet? { didSet { if let sheet { lastSheet = sheet } } }
+    @State private var lastSheet = ChatSheet.usage
     /// Whether the page follows the newest text. It stops when the person scrolls away and starts again when they are back at the end.
     @State private var follow = true
     /// The last lines are on the screen: they count as read, and nothing needs to lead there.
@@ -88,16 +89,9 @@ struct ConversationView: View {
                 .toolbar { toolbar }
         .chatSessionPrompts(store: store, prompt: prompt) { id in if id == store.selected { ChatNav.newConversation(store) } }
         .modifier(ArtifactsPresenter(store: store, shown: $showArtifacts, regular: sizeClass == .regular))
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .usage: UsageView(store: store)
-            case .coop: ChatCoopSheet(store: store)
-            case .sideChats: ChatSideChatsSheet(store: store) { id in self.sheet = nil; Task { await ChatNav.open(store, id) } }
-            case .details: CodeSessionDetailsSheet(store: store) { openArtifact($0) }
-            }
-        }
+        .sheetOnAPhone(isPresented: panelShown) { chatPanel }
         .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
-        .sheet(item: Binding(get: { openingArtifact.map { ArtifactBox(artifact: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.artifact, store: store) }
+        .sheet(item: Binding(get: { openingArtifact.map { ArtifactBox(artifact: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.artifact, store: store).presentationSizing(.page) }
         .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.editing = nil; hub.outgoing = nil; hub.retrying = nil }
         .task(id: "\(store.opened) \((follow || nearBottom) && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
             // Read means: the end of it was on screen for a moment.
@@ -202,7 +196,28 @@ struct ConversationView: View {
                         if session.mode == "code" { CodeToolsMenu(store: store) }
                     }
                 } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Conversation actions")
+                .popoverOnAPad(isPresented: panelShown, size: panelSize) { chatPanel }
             }
+        }
+    }
+
+    private var panelShown: Binding<Bool> { Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } }) }
+    private var panelSize: CGSize {
+        switch sheet ?? lastSheet {
+        case .usage: CGSize(width: 420, height: 660)
+        case .details: CGSize(width: 440, height: 660)
+        case .coop: CGSize(width: 400, height: coop == .null ? 230 : 480)
+        case .sideChats: CGSize(width: 400, height: 440)
+        }
+    }
+
+    @ViewBuilder private var chatPanel: some View {
+        // Which one it was stays while it closes.
+        switch sheet ?? lastSheet {
+        case .usage: UsageView(store: store)
+        case .coop: ChatCoopSheet(store: store)
+        case .sideChats: ChatSideChatsSheet(store: store) { id in sheet = nil; Task { await ChatNav.open(store, id) } }
+        case .details: CodeSessionDetailsSheet(store: store) { openArtifact($0) }
         }
     }
 

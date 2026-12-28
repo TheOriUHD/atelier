@@ -362,9 +362,6 @@ struct ChatComposer: View {
                 .opacity(temporaryBox ? 1 : 0).allowsHitTesting(false)
         }
         .animation(.smooth(duration: 0.4), value: temporaryBox)
-        .sheet(isPresented: $addSheet, onDismiss: runAfterAdd) {
-            ChatAddSheet(store: store, hub: hub, mode: mode, folderSlash: folderSlash, choose: { afterAdd = $0 }, upload: { [box = store.box] data, name, mime in await uploadData(data, name: name, mime: mime, to: box) })
-        }
         .fullScreenCover(isPresented: $camera) {
             let box = store.box
             CameraView { data in Task { await uploadData(data, name: "Camera.jpg", mime: "image/jpeg", to: box) } }
@@ -450,6 +447,9 @@ struct ChatComposer: View {
         Button { focused = false; addSheet = true } label: {
             Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
         }.buttonStyle(.plain).hoverEffect(.highlight).accessibilityLabel("Add files and more")
+        .panel(isPresented: $addSheet, size: CGSize(width: 380, height: 540), closed: runAfterAdd) {
+            ChatAddSheet(store: store, hub: hub, mode: mode, folderSlash: folderSlash, choose: { afterAdd = $0 }, upload: { [box = store.box] data, name, mime in await uploadData(data, name: name, mime: mime, to: box) })
+        }
     }
 
     /// What the + sheet asked for that needs the screen to itself (the camera, the file list, the photo library).

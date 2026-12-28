@@ -117,6 +117,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     else if phase == .background { store.lifecycle(active: false) }
                 }
                 .modifier(ErrorNotice(store: store))
+                .modifier(KnowsItsWindow())
         }
         .commands {
             CommandGroup(replacing: .newItem) {

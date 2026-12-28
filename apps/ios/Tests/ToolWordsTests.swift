@@ -64,6 +64,38 @@ import XCTest
         XCTAssertEqual(report, "All done")
     }
 
+    private func error(_ id: String) -> JSON { message(id, "assistant", []).setting("error", ["code": "provider_error", "message": "The provider gave up"]) }
+    private func shape(_ turns: [Turn]) -> [String] {
+        turns.filter { $0.role == .assistant }.flatMap(\.blocks).map {
+            switch $0 {
+            case .work(_, let steps): steps.map { if case .error = $0 { "error" } else { "step" } }.joined(separator: "+")
+            case .failure: "red"
+            default: "other"
+            }
+        }
+    }
+
+    func testAnErrorFoldsOnceTheChatWentOn() {
+        let ran = message("a1", "assistant", [call("Bash", ["command": "ls"])]), asked = message("u", "user", [text("Go")]), more = message("u2", "user", [text("continue")])
+        XCTAssertEqual(shape(Turn.build([asked, ran, error("a2")])), ["step", "red"], "still the last thing")
+        XCTAssertEqual(shape(Turn.build([asked, ran, error("a2"), more])), ["step+error"])
+        XCTAssertEqual(shape(Turn.build([asked, ran, error("a2"), message("a3", "assistant", [call("Read", ["file_path": "/a"])])])), ["step+error+step"])
+        XCTAssertEqual(shape(Turn.build([asked, error("a1"), error("a2")])), ["error", "red"], "only the first is in the past")
+    }
+
+    func testAStepSaysWhatItIsFor() {
+        let read = call("Read", ["file_path": "/a/cart.ts", "step_purpose": "\"Checking how the cart\n rounds prices.\""])
+        XCTAssertEqual(StepLine.of(read), "Checking how the cart rounds prices")
+        XCTAssertEqual(ToolWords.running(read), "Checking how the cart rounds prices")
+        XCTAssertNotEqual(ToolWords.running(read, asking: true), "Checking how the cart rounds prices", "a question to the person comes first")
+        XCTAssertEqual(StepLine.of(call("Bash", ["command": "ls", "description": "List the files"])), "List the files")
+        XCTAssertNil(StepLine.of(call("Read", ["file_path": "/a", "step_purpose": " … "])))
+        XCTAssertEqual(StepLine.of(call("Read", ["step_purpose": .string(String(repeating: "a", count: 300))]))?.count, 120)
+        XCTAssertEqual(StepLine.bare(call("Bash", ["command": "ls", "description": "List", "step_purpose": "x"]))["input"], ["command": "ls"])
+        let two = ["1", "2", "3"].map { id in call("Read", ["step_purpose": id == "3" ? "Naming them" : "Looking at the pictures"]).setting("id", .string(id)) }
+        XCTAssertEqual(StepLine.rows(two), ["1": "Looking at the pictures", "3": "Naming them"])
+    }
+
     func testMemoriesAreRead() {
         let step = ToolStep(call: call("MemorySearch"), result: ["type": "tool_result", "isError": false, "content": [text("2 memories\n- id: m1 | people | Beans\n  Likes beans\n- id: m2 | work | Job")]])
         XCTAssertEqual(MemoryStepView.hits(step), [.init(id: "m1", title: "Beans", detail: "Likes beans"), .init(id: "m2", title: "Job", detail: "")])

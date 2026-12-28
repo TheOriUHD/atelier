@@ -169,7 +169,7 @@ struct CodeGitHubTokenSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 
     private func connect() async {
@@ -557,7 +557,7 @@ struct CodeNewCodespaceSheet: View {
             .onChange(of: ref) { _, _ in machines = nil; machine = "" }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     private func look() {

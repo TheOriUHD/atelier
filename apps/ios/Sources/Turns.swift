@@ -32,8 +32,10 @@ enum WorkStep: Identifiable, Equatable {
     /// Another agent's word, a background agent or a terminal's command that ended, or a check that sent the model back to
     /// work (then with the reply that had ended the turn).
     case notice(String, JSON, report: String = "")
+    /// An error the conversation went on from.
+    case error(String, JSON)
     var id: String {
-        switch self { case .tool(let id, _), .thinking(let id, _), .notice(let id, _, _): id }
+        switch self { case .tool(let id, _), .thinking(let id, _), .notice(let id, _, _), .error(let id, _): id }
     }
     var tool: ToolStep? { if case .tool(_, let step) = self { step } else { nil } }
     var notice: JSON? { if case .notice(_, let notice, _) = self { notice } else { nil } }
@@ -129,10 +131,20 @@ struct Turn: Identifiable, Equatable {
         if case .work(_, let steps) = block, case .work(let first, let before)? = blocks.last { blocks[blocks.count - 1] = .work(first, before + steps) } else { blocks.append(block) }
     }
 
+    /// Once the conversation went on, an error is a step of the run it broke off, not a red block in the middle of it.
+    private mutating func foldErrors() {
+        guard blocks.contains(where: { if case .failure = $0 { true } else { false } }) else { return }
+        var folded: [TurnBlock] = []
+        for block in blocks { if case .failure(let id, let error) = block { Self.add(.work(id, [.error(id, error)]), to: &folded) } else { Self.add(block, to: &folded) } }
+        blocks = folded
+    }
+
     static func build(_ messages: [JSON], streamingMessageID: String? = nil, stopReasons: [String: String] = [:], newFrom: String? = nil) -> [Turn] {
         var results: [String: JSON] = [:]
         for message in messages { for part in message["parts"].array where part["type"].string == "tool_result" { results[part["callId"].string] = part } }
         var turns: [Turn] = []
+        // An error nothing has come after yet.
+        var broken = false
         // From the first new message on, until something of it shows.
         var startsNew = false, before = 0
         func markNew() { if startsNew, turns.count > before { turns[before].isNew = true; startsNew = false } }
@@ -194,8 +206,10 @@ struct Turn: Identifiable, Equatable {
                 }
                 // A message of tool results or hidden notes only is not something the person said.
                 if blocks.isEmpty && quotes.isEmpty && areas.isEmpty { continue }
+                if broken { for at in turns.indices { turns[at].foldErrors() }; broken = false }
                 turns.append(Turn(id: id, role: .user, blocks: blocks, source: message, lastMessageID: id, quotes: quotes, areas: areas, notice: notice, author: message["author"].string, answerWith: message["answerWith"].string, createdAt: message["createdAt"].double, messageIDs: [id]))
             case "assistant":
+                if broken { for at in turns.indices { turns[at].foldErrors() }; broken = false }
                 var blocks: [TurnBlock] = []
                 for (index, part) in message["parts"].array.enumerated() {
                     let key = "\(id)-\(index)"
@@ -223,7 +237,7 @@ struct Turn: Identifiable, Equatable {
                     }
                 }
                 let refused = (message["stopReason"].string.isEmpty ? stopReasons[id] ?? "" : message["stopReason"].string) == "refusal"
-                if message["error"] != .null { blocks.append(.failure("\(id)-error", message["error"])) }
+                if message["error"] != .null { blocks.append(.failure("\(id)-error", message["error"])); broken = true }
                 else if refused { blocks.append(.refusal("\(id)-refusal")) }
                 if var last = turns.last, last.role == .assistant {
                     // One reply, several messages: carry on in the same turn, and join a run of tools across the seam.

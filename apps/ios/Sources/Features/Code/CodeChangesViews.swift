@@ -555,6 +555,6 @@ struct CodePullRequestSheet: View {
             .onAppear { model.actionError = nil }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 }

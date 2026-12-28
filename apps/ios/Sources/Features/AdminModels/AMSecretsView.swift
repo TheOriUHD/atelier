@@ -240,7 +240,7 @@ struct AMAddSecretSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { value = ""; dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
         .interactiveDismissDisabled(saving)
     }
 }
@@ -280,7 +280,7 @@ struct AMRotateSecretSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { value = ""; dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium])
+        .sheetHeights([.medium])
         .interactiveDismissDisabled(saving)
     }
 }

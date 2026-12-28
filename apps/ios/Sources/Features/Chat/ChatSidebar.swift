@@ -148,7 +148,7 @@ struct ChatSidebar: View {
         .sheet(isPresented: $managing) { ChatGroupsSheet(store: store, hub: hub) }
         .sheet(isPresented: $deciding) { DecideSheet(store: store) }
         .sheet(item: $reporting) { ChatReportSheet(store: store, kind: $0) }
-        .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store) }
+        .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store).presentationSizing(.page) }
         .sheet(isPresented: $news) { NavigationStack { WhatsNewPage(versions: WhatsNew.versions).navigationTitle("What's new").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { news = false } } } }.tint(Theme.clay) }
         .sheet(isPresented: $joining) { ChatJoinCoopSheet(store: store) { actions.open($0) } }
         .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; artifact = nil; joining = false; news = false; prompt.remind = nil }
@@ -688,7 +688,7 @@ struct ChatGroupsSheet: View {
             }
             .modifier(ChatGroupPrompts(store: store, prompt: prompt))
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .tint(Theme.clay).sheetHeights([.medium, .large])
     }
 }
 

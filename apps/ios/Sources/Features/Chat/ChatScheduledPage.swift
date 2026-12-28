@@ -250,7 +250,7 @@ struct ScheduledEditor: View {
             .animation(.snappy, value: form.repeats)
             .onAppear { if item == .null, form.title.isEmpty { naming = true } }
         }
-        .tint(Theme.clay).presentationDetents([.large])
+        .tint(Theme.clay).sheetHeights([.large])
     }
 
     @ViewBuilder private var time: some View {
@@ -342,7 +342,7 @@ struct PracticeSheet: View {
             .navigationTitle("Practice").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .tint(Theme.clay).sheetHeights([.medium, .large])
         .onDisappear { Task { await PracticeHub.shared.load(store) } }
     }
 

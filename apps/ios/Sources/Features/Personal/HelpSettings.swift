@@ -319,6 +319,6 @@ struct PersonalPreviewSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 }

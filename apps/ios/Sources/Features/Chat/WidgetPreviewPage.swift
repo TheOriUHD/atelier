@@ -245,7 +245,7 @@ struct WidgetBench: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { WidgetWallpaper().ignoresSafeArea().onTapGesture { writing = false } }
         .safeAreaInset(edge: .bottom, spacing: 0) { if mayAsk { talk } }
-        .sheet(isPresented: $showsHow) { WidgetHowTo().presentationDetents([.medium]) }
+        .sheet(isPresented: $showsHow) { WidgetHowTo().sheetHeights([.medium]) }
         .sensoryFeedback(.success, trigger: arrived)
         .task(id: version) {
             let before = stage.shown

@@ -343,7 +343,7 @@ struct AdminExportSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
         .onDisappear { try? FileManager.default.removeItem(at: file.url) }
     }
 }
@@ -378,6 +378,6 @@ struct AdminDateRangeSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 }

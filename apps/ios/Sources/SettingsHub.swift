@@ -119,8 +119,37 @@ struct SettingsView: View {
     private var personal: [SettingsPageID] { SettingsPageID.allCases.filter { !$0.isAdmin && $0 != .developer && $0.available(for: store) } }
     private var admin: [SettingsPageID] { SettingsPageID.allCases.filter { $0.isAdmin && $0.available(for: store) } }
 
+    @Environment(\.wideWindow) private var wide
+    /// On an iPad: the page beside the list.
+    private var chosen: SettingsPageID { path.first ?? .general }
+
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
+            if wide {
+                // Side by side, as in the system's own Settings. A split view would fold up here: a sheet counts as narrow.
+                HStack(spacing: 0) {
+                    NavigationStack(path: Binding<[SettingsPageID]>(get: { [] }, set: { if let page = $0.last { path = [page] } })) { list }.frame(width: 300)
+                    Divider().ignoresSafeArea()
+                    NavigationStack {
+                        destination(chosen)
+                            .navigationDestination(for: SettingsPageID.self) { destination($0) }
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                    }.id(chosen).frame(maxWidth: .infinity)
+                }
+                .presentationSizing(.page)
+            } else {
+                NavigationStack(path: $path) { list.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+            }
+        }
+        .alert("Sign out of this server?", isPresented: $signOut) {
+            Button("Cancel", role: .cancel) {}
+            Button("Sign out", role: .destructive) { store.perform { try await store.logout(); dismiss() } }
+        }
+        .tint(Theme.clay)
+        .toasts(store)
+    }
+
+    private var list: some View {
             List {
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty { SettingsSearchResults(store: store, query: query) } else {
                 Section {
@@ -158,19 +187,14 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.sunken)
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .navigationDestination(for: SettingsPageID.self) { destination($0) }
-            .alert("Sign out of this server?", isPresented: $signOut) {
-                Button("Cancel", role: .cancel) {}
-                Button("Sign out", role: .destructive) { store.perform { try await store.logout(); dismiss() } }
-            }
-        }
-        .tint(Theme.clay)
-        .toasts(store)
     }
 
     private func row(_ page: SettingsPageID) -> some View {
         NavigationLink(value: page) { NavRow(symbol: page.symbol, title: page.title) }
+            .navigationLinkIndicatorVisibility(wide ? .hidden : .automatic)
+            .listRowBackground(wide && page == chosen ? Theme.clay.opacity(0.18) : nil)
+            .accessibilityAddTraits(wide && page == chosen ? .isSelected : [])
     }
 
     @ViewBuilder private func destination(_ page: SettingsPageID) -> some View {

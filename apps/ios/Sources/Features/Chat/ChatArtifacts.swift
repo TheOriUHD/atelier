@@ -196,7 +196,7 @@ struct ArtifactList: View {
                 rows
             }
             .background(Theme.sunken)
-            .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store) }
+            .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store).presentationSizing(.page) }
         } else {
             NavigationStack {
                 rows
@@ -319,7 +319,7 @@ struct ArtifactsPage: View {
         .task { if model.state == .idle { await model.load(store: store) } }
         // A widget can be changed on its own page.
         .onChange(of: content == nil) { _, closed in if closed { Task { await model.load(store: store) } } }
-        .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store) }
+        .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store).presentationSizing(.page) }
     }
 
     private var types: some View {

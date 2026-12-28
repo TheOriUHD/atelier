@@ -130,7 +130,7 @@ struct ChatProjectDetailsSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(project == nil ? "Create" : "Save") { save() }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-        }.tint(Theme.clay).presentationDetents([.medium, .large])
+        }.tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     private func save() {
@@ -344,7 +344,7 @@ struct ChatInstructionsSheet: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(busy) }
                 }
-        }.tint(Theme.clay).presentationDetents([.large])
+        }.tint(Theme.clay).sheetHeights([.large])
     }
 
     private func save() {

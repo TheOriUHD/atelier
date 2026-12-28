@@ -196,6 +196,8 @@ enum ToolWords {
     /// What a running call does now. `asking`: an open card asks the person about this very call.
     static func running(_ call: JSON, root: String = "", asking: Bool = false) -> String {
         let input = call["input"], name = call["name"].string
+        // The model's own words for the step come first, but not over a question to the person.
+        if !asking, let line = StepLine.of(call) { return line }
         func file() -> String { path(input["file_path"].string, root) }
         switch name {
         case "Bash": return input["description"].string.isEmpty ? "Running a command" : input["description"].string

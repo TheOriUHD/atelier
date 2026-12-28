@@ -487,7 +487,7 @@ struct MediaDetails: View {
             .navigationTitle("Details").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .tint(Theme.clay).sheetHeights([.medium, .large])
     }
 }
 
@@ -705,7 +705,7 @@ struct GalleryPage: View {
                     }.padding(16)
                 }.background(Theme.background).navigationTitle(box.item["kind"].string == "video" ? "Clip" : "Sound").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { playing = nil } } }
-            }.tint(Theme.clay).presentationDetents([.medium, .large])
+            }.tint(Theme.clay).sheetHeights([.medium, .large])
         }
     }
 

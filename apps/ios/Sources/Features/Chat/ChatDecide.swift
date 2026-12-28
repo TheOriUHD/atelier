@@ -176,7 +176,7 @@ struct DecideSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await model.load(store) }
         }
-        .tint(Theme.clay).presentationDetents([.large])
+        .tint(Theme.clay).sheetHeights([.large])
     }
 
     @ViewBuilder private func problem(_ text: String?) -> some View {

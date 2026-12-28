@@ -54,7 +54,7 @@ struct CodeSessionDetailsSheet: View {
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() }.tint(Theme.ink) } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .sheetHeights([.medium, .large])
         .task {
             await folders.load(devices: true)
             guard let workspace, workspace.available, workspace.trusted else { return }

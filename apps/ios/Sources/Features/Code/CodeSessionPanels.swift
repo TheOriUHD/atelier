@@ -655,7 +655,7 @@ struct CodeNewLoopSheet: View {
                 }
             }
         }
-        .tint(Theme.clay).presentationDetents([.large])
+        .tint(Theme.clay).sheetHeights([.large])
     }
 
     private func start() {

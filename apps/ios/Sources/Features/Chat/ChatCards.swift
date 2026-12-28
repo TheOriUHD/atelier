@@ -768,7 +768,7 @@ private struct CookView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { Button("Ingredients", systemImage: "list.bullet") { list = true } }
             }
-            .sheet(isPresented: $list) { ScrollView { RecipeIngredients(shown: shown, servings: servings).font(.body).padding(24).frame(maxWidth: .infinity, alignment: .leading) }.presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $list) { ScrollView { RecipeIngredients(shown: shown, servings: servings).font(.body).padding(24).frame(maxWidth: .infinity, alignment: .leading) }.sheetHeights([.medium, .large]) }
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { if !timers.clocks.values.contains(where: { $0.startedAt != nil }) { UIApplication.shared.isIdleTimerDisabled = false } }

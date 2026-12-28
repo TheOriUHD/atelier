@@ -81,7 +81,7 @@ struct ChatAddSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large], selection: $detent).presentationDragIndicator(.visible)
+        .sheetHeights([.medium, .large], selection: $detent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !picked.isEmpty {
                 // Pictures are picked first and attached with this button, as in the Claude app.

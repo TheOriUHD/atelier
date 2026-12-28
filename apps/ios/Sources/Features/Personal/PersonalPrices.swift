@@ -197,7 +197,7 @@ struct PersonalPriceEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 
     private func amount(_ title: String, _ text: Binding<String>, required: Bool) -> some View {

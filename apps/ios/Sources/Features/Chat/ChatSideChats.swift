@@ -49,7 +49,7 @@ struct ChatSideChatsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
             .onChange(of: hub.sideChatTick[parent]) { _, _ in Task { await load() } }
-        }.tint(Theme.clay).presentationDetents([.medium, .large])
+        }.tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     private func load() async {

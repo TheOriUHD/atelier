@@ -85,7 +85,7 @@ struct NewCodeSessionPage: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { options = false } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     // MARK: The page

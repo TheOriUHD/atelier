@@ -13,7 +13,7 @@ struct WorkRunView: View {
     var since: Date?
     var output: [String: String] = [:]
     var onViewEdit: ((ToolStep) -> Void)?
-    @State private var open = Theme.expandedForDemo
+    @State private var open = Theme.expandedForDemo || Launch.value("--expand-runs") != nil
     @Environment(\.transcriptDetail) private var detail
 
     private var code: Bool { store.head.session["mode"].string == "code" }
@@ -38,6 +38,7 @@ struct WorkRunView: View {
             else if !folded.isEmpty {
                 if folded.count == 1, case .thinking(_, let text) = folded[0] { ThinkingView(text: text, active: live && telling, since: since) }
                 else if folded.count == 1, case .notice(_, let notice, let report) = folded[0] { NoticeLine(store: store, notice: notice, report: report) }
+                else if folded.count == 1, case .error(_, let error) = folded[0] { PastErrorRow(error: error) }
                 else if let memory = onlyMemory(folded), !live { MemoryStepView(store: store, steps: memory) }
                 else {
                     line(folded)
@@ -73,6 +74,10 @@ struct WorkRunView: View {
         let phrases = ToolWords.phrases(tools.map(\.shownCall), root: root) + ToolWords.noticePhrases(steps.compactMap(\.notice))
         let failed = tools.count(where: \.failed)
         let line = ToolWords.sentence(phrases, max: code ? .max - 1 : 3)
+        let errors = steps.count { if case .error = $0 { true } else { false } }
+        let broke = errors == 0 ? "" : errors == 1 ? "an error occurred" : "\(errors) errors occurred"
+        if line.isEmpty, errors > 0 { return ToolWords.capitalized(broke) }
+        if errors > 0 { return line + (code && failed > 0 ? " (\(failed) failed)" : "") + ", " + broke }
         if code { return (line.isEmpty ? "Thought it over" : line) + (failed > 0 ? " (\(failed) failed)" : "") }
         // One thing that failed on the way to a good answer is no news in a chat.
         return (line.isEmpty ? "Thought" : line) + (failed > 0 && failed == tools.count ? " · failed" : "")
@@ -93,6 +98,8 @@ struct WorkRunView: View {
             case "agent": return "A background agent finished"
             default: return "Reading a message from \(ToolWords.sender(notice["from"]["relation"].string))"
             }
+        // The next thing is thought about.
+        case .error: return "Thinking"
         case nil: return "Working"
         }
     }
@@ -117,16 +124,18 @@ struct WorkRunView: View {
     }
 
     private func list(_ steps: [WorkStep]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let purposes = StepLine.rows(steps.compactMap { $0.tool?.call })
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                 if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
                 Group {
                     switch step {
                     case .tool(_, let tool):
                         if ToolWords.memoryTools.contains(tool.name), tool.finished { MemoryStepView(store: store, steps: [tool]) }
-                        else { ToolStepRow(step: tool, root: root, running: live && !tool.finished, output: output[tool.id] ?? "", startsOpen: detail == .verbose, onViewEdit: onViewEdit) }
+                        else { ToolStepRow(step: tool, purpose: purposes[tool.id], root: root, running: live && !tool.finished, output: output[tool.id] ?? "", startsOpen: detail == .verbose, onViewEdit: onViewEdit) }
                     case .thinking(_, let text): ThinkingView(text: text, startsOpen: detail != .normal)
                     case .notice(_, let notice, let report): NoticeLine(store: store, notice: notice, report: report)
+                    case .error(_, let error): PastErrorRow(error: error)
                     }
                 }.padding(.horizontal, 12).padding(.vertical, 4)
             }
@@ -232,8 +241,29 @@ struct MemoryStepView: View {
     }
 }
 
+/// An error the conversation went on from: one quiet line that opens to its message.
+struct PastErrorRow: View {
+    let error: JSON
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.circle").font(.system(size: 13)).frame(width: 18)
+                    Text("An error occurred").font(.subheadline)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                    Spacer(minLength: 0)
+                }.foregroundStyle(Theme.inkMuted).padding(.vertical, 5).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint(open ? "Hides the message" : "Shows the message")
+            if open { ChatMessageError(error: error).transition(.opacity) }
+        }
+    }
+}
+
 struct ToolStepRow: View {
     let step: ToolStep
+    /// What the model says the step is for.
+    var purpose: String?
     var root = ""
     let running: Bool
     var output = ""
@@ -241,7 +271,7 @@ struct ToolStepRow: View {
     var onViewEdit: ((ToolStep) -> Void)?
     @State private var toggled: Bool?
     private var open: Bool { toggled ?? (startsOpen || Theme.expandedForDemo) }
-    private var info: ToolInfo { ToolInfo(step.shownCall, result: step.finished && !step.failed ? step.resultText : nil, root: root) }
+    private var info: ToolInfo { ToolInfo(purpose == nil ? step.shownCall : StepLine.bare(step.shownCall), result: step.finished && !step.failed ? step.resultText : nil, root: root) }
     /// How a command that didn't end well ended.
     private var outcome: String? {
         guard step.failed else { return nil }
@@ -260,8 +290,15 @@ struct ToolStepRow: View {
                     }
                     .frame(width: 18)
                     .foregroundStyle(step.failed ? Theme.danger : Theme.inkMuted)
-                    Text(info.verb).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
-                    if !info.target.isEmpty { Text(info.target).font(.subheadline).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
+                    if let purpose {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(purpose).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(info.target.isEmpty ? info.verb : "\(info.verb) \(info.target)").font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle)
+                        }
+                    } else {
+                        Text(info.verb).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
+                        if !info.target.isEmpty { Text(info.target).font(.subheadline).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
+                    }
                     Spacer(minLength: 0)
                     if let outcome { Text(outcome).font(.caption.weight(.semibold)).foregroundStyle(Theme.danger).lineLimit(1) }
                     else if !info.meta.isEmpty { Text(info.meta).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1) }
@@ -269,7 +306,7 @@ struct ToolStepRow: View {
                 .padding(.vertical, 5)
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
-                .accessibilityLabel("\(info.verb) \(info.target)\(step.failed ? ", failed" : running ? ", running" : "")")
+                .accessibilityLabel("\(purpose.map { "\($0). " } ?? "")\(info.verb) \(info.target)\(step.failed ? ", failed" : running ? ", running" : "")")
                 .accessibilityHint(open ? "Hides the details" : "Shows the details")
             if open { ToolDetail(step: step, output: output, onViewEdit: onViewEdit).transition(.opacity.combined(with: .move(edge: .top))) }
             else if running, !output.isEmpty { ToolDetail.mono(String(output.suffix(600)), muted: true).padding(.leading, 28) }
@@ -281,7 +318,7 @@ private struct ToolDetail: View {
     let step: ToolStep
     let output: String
     var onViewEdit: ((ToolStep) -> Void)?
-    private var input: JSON { step.call["input"] }
+    private var input: JSON { StepLine.bare(step.call)["input"] }
     private var name: String { step.name }
 
     var body: some View {

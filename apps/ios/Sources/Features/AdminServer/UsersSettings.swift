@@ -354,7 +354,7 @@ struct AdminPasswordSheet: View {
             Button("Stay", role: .cancel) {}
         } message: { Text("It will not be shown again. If you lose it, reset the password for a new one.") }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     private func close() { if handedOver { dismiss() } else { warn = true } }

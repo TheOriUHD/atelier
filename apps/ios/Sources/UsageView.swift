@@ -63,7 +63,7 @@ struct UsageView: View {
             } message: { Text("Earlier messages are replaced by a summary to free up room. The conversation goes on from there.") }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .sheetHeights([.medium, .large])
     }
 
     @ViewBuilder private var sections: some View {

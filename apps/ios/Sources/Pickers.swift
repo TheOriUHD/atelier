@@ -43,7 +43,7 @@ struct ModelPicker: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .sheetHeights([.medium, .large])
     }
 
     @ViewBuilder private var noModels: some View {

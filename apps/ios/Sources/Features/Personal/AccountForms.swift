@@ -265,7 +265,7 @@ struct PersonalTextEditorSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 }
 
@@ -415,6 +415,6 @@ private struct PersonalModeEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 }

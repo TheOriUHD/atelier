@@ -61,7 +61,7 @@ struct ChatInlineVisual: View {
             let wanted = source
             filled = (wanted, await SandboxImages.resolve(wanted, images: context.images, server: server))
         }
-        .sheet(item: Binding(get: { exported.map { Exported(url: $0) } }, set: { if $0 == nil { exported = nil } })) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .sheet(item: Binding(get: { exported.map { Exported(url: $0) } }, set: { if $0 == nil { exported = nil } })) { ShareSheet(items: [$0.url]).sheetHeights([.medium, .large]) }
         .fullScreenCover(isPresented: $full) {
             NavigationStack {
                 frame(scrolls: true).padding(.horizontal, 16).background(Theme.background).ignoresSafeArea(edges: .bottom).navigationTitle(title).navigationBarTitleDisplayMode(.inline)

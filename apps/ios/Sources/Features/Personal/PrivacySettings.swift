@@ -81,7 +81,7 @@ struct PrivacySettings: View {
             case .leaves: PersonalLeavesDevicePage(store: store)
             }
         }
-        .sheet(item: $shared) { file in PersonalShareSheet(url: file.url).presentationDetents([.medium, .large]) }
+        .sheet(item: $shared) { file in PersonalShareSheet(url: file.url).sheetHeights([.medium, .large]) }
         .asks("Clear drafts on this device?", isPresented: $confirmClear) {
             Button("Clear drafts", role: .destructive) { store.clearDrafts(); store.draft = ""; store.attachments = []; store.notify("Drafts cleared") }
         } message: { Text("Unsent messages and attachments saved on this device are removed. Nothing on your server changes.") }

@@ -84,7 +84,7 @@ struct PairPhoneSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
         .task { await ask() }
         .onServerEvent("account.phonePaired") { value in withAnimation { paired = PairedPhone(json: value) } }
     }

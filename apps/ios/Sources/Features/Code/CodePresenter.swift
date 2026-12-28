@@ -28,12 +28,15 @@ struct CodeHosted<Content: View>: View {
             if retries > 0 { Task { try? await Task.sleep(for: .milliseconds(250)); present(content, detents: detents, modal: modal, retries: retries - 1) } }
             return nil
         }
-        let host = UIHostingController(rootView: CodeHosted { content })
-        host.modalPresentationStyle = .pageSheet
+        // The window decides, not the sheet on top of it: that one counts as narrow on an iPad, too.
+        let wide = top.viewIfLoaded?.window?.rootViewController?.traitCollection.horizontalSizeClass == .regular
+        let host = UIHostingController(rootView: CodeHosted { content }.environment(\.wideWindow, wide))
+        host.modalPresentationStyle = wide && detents.map(\.identifier) == [.medium] ? .formSheet : .pageSheet
         host.isModalInPresentation = modal
         if let sheet = host.sheetPresentationController {
-            sheet.detents = detents
-            sheet.prefersGrabberVisible = !modal
+            // Half a screen high is a phone's sheet: on an iPad it would hang on the bottom edge.
+            sheet.detents = wide ? [.large()] : detents
+            sheet.prefersGrabberVisible = !modal && !wide
             sheet.preferredCornerRadius = 28
         }
         top.present(host, animated: true)
