@@ -8,7 +8,9 @@ import type { Draft } from '@atelier/protocol';
 import { liveWindow, quickWindow } from '../app/solo.ts';
 import { applyDraft, draftsOf, followStorage, markDraftKept, onDraftChange, refreshDraft, useDraftScope } from './drafts.ts';
 import { newId } from './new-id.ts';
+import { getTransport } from './platform.ts';
 import { errorCode, rpc } from './rpc.ts';
+import { connectionLost } from './send-once.ts';
 
 const TYPING_MS = 800;
 /** Typed this recently in another window of this browser or app, and not with the backend yet: it is still being typed. */
@@ -45,8 +47,10 @@ export function startDraftSync(scope: string, { sendOnly = false } = {}): () => 
       await rpc().call('drafts.save', { key, text: draft?.text ?? '', attachments: draft?.attachments ?? [], origin });
       if (draft) markDraftKept(scope, key, draft.at);
     } catch (error) {
-      // An older server; anything else is tried again with the next change or connection.
       if (errorCode(error) === 'unsupported' || (error as { code?: number }).code === -32601) unsupported = true;
+      // Again, once there is a connection. What was emptied isn't among the drafts any more, so nothing else would bring it up:
+      // a message that was sent would stand in the box again on the next device.
+      else if (connectionLost(error) && !stopped && !timers.has(key)) timers.set(key, setTimeout(() => void push(key), TYPING_MS));
     }
   };
   const later = (key: string) => {
@@ -106,5 +110,17 @@ export function startDraftSync(scope: string, { sendOnly = false } = {}): () => 
 export function useDraftSync(): void {
   const scope = useDraftScope(true);
   const qc = useQueryClient();
-  useEffect(() => (scope && !liveWindow ? startDraftSync(scope, { sendOnly: quickWindow }) : undefined), [scope, qc]);
+  useEffect(() => {
+    if (!scope || liveWindow) return;
+    const start = () => startDraftSync(scope, { sendOnly: quickWindow });
+    let stop = start();
+    const off = getTransport().onReconnect(() => {
+      stop();
+      stop = start();
+    });
+    return () => {
+      off();
+      stop();
+    };
+  }, [scope, qc]);
 }

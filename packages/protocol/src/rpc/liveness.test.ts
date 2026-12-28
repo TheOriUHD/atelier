@@ -23,6 +23,23 @@ function setup(watched = true) {
 }
 
 describe('a connection that says nothing', () => {
+  it('is not given up while a large file is still going out over it', async () => {
+    const said: string[] = [];
+    let waiting = 20_000_000;
+    const live = new Liveness({ send: () => {}, sending: () => waiting, reach: () => Promise.resolve(), dead: () => void said.push('dead'), silent: () => void said.push('silent') });
+    live.start();
+    live.sent({ jsonrpc: '2.0', id: 'upload', method: 'files.upload', params: {} });
+    for (let minute = 0; minute < 5; minute++) {
+      waiting -= 3_000_000;
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(said).toEqual([]);
+    // Nothing moves any more: now it is.
+    await vi.advanceTimersByTimeAsync(3 * BUSY_ANSWER_MS);
+    expect(said).toContain('dead');
+    live.stop();
+  });
+
   it('is given up once a second one was answered first', async () => {
     const t = setup();
     t.live.ask(true);

@@ -439,6 +439,7 @@ export function webSocketTransport(): ReconnectingTransport {
   };
   const live = new Liveness({
     send: post,
+    sending: () => socket?.bufferedAmount ?? 0,
     reach: (signal) => reachSocket(() => new WebSocket(url), signal),
     dead: () => {
       attempt = 0;

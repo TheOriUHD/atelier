@@ -53,6 +53,7 @@ export function wsTransport(options: WsTransportOptions): ReconnectingTransport 
   };
   const live = new Liveness({
     send: post,
+    sending: () => socket?.bufferedAmount ?? 0,
     reach: (signal) => reachSocket(make, signal),
     dead: () => {
       drop();

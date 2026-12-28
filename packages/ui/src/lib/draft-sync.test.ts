@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Draft } from '@atelier/protocol';
+import { CONNECTION_LOST, type Draft } from '@atelier/protocol';
 
 const handlers = new Map<string, (payload: never) => void>();
 let there: Draft[] = [];
 const saved: { key: string; text: string; origin: string }[] = [];
+let cut = false;
 vi.mock('./rpc.ts', () => ({
-  errorCode: () => undefined,
+  errorCode: (e: { code?: unknown } | undefined) => e?.code,
   describeError: (e: unknown) => ({ message: String(e) }),
   rpc: () => ({
     on: (event: string, h: (payload: never) => void) => (handlers.set(event, h), () => handlers.delete(event)),
     call: async (method: string, input: never) => {
       if (method === 'drafts.list') return there;
+      if (cut) throw Object.assign(new Error('lost'), { code: CONNECTION_LOST });
       saved.push(input);
       return { at: 1 };
     },
@@ -44,6 +46,19 @@ describe('drafts on several devices', () => {
     expect(saved).toMatchObject([{ key: 'new', text: 'hello' }]);
     saveDraft('me|new', '');
     await vi.advanceTimersByTimeAsync(0);
+    expect(saved.at(-1)).toMatchObject({ key: 'new', text: '' });
+  });
+
+  it('empties a sent message’s draft there, also when the connection broke just then', async () => {
+    stop = startDraftSync('me');
+    saveDraft('me|new', 'delete the old backups');
+    await vi.advanceTimersByTimeAsync(1000);
+    cut = true;
+    saveDraft('me|new', '');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(saved.at(-1)?.text).toBe('delete the old backups');
+    cut = false;
+    await vi.advanceTimersByTimeAsync(1000);
     expect(saved.at(-1)).toMatchObject({ key: 'new', text: '' });
   });
 
