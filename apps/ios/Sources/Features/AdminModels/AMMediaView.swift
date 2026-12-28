@@ -209,7 +209,7 @@ struct AMMediaProviderDetail: View {
             }
         }
         .task { if AMLaunch.has("remove") { confirmRemove = true } }
-        .confirmationDialog("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 guard let provider else { return }
                 Task {

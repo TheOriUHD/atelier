@@ -80,7 +80,7 @@ struct ChatElicitationField: Identifiable, Equatable {
                 if picked.isEmpty { if field.required { return (nil, "Choose at least one for \(field.label).") } } else { content[field.name] = .array(picked.map(JSON.string)) }
             case .number, .integer:
                 if value.isEmpty { if field.required { return (nil, "Enter \(field.label).") }; continue }
-                guard let number = Double(value), number.isFinite, field.kind != .integer || number.rounded() == number else { return (nil, "\(field.label) needs a \(field.kind == .integer ? "whole " : "")number.") }
+                guard let number = TypedNumber.parse(value), field.kind != .integer || number.rounded() == number else { return (nil, "\(field.label) needs a \(field.kind == .integer ? "whole " : "")number.") }
                 if let low = field.minimum, number < low { return (nil, "\(field.label) is at least \(Int(low)).") }
                 if let high = field.maximum, number > high { return (nil, "\(field.label) is at most \(Int(high)).") }
                 content[field.name] = .number(number)

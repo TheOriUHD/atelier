@@ -4,6 +4,8 @@ import SwiftUI
 /// starts with. A person's pick becomes their model for the next conversations too, as on the desktop. (How hard it thinks has its own menu.)
 struct ModelPicker: View {
     @Bindable var store: AppStore
+    /// For a page that has no conversation yet (a new Code session): the choice lives there instead of in the store.
+    var local: Binding<String>?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var saving = false
@@ -12,6 +14,7 @@ struct ModelPicker: View {
     private var mode: String { session?.mode ?? "chat" }
     private var current: JSON? { store.models.first { $0["ref"].string == store.selectedModel } }
     private var groups: [ChatModelGroup] { ChatModels.groups(store.models, providerNames: hub.providerNames, matching: query) }
+    private var chosen: String { local?.wrappedValue ?? store.selectedModel }
     private var usable: Int { store.models.filter { !$0["hidden"].bool }.count }
 
     var body: some View {
@@ -61,7 +64,7 @@ struct ModelPicker: View {
     }
 
     private func row(_ model: JSON) -> some View {
-        let selected = model["ref"].string == store.selectedModel
+        let selected = model["ref"].string == chosen
         let unavailable = model["available"] == .bool(false)
         return Button { choose(model) } label: {
             HStack(spacing: 12) {
@@ -79,6 +82,11 @@ struct ModelPicker: View {
 
     private func choose(_ model: JSON) {
         let ref = model["ref"].string
+        if let local {
+            if local.wrappedValue != ref { UIImpactFeedbackGenerator(style: .light).impactOccurred(); local.wrappedValue = ref }
+            dismiss()
+            return
+        }
         if store.selected == nil { store.modelPicked = true }
         guard ref != store.selectedModel else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()

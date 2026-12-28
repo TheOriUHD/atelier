@@ -36,7 +36,6 @@ struct ConversationView: View {
     @State private var keyboard: CGFloat = 0
     @State private var prompt = ChatSessionPrompt()
     @State private var wholeFile: JSON?
-    @State private var editing: Turn?
     @State private var openingArtifact: JSON?
     @State private var lastTyping = Date.distantPast
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -69,7 +68,7 @@ struct ConversationView: View {
             .safeAreaInset(edge: .top, spacing: 0) { if find.open { ChatFindBar(find: find).transition(.move(edge: .top).combined(with: .opacity)) } }
             // Over the page and behind the message box.
             .overlay { ChatFlightLayer(flight: flight, homing: follow) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if !(isEmpty && wide) { bottom } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !(isEmpty && wide) { bottom.modifier(PutAside(aside: editingHere)) } }
             .padding(.bottom, keyboard)
         }
         .onChange(of: keyboard) { old, new in follower.shift(by: new - old) }
@@ -98,14 +97,22 @@ struct ConversationView: View {
             }
         }
         .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
-        .sheet(item: $editing) { ChatEditSheet(store: store, turn: $0) }
         .sheet(item: Binding(get: { openingArtifact.map { ArtifactBox(artifact: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.artifact, store: store) }
-        .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.outgoing = nil; hub.retrying = nil }
+        .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.editing = nil; hub.outgoing = nil; hub.retrying = nil }
         .task(id: "\(store.opened) \((follow || nearBottom) && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
             // Read means: the end of it was on screen for a moment.
             guard follow || nearBottom, visible, !find.open, store.newFrom == nil || placed == store.opened else { return }
             try? await Task.sleep(for: .milliseconds(700))
             if !Task.isCancelled { await store.markRead() }
+        }
+        #if DEBUG
+        // For tests: which chat the page shows.
+        .background { Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityIdentifier("chat \(store.selected ?? "none")") }
+        #endif
+        .task(id: "\(store.opened) \(visible) \(store.newFrom == nil || placed == store.opened)") {
+            guard visible, store.newFrom == nil || placed == store.opened else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { store.glanced = store.opened }
         }
         .onChange(of: store.draft) { _, _ in ping() }
         .task(id: store.selected) { if let id = store.selected, session?.isShared == true { await hub.loadCoop(id) } }
@@ -183,7 +190,11 @@ struct ConversationView: View {
                     if let session, !session.isTemporary {
                         Button("Side chats", systemImage: "bubble.left.and.text.bubble.right") { sheet = .sideChats }
                         Button("Co-op", systemImage: "person.2") { sheet = .coop }
-                        Button("Summarize the conversation", systemImage: "arrow.down.right.and.arrow.up.left") { Task { do { try await ChatActions.compact(store) } catch { store.error = ChatError.text(error) } } }
+                        Button("Summarize the conversation", systemImage: "arrow.down.right.and.arrow.up.left") {
+                            Notices.ask("Summarize this conversation?", "Earlier messages are replaced by a summary to free up room. The conversation goes on from there.", action: "Summarize", destructive: false) {
+                                Task { do { try await ChatActions.compact(store) } catch { store.error = ChatError.text(error) } }
+                            }
+                        }
                         if !store.authStatus["local"].bool, !session.isGuest {
                             Toggle(isOn: Binding(get: { session.remoteControl && hub.prefs["remoteControl"] != .bool(false) }, set: { value in Task { do { try await ChatActions.update(store, session.id, ["remoteControl": .bool(value)]) } catch { store.error = ChatError.text(error) } } })) { Label(hub.prefs["remoteControl"] == .bool(false) ? "Remote control is off for your account" : "Remote control", systemImage: "antenna.radiowaves.left.and.right") }.disabled(hub.prefs["remoteControl"] == .bool(false))
                         }
@@ -218,8 +229,10 @@ struct ConversationView: View {
             Button { Task { await ChatNav.open(store, parent) } } label: { Label(store.sessions.first { $0.id == parent }?.displayTitle ?? "Back", systemImage: "chevron.backward").font(.footnote.weight(.semibold)).lineLimit(1) }
             Button(role: .destructive) {
                 guard let id = store.selected else { return }
-                Task { do { try await ChatActions.delete(store, id); hub.sideChatParent[id] = nil; await ChatNav.open(store, parent) } catch { store.error = ChatError.text(error) } }
-            } label: { Image(systemName: "xmark.bin") }.accessibilityLabel("Close side chat")
+                Notices.ask("Delete this side chat?", "Its messages are deleted. This can't be undone.", action: "Delete") {
+                    Task { do { try await ChatActions.delete(store, id); hub.sideChatParent[id] = nil; await ChatNav.open(store, parent) } catch { store.error = ChatError.text(error) } }
+                }
+            } label: { Image(systemName: "trash") }.accessibilityLabel("Delete side chat")
         }
         .tint(Theme.clay).padding(.horizontal, 16).padding(.vertical, 9).background(Theme.fill)
         .accessibilityElement(children: .contain)
@@ -270,10 +283,13 @@ struct ConversationView: View {
         .animation(.smooth(duration: 0.3), value: hub.endedNote)
         // Something outside the app asked for a chat: what lies over this page would hide it. An iPad's side panel doesn't.
         .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in
-            modelPicker = false; sheet = nil; wholeFile = nil; editing = nil; openingArtifact = nil; prompt.remind = nil
+            modelPicker = false; sheet = nil; wholeFile = nil; openingArtifact = nil; prompt.remind = nil
             if !wide { showArtifacts = false }
         }
         .onChange(of: isEmpty) { _, empty in if !empty { hub.starting = nil } }
+        .onChange(of: hub.edited) { _, _ in follow = true }
+        .onChange(of: editingHere) { _, here in if !here { hub.editing = nil } }
+        .onAppear { if !editingHere { hub.editing = nil } }
         .task(id: hub.starting?.id) {
             // If nothing came of it (the send failed), the greeting returns after a few seconds.
             guard hub.starting != nil else { return }
@@ -301,7 +317,7 @@ struct ConversationView: View {
                     }
                     ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
                         if turn.isNew { ChatNewLine().padding(.top, 14).id(ChatNewLine.place) }
-                        TurnView(turn: turn, store: store, snapshot: snapshot, isLast: index == turns.count - 1, running: running && index == turns.count - 1, onEdit: { editing = $0 }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, siblings: branch.siblings, lineBelow: line.speaks, flight: turn.role == .user ? flight : nil).equatable().id(turn.id)
+                        TurnView(turn: turn, store: store, snapshot: snapshot, isLast: index == turns.count - 1, running: running && index == turns.count - 1, onEdit: { edit($0) }, onOpenArtifact: { openArtifact($0) }, onViewEdit: { viewEdit($0) }, editing: hub.editing == turn.id, siblings: branch.siblings, lineBelow: line.speaks, flight: turn.role == .user ? flight : nil).equatable().id(turn.id)
                     }
                     if running { line.transition(.opacity) }
                     if running, offer, !Self.writing(turns.last, snapshot) { NotifyOffer { offer = false }.transition(.opacity).onAppear { if !offered { offered = true; NotifyOffer.noteShown() } } }
@@ -380,6 +396,16 @@ struct ConversationView: View {
                 offer = false; offered = false
                 if running, await NotifyOffer.due(store) { withAnimation { offer = true } }
             }
+            .task(id: "\(hub.editing ?? "") \(keyboard > 0)") {
+                guard let id = hub.editing else { return }
+                follow = false; follower.following = false
+                // The bubble right above the keyboard, with its buttons; once more when the keyboard is all the way up.
+                for wait in [60, 280] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    guard !Task.isCancelled, !scrolling else { return }
+                    withAnimation(.smooth(duration: 0.25)) { proxy.scrollTo(id, anchor: .bottom) }
+                }
+            }
             .onChange(of: find.open) { _, open in if open { find.read(turns) } }
             .onChange(of: turns.last?.lastMessageID) { _, _ in if find.open { find.read(turns) } }
             .onChange(of: find.current) { _, spot in
@@ -408,6 +434,17 @@ struct ConversationView: View {
             }
             .animation(.snappy, value: !follow && !nearBottom)
         }
+    }
+
+    /// The message being edited is on the page: another version of the chat, or another chat, may be by now.
+    private var editingHere: Bool {
+        guard let id = hub.editing else { return false }
+        return Branching.resolve(messages: store.transcript.messages, siblings: store.transcript.snapshot["siblings"]).messages.contains { $0["id"].string == id }
+    }
+
+    private func edit(_ id: String) {
+        find.close()
+        withAnimation(.smooth(duration: 0.25)) { hub.editing = id }
     }
 
     @ViewBuilder private func transcriptStack<Content: View>(laziness lazy: Bool, @ViewBuilder _ content: () -> Content) -> some View {
@@ -610,7 +647,11 @@ struct ConversationView: View {
     }
 
     private func openArtifact(_ summary: JSON) {
+        let id = summary["id"].string
+        guard hub.opening != id else { return }
+        hub.opening = id
         Task {
+            defer { if hub.opening == id { hub.opening = nil } }
             do { openingArtifact = try await store.rpc.call("artifacts.get", ["id": summary["id"]]) } catch { store.error = ChatError.text(error) }
         }
     }
@@ -1055,3 +1096,11 @@ struct DebugMediaViewer: ViewModifier {
     }
 }
 #endif
+
+/// Takes no room and no touches for a while, and keeps all it holds.
+private struct PutAside: ViewModifier {
+    let aside: Bool
+    func body(content: Content) -> some View {
+        content.frame(height: aside ? 0 : nil, alignment: .top).clipped().opacity(aside ? 0 : 1).allowsHitTesting(!aside).accessibilityHidden(aside)
+    }
+}

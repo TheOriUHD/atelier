@@ -115,7 +115,8 @@ struct RemindSheet: View {
                 }
             }
         }
-        .tint(Theme.clay).presentationDetents([.large])
+        // As tall as the calendar and its line.
+        .tint(Theme.clay).presentationDetents([.height(600), .large])
     }
 }
 

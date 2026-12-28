@@ -118,7 +118,7 @@ struct ServerSettings: View {
                 if new == .open { confirmOpen = true } else { Task { await model.setSignup(new) } }
             }), options: AdminSignup.allCases.map { ($0, $0.title) })
             .disabled(model.savingSignup)
-            .confirmationDialog("Let anyone ask for an account?", isPresented: $confirmOpen, titleVisibility: .visible) {
+            .asks("Let anyone ask for an account?", isPresented: $confirmOpen) {
                 Button("Open sign-up") { Task { await model.setSignup(.open) } }
             } message: { Text("Anyone who can reach this server can send a request. Each one waits for you to approve it under Users. Keep it on Invite only unless you need otherwise.") }
         } header: {
@@ -310,7 +310,7 @@ struct AdminProviderSheet: View {
                     if saving { ProgressView() } else { Button(provider == nil ? "Add" : "Save") { save() }.disabled(!draft.isValid) }
                 }
             }
-            .confirmationDialog("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            .asks("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove) {
                 Button("Remove provider", role: .destructive) { remove() }
             } message: { Text("It no longer signs anyone in. Their accounts stay.") }
         }

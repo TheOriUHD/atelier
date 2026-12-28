@@ -30,6 +30,7 @@ struct NewCodeSessionPage: View {
     @State private var draft = CodeStartDraft()
     @State private var statsOpen = false
     @State private var options = false
+    @State private var picking = false
     /// The line above the box, chosen when the page opens.
     @State private var greeting: String
     /// The effort panel is open: it covers the box until the person taps elsewhere.
@@ -75,7 +76,7 @@ struct NewCodeSessionPage: View {
                     }
                 } header: { Text("How much it may do") } footer: { Text(effectiveMode.detail + ".") }
                 Section {
-                    PickRow(title: "Model", selection: $model, options: store.models.map { ($0["ref"].string, $0["displayName"].string) })
+                    PickRow(title: "Model", selection: $model, options: store.models.filter { !$0["hidden"].bool }.map { ($0["ref"].string, $0["displayName"].string) })
                 } header: { Text("Model") }
                 if let problem { Section { Text(problem).font(.subheadline).foregroundStyle(Theme.danger).textSelection(.enabled) } }
             }
@@ -172,7 +173,7 @@ struct NewCodeSessionPage: View {
                         HStack(spacing: 8) {
                             targetMenu
                             folderMenu
-                            if let currentBranch, branchKnown { pill(currentBranch, symbol: "arrow.triangle.branch") { options = true } }
+                            if let currentBranch, branchKnown { branchMenu(currentBranch) }
                         }.padding(.horizontal, 2)
                     }
                     box.coveredBy($effortOpen) {
@@ -201,15 +202,26 @@ struct NewCodeSessionPage: View {
         .background(Theme.surface, in: Capsule()).overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.5))
     }
 
-    private func pill(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { pillLabel(title, symbol: symbol) }.buttonStyle(.plain)
+    /// The branch the session starts on: the one checked out, or a new one made from it.
+    private func branchMenu(_ current: String) -> some View {
+        Menu {
+            Button { branch = "" } label: { if branch.isEmpty { Label(current, systemImage: "checkmark") } else { Text(current) } }
+            if !branch.isEmpty { Button {} label: { Label(branch, systemImage: "checkmark") } }
+            Divider()
+            Button(branch.isEmpty ? "New branch…" : "Change the name…", systemImage: "plus") {
+                Notices.prompt("New branch", "Made from \(current), keeping your changes, before the session starts.", placeholder: "feature/my-change", text: branch, action: "OK", code: true) { branch = $0 }
+            }
+        } label: { pillLabel(branch.isEmpty ? current : branch, symbol: "arrow.triangle.branch", menu: true) }
+            .menuStyle(.button).buttonStyle(.plain).accessibilityLabel("Branch")
     }
 
     private var box: some View {
         CodeStartBox(store: store, draft: draft, folder: selectedFolder?.id, ready: ready, busy: busy, focused: $focused, options: { options = true }, start: { Task { await create() } }) {
-            Menu {
-                Picker("Model", selection: $model) { ForEach(store.models.filter { !$0["hidden"].bool }, id: \.self) { Text($0["displayName"].string).tag($0["ref"].string) } }
-            } label: { chip(chosenModel?["displayName"].string ?? "Choose a model") }
+            Button { focused = false; picking = true } label: { chip(chosenModel?["displayName"].string ?? "Choose a model") }
+                .buttonStyle(.plain).accessibilityHint("Opens the model list")
+                .popover(isPresented: $picking, arrowEdge: .bottom) {
+                    ModelPicker(store: store, local: $model).frame(minWidth: 340, idealWidth: 380, minHeight: 420).presentationCompactAdaptation(.sheet)
+                }
             if let label = effortLabel { EffortChip(label: label) { focused = false; effortOpen = true } }
             Menu {
                 Picker("Permission mode", selection: $mode) {

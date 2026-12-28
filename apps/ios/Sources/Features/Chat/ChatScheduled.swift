@@ -247,7 +247,11 @@ struct ScheduledActions: View {
         Button("Edit", systemImage: "pencil", action: edit)
         if item["status"].string != "done" { Button(paused ? "Resume" : "Pause", systemImage: paused ? "play" : "pause") { Self.act(store, "scheduled.update", ["id": .string(id), "patch": .object([:]), "paused": .bool(!paused)]) } }
         Divider()
-        Button("Delete", systemImage: "trash", role: .destructive) { Self.act(store, "scheduled.remove", ["id": .string(id)]) }
+        Button("Delete", systemImage: "trash", role: .destructive) { Self.remove(store, item) }
+    }
+
+    static func remove(_ store: AppStore, _ item: JSON) {
+        Notices.ask("Delete “\(item["title"].string)”?", "It doesn't run any more. The chats it made stay.", action: "Delete") { act(store, "scheduled.remove", ["id": item["id"]]) }
     }
 
     static func act(_ store: AppStore, _ method: String, _ input: [String: JSON]) {

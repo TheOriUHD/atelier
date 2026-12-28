@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 .onAppear {
                     Self.paintWindows()
                     #if DEBUG
+                    if Launch.value("--ask-notifications") != nil { Task { _ = await PhoneNotices.ask() } }
                     if Launch.value("--dump-views") != nil { Task { try? await Task.sleep(for: .seconds(5)); Self.dumpViews() } }
                     #endif
                 }
@@ -92,7 +93,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     if let chat = AtelierLink.chat(in: url) { store.wanted = chat; return }
                     // The Camera app scanning the QR code from the computer opens Atelier with it.
                     guard let link = PairingLink.parse(url.absoluteString) else { return }
-                    store.perform { try await store.signIn(pairing: link) }
+                    // Anyone can make such a link and put it on a page: whose server it is has to be said first.
+                    let hosts = link.addresses.reduce(into: [String]()) { all, text in if let host = URL(string: text)?.host, !all.contains(host) { all.append(host) } }
+                    Notices.ask("Sign in to \(hosts.joined(separator: " or "))?", (store.signedIn ? "You leave \(URL(string: store.address)?.host ?? "your server"). " : "") + "What you write then goes to that server. Go on only if you just made this code yourself.", action: "Sign in", destructive: false) {
+                        store.perform { try await store.signIn(pairing: link) }
+                    }
                 }
                 .task(id: "\(store.signedIn)|\(store.connected)|\(store.info != .null)") {
                     guard !demo else { return }
@@ -111,9 +116,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     if phase == .active { store.lifecycle(active: true) }
                     else if phase == .background { store.lifecycle(active: false) }
                 }
-                .alert("Atelier", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
-                    Button("OK") { store.error = nil }
-                } message: { Text(store.error ?? "") }
+                .modifier(ErrorNotice(store: store))
         }
         .commands {
             CommandGroup(replacing: .newItem) {

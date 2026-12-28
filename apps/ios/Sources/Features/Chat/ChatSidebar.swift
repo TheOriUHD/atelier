@@ -32,6 +32,7 @@ struct ChatSidebar: View {
     @State private var groupPrompt = ChatGroupPrompt()
     @State private var managing = false
     @State private var joining = false
+    @State private var news = false
     @State private var results = ChatSearchModel()
     /// The computers linked to this server (Code mode shows them above the sessions).
     @State private var devices: [JSON] = []
@@ -148,8 +149,9 @@ struct ChatSidebar: View {
         .sheet(isPresented: $deciding) { DecideSheet(store: store) }
         .sheet(item: $reporting) { ChatReportSheet(store: store, kind: $0) }
         .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store) }
+        .sheet(isPresented: $news) { NavigationStack { WhatsNewPage(versions: WhatsNew.versions).navigationTitle("What's new").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { news = false } } } }.tint(Theme.clay) }
         .sheet(isPresented: $joining) { ChatJoinCoopSheet(store: store) { actions.open($0) } }
-        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; artifact = nil; joining = false; prompt.remind = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; artifact = nil; joining = false; news = false; prompt.remind = nil }
         .onChange(of: search) { _, value in results.schedule(value, store: store, mode: mode) }
         .onChange(of: mode) { _, _ in if isSearching { results.schedule(search, store: store, mode: mode) } }
         .onReceive(NotificationCenter.default.publisher(for: .atelierSearch)) { _ in searching = true }
@@ -259,7 +261,7 @@ struct ChatSidebar: View {
             if decide.offered { Button("Decide", systemImage: "scalemass") { deciding = true } }
             Menu("More", systemImage: "ellipsis.circle") {
                 Button("Usage", systemImage: "chart.bar") { openSettings(.usage) }
-                Button("What’s new", systemImage: "sparkles") { if let url = URL(string: "https://github.com/TheOriUHD/atelier/releases") { openURL(url) } }
+                Button("What’s new", systemImage: "sparkles") { news = true }
                 Button("Report an issue…", systemImage: "ladybug") { reporting = .issue }
                 Button("Request a feature…", systemImage: "lightbulb") { reporting = .feature }
             }
@@ -631,7 +633,8 @@ struct ChatGroupPrompts: ViewModifier {
                     Task { do { try await ChatActions.renameGroup(store, ChatHub.of(store), id: group["id"].string, name: name) } catch { store.error = ChatError.text(error) } }
                 }
             }
-            .confirmationDialog("Delete this group?", isPresented: Binding(get: { prompt.delete != nil }, set: { if !$0 { prompt.delete = nil } }), titleVisibility: .visible) {
+            .alert("Delete this group?", isPresented: Binding(get: { prompt.delete != nil }, set: { if !$0 { prompt.delete = nil } })) {
+                Button("Cancel", role: .cancel) { prompt.delete = nil }
                 Button("Delete group", role: .destructive) {
                     guard let group = prompt.delete else { return }
                     Task { do { try await ChatActions.deleteGroup(store, ChatHub.of(store), id: group["id"].string) } catch { store.error = ChatError.text(error) } }
@@ -659,12 +662,13 @@ struct ChatGroupsSheet: View {
                     Section {
                         ForEach(hub.groups, id: \.self) { group in
                             let count = store.sessions.filter { $0.groupID == group["id"].string && !$0.archived }.count
-                            NavRow(symbol: "folder", title: group["name"].string, value: "\(count)")
+                            Button { prompt.name = group["name"].string; prompt.rename = group } label: { NavRow(symbol: "folder", title: group["name"].string, value: "\(count)").contentShape(Rectangle()) }
+                                .buttonStyle(.plain).accessibilityHint("Renames the group")
                                 .swipeActions { Button(role: .destructive) { prompt.delete = group } label: { Label("Delete", systemImage: "trash") }
                                     Button { prompt.name = group["name"].string; prompt.rename = group } label: { Label("Rename", systemImage: "pencil") }.tint(Theme.clay) }
                                 .contextMenu { Button("Rename", systemImage: "pencil") { prompt.name = group["name"].string; prompt.rename = group }; Button("Delete", systemImage: "trash", role: .destructive) { prompt.delete = group } }
                         }
-                    } footer: { Text("Deleting a group keeps its conversations.") }
+                    } footer: { Text("Tap a group to rename it, swipe it to delete it. Its conversations are kept.") }
                 }
             }
             .scrollContentBackground(.hidden).background(Theme.sunken)
@@ -751,8 +755,8 @@ struct CodeDevicesStrip: View {
                                 .overlay(alignment: .topTrailing) { Circle().fill(online ? Theme.success : Theme.inkMuted.opacity(0.6)).frame(width: 8, height: 8).offset(x: 4, y: -3) }
                             Text(device["name"].string).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
                         }
-                        .padding(.horizontal, 14).frame(height: 40)
-                        .background(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        // Something to read, not to press.
+                        .padding(.trailing, 14).frame(height: 28)
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("\(device["name"].string), \(online ? "online" : "offline")")
                     }

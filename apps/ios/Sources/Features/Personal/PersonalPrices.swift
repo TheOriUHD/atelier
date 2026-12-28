@@ -33,7 +33,7 @@ enum PersonalPricing {
 
     /// Whether a typed amount is a plain decimal number; an optional field may be empty.
     static func valid(_ text: String, required: Bool) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let trimmed = TypedNumber.plain(text)
         if trimmed.isEmpty { return !required }
         return trimmed.range(of: #"^(\d+\.?\d*|\.\d+)$"#, options: .regularExpression) != nil
     }
@@ -48,11 +48,11 @@ enum PersonalPricing {
     static func json(input: String, output: String, cacheRead: String, cacheWrite: String, keeping stored: JSON = .null) -> JSON {
         var object: [String: JSON]
         if case .object(let existing) = stored { object = existing } else { object = [:] }
-        object["input"] = .number(Double(input.trimmingCharacters(in: .whitespaces)) ?? 0)
-        object["output"] = .number(Double(output.trimmingCharacters(in: .whitespaces)) ?? 0)
+        object["input"] = .number(TypedNumber.parse(input) ?? 0)
+        object["output"] = .number(TypedNumber.parse(output) ?? 0)
         let read = cacheRead.trimmingCharacters(in: .whitespaces), write = cacheWrite.trimmingCharacters(in: .whitespaces)
-        if read.isEmpty { object.removeValue(forKey: "cacheRead") } else { object["cacheRead"] = .number(Double(read) ?? 0) }
-        if write.isEmpty { object.removeValue(forKey: "cacheWrite") } else { object["cacheWrite"] = .number(Double(write) ?? 0) }
+        if read.isEmpty { object.removeValue(forKey: "cacheRead") } else { object["cacheRead"] = .number(TypedNumber.parse(read) ?? 0) }
+        if write.isEmpty { object.removeValue(forKey: "cacheWrite") } else { object["cacheWrite"] = .number(TypedNumber.parse(write) ?? 0) }
         return .object(object)
     }
 
@@ -104,7 +104,7 @@ struct PersonalPricesPage: View {
                 try await save(setting: ref, to: price)
             }
         }
-        .confirmationDialog(removing.map { "Remove the price of \(name($0.ref))?" } ?? "Remove?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { entry in
+        .asks(removing.map { "Remove the price of \(name($0.ref))?" } ?? "Remove?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { entry in
             Button("Remove price", role: .destructive) { personalAction(store) { try await save(setting: entry.ref, to: nil); store.notify("Price removed") } }
         } message: { _ in Text("Requests made from now on count their tokens without a cost.") }
     }

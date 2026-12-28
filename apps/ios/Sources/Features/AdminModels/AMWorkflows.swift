@@ -136,7 +136,7 @@ struct AMWorkflowsPage: View {
         .task { await loadSaved() }
         .navigationDestination(item: $mapping) { draft in AMWorkflowMapping(store: store, model: model, providerID: providerID, draft: draft) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .png], allowsMultipleSelection: false) { result in Task { await readFile(result) } }
-        .confirmationDialog("Remove \(confirmRemove?["name"].string ?? "this workflow")?", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {
+        .asks("Remove \(confirmRemove?["name"].string ?? "this workflow")?", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
             Button("Remove", role: .destructive) { if let workflow = confirmRemove { Task { await remove(workflow) } } }
         } message: { Text("It leaves the image model picker. Images it already made stay in their conversations.") }
         .scrollDismissesKeyboard(.interactively)

@@ -57,10 +57,10 @@ struct ConnectorDetailView: View {
         .navigationDestination(item: $openedTool) { name in ConnectorToolView(model: model, connectorID: id, toolName: name) }
         .navigationDestination(isPresented: $openedLogs) { ConnectorLogsView(model: model, connector: connector) }
         .navigationDestination(isPresented: $editing) { CustomizeConnectorEditor(model: model, existing: connector) }
-        .confirmationDialog("Remove \(connector.name)?", isPresented: $removing, titleVisibility: .visible) {
+        .asks("Remove \(connector.name)?", isPresented: $removing) {
             Button("Remove", role: .destructive) { Task { if await model.remove(connector) { dismiss() } } }
         } message: { Text(CustomizeConnectorCopy.removal(connector, admin: !connector.personal)) }
-        .confirmationDialog("Sign out of \(connector.name)?", isPresented: $signingOut, titleVisibility: .visible) {
+        .asks("Sign out of \(connector.name)?", isPresented: $signingOut) {
             Button("Sign out", role: .destructive) { Task { await model.signOut(connector) } }
         } message: { Text("Atelier forgets what the sign-in gave it. Its tools stop working in every conversation until an admin signs in again.") }
     }

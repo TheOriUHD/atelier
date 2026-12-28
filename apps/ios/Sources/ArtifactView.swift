@@ -9,6 +9,8 @@ struct ArtifactView: View {
     let artifact: JSON
     /// With a store, an artifact that has versions can load the others.
     var store: AppStore?
+    /// A page in a list's own navigation, which has the way back.
+    var pushed = false
     @State private var source = false
     @State private var loaded: JSON?
     @State private var version = 0
@@ -24,8 +26,9 @@ struct ArtifactView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
-    init(artifact: JSON, store: AppStore? = nil) {
+    init(artifact: JSON, store: AppStore? = nil, pushed: Bool = false) {
         self.artifact = artifact
+        self.pushed = pushed
         self.store = store
         _context = State(initialValue: ReplyContext(store: store?.selected == artifact["sessionId"].string ? store : nil))
     }
@@ -44,17 +47,25 @@ struct ArtifactView: View {
     private var theme: CodeSyntaxTheme { CodeAppearance.shared.theme(dark: scheme == .dark) }
 
     var body: some View {
-        NavigationStack {
+        Group { if pushed { page } else { NavigationStack { page } } }
+        .tint(Theme.clay)
+        .environment(\.replyContext, context)
+        .onDisappear { ArtifactStates.shared.flush() }
+        // Changed while it is open: it goes along, unless an older version was picked.
+        .onChange(of: newer, initial: true) { _, number in if number > 0, version == 0 { select(number, picked: false) } }
+    }
+
+    private var page: some View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background)
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
+                    if !pushed { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if !codeOnly { Button(source ? "Preview" : "Source") { source.toggle() } }
                         Menu {
                             ShareLink(item: ArtifactFiles.shareable(text: text, name: fileName)) { Label("Share", systemImage: "square.and.arrow.up") }
-                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text; Notices.say("Copied") }
                             Button("Save to Files", systemImage: "folder") { exporting = true }
                             if !showsSource, kind != "markdown" { Button("Start over", systemImage: "arrow.counterclockwise") { restart() } }
                             if versions > 1 {
@@ -64,14 +75,8 @@ struct ArtifactView: View {
                         } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Artifact actions")
                     }
                 }
-                .fileExporter(isPresented: $exporting, document: ArtifactDocument(text: text), contentType: .plainText, defaultFilename: fileName) { _ in }
+                .fileExporter(isPresented: $exporting, document: ArtifactDocument(text: text), contentType: .plainText, defaultFilename: fileName) { if case .failure(let error) = $0 { Notices.fail(error.localizedDescription) } }
                 .overlay { if loadingVersion { ProgressView().controlSize(.large) } }
-        }
-        .tint(Theme.clay)
-        .environment(\.replyContext, context)
-        .onDisappear { ArtifactStates.shared.flush() }
-        // Changed while it is open: it goes along, unless an older version was picked.
-        .onChange(of: newer, initial: true) { _, number in if number > 0, version == 0 { select(number, picked: false) } }
     }
 
     @ViewBuilder private var content: some View {

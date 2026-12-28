@@ -174,26 +174,26 @@ struct AccountSettings: View {
                 }
             }
         }
-        .confirmationDialog("Log out of this device?", isPresented: $confirmLogout, titleVisibility: .visible) {
+        .asks("Log out of this device?", isPresented: $confirmLogout) {
             Button("Log out", role: .destructive) { personalAction(store) { try await store.logout() } }
         } message: { Text("You can sign in again any time. Unsent drafts on this device are removed.") }
-        .confirmationDialog("Log out of all devices?", isPresented: $confirmEverywhere, titleVisibility: .visible) {
+        .asks("Log out of all devices?", isPresented: $confirmEverywhere) {
             Button("Log out everywhere", role: .destructive) { logoutEverywhere() }
         } message: { Text("Every browser and app signed in to your account is signed out, including this one.") }
-        .confirmationDialog(sessionToRevoke.map { "Sign out \(PersonalClientName.name(kind: $0["clientKind"].string, userAgent: $0["userAgent"].string))?" } ?? "Sign out?",
-                            isPresented: Binding(get: { sessionToRevoke != nil }, set: { if !$0 { sessionToRevoke = nil } }), titleVisibility: .visible, presenting: sessionToRevoke) { session in
+        .asks(sessionToRevoke.map { "Sign out \(PersonalClientName.name(kind: $0["clientKind"].string, userAgent: $0["userAgent"].string))?" } ?? "Sign out?",
+                            isPresented: Binding(get: { sessionToRevoke != nil }, set: { if !$0 { sessionToRevoke = nil } }), presenting: sessionToRevoke) { session in
             Button("Sign out", role: .destructive) { personalAction(store) { try await model.revokeSession(session["id"].string); store.notify("Signed out") } }
         } message: { _ in Text("That browser or app is signed out of your account.") }
-        .confirmationDialog(deviceToRemove.map { "Remove \($0["name"].string)?" } ?? "Remove device?",
-                            isPresented: Binding(get: { deviceToRemove != nil }, set: { if !$0 { deviceToRemove = nil } }), titleVisibility: .visible, presenting: deviceToRemove) { device in
+        .asks(deviceToRemove.map { "Remove \($0["name"].string)?" } ?? "Remove device?",
+                            isPresented: Binding(get: { deviceToRemove != nil }, set: { if !$0 { deviceToRemove = nil } }), presenting: deviceToRemove) { device in
             Button("Remove", role: .destructive) { personalAction(store) { try await model.removeDevice(device["id"].string); store.notify("Device removed") } }
         } message: { _ in Text("It stops lending its files and tools to your sessions until you sign in there again.") }
-        .confirmationDialog(passkeyToRemove.map { "Remove “\($0["name"].string)”?" } ?? "Remove passkey?",
-                            isPresented: Binding(get: { passkeyToRemove != nil }, set: { if !$0 { passkeyToRemove = nil } }), titleVisibility: .visible, presenting: passkeyToRemove) { passkey in
+        .asks(passkeyToRemove.map { "Remove “\($0["name"].string)”?" } ?? "Remove passkey?",
+                            isPresented: Binding(get: { passkeyToRemove != nil }, set: { if !$0 { passkeyToRemove = nil } }), presenting: passkeyToRemove) { passkey in
             Button("Remove", role: .destructive) { personalAction(store) { try await model.removePasskey(passkey["id"].string); store.notify("Passkey removed") } }
         } message: { _ in Text("It no longer signs you in here. Delete it from your device or password manager too.") }
-        .confirmationDialog(identityToRemove.map { "Disconnect \($0["provider"].string)?" } ?? "Disconnect?",
-                            isPresented: Binding(get: { identityToRemove != nil }, set: { if !$0 { identityToRemove = nil } }), titleVisibility: .visible, presenting: identityToRemove) { identity in
+        .asks(identityToRemove.map { "Disconnect \($0["provider"].string)?" } ?? "Disconnect?",
+                            isPresented: Binding(get: { identityToRemove != nil }, set: { if !$0 { identityToRemove = nil } }), presenting: identityToRemove) { identity in
             Button("Disconnect", role: .destructive) { personalAction(store) { try await model.removeIdentity(identity["id"].string); store.notify("Disconnected") } }
         } message: { _ in Text("It no longer signs you in to this account.") }
     }
@@ -440,7 +440,7 @@ struct AccountSettings: View {
     private func logoutEverywhere() {
         personalAction(store) {
             _ = try await store.rpc.call("account.logoutEverywhere")
-            CredentialStore.remove(store.address); store.clearDrafts()
+            store.signOutHere()
         }
     }
 }

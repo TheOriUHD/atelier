@@ -14,6 +14,19 @@ enum SavedPrompts {
         while let last = name.last, ".,:;!?…".contains(last) { name.removeLast() }
         return name
     }
+
+    /// Keeps a message under a name; its text is there already, so the name is all there is to ask.
+    @MainActor static func keep(_ text: String, store: AppStore) {
+        Notices.prompt("Save as prompt", "Type / and a few letters of the name in any message box to use it.", placeholder: "Name", text: name(for: text)) { name in
+            Task {
+                do {
+                    _ = try await store.rpc.call("savedPrompts.save", ["name": .string(String(name.prefix(80))), "text": .string(text)])
+                    await ChatHub.of(store).loadSavedPrompts()
+                    store.notify("Prompt saved")
+                } catch { store.error = ChatError.text(error) }
+            }
+        }
+    }
 }
 
 struct SavedPromptSheet: View {
@@ -49,7 +62,7 @@ struct SavedPromptSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!ready) }
             }
         }
-        .tint(Theme.clay)
+        .tint(Theme.clay).presentationDetents([.medium, .large])
     }
 
     private func save() {
@@ -89,7 +102,7 @@ struct SavedPromptsSettings: View {
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { remove(prompt) } }
+                        .swipeActions { Button("Remove", systemImage: "trash") { remove(prompt) }.tint(Theme.dangerFill) }
                         .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { remove(prompt) } }
                     }
                 } footer: { Text("Type / and a few letters of the name in any message box, or hold a message you sent to keep it here.") }
@@ -103,8 +116,8 @@ struct SavedPromptsSettings: View {
     }
 
     private func remove(_ prompt: JSON) {
-        Task {
-            do { _ = try await store.rpc.call("savedPrompts.remove", ["id": prompt["id"]]); await hub.loadSavedPrompts() } catch { store.error = ChatError.text(error) }
+        Notices.ask("Remove “\(prompt["name"].string)”?", action: "Remove") {
+            Task { do { _ = try await store.rpc.call("savedPrompts.remove", ["id": prompt["id"]]); await hub.loadSavedPrompts() } catch { store.error = ChatError.text(error) } }
         }
     }
 }

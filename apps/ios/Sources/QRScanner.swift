@@ -135,6 +135,8 @@ private final class CaptureSession: @unchecked Sendable {
 
 /// Asks the camera for a QR code from the person's computer (Settings › Account, the QR icon next to Profile).
 struct QRScanSheet: View {
+    /// A code that holds only a server's address, as the server's setup shows at its end.
+    var onAddress: ((String) -> Void)?
     let onLink: (PairingLink) -> Void
     @Environment(\.dismiss) private var dismiss
     /// Why the camera can't be used, and what to tell about a code that was read but isn't Atelier's.
@@ -218,6 +220,7 @@ struct QRScanSheet: View {
 
     private func handle(_ text: String) {
         guard let link = PairingLink.parse(text) else {
+            if let onAddress, let url = try? serverURL(text) { dismiss(); onAddress(url.absoluteString); return }
             hint = "That isn't a code from Atelier. On your computer, open Settings, Account and click the QR icon next to Profile."
             attempt += 1
             return

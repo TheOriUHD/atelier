@@ -307,10 +307,10 @@ struct DecisionsSettings: View {
         .navigationDestination(item: $launched) { name in
             if name == "name" { AMNamedDecisionPage(model: model) {} } else { AMDecisionSourcePage(model: model) }
         }
-        .confirmationDialog("Remove \(removing?["name"].string ?? "this service")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { service in
+        .asks("Remove \(removing?["name"].string ?? "this service")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { service in
             Button("Remove", role: .destructive) { Task { await model.remove(service["id"].string) } }
         } message: { _ in Text("Its decision models are no longer offered here. If Atelier was using one, it goes back to the automatic choice.") }
-        .confirmationDialog("Reset the comparison?", isPresented: $resetting, titleVisibility: .visible) {
+        .asks("Reset the comparison?", isPresented: $resetting) {
             Button("Reset", role: .destructive) { Task { await model.resetComparison() } }
         } message: { Text("Its numbers and the list of misses are cleared, and counting starts again from now.") }
     }

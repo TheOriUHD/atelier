@@ -134,6 +134,7 @@ struct CodeStartBox<Chips: View>: View {
                 .onReceive(NotificationCenter.default.publisher(for: .atelierDraftChanged)) { if $0.object as? String == "new:code", !dictation.active { draft.text = store.text(ofDraft: "new:code") } }
                 .lineLimit(1...8).focused($typing).font(.body)
                 .allowsHitTesting(!dictation.active)
+                .modifier(DictatedWords(words: dictation.active ? draft.text : nil))
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
                     switch ReturnKey.meaning(press) {
                     case .text: return .ignored

@@ -60,7 +60,7 @@ struct ScheduledPage: View {
     private func row(_ item: JSON) -> some View {
         ScheduledRow(store: store, item: item, open: open).padding(.vertical, 2)
             .swipeActions(edge: .trailing) {
-                Button("Delete", systemImage: "trash", role: .destructive) { ScheduledActions.act(store, "scheduled.remove", ["id": item["id"]]) }
+                Button("Delete", systemImage: "trash") { ScheduledActions.remove(store, item) }.tint(Theme.dangerFill)
                 if item["status"].string != "done" {
                     let paused = item["status"].string == "paused"
                     Button(paused ? "Resume" : "Pause", systemImage: paused ? "play" : "pause") { ScheduledActions.act(store, "scheduled.update", ["id": item["id"], "patch": .object([:]), "paused": .bool(!paused)]) }.tint(.gray)

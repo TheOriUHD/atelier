@@ -208,7 +208,8 @@ struct ChatProjectView: View {
         .refreshable { await model.load(store, id: id) }
         .sheet(isPresented: $editing) { ChatProjectDetailsSheet(store: store, project: model.project) { _ in changed(); Task { await model.load(store, id: id) } } }
         .sheet(isPresented: $instructions) { ChatInstructionsSheet(store: store, project: model.project) { changed(); Task { await model.load(store, id: id) } } }
-        .confirmationDialog("Delete \"\(model.project["name"].string)\"?", isPresented: $deleting, titleVisibility: .visible) {
+        .alert("Delete \"\(model.project["name"].string)\"?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
             Button("Delete project", role: .destructive) { Task { do { try await ChatActions.deleteProject(store, id: id); changed(); dismiss() } catch { store.error = ChatError.text(error) } } }
         } message: { Text("Its instructions and files will be deleted. Its chats are kept, outside any project. This can't be undone.") }
         .fileImporter(isPresented: $filePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -278,8 +279,8 @@ struct ChatProjectView: View {
                         Text([ChatProjectMeta.fileType(file), ChatText.bytes(file["size"].int), file["tokens"] == .null ? "No readable text" : "\(ChatText.tokens(file["tokens"].int)) tokens", budget.over.contains(file["id"].string) ? "Over budget" : nil].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1)
                     }
                 }
-                .swipeActions { Button(role: .destructive) { remove(file) } label: { Label("Remove", systemImage: "trash") } }
-                .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { remove(file) } }
+                .swipeActions { Button { ask(file) } label: { Label("Remove", systemImage: "trash") }.tint(Theme.dangerFill) }
+                .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { ask(file) } }
             }
             ForEach(model.uploading, id: \.self) { name in HStack(spacing: 12) { ProgressView(); Text(name).foregroundStyle(Theme.inkSecondary).lineLimit(1) } }
         } header: {
@@ -306,6 +307,8 @@ struct ChatProjectView: View {
             }
         } header: { Text("Chats") }
     }
+
+    private func ask(_ file: JSON) { Notices.ask("Remove “\(file["name"].string)”?", "The chats of this project can't read it any more.", action: "Remove") { remove(file) } }
 
     private func remove(_ file: JSON) {
         Task { do { try await ChatActions.removeProjectFile(store, projectId: id, fileId: file["id"].string); await model.load(store, id: id) } catch { store.error = ChatError.text(error) } }

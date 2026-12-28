@@ -277,7 +277,7 @@ struct AMProviderDetail: View {
         .sheet(isPresented: $sharing) {
             if let provider { AMShareSheet(store: store, provider: provider) { Task { await model.resource.reload() } } }
         }
-        .confirmationDialog("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 guard let provider else { return }
                 Task {

@@ -90,6 +90,12 @@ import AuthenticationServices
             link.connect(url, token: nil)
             connection?.close()
             connection = link
+            // The system closes it while the person looks up a password: the next step then asks the server afresh.
+            link.disconnected = { [weak self, weak link] in
+                guard let self, let link, self.connection === link else { return }
+                self.connection = nil
+                if self.probe == .ready { self.probe = .idle }
+            }
             status = try await link.call("auth.status")
             info = (try? await link.call("app.info")) ?? .null
             if Task.isCancelled { return }
@@ -99,7 +105,7 @@ import AuthenticationServices
         } catch let failure as ChatSignIn.Failure {
             probe = failure.probe
         } catch {
-            probe = Self.probe(for: error)
+            probe = Self.probe(for: error, at: url)
         }
     }
 
@@ -120,9 +126,16 @@ import AuthenticationServices
         }
     }
 
-    static func probe(for error: Error) -> Probe {
+    static func probe(for error: Error, at url: URL? = nil) -> Probe {
         guard let failure = error as? URLError else { return .unreachable(ChatError.text(error)) }
+        let home = url?.host.map(LocalAddress.isPrivateHost) == true
         switch failure.code {
+        // Nothing there speaks HTTPS: at home that is the rule, not a broken certificate.
+        case .secureConnectionFailed where home:
+            return .unreachable("This address answers, but not over HTTPS. Try it with http:// in front.")
+        // What the system says when it was told not to let the app into the network at home.
+        case .notConnectedToInternet where home:
+            return .unreachable("Can't get into your network. Turn on Wi-Fi, and allow Local Network for Atelier in the Settings app, under Apps, Atelier.")
         case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .secureConnectionFailed, .clientCertificateRejected, .clientCertificateRequired:
             return .certificate("This server's certificate isn't trusted, so the app won't connect. If it uses your own certificate authority, install that certificate on this device and trust it in Settings, General, About, Certificate Trust Settings.")
         case .cannotFindHost, .dnsLookupFailed:
@@ -237,7 +250,7 @@ import AuthenticationServices
             flow = started
             flowNote = nil
             screen = .approval
-            if let page = URL(string: started["verifyUrlComplete"].string), page.scheme == "https", page.host == url.host, page.port == url.port { web.open(page) }
+            if let page = URL(string: started["verifyUrlComplete"].string), LocalAddress.allows(page), page.host == url.host, page.port == url.port { web.open(page) }
             pollTask?.cancel()
             pollTask = Task { [weak self] in await self?.poll(url: url, store: store) }
         }
@@ -251,8 +264,10 @@ import AuthenticationServices
         while !Task.isCancelled, self.flow != nil {
             do {
                 try await Task.sleep(for: .seconds(interval))
+                if connection == nil { let link = Connection(); link.connect(url, token: nil); connection = link }
                 guard let connection else { return }
                 let result = try await connection.call("auth.terminalPoll", ["pollToken": flow["pollToken"]])
+                flowNote = nil
                 switch result["state"].string {
                 case "approved":
                     web.close()
@@ -266,13 +281,14 @@ import AuthenticationServices
             } catch is CancellationError {
                 return
             } catch {
+                connection?.close(); connection = nil
                 flowNote = "Can't reach the server. Trying again."
             }
         }
     }
 
     func reopenBrowser(address: String) {
-        guard let flow, let url = try? serverURL(Self.normalized(address)), let page = URL(string: flow["verifyUrlComplete"].string), page.host == url.host, page.port == url.port, page.scheme == "https" else { return }
+        guard let flow, let url = try? serverURL(Self.normalized(address)), let page = URL(string: flow["verifyUrlComplete"].string), page.host == url.host, page.port == url.port, LocalAddress.allows(page) else { return }
         web.open(page)
     }
 

@@ -7,6 +7,7 @@ final class WidgetEngineTests: XCTestCase {
         let answers: @Sendable (String, [String: JSON]) throws -> JSON
         var gone = false
         var signedOut: Bool { gone }
+        var account: String?
         func call(_ method: String, _ params: [String: JSON], timeout: Double) async throws -> JSON { try answers(method, params) }
     }
     private static nonisolated let code = """
@@ -113,5 +114,23 @@ final class WidgetEngineTests: XCTestCase {
             XCTAssertEqual(image.size.width, width)
             try image.pngData()?.write(to: URL(filePath: "/tmp/atelier-widget-\(size).png"))
         }
+    }
+
+    /// What one account's widgets keep on the phone isn't there for the next account, nor once the widget is deleted.
+    func testAWidgetKeepsNothingForAnotherAccount() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let copy: JSON = ["id": "w", "title": "Mine", "version": 1, "code": .string(Self.code), "state": .null, "stateAt": 0, "feed": .null, "feedAt": 0]
+        let away: @Sendable (String, [String: JSON]) throws -> JSON = { _, _ in throw URLError(.timedOut) }
+        func shelf(_ account: String, _ answers: @escaping @Sendable (String, [String: JSON]) throws -> JSON) -> WidgetShelf { WidgetShelf(server: Server(answers: answers, account: account), folder: folder) }
+        let mine = shelf("a") { method, _ in method == "widgets.sync" ? copy : .null }
+        _ = await mine.ready("w", size: "small", width: 100, height: 100)
+        let still = await shelf("a", away).kept("w"); XCTAssertNotNil(still)
+        _ = await shelf("b", away).list()
+        let other = await shelf("b", away).kept("w"); XCTAssertNil(other)
+        _ = await shelf("b") { method, _ in method == "widgets.sync" ? copy : .null }.ready("w", size: "small", width: 100, height: 100)
+        let deleted = shelf("b") { _, _ in throw MobileError.rpc(code: -32000, appCode: "not_found", message: "gone", fix: nil) }
+        _ = await deleted.ready("w", size: "small", width: 100, height: 100)
+        let left = await deleted.kept("w"); XCTAssertNil(left)
     }
 }

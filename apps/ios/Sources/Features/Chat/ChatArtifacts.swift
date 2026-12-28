@@ -99,7 +99,10 @@ struct ArtifactCard: View {
                     if step.failed, !step.resultText.isEmpty { Text(step.resultText).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading) }
                 }
                 Spacer(minLength: 0)
-                if artifact != nil, !isWriting { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
+                if let artifact, !isWriting {
+                    if let store, ChatHub.of(store).opening == artifact["id"].string { ProgressView().controlSize(.small) }
+                    else { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
+                }
             }
             .padding(12).card(radius: 18)
         }
@@ -199,7 +202,7 @@ struct ArtifactList: View {
                 rows
                     .navigationTitle("Artifacts").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-                    .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store) }
+                    .navigationDestination(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store, pushed: true) }
             }
             .tint(Theme.clay)
         }

@@ -392,10 +392,10 @@ struct AMModelDetail: View {
             if AMLaunch.has("probe") { await runProbe() }
             if AMLaunch.has("reset") { confirmReset = true }
         }
-        .confirmationDialog("Reset \(model.model(ref)?.displayName ?? "this model")?", isPresented: $confirmReset, titleVisibility: .visible) {
+        .asks("Reset \(model.model(ref)?.displayName ?? "this model")?", isPresented: $confirmReset) {
             Button("Reset changes", role: .destructive) { Task { if await model.resetOverrides(ref) { load() } } }
         } message: { Text("Its name, limits and abilities go back to what Atelier detected. It stays in the picker as it is now.") }
-        .confirmationDialog("Remove this model from the list?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks("Remove this model from the list?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { Task { if await model.resetOverrides(ref) { dismiss() } } }
         } message: { Text("You added it by its name. Conversations that used it keep their history.") }
     }

@@ -81,7 +81,11 @@ enum AdminLimitKey: String, CaseIterable, Identifiable, Sendable {
 enum AdminLimitAmount {
     /// "500000", "500,000", "500k" and "2M" for tokens and counts; "5", "$5" and "0.50" for dollars. Nil when it isn't a positive amount.
     static func parse(_ key: AdminLimitKey, _ text: String) -> Double? {
-        var clean = text.lowercased().filter { !$0.isWhitespace && $0 != "," && $0 != "_" }
+        var typed = text.lowercased()
+        // "2,50" is two and a half where a keyboard has no dot; "500,000" is half a million.
+        let short = typed.trimmingCharacters(in: CharacterSet(charactersIn: "$km ").union(.whitespaces)).split(separator: ",", omittingEmptySubsequences: false)
+        if !typed.contains("."), short.count == 2, (1...2).contains(short[1].count) { typed = typed.replacingOccurrences(of: ",", with: ".") }
+        var clean = typed.filter { !$0.isWhitespace && $0 != "," && $0 != "_" }
         if key.unit == .usd {
             if clean.hasPrefix("$") { clean.removeFirst() }
             guard isDecimal(clean, wholeOptional: true), let value = Double(clean.hasPrefix(".") ? "0" + clean : clean), value > 0 else { return nil }

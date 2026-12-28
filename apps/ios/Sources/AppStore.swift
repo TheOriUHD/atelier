@@ -227,18 +227,21 @@ enum Reconnecting {
         pairing = true
         defer { pairing = false }
         stopReconnecting()
+        // Nothing changes for an account that is signed in here until the new sign-in is certain.
+        defer { if signedIn, !connected { scheduleReconnect() } }
         var failure: Error = MobileError.message("Can't reach the server in this code. Is this phone on the same network as the computer?")
         for candidate in link.addresses {
             guard let url = try? serverURL(candidate) else { continue }
             do {
                 try await checkServer(url)
+                let asking = Connection()
+                defer { asking.close() }
+                asking.connect(url, token: nil)
+                let result = try await asking.call("auth.terminalPoll", ["pollToken": .string(link.token), "device": PairingDevice.json])
+                guard result["state"].string == "approved", !result["token"].string.isEmpty else { throw PairingExpired() }
                 if signedIn { leaveAccount() }
-                rpc.connect(url, token: nil)
-                let result = try await rpc.call("auth.terminalPoll", ["pollToken": .string(link.token), "device": PairingDevice.json])
-                guard result["state"].string == "approved", !result["token"].string.isEmpty else {
-                    rpc.close()
-                    throw PairingExpired()
-                }
+                // An attempt with the old sign-in may still be under way, and gives up when it sees this one.
+                while restoring { try await Task.sleep(for: .milliseconds(50)) }
                 try CredentialStore.save(result["token"].string, server: url.absoluteString)
                 address = url.absoluteString; UserDefaults.standard.set(address, forKey: "server")
                 pairing = false
@@ -261,11 +264,22 @@ enum Reconnecting {
         Push.shared.leave(server: address, credential: CredentialStore.read(address))
         CredentialStore.setCurrent(nil)
         rpc.close()
+        forgetAccount()
+    }
+    /// Everything of the account that was here leaves the app: its chats, what was typed, reminders, and what its widgets keep.
+    private func forgetAccount() {
         signedIn = false; connected = false
         forgetBoxes()
-        sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
+        sessions = []; projects = []; models = []; artifacts = []; transcript = Transcript(); newFrom = nil
+        draft = ""; attachments = []; selected = nil; project = nil
         userName = ""; authStatus = .null; info = .null
+        ChatHub.of(self).clearCaches()
+        ScheduledHub.shared.clear(); PhoneNotices.badge(0)
+        WidgetCenter.shared.reloadAllTimelines()
     }
+    /// Whose chats and words are in the app. The server can end a sign-in with all of it still here: the same person goes on
+    /// where they were, and anyone else finds nothing.
+    private var owner: String?
     func restore() async throws {
         watchNetwork()
         guard !address.isEmpty, !restoring, !pairing, !connected else { return }
@@ -273,9 +287,15 @@ enum Reconnecting {
         let url = try serverURL(address)
         guard let token = CredentialStore.read(url.absoluteString) else { return }
         try await checkServer(url)
+        // A code was scanned meanwhile: that sign-in goes first.
+        guard !pairing else { return }
         rpc.connect(url, token: token)
         let status = try await rpc.call("auth.status")
+        guard !pairing else { rpc.close(); return }
         guard status["user"] != .null else { signedIn = false; connected = false; rpc.close(); throw MobileError.message("Sign in again to this server.") }
+        let mine = "\(url.absoluteString) \(status["user"]["id"].string)"
+        if let owner, owner != mine { forgetAccount() }
+        owner = mine
         userID = status["user"]["id"].string
         UserDefaults.standard.set(userID, forKey: "userID")
         userName = status["user"]["name"].string
@@ -305,7 +325,7 @@ enum Reconnecting {
             do { try await open(selected) } catch let error where Self.isGone(error) { conversationEnded() }
         }
         // What broke off in chats that aren't open goes out, too.
-        for send in pendingSends.values where send.fromHere && !send.queued && send.session != selected { tryAgain(send.session) }
+        for send in pendingSends.values where send.fromHere && (!send.queued || sendsOnce) && send.session != selected { tryAgain(send.session) }
     }
 
     // MARK: temporary chats and the app in the background
@@ -406,10 +426,11 @@ enum Reconnecting {
     /// reload of the open conversation never touches it. `bringing`: what a chat that was just started has in its box.
     func open(_ id: String, bringing: DraftSync.Content? = nil) async throws {
         if selected != id {
+            leaveSeen()
             saveDraft()
             // Nobody waits for this one: without a connection it is over anyway.
             if let previous = selected { unsubscribe(previous) }
-            selected = id; newFrom = nil
+            selected = id; newFrom = nil; artifacts = []
             takeBox()
         }
         if let bringing {
@@ -443,6 +464,7 @@ enum Reconnecting {
     }
     private func unsubscribe(_ id: String) { Task { _ = try? await rpc.call("sessions.unsubscribe", ["id": .string(id)]) } }
     func newConversation() {
+        leaveSeen()
         saveDraft()
         if let selected { unsubscribe(selected) }
         opening += 1; loading = false; buffered = []
@@ -584,8 +606,10 @@ enum Reconnecting {
             // with nothing at work the line sends at once, or fails for the same reason.
             catch let error as MobileError where error.rpcCode == -32603 { pendingSends[send.session]?.queued = true }
         }
-        _ = try await rpc.call("chat.queue", params)
+        _ = try await rpc.call("chat.queue", params.merging(sendsOnce ? ["clientMutationId": .string(send.mutation)] : [:]) { $1 })
     }
+    /// The server knows a message that waits in line when it comes a second time, too.
+    private var sendsOnce: Bool { info["sendsOnce"].bool }
 
     /// The server has it.
     private func settle(_ send: PendingSend) {
@@ -614,7 +638,7 @@ enum Reconnecting {
     private func reconcile(_ id: String) async throws {
         let key = "session:\(id)"
         // One that waits in line can only be looked for in the conversation that is open.
-        guard uncertain.contains(id), !sending.contains(key), selected == id || pendingSends[id]?.queued == false else { return }
+        guard uncertain.contains(id), !sending.contains(key), selected == id || pendingSends[id]?.queued == false || (sendsOnce && pendingSends[id] != nil) else { return }
         sending.insert(key); defer { sending.remove(key) }
         guard let send = pendingSends[id] else {
             try await open(id)
@@ -622,7 +646,7 @@ enum Reconnecting {
             return
         }
         do {
-            if send.queued {
+            if send.queued, !sendsOnce {
                 try await open(id)
                 guard selected == id else { return }
                 if !send.arrived(in: transcript.snapshot) { try await post(send) }
@@ -642,9 +666,10 @@ enum Reconnecting {
         Task { do { try await reconcile(id) } catch { if Self.isAnswer(error) { self.error = ChatError.text(error) } } }
     }
     func respond(_ answer: JSON) async throws {
-        guard let selected, transcript.pending != .null, connected else { return }
-        _ = try await rpc.call("chat.respond", ["sessionId": .string(selected), "interactionId": transcript.pending["id"], "answer": answer])
-        try await open(selected)
+        guard let id = selected, transcript.pending != .null, connected else { return }
+        _ = try await rpc.call("chat.respond", ["sessionId": .string(id), "interactionId": transcript.pending["id"], "answer": answer])
+        // The person may be in another chat by now.
+        if selected == id { try await open(id) }
     }
     func action(_ method: String, extra: [String: JSON] = [:]) async throws {
         guard let selected else { return }
@@ -699,6 +724,7 @@ enum Reconnecting {
         self.active = active
         if active, signedIn, draft.isEmpty, attachments.isEmpty { takeFirstBox() }
         saveDraft()
+        if !active { leaveSeen() }
         if !active, leftAt == nil, let selected, readMark.hasPrefix("\(selected) ") { leftAt = (selected, String(readMark.dropFirst(selected.count + 1))) }
         if active {
             Task { await resumed() }
@@ -774,11 +800,17 @@ enum Reconnecting {
         scheduleReconnect()
     }
     func logout() async throws {
-        _ = try await rpc.call("auth.logout")
-        PhoneKey.forget(); CredentialStore.setCurrent(nil); WidgetCenter.shared.reloadAllTimelines()
-        CredentialStore.remove(address); clearDrafts(); rpc.close(); signedIn = false; connected = false; ScheduledHub.shared.clear()
-        stopReconnecting(); forgetBoxes()
-        sessions = []; transcript = Transcript(); draft = ""; attachments = []; selected = nil
+        // Also when the server can't be reached any more: this device forgets the sign-in either way.
+        _ = try? await rpc.call("auth.logout", timeout: 6)
+        signOutHere()
+    }
+    /// What signing out means on this device.
+    func signOutHere() {
+        PhoneKey.forget(); Push.shared.signInEnded(); CredentialStore.setCurrent(nil)
+        CredentialStore.remove(address); clearDrafts(); rpc.close()
+        stopReconnecting(); forgetAccount(); owner = nil
+        // The server's word that this sign-in ended is no news to who ended it.
+        ChatHub.of(self).signedOutMessage = nil
     }
     /// A server that is updating is away for a moment; after its time is up, being away is news again.
     func noteUpdating(_ notice: ServerUpdating?) {
@@ -798,7 +830,7 @@ enum Reconnecting {
             if let updating { notify(updating.words) }
             return
         }
-        if method == "auth.signedOut" { signedIn = false; connected = false; return }
+        if method == "auth.signedOut" { signedIn = false; connected = false; Push.shared.signInEnded(); PhoneNotices.badge(0); return }
         if method == "session.event", value["sessionId"].string == selected {
             if loading { buffered.append(value) }
             else {
@@ -836,8 +868,13 @@ enum Reconnecting {
         guard !complete, let selected, reloadTask == nil else { return }
         reloadTask = Task {
             defer { reloadTask = nil }
-            do { try await Task.sleep(for: .milliseconds(100)); try await open(selected) }
-            catch { self.error = error.localizedDescription }
+            do {
+                try await Task.sleep(for: .milliseconds(100))
+                guard self.selected == selected else { return }
+                try await open(selected)
+            }
+            // A connection that broke off says so itself, and loads the chat again when it is back.
+            catch { if Self.isAnswer(error) { self.error = error.localizedDescription } }
         }
     }
     /// Connects again without an alert: the banner says it is reconnecting, and this keeps trying.
@@ -1043,13 +1080,25 @@ enum Reconnecting {
     }
 
     /// The end of the conversation was on screen: every device opens it from here on.
-    func markRead() async {
-        guard let selected, connected, transcript.snapshot["session"]["id"].string == selected else { return }
+    /// The open chat was in front of the person for a moment (`ConversationView` says so).
+    @ObservationIgnored var glanced = -1
+    /// They leave it: what was new there has been seen, whether or not they went to its end, and isn't new the next time.
+    private func leaveSeen() {
+        guard glanced == opened else { return }
+        newFrom = nil
+        if let read = unread() { Task { await tell(read) } }
+    }
+
+    func markRead() async { if let read = unread() { await tell(read) } }
+    private func tell(_ read: (session: String, message: String)) async { _ = try? await rpc.call("reading.set", ["conversation": .string(read.session), "messageId": .string(read.message)]) }
+    /// The last message of the open chat, when the server doesn't know yet that it was read.
+    private func unread() -> (session: String, message: String)? {
+        guard let selected, connected, transcript.snapshot["session"]["id"].string == selected else { return nil }
         let streaming = transcript.snapshot["streamingMessageId"].string
         // Still being written, the last message isn't read yet.
-        guard let last = transcript.messages.last(where: { $0["id"].string != streaming })?["id"], readMark != "\(selected) \(last.string)" else { return }
+        guard let last = transcript.messages.last(where: { $0["id"].string != streaming })?["id"], readMark != "\(selected) \(last.string)" else { return nil }
         readMark = "\(selected) \(last.string)"
-        _ = try? await rpc.call("reading.set", ["conversation": .string(selected), "messageId": last])
+        return (selected, last.string)
     }
     @ObservationIgnored private var readMark = ""
 

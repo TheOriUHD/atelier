@@ -160,7 +160,8 @@ struct SettingsView: View {
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .navigationDestination(for: SettingsPageID.self) { destination($0) }
-            .confirmationDialog("Sign out of this server?", isPresented: $signOut, titleVisibility: .visible) {
+            .alert("Sign out of this server?", isPresented: $signOut) {
+                Button("Cancel", role: .cancel) {}
                 Button("Sign out", role: .destructive) { store.perform { try await store.logout(); dismiss() } }
             }
         }

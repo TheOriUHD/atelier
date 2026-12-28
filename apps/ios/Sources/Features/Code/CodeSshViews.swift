@@ -328,7 +328,7 @@ struct CodeTrustRequest: Identifiable {
 
 extension View {
     func codeTrustDialog(_ request: Binding<CodeTrustRequest?>) -> some View {
-        confirmationDialog("Trust this workspace?", isPresented: Binding(get: { request.wrappedValue != nil }, set: { if !$0 { request.wrappedValue = nil } }), titleVisibility: .visible, presenting: request.wrappedValue) { item in
+        asks("Trust this workspace?", isPresented: Binding(get: { request.wrappedValue != nil }, set: { if !$0 { request.wrappedValue = nil } }), presenting: request.wrappedValue) { item in
             Button("Trust workspace") { item.trust() }
             Button("Cancel", role: .cancel) {}
         } message: { item in

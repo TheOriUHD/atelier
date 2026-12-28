@@ -291,7 +291,7 @@ struct PersonalMemoryEntryPage: View {
         .sheet(isPresented: $editing) {
             if let title { PersonalMemoryEditor(model: model, entry: entry, section: fixed ? section : nil, title: title) }
         }
-        .confirmationDialog(fixed ? "Clear \(title ?? "")?" : "Delete this memory?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .asks(fixed ? "Clear \(title ?? "")?" : "Delete this memory?", isPresented: $confirmDelete) {
             Button(fixed ? "Clear" : "Delete", role: .destructive) {
                 guard let entry else { return }
                 personalAction(store) { try await model.delete(id: entry["id"].string); if !fixed { dismiss() } else { store.notify("Cleared") } }

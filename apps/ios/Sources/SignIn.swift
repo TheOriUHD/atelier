@@ -48,7 +48,7 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .paperBehind()
         .tint(Theme.clay)
-        .fullScreenCover(isPresented: $scanning) { QRScanSheet { link in pair(link) } }
+        .fullScreenCover(isPresented: $scanning) { QRScanSheet(onAddress: { store.address = $0; field = .username }) { link in pair(link) } }
         .task { if store.address.isEmpty, discovery.state == .idle { await discovery.scan() } }
         .onAppear {
             if store.address.isEmpty == false, model.probe == .idle { model.schedule(store.address) }
@@ -151,6 +151,14 @@ struct SignInView: View {
                 } else if model.probe == .ready, !model.browserSignIn, !model.passwordOnly {
                     Text("This server can't sign in through the browser yet. Use your username and password.").font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
                 }
+            }
+
+            if store.address.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No server yet? Install Atelier on your computer, free, and turn on Settings, Connection, Share on your network. This app then finds it.")
+                        .font(.footnote).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Link("How to set it up", destination: URL(string: "https://docs.atelierhq.dev/mobile/")!).font(.footnote.weight(.semibold)).foregroundStyle(Theme.clay)
+                }.padding(.top, 6)
             }
 
             if model.invitesOffered {
@@ -396,6 +404,11 @@ struct SignInView: View {
 
     private func connect() {
         guard loginReady, !model.busy else { return }
+        guard Self.validUsername(username) else {
+            model.error = username.contains("@") ? "Use the username of your account on this server, not your email address." : "A username has 2 to 32 letters, digits, dots, dashes or underscores."
+            field = .username
+            return
+        }
         Task {
             await model.login(address: store.address, username: username, password: password, store: store)
             if model.error != nil { password = ""; field = .password } else { password = "" }

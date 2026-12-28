@@ -45,6 +45,9 @@ import UserNotifications
         if (try? await store.rpc.call("phones.register", ["token": .string(token), "key": .string(key.base64EncodedString()), "sandbox": .bool(Self.sandbox)])) != nil { toldServer = now }
     }
 
+    /// The server forgets the phone together with the sign-in: the next one tells it again.
+    func signInEnded() { toldServer = "" }
+
     /// Signed out here: the server that was left stops sending, and what still comes can't be opened.
     func leave(server: String, credential: String?) {
         PhoneKey.forget()
@@ -92,13 +95,15 @@ import UserNotifications
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo, action = response.actionIdentifier
-        let session = info["sessionId"] as? String, permission = info["permission"] as? String
+        // One that couldn't be opened (`NotificationService`) still says which chat it belongs to.
+        let session = Self.chat(info, thread: response.notification.request.content.threadIdentifier), permission = info["permission"] as? String
         nonisolated(unsafe) let done = completionHandler
         Task { @MainActor in
             if let session { await chosen(action, session: session, permission: permission) }
             done()
         }
     }
+    nonisolated static func chat(_ info: [AnyHashable: Any], thread: String) -> String? { [info["sessionId"] as? String ?? "", info["aps"] == nil ? "" : thread].first { !$0.isEmpty } }
     private func chosen(_ action: String, session: String, permission: String?) async {
         if action == UNNotificationDefaultActionIdentifier {
             // Tapped before the app was there: it opens once connected.

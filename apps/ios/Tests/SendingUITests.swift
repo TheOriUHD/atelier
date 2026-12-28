@@ -193,4 +193,118 @@ import XCTest
         shot("18 cancelled")
         XCTAssertTrue(row.isHittable)
     }
+
+    /// A sent message is changed inside its own bubble: it grows, its buttons stay in reach, Cancel leaves all as it was, and
+    /// Send answers the new words.
+    func testEditingInTheBubble() {
+        open()
+        let words = "plan \(Int.random(in: 1000...9999))"
+        type(words)
+        send.tap()
+        let pencil = app.buttons["Edit message"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 15) || answered.waitForExistence(timeout: 15))
+        sleep(4)
+        shot("50 answered")
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", words, words)).firstMatch
+        func start() {
+            bubble.press(forDuration: 1)
+            let edit = app.buttons["Edit message"].firstMatch
+            XCTAssertTrue(edit.waitForExistence(timeout: 5))
+            edit.tap()
+            sleep(1)
+        }
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Edit message' AND value BEGINSWITH 'plan'")).firstMatch
+        let sendEdit = app.buttons["Send edited message"].firstMatch
+        start()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Edit message"].exists)
+        shot("51 editing")
+        let before = field.frame.height
+        app.typeText(" with a good many more words, so that the bubble needs several lines and has to grow while they are being written")
+        sleep(1)
+        shot("52 longer")
+        XCTAssertGreaterThan(field.frame.height, before + 20)
+        XCTAssertTrue(sendEdit.isHittable)
+        XCTAssertLessThan(sendEdit.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
+        for _ in 0..<12 { app.typeText("\nline") }
+        sleep(1)
+        shot("53 very long")
+        XCTAssertTrue(sendEdit.isHittable)
+        app.buttons["Cancel"].firstMatch.tap()
+        sleep(1)
+        shot("54 cancelled")
+        XCTAssertTrue(box.isHittable)
+        XCTAssertEqual(texts(words), 1)
+        start()
+        app.typeText(" for two")
+        sendEdit.tap()
+        sleep(6)
+        shot("55 sent again")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words + " for two", words + " for two")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(sendEdit.exists)
+        XCTAssertTrue(box.isHittable)
+        // The old version is behind the arrows, not on the page.
+        XCTAssertEqual(texts(words), 0)
+    }
+
+    /// Someone who speaks for a while sees the newest words, and can look back at the first ones.
+    func testDictatingMoreThanFits() {
+        app.launchArguments = ["--demo", "conversation", "--open", "conversation/voice-long"]
+        app.launch()
+        let words = app.scrollViews["dictated"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 15))
+        sleep(1)
+        shot("60 dictating")
+        let text = words.staticTexts.firstMatch
+        XCTAssertGreaterThan(text.frame.height, words.frame.height + 50)
+        XCTAssertEqual(text.frame.maxY, words.frame.maxY, accuracy: 6)
+        words.swipeDown(velocity: .fast); words.swipeDown(velocity: .fast)
+        sleep(1)
+        shot("61 looked back")
+        XCTAssertEqual(text.frame.minY, words.frame.minY, accuracy: 6)
+    }
+
+    /// A tapped notification opens its chat, whatever was open before: with a connection that broke meanwhile, too, and when it
+    /// could not be unsealed.
+    func testANotificationOpensItsChat() async throws {
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        open()
+        app.terminate()
+        app.launchArguments += ["--ask-notifications", "1"]
+        app.launch()
+        let allow = home.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Erlauben'}")).firstMatch
+        if allow.waitForExistence(timeout: 6) { allow.tap() }
+        XCTAssertTrue(box.waitForExistence(timeout: 20))
+        let words = ["alpha \(Int.random(in: 1000...9999))", "beta \(Int.random(in: 1000...9999))"]
+        type(words[0]); send.tap()
+        XCTAssertTrue(answered.waitForExistence(timeout: 15)); sleep(2)
+        let first = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'chat '")).firstMatch.identifier.split(separator: " ").last.map(String.init))
+        app.buttons["Conversation actions"].firstMatch.tap()
+        app.buttons["New conversation"].firstMatch.tap()
+        sleep(1)
+        type(words[1]); send.tap()
+        XCTAssertTrue(answered.waitForExistence(timeout: 15)); sleep(2)
+        XCTAssertEqual(texts(words[1]), 1)
+        // Only ever this simulator, never whichever is running.
+        let simulator = try XCTUnwrap(ProcessInfo.processInfo.environment["SIMULATOR_UDID"])
+        for (broken, sealed) in [(false, false), (true, false), (false, true)] {
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            if broken { _ = await link("off"); sleep(1); _ = await link("on") }
+            _ = await link("push?udid=\(simulator)&session=\(first)&title=Alpha\(sealed ? "&sealed=1" : "")")
+            let banner = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alpha' OR identifier == 'NotificationShortLookView'")).firstMatch
+            guard banner.waitForExistence(timeout: 10) else { shot("69 no banner"); return XCTFail("no banner: \(home.debugDescription.prefix(3000))") }
+            banner.tap()
+            sleep(6)
+            shot("70 tapped \(broken) \(sealed)")
+            XCTAssertEqual(texts(words[0]), 1, "broken \(broken), sealed \(sealed)")
+            XCTAssertEqual(texts(words[1]), 0)
+            // Back to the other one for the next round.
+            app.navigationBars.buttons.firstMatch.tap()
+            sleep(1)
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Here is a short plan'")).element(boundBy: 0).tap()
+            sleep(3)
+            XCTAssertEqual(texts(words[1]), 1, "the other chat is open before the next tap")
+        }
+    }
 }

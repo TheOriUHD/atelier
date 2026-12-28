@@ -209,7 +209,7 @@ struct PluginDetailView: View {
                     } footer: { Text("Claude Code installed it, so it is removed there. Here it can only be turned on or off.") }
                 }
             }
-            .confirmationDialog("Uninstall \(plugin.name)?", isPresented: $confirming, titleVisibility: .visible) {
+            .asks("Uninstall \(plugin.name)?", isPresented: $confirming) {
                 Button("Uninstall", role: .destructive) { Task { if await model.uninstall(plugin) { dismiss() } } }
             } message: { Text("Its skills, commands and agents leave every conversation, and its files are deleted.") }
         } else {

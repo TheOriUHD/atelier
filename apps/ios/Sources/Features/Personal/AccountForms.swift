@@ -340,7 +340,7 @@ struct PersonalPersonalityPage: View {
                 return await prefs.set(["personalization", "personality"], PersonalPersonality.value(selected: "custom:\(saved["id"].string)", modes: modes))
             }
         }
-        .confirmationDialog(removing.map { "Delete “\($0["name"].string)”?" } ?? "Delete mode?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { mode in
+        .asks(removing.map { "Delete “\($0["name"].string)”?" } ?? "Delete mode?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { mode in
             Button("Delete mode", role: .destructive) {
                 let modes = PersonalPersonality.modes(in: value).filter { $0["id"] != mode["id"] }
                 let keep = selected == "custom:\(mode["id"].string)" ? "atelier" : selected

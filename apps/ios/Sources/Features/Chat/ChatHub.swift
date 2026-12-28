@@ -272,6 +272,12 @@ import UniformTypeIdentifiers
     var focusWanted: Focus?
     /// Messages being edited, by id, until the server has the new version or the person cancels.
     @ObservationIgnored var edits: [String: String] = [:]
+    /// The message being edited in its bubble. The message box is out of the way meanwhile.
+    var editing: String?
+    /// Counts the edited messages that went out: the page then goes to the new answer.
+    var edited = 0
+    /// The artifact that was tapped and is on its way.
+    var opening: String?
     @ObservationIgnored fileprivate var stopping: Set<String> = []
     /// Whether dictation has a speech service on this server (the microphone is hidden when it has none).
     var dictationOn = true

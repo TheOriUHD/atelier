@@ -286,7 +286,7 @@ struct AMSharesSection: View {
         } header: { Text("Shared with others") } footer: {
             Text("Providers you shared with another Atelier. Their requests run here with your key; ending a share cuts them off at once.")
         }
-        .confirmationDialog("End the share with \(ending?.title ?? "them")?", isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } }), titleVisibility: .visible, presenting: ending) { share in
+        .asks("End the share with \(ending?.title ?? "them")?", isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } }), presenting: ending) { share in
             Button("End share", role: .destructive) { act("shares.revoke", share) }
         } message: { _ in Text("They lose access at once, also to requests that are running. To share again, make a new code.") }
     }

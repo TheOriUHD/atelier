@@ -168,6 +168,8 @@ struct RootView: View {
             .task(id: "\(store.wanted ?? "") \(store.connected)") {
                 guard store.connected, let id = store.wanted else { return }
                 store.wanted = nil
+                // Coming back to the list after a while starts a new chat, but not when a chat was asked for.
+                leftListAt = nil
                 settings = nil
                 OpenSheets.close()
                 open(id)
@@ -262,7 +264,11 @@ struct RootView: View {
         if let session = store.sessions.first(where: { $0.id == id }) { mode = session.mode == "code" ? .code : .chat }
         route = .conversation
         showDetail()
-        Task { await ChatNav.open(store, id) }
+        Task {
+            await ChatNav.open(store, id)
+            // Right after the start the list isn't there yet, and only the chat itself knows which kind it is.
+            if store.selected == id, let kind = store.transcript.snapshot["session"]["mode"].stringOrNil { mode = kind == "code" ? .code : .chat }
+        }
     }
 
     private func compose() {

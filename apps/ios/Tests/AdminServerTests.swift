@@ -951,4 +951,20 @@ import XCTest
         XCTAssertNil(users.person(probe.id))
         try await store.logout()
     }
+
+    /// Keyboards in many countries have a comma and no dot.
+    func testNumbersWithACommaMeanWhatWasTyped() throws {
+        XCTAssertEqual(AdminLimitAmount.parse(.costUsdPerDay, "2,50"), 2.5)
+        XCTAssertEqual(AdminLimitAmount.parse(.costUsdPerDay, "$0,5"), 0.5)
+        XCTAssertEqual(AdminLimitAmount.parse(.costUsdPerDay, "1,000"), 1000)
+        XCTAssertEqual(AdminLimitAmount.parse(.tokensPerDay, "1,5M"), 1_500_000)
+        XCTAssertEqual(AdminLimitAmount.parse(.tokensPerDay, "500,000"), 500_000)
+        XCTAssertEqual(TypedNumber.parse("0,25"), 0.25)
+        XCTAssertEqual(TypedNumber.parse("\u{0661}\u{066B}\u{0665}"), 1.5)
+        XCTAssertNil(TypedNumber.parse("1.5.2"))
+        XCTAssertNil(TypedNumber.parse("inf"))
+        XCTAssertEqual(JSON.number(1e300).int, 0)
+        var thai = Calendar(identifier: .buddhist); thai.timeZone = .gmt
+        XCTAssertEqual(PersonalUsage.localDay(Date(timeIntervalSince1970: 1_798_416_000), calendar: thai), "2026-12-28")
+    }
 }

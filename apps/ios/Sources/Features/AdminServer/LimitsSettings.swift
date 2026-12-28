@@ -225,7 +225,7 @@ struct AdminEditLimitView: View {
             if current != nil {
                 Section {
                     ActionRow(title: "Remove this limit", symbol: "minus.circle", destructive: true) { confirmRemove = true }
-                        .confirmationDialog("Remove the \(key.title.lowercased()) limit?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                        .asks("Remove the \(key.title.lowercased()) limit?", isPresented: $confirmRemove) {
                             Button("Remove limit", role: .destructive) { text = ""; save() }
                         } message: { Text("People are no longer stopped by it.") }
                 } footer: { Text("Everyone can use as much as they like again, unless a person has a limit of their own.") }

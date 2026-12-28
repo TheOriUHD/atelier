@@ -88,7 +88,9 @@ enum PersonalUsage {
 
     /// `YYYY-MM-DD` in local time, as `usage.summary` names days.
     static func localDay(_ date: Date, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        // The server names days by the common calendar, whatever the phone shows.
+        var common = Calendar(identifier: .gregorian); common.timeZone = calendar.timeZone
+        let c = common.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 

@@ -439,8 +439,8 @@ import XCTest
     }
 
     func testPricesAreTypedAsPlainDecimalsAndKeepWhatThePageDoesNotEdit() {
-        for good in ["3", "0.25", ".5", "3.", " 15 "] { XCTAssertTrue(PersonalPricing.valid(good, required: true), good) }
-        for bad in ["-1", "1e3", "abc", "", "1,5", "$3"] { XCTAssertFalse(PersonalPricing.valid(bad, required: true), bad) }
+        for good in ["3", "0.25", ".5", "3.", " 15 ", "1,5"] { XCTAssertTrue(PersonalPricing.valid(good, required: true), good) }
+        for bad in ["-1", "1e3", "abc", "", "1,5,0", "$3"] { XCTAssertFalse(PersonalPricing.valid(bad, required: true), bad) }
         XCTAssertTrue(PersonalPricing.valid("", required: false), "the cache prices may be empty")
         XCTAssertEqual(PersonalPricing.problem(model: "", input: "1", output: "2", cacheRead: "", cacheWrite: ""), "Choose a model.")
         XCTAssertEqual(PersonalPricing.problem(model: "a/b", input: "", output: "2", cacheRead: "", cacheWrite: ""), PersonalPricing.message)

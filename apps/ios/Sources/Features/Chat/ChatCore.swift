@@ -263,13 +263,17 @@ enum Branching {
             let id = message["id"].string
             let parent = message["parentId"].string
             if !present.insert(id).inserted, let existing = result.firstIndex(where: { $0["id"].string == id }) { result[existing] = message; continue }
-            guard !parent.isEmpty, present.contains(parent), let parentIndex = result.lastIndex(where: { $0["id"].string == parent }) else { result.append(message); continue }
+            // The very first message has no parent: another one without is a new version of it, and all that followed goes.
+            let parentIndex: Int
+            if parent.isEmpty, result.first.map({ $0["parentId"].string.isEmpty }) == true { parentIndex = -1 }
+            else if present.contains(parent), let index = result.lastIndex(where: { $0["id"].string == parent }) { parentIndex = index }
+            else { result.append(message); continue }
             let next = parentIndex + 1
             if next < result.count, result[next]["parentId"].string == parent, result[next]["kind"].string != "compaction_summary", message["kind"].string != "compaction_summary" {
                 let replaced = result[next]["id"].string
                 let group = (groups[replaced] ?? [replaced]).filter { $0 != id } + [id]
                 for member in group { groups[member] = group }
-                result = Array(result[...parentIndex]) + [message]
+                result = Array(result[..<next]) + [message]
                 present = Set(result.map { $0["id"].string })
             } else {
                 result.append(message)

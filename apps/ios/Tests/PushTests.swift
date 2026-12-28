@@ -86,6 +86,33 @@ import XCTest
         XCTAssertNil(LiveTasks.follow("s", token: "ab", key: nil, state: .null)["key"])
     }
 
+    func testANotificationSaysItsChatAlsoWhenItCouldNotBeOpened() {
+        XCTAssertEqual(Push.chat(["sessionId": "a"], thread: "a"), "a")
+        XCTAssertEqual(Push.chat(["aps": ["alert": "x"], "sealed": "…"], thread: "b"), "b")
+        XCTAssertNil(Push.chat(["aps": ["alert": "x"]], thread: ""))
+        XCTAssertNil(Push.chat([:], thread: "timers"), "one the phone made itself has no chat in its thread")
+    }
+
+    /// What was in front of the person for a moment isn't new the next time, though they didn't go to its end.
+    func testAChatThatWasLookedAtIsReadWhenLeft() async {
+        let store = AppStore()
+        var told: [JSON] = []
+        store.rpc.stub = { method, params in if method == "reading.set" { told.append(params["messageId"] ?? .null) }; return .null }
+        func shown() {
+            store.selected = "s"; store.connected = true; store.newFrom = "b"
+            store.transcript = Transcript(snapshot: ["session": ["id": "s", "status": "idle"], "messages": [["id": "a", "role": "user"], ["id": "b", "role": "assistant"]]])
+        }
+        shown(); store.glanced = store.opened + 1
+        store.newConversation()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(told, [], "it was only passed by")
+        shown(); store.glanced = store.opened
+        store.newConversation()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(told, ["b"])
+        XCTAssertNil(store.newFrom)
+    }
+
     // MARK: the share sheet
 
     private func provider(_ name: String, _ data: Data, _ ending: String) throws -> NSItemProvider {

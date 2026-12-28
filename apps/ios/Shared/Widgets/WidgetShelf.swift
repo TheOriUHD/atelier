@@ -26,6 +26,8 @@ struct KeptWidget: Codable, Sendable {
 protocol WidgetServer: Sendable {
     /// False only when it is certain that nobody is signed in: what is kept is theirs then, and goes.
     var signedOut: Bool { get async }
+    /// Something that is another for every sign-in; nil when it can't be told right now.
+    var account: String? { get async }
     func call(_ method: String, _ params: [String: JSON], timeout: Double) async throws -> JSON
 }
 
@@ -49,9 +51,14 @@ actor WidgetShelf {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).compactMap { (try? Data(contentsOf: $0)).flatMap { try? JSONDecoder().decode(KeptWidget.self, from: $0) } }
     }
     private func forgetIfSignedOut() async -> Bool {
-        guard await server.signedOut else { return false }
+        let account = await server.account, mark = folder.appending(path: "account")
+        let same = account == nil || (try? String(contentsOf: mark, encoding: .utf8)) == account
+        // What another sign-in kept isn't for this one, either.
+        let out = await server.signedOut
+        guard out || !same else { return false }
+        defer { if !out, let account { try? Data(account.utf8).write(to: mark, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: file) }
-        return true
+        return out
     }
 
     /// What can be chosen: the server's list, or what is kept here when it can't be reached.
@@ -63,10 +70,17 @@ actor WidgetShelf {
 
     /// Takes the server's copy, after telling it what was tapped here.
     private func synced(_ id: String) async -> KeptWidget? {
+        if await forgetIfSignedOut() { return nil }
         let before = kept(id)
         var params: [String: JSON] = ["id": .string(id)]
         if let before, before.unsent { params["state"] = .string(before.state.text); params["stateAt"] = .number(before.stateAt) }
-        guard let copy = try? await server.call("widgets.sync", params, timeout: 8) else { return before }
+        let copy: JSON
+        do { copy = try await server.call("widgets.sync", params, timeout: 8) } catch {
+            // Deleted there: what is left of it here goes, too. A server that can't be reached is another matter.
+            guard (error as? MobileError)?.appCode == "not_found" else { return before }
+            try? FileManager.default.removeItem(at: file(id))
+            return nil
+        }
         let json = Self.json
         // A tap may have come while the answer was on its way.
         var widget = kept(id) ?? KeptWidget(id: id, title: copy["title"].string, code: copy["code"].string)

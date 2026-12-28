@@ -57,7 +57,8 @@ struct UsageView: View {
             .navigationTitle("Context and usage").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
-            .confirmationDialog("Summarize this conversation?", isPresented: $confirm, titleVisibility: .visible) {
+            .alert("Summarize this conversation?", isPresented: $confirm) {
+                Button("Cancel", role: .cancel) {}
                 Button("Summarize") { compact() }
             } message: { Text("Earlier messages are replaced by a summary to free up room. The conversation goes on from there.") }
         }

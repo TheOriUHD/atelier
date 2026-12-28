@@ -109,6 +109,16 @@ struct TerminalEmulator: Sendable {
             }
         }
         while screen.count < newRows { screen.append(Array(repeating: TermCell(), count: newCols)) }
+        // The page a full-screen program lies over is shown again when it ends, at the size there is then.
+        if var main = mainScreen {
+            main.screen = main.screen.map(fit)
+            while main.screen.count > newRows {
+                if main.screen.count - 1 > main.row, Self.text(main.screen[main.screen.count - 1]).isEmpty { main.screen.removeLast() }
+                else { scrollback.append(main.screen.removeFirst()); main.row = max(0, main.row - 1) }
+            }
+            while main.screen.count < newRows { main.screen.append(Array(repeating: TermCell(), count: newCols)) }
+            mainScreen = main
+        }
         cols = newCols; rows = newRows
         scrollTop = 0; scrollBottom = rows - 1
         cursorRow = min(cursorRow, rows - 1); cursorCol = min(cursorCol, cols - 1)
@@ -156,7 +166,7 @@ struct TerminalEmulator: Sendable {
             case "P", "^", "_", "X": mode = .osc; oscText = ""
             case "(", ")", "*", "+", "#", "%", " ": mode = .skip
             case "7": saved = (cursorRow, cursorCol, style)
-            case "8": if let saved { cursorRow = saved.row; cursorCol = min(saved.col, cols - 1); style = saved.style; wrapPending = false }
+            case "8": if let saved { cursorRow = min(saved.row, rows - 1); cursorCol = min(saved.col, cols - 1); style = saved.style; wrapPending = false }
             case "M": reverseIndex()
             case "D": lineFeed()
             case "E": cursorCol = 0; lineFeed()
@@ -199,7 +209,9 @@ struct TerminalEmulator: Sendable {
         switch scalar.properties.generalCategory {
         case .nonspacingMark, .enclosingMark, .format:
             let col = wrapPending ? cursorCol : max(0, cursorCol - 1)
-            if screen[cursorRow][col].char != " " { screen[cursorRow][col].char = Character(String(screen[cursorRow][col].char) + String(scalar)) }
+            // Some of them (a zero-width space, a soft hyphen) don't join: nothing of them shows.
+            let joined = String(screen[cursorRow][col].char) + String(scalar)
+            if screen[cursorRow][col].char != " ", joined.count == 1 { screen[cursorRow][col].char = Character(joined) }
             return
         default: break
         }
@@ -244,7 +256,7 @@ struct TerminalEmulator: Sendable {
     // MARK: Control sequences
 
     private func numbers(_ text: String) -> [Int?] {
-        text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == ";" || $0 == ":" }).map { Int($0) }
+        text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == ";" || $0 == ":" }).map { Int($0).map { min(max($0, 0), 100_000) } }
     }
 
     private mutating func csi(final: Unicode.Scalar) {
@@ -284,7 +296,7 @@ struct TerminalEmulator: Sendable {
             let top = arg(0, 1) - 1, bottom = arg(1, rows) - 1
             if top < bottom, bottom < rows { scrollTop = top; scrollBottom = bottom; cursorRow = 0; cursorCol = 0 }
         case "s": saved = (cursorRow, cursorCol, style)
-        case "u": if let saved { cursorRow = saved.row; cursorCol = min(saved.col, cols - 1) }
+        case "u": if let saved { cursorRow = min(saved.row, rows - 1); cursorCol = min(saved.col, cols - 1) }
         default: break
         }
     }

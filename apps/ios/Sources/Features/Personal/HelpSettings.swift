@@ -143,7 +143,7 @@ struct PersonalReportPage: View {
         .task(id: "\(model.kind.rawValue)-\(model.withDiagnostics)-\(model.chosenChat ?? "")") { await model.prepare() }
         .onChange(of: photos) { _, items in loadPhotos(items) }
         .sheet(item: $previewing) { preview in PersonalPreviewSheet(preview: preview) }
-        .confirmationDialog("Send this to the Atelier developer?", isPresented: $confirm, titleVisibility: .visible) {
+        .asks("Send this to the Atelier developer?", isPresented: $confirm) {
             Button(model.kind == .issue ? "Send report" : "Send request") { Task { await model.send(theme: theme) } }
         } message: { Text(consentText) }
     }

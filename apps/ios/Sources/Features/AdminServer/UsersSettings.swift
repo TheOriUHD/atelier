@@ -73,7 +73,7 @@ struct UsersSettings: View {
                         Button("Approve") { Task { if await model.approve(person) { store.notify("\(person.name) can sign in") } } }
                             .buttonStyle(AdminPillButtonStyle(prominent: true))
                         Button("Reject") { rejecting = person }.buttonStyle(AdminPillButtonStyle())
-                            .confirmationDialog("Reject \(person.name)?", isPresented: Binding(get: { rejecting?.id == person.id }, set: { if !$0 { rejecting = nil } }), titleVisibility: .visible) {
+                            .asks("Reject \(person.name)?", isPresented: Binding(get: { rejecting?.id == person.id }, set: { if !$0 { rejecting = nil } })) {
                                 Button("Reject request", role: .destructive) { Task { if await model.reject(person) { store.notify("Request rejected") } } }
                             } message: { Text("The request is deleted. They can ask again while sign-up is open.") }
                         if model.isBusy(person.id) { ProgressView() }
@@ -107,7 +107,7 @@ struct UsersSettings: View {
                     Spacer(minLength: 8)
                     Button("Revoke") { revoking = invite }.font(.subheadline).foregroundStyle(Theme.danger).buttonStyle(.borderless)
                         .accessibilityLabel("Revoke \(invite.maskedCode)")
-                        .confirmationDialog("Revoke this invite code?", isPresented: Binding(get: { revoking?.id == invite.id }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
+                        .asks("Revoke this invite code?", isPresented: Binding(get: { revoking?.id == invite.id }, set: { if !$0 { revoking = nil } })) {
                             Button("Revoke code", role: .destructive) { Task { if await model.revoke(invite) { store.notify("Invite code revoked") } } }
                         } message: { Text("\(invite.maskedCode) stops working. Anyone who has it can no longer join.") }
                 }
@@ -122,7 +122,7 @@ struct UsersSettings: View {
                             Text(invite.detail(people: snapshot.people)).font(.footnote).foregroundStyle(Theme.inkMuted)
                         }
                         .swipeActions { Button("Remove", role: .destructive) { removingPast = invite } }
-                        .confirmationDialog("Remove this from the list?", isPresented: Binding(get: { removingPast?.id == invite.id }, set: { if !$0 { removingPast = nil } }), titleVisibility: .visible) {
+                        .asks("Remove this from the list?", isPresented: Binding(get: { removingPast?.id == invite.id }, set: { if !$0 { removingPast = nil } })) {
                             Button("Remove", role: .destructive) { Task { _ = await model.revoke(invite) } }
                         } message: { Text("Only the record of the code is removed. An account it created stays.") }
                     }
@@ -221,7 +221,7 @@ struct AdminUserDetail: View {
             Section {
                 PickRow(title: "Role", selection: Binding(get: { person.role == .admin ? AdminRole.admin : .user }, set: { if $0 != person.role { pendingRole = $0 } }), options: [(.user, "User"), (.admin, "Admin")])
                     .disabled(isSelf || model.isBusy(id))
-                    .confirmationDialog(pendingRole == .admin ? "Make \(person.name) an admin?" : "Make \(person.name) a user?", isPresented: Binding(get: { pendingRole != nil }, set: { if !$0 { pendingRole = nil } }), titleVisibility: .visible, presenting: pendingRole) { role in
+                    .asks(pendingRole == .admin ? "Make \(person.name) an admin?" : "Make \(person.name) a user?", isPresented: Binding(get: { pendingRole != nil }, set: { if !$0 { pendingRole = nil } }), presenting: pendingRole) { role in
                         Button(role == .admin ? "Make admin" : "Make user", role: role == .admin ? nil : .destructive) { Task { if await model.update(id, role: role) { store.notify("\(person.name) is now \(role == .admin ? "an admin" : "a user")") } } }
                     } message: { role in Text(role == .admin ? AdminRole.admin.explanation : "They lose the Admin pages. Their own conversations and settings stay.") }
             } footer: { Text(isSelf ? "You cannot change your own role. Make someone else an admin first if you want to step down." : (person.role == .admin ? AdminRole.admin.explanation : AdminRole.user.explanation)) }
@@ -253,7 +253,7 @@ struct AdminUserDetail: View {
                 ValueRow(title: "Account created", value: person.createdAt.map(AdminFormat.dateTime) ?? "")
                 if !isSelf {
                     ActionRow(title: "Reset password…", symbol: "key", busy: model.isBusy(id)) { confirmReset = true }
-                        .confirmationDialog("Reset \(person.name)'s password?", isPresented: $confirmReset, titleVisibility: .visible) {
+                        .asks("Reset \(person.name)'s password?", isPresented: $confirmReset) {
                             Button("Reset password", role: .destructive) { Task { issued = await model.resetPassword(person) } }
                         } message: { Text("They are signed out everywhere. You get a temporary password to give them, and they choose a new one when they sign in with it.") }
                 }
@@ -349,7 +349,7 @@ struct AdminPasswordSheet: View {
         }
         .interactiveDismissDisabled(!handedOver)
         .adminToast(store)
-        .confirmationDialog("You have not copied the password", isPresented: $warn, titleVisibility: .visible) {
+        .alert("You have not copied the password", isPresented: $warn) {
             Button("Close anyway", role: .destructive) { dismiss() }
             Button("Stay", role: .cancel) {}
         } message: { Text("It will not be shown again. If you lose it, reset the password for a new one.") }
@@ -399,7 +399,7 @@ struct AdminAddUserSheet: View {
         }
         .interactiveDismissDisabled(issued != nil && !handedOver)
         .adminToast(store)
-        .confirmationDialog("You have not copied the password", isPresented: $warn, titleVisibility: .visible) {
+        .alert("You have not copied the password", isPresented: $warn) {
             Button("Close anyway", role: .destructive) { dismiss() }
             Button("Stay", role: .cancel) {}
         } message: { Text("It will not be shown again. If you lose it, reset their password for a new one.") }

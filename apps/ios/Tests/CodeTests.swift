@@ -712,4 +712,21 @@ final class UltracodeChargeTests: XCTestCase {
         _ = charge.level(at: at(3), lit: true)
         XCTAssertEqual(charge.waveStart, at(3))
     }
+
+    /// Each of these ended the app: a page kept at another size, a cursor below the last line, characters that don't join.
+    func testTheTerminalSurvivesNewSizesAndInvisibleCharacters() {
+        var term = TerminalEmulator(cols: 45, rows: 24)
+        term.feed("one\r\ntwo\u{1B}[?1049h full screen")
+        term.resize(cols: 100, rows: 40)
+        term.feed("\u{1B}[?1049l\u{1B}[90Cx\u{1B}[38;1Hy\u{1B}[J")
+        XCTAssertTrue(term.text.contains("one\ntwo"))
+        term = TerminalEmulator(cols: 80, rows: 24)
+        term.feed((0..<24).map { "line \($0)" }.joined(separator: "\r\n") + "\u{1B}7\u{1B}[s\u{1B}[?1049h")
+        term.resize(cols: 30, rows: 10)
+        term.feed("\u{1B}[?1049l\u{1B}8a\u{1B}[ub")
+        XCTAssertTrue(term.text.contains("line 0"))
+        term = TerminalEmulator(cols: 20, rows: 3)
+        term.feed("a\u{200B}b\u{00AD}c\u{FEFF}d\u{200E}e e\u{0301}\u{1B}[9223372036854775807Cz\u{1B}[99999999999999999999B")
+        XCTAssertTrue(term.text.hasPrefix("abcde e\u{0301}"))
+    }
 }

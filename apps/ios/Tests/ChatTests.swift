@@ -674,4 +674,26 @@ import SwiftUI
         XCTAssertEqual(EffortSlider.nearest(900, width: 300, inset: 22, count: 5), 4)
         XCTAssertEqual(EffortSlider.nearest(150, width: 300, inset: 22, count: 1), 0)
     }
+
+    func testAnEditedMessageKeepsWhatCameWithIt() {
+        let source: JSON = ["parts": [["type": "image", "blob": "b"], ["type": "context", "notice": ["kind": "quote"], "text": "q"], ["type": "context", "text": "hidden"], ["type": "text", "text": "old"]]]
+        let turn = Turn(id: "m", role: .user, blocks: [], source: source, lastMessageID: "m")
+        XCTAssertEqual(ChatEditBox.said(turn), "old")
+        let parts = ChatEditBox.parts(turn, text: "  new \n")
+        XCTAssertEqual(parts.map { $0["type"].string }, ["image", "context", "text"])
+        XCTAssertEqual(parts.last?["text"].string, "new")
+    }
+
+    /// Editing the first message of a chat replaces it, as editing any other does.
+    func testTheFirstMessageHasVersionsToo() {
+        func message(_ id: String, _ parent: JSON, _ role: String) -> JSON { ["id": .string(id), "parentId": parent, "role": .string(role), "kind": "normal"] }
+        let first = [message("a", .null, "user"), message("b", "a", "assistant")]
+        let branch = Branching.resolve(messages: first + [message("c", .null, "user"), message("d", "c", "assistant")], siblings: .object([:]))
+        XCTAssertEqual(branch.messages.map { $0["id"].string }, ["c", "d"])
+        XCTAssertEqual(branch.siblings["c"], ["a", "c"])
+        XCTAssertEqual(Branching.resolve(messages: first, siblings: .object([:])).messages.count, 2)
+        // A page that starts in the middle of a conversation stays whole.
+        let later = [message("x", "gone", "user"), message("y", "x", "assistant"), message("z", "lost", "user")]
+        XCTAssertEqual(Branching.resolve(messages: later, siblings: .object([:])).messages.count, 3)
+    }
 }

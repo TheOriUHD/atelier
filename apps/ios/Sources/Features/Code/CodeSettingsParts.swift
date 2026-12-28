@@ -66,7 +66,7 @@ struct CodeRulesSection: View {
             }
             .id("rules-" + title.lowercased().replacingOccurrences(of: " ", with: "-"))
         }
-        .confirmationDialog(removing.flatMap { rules.indices.contains($0) ? rules[$0] : nil } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+        .asks(removing.flatMap { rules.indices.contains($0) ? rules[$0] : nil } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove rule", role: .destructive) {
                 guard let index = removing, rules.indices.contains(index) else { return }
                 var next = rules; next.remove(at: index)

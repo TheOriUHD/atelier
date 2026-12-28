@@ -111,7 +111,7 @@ struct SkillsSettings: View {
         .task { await model.load(); openLaunchRoute() }
         .navigationDestination(item: $opened) { name in SkillDetailView(model: model, name: name) }
         .navigationDestination(isPresented: $showCommands) { SkillsCommandsView(model: model) }
-        .confirmationDialog(model.replacing.map { "Replace \($0.name)?" } ?? "", isPresented: Binding(get: { model.replacing != nil }, set: { if !$0 { model.replacing = nil } }), titleVisibility: .visible, presenting: model.replacing) { taken in
+        .asks(model.replacing.map { "Replace \($0.name)?" } ?? "", isPresented: Binding(get: { model.replacing != nil }, set: { if !$0 { model.replacing = nil } }), presenting: model.replacing) { taken in
             Button("Replace", role: .destructive) { Task { await model.install(taken.source, replace: true) } }
         } message: { taken in Text("A skill named \(taken.name) is already there, put in place by another tool or by hand. Replacing it overwrites that copy with the one from \(taken.source).") }
     }
@@ -246,7 +246,7 @@ struct SkillDetailView: View {
                     } footer: { Text("It is removed the same way: with that tool, or by deleting its folder.") }
                 }
             }
-            .confirmationDialog("Uninstall \(skill.name)?", isPresented: $confirming, titleVisibility: .visible) {
+            .asks("Uninstall \(skill.name)?", isPresented: $confirming) {
                 Button("Uninstall", role: .destructive) { Task { if await model.uninstall(skill) { dismiss() } } }
             } message: { Text("Its folder is deleted and conversations stop offering it.") }
         } else {

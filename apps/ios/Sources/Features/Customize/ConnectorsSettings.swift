@@ -36,7 +36,7 @@ struct ConnectorsSettings: View {
         .task(id: model.watchToken) { await model.keepFresh() }
         .sheet(isPresented: $adding) { ConnectorAddFlow(model: model) { id in pushed = id } }
         .navigationDestination(item: $pushed) { id in ConnectorDetailView(model: model, id: id) }
-        .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { connector in
+        .asks(removing.map { "Remove \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { connector in
             Button("Remove", role: .destructive) { Task { _ = await model.remove(connector) } }
         } message: { connector in Text(CustomizeConnectorCopy.removal(connector, admin: admin)) }
     }

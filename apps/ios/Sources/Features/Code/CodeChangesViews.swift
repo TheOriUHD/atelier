@@ -73,7 +73,8 @@ struct CodeChangesView: View {
         }
         .task { await CodeAppearance.shared.load(store: store); await model.reload() }
         .refreshable { await model.reload() }
-        .confirmationDialog("Reject this change?", isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } }), titleVisibility: .visible) {
+        .alert("Reject this change?", isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } })) {
+            Button("Cancel", role: .cancel) { rejecting = nil }
             Button("Reject change", role: .destructive) { if let (file, hunk) = rejecting { Task { await model.reject(file, hunk: hunk) } }; rejecting = nil }
         } message: { Text("The lines of this change go back to how they were. It is undone in the files on the computer and can't be brought back from here.") }
     }

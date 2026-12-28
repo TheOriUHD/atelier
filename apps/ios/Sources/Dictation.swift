@@ -338,3 +338,22 @@ struct VoiceWave: View {
         .accessibilityLabel("Listening")
     }
 }
+
+/// What was heard so far, over the message field while someone speaks: a field without the cursor in it stays at its first
+/// lines, however much is added. This stays at the newest words, and can be scrolled back to the earlier ones.
+struct DictatedWords: ViewModifier {
+    /// Nil when nobody dictates.
+    let words: String?
+    func body(content: Content) -> some View {
+        let shown = words.map { !$0.isEmpty } ?? false
+        content.opacity(shown ? 0 : 1).accessibilityHidden(shown)
+            .overlay(alignment: .topLeading) {
+                if shown, let words {
+                    ScrollView { Text(words).font(.system(.body)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading) }
+                        .defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .sizeChanges)
+                        .scrollBounceBehavior(.basedOnSize).scrollIndicators(.automatic)
+                        .accessibilityIdentifier("dictated")
+                }
+            }
+    }
+}

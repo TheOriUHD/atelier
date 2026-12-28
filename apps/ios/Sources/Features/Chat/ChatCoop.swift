@@ -52,6 +52,7 @@ struct ChatCoopSheet: View {
     @State private var leaving = false
     @State private var requestsText = ""
     @State private var spendText = ""
+    @FocusState private var capping: Bool
     @Environment(\.dismiss) private var dismiss
     private var hub: ChatHub { ChatHub.of(store) }
     private var session: Conversation? { ChatNav.session(store) }
@@ -79,7 +80,13 @@ struct ChatCoopSheet: View {
             }
             .scrollContentBackground(.hidden).background(Theme.sunken)
             .navigationTitle("Co-op").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onChange(of: state["settings"], initial: true) { _, _ in showCaps() }
+            .onChange(of: capping) { was, now in if was, !now { saveCaps() } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { if capping { saveCaps() }; dismiss() } }
+                // A number pad has no return key.
+                if capping { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Save") { capping = false } } }
+            }
             .task { if let id = store.selected { await hub.loadCoop(id) } }
             .alert("End co-op?", isPresented: $ending) {
                 Button("Cancel", role: .cancel) {}
@@ -201,10 +208,10 @@ struct ChatCoopSheet: View {
                     if isHost, person["role"].string != "host" {
                         Button(person["role"].string == "editor" ? "Make a watcher" : "Let them chat", systemImage: person["role"].string == "editor" ? "eye" : "bubble.left") { run { try await ChatCoopActions.participant(store, id: person["id"].string, role: person["role"].string == "editor" ? "viewer" : "editor") } }
                         Button(person["trusted"].bool ? "Stop trusting with approvals" : "Trust with approvals", systemImage: "checkmark.shield") { run { try await ChatCoopActions.participant(store, id: person["id"].string, trusted: !person["trusted"].bool) } }
-                        Button("Remove", systemImage: "person.badge.minus", role: .destructive) { run { try await ChatCoopActions.remove(store, id: person["id"].string) } }
+                        Button("Remove", systemImage: "person.badge.minus", role: .destructive) { removing(person) }
                     }
                 }
-                .swipeActions { if isHost, person["role"].string != "host" { Button(role: .destructive) { run { try await ChatCoopActions.remove(store, id: person["id"].string) } } label: { Label("Remove", systemImage: "person.badge.minus") } } }
+                .swipeActions { if isHost, person["role"].string != "host" { Button(role: .destructive) { removing(person) } label: { Label("Remove", systemImage: "person.badge.minus") } } }
             }
         } header: { Text("People") } footer: {
             if others.isEmpty { Text(state["via"].string == "server" ? "Nobody else is here yet." : "Nobody has joined yet. Send the link to whoever you want to work with.") }
@@ -239,20 +246,32 @@ struct ChatCoopSheet: View {
         Section {
             ToggleRow(title: "Guests can use my models", isOn: Binding(get: { settings["shareModels"].bool }, set: { value in run { try await ChatCoopActions.settings(store, ["shareModels": .bool(value)]) } }))
             if settings["shareModels"].bool {
-                FieldRow(title: "Requests a day per guest", placeholder: settings["sharedRequestsPerDay"] == .null ? "No cap" : String(settings["sharedRequestsPerDay"].int), text: $requestsText, keyboard: .numberPad)
-                    .onSubmit { saveCaps() }
-                FieldRow(title: "Dollars a day per guest", placeholder: settings["sharedSpendPerDayUsd"] == .null ? "No cap" : String(settings["sharedSpendPerDayUsd"].double), text: $spendText, keyboard: .decimalPad)
-                    .onSubmit { saveCaps() }
+                FieldRow(title: "Requests a day per guest", placeholder: "No cap", text: $requestsText, keyboard: .numberPad).focused($capping)
+                FieldRow(title: "Dollars a day per guest", placeholder: "No cap", text: $spendText, keyboard: .decimalPad).focused($capping)
             }
             ToggleRow(title: "Guests keep a copy when co-op ends", isOn: Binding(get: { settings["guestsKeepCopy"].bool }, set: { value in run { try await ChatCoopActions.settings(store, ["guestsKeepCopy": .bool(value)]) } }))
             ToggleRow(title: "Guests' own models read what the session reads", subtitle: "A guest who answers with their own model sends it the conversation and the files Atelier reads here.", isOn: Binding(get: { settings["allowGuestModels"].bool }, set: { value in run { try await ChatCoopActions.settings(store, ["allowGuestModels": .bool(value)]) } }))
-        } header: { Text("What guests can use") } footer: { if settings["shareModels"].bool { Text("Leave a field empty for no cap. Press return to save it.") } }
+        } header: { Text("What guests can use") } footer: { if settings["shareModels"].bool { Text("Leave a field empty for no cap. It is saved when you leave the field.") } }
+    }
+
+    private func removing(_ person: JSON) {
+        Notices.ask("Remove \(person["name"].string)?", "They can't see or write in this session any more.", action: "Remove") { run { try await ChatCoopActions.remove(store, id: person["id"].string) } }
+    }
+
+    /// The fields start with what holds now: an empty one means no cap.
+    private func showCaps() {
+        guard !capping else { return }
+        let now = state["settings"]
+        requestsText = now["sharedRequestsPerDay"] == .null ? "" : String(now["sharedRequestsPerDay"].int)
+        spendText = now["sharedSpendPerDayUsd"] == .null ? "" : now["sharedSpendPerDayUsd"].double.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 
     private func saveCaps() {
+        guard state["settings"] != .null else { return }
         var patch: [String: JSON] = [:]
-        if !requestsText.isEmpty { if let n = Int(requestsText), n > 0 { patch["sharedRequestsPerDay"] = .number(Double(n)) } else { store.error = "Enter a whole number of requests, or leave it empty."; return } }
-        if !spendText.isEmpty { if let d = Double(spendText), d > 0 { patch["sharedSpendPerDayUsd"] = .number(d) } else { store.error = "Enter an amount in dollars, or leave it empty."; return } }
+        if requestsText.isEmpty { patch["sharedRequestsPerDay"] = .null } else if let n = TypedNumber.parse(requestsText).flatMap({ Int(exactly: $0) }), n > 0 { patch["sharedRequestsPerDay"] = .number(Double(n)) } else { store.error = "Enter a whole number of requests, or leave it empty."; return }
+        if spendText.isEmpty { patch["sharedSpendPerDayUsd"] = .null } else if let d = TypedNumber.parse(spendText), d > 0 { patch["sharedSpendPerDayUsd"] = .number(d) } else { store.error = "Enter an amount in dollars, or leave it empty."; return }
+        patch = patch.filter { state["settings"][$0.key] != $0.value }
         guard !patch.isEmpty else { return }
         run { try await ChatCoopActions.settings(store, patch) }
     }

@@ -253,7 +253,7 @@ struct PersonalProviderPage: View {
         }
         .task { if model.resource(kind).value == nil { await model.reload() } }
         .sheet(isPresented: $editing) { if let provider { PersonalProviderEditor(store: store, model: model, provider: provider, kind: kind) } }
-        .confirmationDialog(provider.map { "Remove \($0["name"].string)?" } ?? "Remove?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks(provider.map { "Remove \($0["name"].string)?" } ?? "Remove?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { personalAction(store) { try await model.remove(id, kind: kind); store.notify("Removed"); dismiss() } }
         } message: {
             Text(kind == .image ? "Its models leave your image model list. Images you made with it stay in your chats."

@@ -20,11 +20,10 @@ import SwiftUI
 
 struct CodePlanPanel: View {
     let store: AppStore
-    @State private var commenting: String?
-    @State private var comment = ""
     @State private var revising = false
     @State private var feedback = ""
     @State private var sending = false
+    @FocusState private var writing: Bool
 
     private var session: CodeSession { CodeSession(store: store) }
     private var latest: (plan: String, status: CodePlan.Status)? { CodePlan.latest(session.messages) }
@@ -56,15 +55,13 @@ struct CodePlanPanel: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if waiting && approval { approvalBar } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if waiting && approval { if revising { reviseBar } else { approvalBar } } }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if let latest { Button("Copy plan", systemImage: "doc.on.doc") { UIPasteboard.general.string = latest.plan; store.notify("Copied") } }
                 }
             }
         }
-        .sheet(item: Binding(get: { commenting.map { CodeStringItem(value: $0) } }, set: { commenting = $0?.value })) { item in commentSheet(item.value) }
-        .sheet(isPresented: $revising) { reviseSheet }
     }
 
     // MARK: Reading
@@ -81,7 +78,7 @@ struct CodePlanPanel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     MarkdownView(text: block)
                     if waiting {
-                        Button { comment = ""; commenting = block } label: { Label("Comment", systemImage: "text.bubble").font(.footnote.weight(.medium)) }
+                        Button { comment(on: block) } label: { Label("Comment", systemImage: "text.bubble").font(.footnote.weight(.medium)) }
                             .buttonStyle(.plain).foregroundStyle(Theme.clay).padding(.vertical, 2)
                             .accessibilityLabel("Comment on: \(String(block.prefix(60)))")
                     }
@@ -132,7 +129,7 @@ struct CodePlanPanel: View {
             if !comments.isEmpty { Text("\(comments.count) comment\(comments.count == 1 ? "" : "s") on the plan will go with your revision.").font(.footnote).foregroundStyle(Theme.inkMuted) }
             HStack(spacing: 8) {
                 Button("Reject") { answer(["behavior": "deny"]) }.buttonStyle(QuietButtonStyle())
-                Button("Revise…") { feedback = ""; revising = true }.buttonStyle(QuietButtonStyle())
+                Button("Revise…") { feedback = ""; withAnimation(.snappy) { revising = true }; writing = true }.buttonStyle(QuietButtonStyle())
                 Menu {
                     Button("Accept and auto mode", systemImage: "checkmark.shield") { answer(["behavior": "allow", "mode": "auto"]) }
                     Button("Accept and auto-accept edits", systemImage: "pencil.line") { answer(["behavior": "allow", "mode": "acceptEdits"]) }
@@ -156,49 +153,30 @@ struct CodePlanPanel: View {
         }
     }
 
-    private var reviseSheet: some View {
-        NavigationStack {
-            Form {
-                Section { TextEditor(text: $feedback).frame(minHeight: 120) } header: { Text("What should change?") } footer: {
-                    Text(comments.isEmpty ? "The assistant presents a new plan." : "Your \(comments.count) comment\(comments.count == 1 ? "" : "s") on the plan go with this.")
+    /// What should change, written right under the plan it is about.
+    private var reviseBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !comments.isEmpty { Text("Your \(comments.count) comment\(comments.count == 1 ? "" : "s") on the plan go with this.").font(.footnote).foregroundStyle(Theme.inkMuted) }
+            TextField("What should change?", text: $feedback, axis: .vertical).lineLimit(1...6).focused($writing)
+                .padding(.horizontal, 16).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            HStack(spacing: 8) {
+                Button("Cancel") { writing = false; withAnimation(.snappy) { revising = false } }.buttonStyle(QuietButtonStyle())
+                Button("Send") {
+                    guard let id = session.id, let message = CodePlanComments.shared.revision(id, feedback: feedback) else { return }
+                    writing = false; revising = false
+                    answer(["behavior": "deny", "message": .string(message)])
                 }
-            }
-            .scrollContentBackground(.hidden).background(Theme.sunken)
-            .navigationTitle("Revise the plan").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { revising = false } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
-                        guard let id = session.id, let message = CodePlanComments.shared.revision(id, feedback: feedback) else { return }
-                        revising = false
-                        answer(["behavior": "deny", "message": .string(message)])
-                    }
-                    .disabled(CodePlanComments.shared.revision(session.id ?? "", feedback: feedback) == nil)
-                }
+                .buttonStyle(ClayButtonStyle()).disabled(CodePlanComments.shared.revision(session.id ?? "", feedback: feedback) == nil)
             }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
     }
 
-    private func commentSheet(_ quote: String) -> some View {
-        NavigationStack {
-            Form {
-                Section { Text(quote.split(whereSeparator: \.isWhitespace).joined(separator: " ")).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(4) } header: { Text("Passage") }
-                Section { TextField("What should change here?", text: $comment, axis: .vertical).lineLimit(3...8) } header: { Text("Your comment") }
-            }
-            .scrollContentBackground(.hidden).background(Theme.sunken)
-            .navigationTitle("Comment").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { commenting = nil } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        if let id = session.id { CodePlanComments.shared.add(id, quote: quote, text: comment.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        commenting = nil
-                    }.disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
+    private func comment(on quote: String) {
+        let passage = quote.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        Notices.prompt("Comment", "“\(passage.count > 120 ? passage.prefix(119) + "…" : passage)”", placeholder: "What should change here?", action: "Add") { text in
+            if let id = session.id { CodePlanComments.shared.add(id, quote: quote, text: text) }
         }
-        .tint(Theme.clay).presentationDetents([.medium])
     }
 }
 
@@ -254,13 +232,13 @@ struct CodeTasksPanel: View {
             }
         }
         .sheet(isPresented: $newLoop) { CodeNewLoopSheet(store: store) }
-        .confirmationDialog("Stop all loops?", isPresented: $stoppingLoops, titleVisibility: .visible) {
+        .asks("Stop all loops?", isPresented: $stoppingLoops) {
             Button("Stop all loops", role: .destructive) { stopLoops() }
         } message: { Text("They stop sending their prompts. Nothing a loop already started is undone.") }
-        .confirmationDialog("Clear finished tasks?", isPresented: $clearing, titleVisibility: .visible) {
+        .asks("Clear finished tasks?", isPresented: $clearing) {
             Button("Clear finished", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "tasks.clear", ["sessionId": .string(session.id ?? "")]) } } }
         } message: { Text("They leave this list, and their output is no longer kept.") }
-        .confirmationDialog(stopping.map { "Stop \($0.title)?" } ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), titleVisibility: .visible, presenting: stopping) { task in
+        .asks(stopping.map { "Stop \($0.title)?" } ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), presenting: stopping) { task in
             Button(task.kind == "loop" ? "Stop loop" : "Stop", role: .destructive) { stop(task) }
         } message: { task in
             Text(task.kind == "command" ? "The command stops where it is. Its output so far stays here." : task.kind == "agent" ? "The sub-agent stops. What it has done so far stays." : "The loop stops sending its prompt.")
@@ -415,7 +393,7 @@ private struct CodeCommandView: View {
             }
         }
         .task(id: "\(task.id)|\(task.running)") { await output.run(store: store, sessionId: CodeSession(store: store).id ?? "", taskId: task.id) }
-        .confirmationDialog("Stop this command?", isPresented: $stopping, titleVisibility: .visible) {
+        .asks("Stop this command?", isPresented: $stopping) {
             Button("Stop", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "tasks.stop", ["sessionId": .string(CodeSession(store: store).id ?? ""), "taskId": .string(task.id)]) } } }
         } message: { Text("The command stops where it is. Its output so far stays here.") }
     }
@@ -617,7 +595,7 @@ private struct CodeLoopView: View {
             }
             .padding(16).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .confirmationDialog("Stop this loop?", isPresented: $stopping, titleVisibility: .visible) {
+        .asks("Stop this loop?", isPresented: $stopping) {
             Button("Stop loop", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "tasks.stop", ["sessionId": .string(CodeSession(store: store).id ?? ""), "taskId": .string(task.id)]) } } }
         } message: { Text("It stops sending its prompt.") }
     }
@@ -757,7 +735,8 @@ struct CodeCheckpointsPanel: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { actions }
         }
         .task { await folders.load(); await points.reload(); choose() }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+        .alert(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+            Button("Cancel", role: .cancel) { confirming = nil }
             Button(confirmButton, role: .destructive) { if let confirming { rewind(files: confirming.files, conversation: confirming.conversation) } }
         } message: { Text(confirmMessage) }
     }
@@ -906,7 +885,7 @@ struct CodeFolderPanel: View {
             if Launch.value("--code-view") == "ask" { asking = targets.first }
             #endif
         }
-        .confirmationDialog(runningTasks == 1 ? "Move while a background task runs?" : "Move while \(runningTasks) background tasks run?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { target in
+        .asks(runningTasks == 1 ? "Move while a background task runs?" : "Move while \(runningTasks) background tasks run?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { target in
             Button("Move") { move(to: target, files: false) }
         } message: { target in Text("Commands keep running in the old folder, and sub-agents finish their work there. The conversation goes on in \(target.label).") }
         .alert(asking.map { "Move the files to \($0.label) too?" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { target in

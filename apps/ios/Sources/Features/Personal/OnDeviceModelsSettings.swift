@@ -34,7 +34,7 @@ struct OnDeviceModelsSettings: View {
         }
         .navigationTitle("On-device models")
         .task { await hub.sync(store) }
-        .confirmationDialog("Delete \(asking?.name ?? "this model")?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+        .asks("Delete \(asking?.name ?? "this model")?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
             Button("Delete from this \(device)", role: .destructive) { if let asking { models.delete(asking) }; asking = nil }
         } message: { Text("Conversations that used it stay on your server and can go on with any other model.") }
     }

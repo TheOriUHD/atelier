@@ -240,7 +240,7 @@ struct ActivitySettings: View {
             PickRow(title: "Keep activity for", selection: Binding(get: { days }, set: { new in
                 if new < days { pendingRetention = new } else { Task { if await model.setRetention(new) { store.notify("Saved") } } }
             }), options: choices.map { ($0, "\($0) days") })
-            .confirmationDialog("Keep activity for \(pendingRetention ?? 0) days?", isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } }), titleVisibility: .visible, presenting: pendingRetention) { days in
+            .asks("Keep activity for \(pendingRetention ?? 0) days?", isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } }), presenting: pendingRetention) { days in
                 Button("Keep \(days) days", role: .destructive) { Task { if await model.setRetention(days) { store.notify("Saved") } } }
             } message: { _ in Text("Events older than that are deleted once a day, and this cannot be undone.") }
         } header: {

@@ -136,7 +136,7 @@ struct AMSecretDetail: View {
             if AMLaunch.has("delete") { confirmDelete = true }
         }
         .sheet(isPresented: $rotating) { if let secret { AMRotateSecretSheet(store: store, model: model, secret: secret) } }
-        .confirmationDialog("Delete \(secret?.label ?? "this secret")?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .asks("Delete \(secret?.label ?? "this secret")?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 Task {
                     deleting = true

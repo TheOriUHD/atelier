@@ -51,10 +51,10 @@ struct FoldersSettings: View {
         .sheet(item: Binding(get: { editing.map(CodeJSONItem.init) }, set: { editing = $0?.json })) { item in
             CodeSshConnectionSheet(store: store, connection: item.json) { _ in Task { await connections.reload() } }
         }
-        .confirmationDialog(removing.map { "Remove \($0["name"].string)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { item in
+        .asks(removing.map { "Remove \($0["name"].string)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { item in
             Button("Remove", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "ssh.remove", ["id": item["id"]]) }; await connections.reload() } }
         } message: { _ in Text("Atelier forgets this connection and its saved password. Folders you opened there stay in your list, and the machine itself is untouched.") }
-        .confirmationDialog(forgetting.map { "Forget the saved password of \($0["name"].string)?" } ?? "", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), titleVisibility: .visible, presenting: forgetting) { item in
+        .asks(forgetting.map { "Forget the saved password of \($0["name"].string)?" } ?? "", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), presenting: forgetting) { item in
             Button("Forget password", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "ssh.forgetPassword", ["id": item["id"]]) }; await connections.reload() } }
         } message: { _ in Text("You will be asked for it again the next time this connection needs it.") }
         .codeTrustDialog($trust)
@@ -204,7 +204,7 @@ struct CodeFolderDetail: View {
                 ActionRow(title: "Remove from my folders", symbol: "minus.circle", destructive: true) { confirmRemove = true }
             }
         }
-        .confirmationDialog("Remove \(workspace.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks("Remove \(workspace.name)?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 Task { if await store.attempt({ _ = try await codeCall(store, "workspaces.remove", ["id": .string(workspace.id)]) }) { changed(); dismiss() } }
             }

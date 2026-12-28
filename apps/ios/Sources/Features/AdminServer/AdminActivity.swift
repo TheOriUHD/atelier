@@ -181,7 +181,8 @@ enum AdminAudit {
 
     /// The file an export is saved as: `atelier-activity-2026-11-17.json`.
     static func exportFileName(now: Date = .now, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: now)
+        var common = Calendar(identifier: .gregorian); common.timeZone = calendar.timeZone
+        let c = common.dateComponents([.year, .month, .day], from: now)
         return String(format: "atelier-activity-%04d-%02d-%02d.json", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 }

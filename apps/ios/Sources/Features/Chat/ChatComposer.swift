@@ -336,6 +336,7 @@ struct ChatComposer: View {
             TextField(dictation.active ? "Listening…" : placeholder, text: $store.draft, axis: .vertical)
                 .lineLimit(1...8).focused($focused).font(.system(.body))
                 .allowsHitTesting(!dictation.active)
+                .modifier(DictatedWords(words: dictation.active ? store.draft : nil))
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
                     // A hardware keyboard: Return sends, Shift+Return and Option+Return start a new line. It never stops a reply:
@@ -384,8 +385,9 @@ struct ChatComposer: View {
             #if DEBUG
             switch Launch.route("conversation") {
             case "add", "add-large", "add-plugins": addSheet = true
-            case "voice": voiceBase = ""; dictation.demo(words: "Hello, this is an example voice")
-            case "listening": voiceBase = ""; dictation.demo(words: "")
+            case "voice": voiceBase = ""; voiceBox = store.box; dictation.demo(words: "Hello, this is an example voice")
+            case "listening": voiceBase = ""; voiceBox = store.box; dictation.demo(words: "")
+            case "voice-long": voiceBase = ""; voiceBox = store.box; dictation.demo(words: (1...60).map { "sentence \($0) goes on." }.joined(separator: " ") + " These are the newest words.")
             case "effort": Task { try? await Task.sleep(for: .seconds(1)); effortOpen = true }
             case "uploading":
                 let picture = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 160)).image { context in

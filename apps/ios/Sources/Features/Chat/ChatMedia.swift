@@ -243,8 +243,10 @@ struct SavePhotoButton: View {
         if ChatPhotos.available {
             Button("Save to Photos", systemImage: "photo.badge.arrow.down") {
                 Task {
-                    do { try await ChatPhotos.save(blob: item["blob"].string, mime: item["mime"].string, server: server); UINotificationFeedbackGenerator().notificationOccurred(.success) }
-                    catch { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+                    do {
+                        try await ChatPhotos.save(blob: item["blob"].string, mime: item["mime"].string, server: server)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success); Notices.say("Saved to Photos")
+                    } catch { UINotificationFeedbackGenerator().notificationOccurred(.error); Notices.fail(ChatError.text(error)) }
                 }
             }
         }
@@ -259,12 +261,18 @@ struct ShareFileButton: View {
     let mime: String
     let name: String
     @Environment(\.chatServer) private var server
-    @State private var url: URL?
+    @State private var loading = false
     var body: some View {
-        Group {
-            if let url { ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") } }
-            else { Button { Task { url = try? await ChatBlobs.shared.file(sha: blob, mime: mime, name: name, server: server) } } label: { Label("Share", systemImage: "square.and.arrow.up") } }
-        }
+        Button {
+            guard !loading else { return }
+            loading = true
+            // Only a file that takes a moment is worth a word.
+            let slow = Task { try await Task.sleep(for: .milliseconds(700)); Notices.say("Getting the file…") }
+            Task {
+                defer { loading = false; slow.cancel() }
+                do { Notices.share(try await ChatBlobs.shared.file(sha: blob, mime: mime, name: name, server: server)) } catch { Notices.fail(ChatError.text(error)) }
+            }
+        } label: { Label("Share", systemImage: "square.and.arrow.up") }
     }
 }
 
@@ -644,7 +652,10 @@ struct SoundPlayer: View {
             next = page["next"] == .null ? nil : page["next"].double
             totalBytes = page["totalBytes"].int
             state = .loaded
-        } catch is CancellationError { return } catch { state = .failed(ChatError.text(error)) }
+        } catch is CancellationError { return } catch {
+            // What is on screen stays when only the rest of it didn't come.
+            if append { state = .loaded; Notices.fail(ChatError.text(error)) } else { state = .failed(ChatError.text(error)) }
+        }
     }
 }
 
@@ -680,6 +691,7 @@ struct GalleryPage: View {
             }
         }
         .onChange(of: model.kind) { _, _ in Task { await model.load(store: store) } }
+        .onChange(of: model.query) { old, new in if new.isEmpty, !old.isEmpty { Task { await model.load(store: store) } } }
         .refreshable { await model.load(store: store) }
         .task { if model.state == .idle { await model.load(store: store) } }
         .fullScreenCover(item: Binding(get: { viewing.map { Start(index: $0) } }, set: { if $0 == nil { viewing = nil } })) { MediaViewer(items: pictures, start: $0.index) }

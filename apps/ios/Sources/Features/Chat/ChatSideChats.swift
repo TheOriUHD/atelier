@@ -39,7 +39,7 @@ struct ChatSideChatsSheet: View {
                                     if chat["status"].string == "running" { ProgressView().controlSize(.small) }
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                            .swipeActions { Button(role: .destructive) { close(chat) } label: { Label("Close", systemImage: "xmark.bin") } }
+                            .swipeActions { Button { close(chat) } label: { Label("Delete", systemImage: "trash") }.tint(Theme.dangerFill) }
                         }
                     }
                 } header: { Text("Side chats") }
@@ -71,8 +71,8 @@ struct ChatSideChatsSheet: View {
     }
 
     private func close(_ chat: JSON) {
-        Task {
-            do { try await ChatActions.delete(store, chat["id"].string); chats.removeAll { $0["id"] == chat["id"] } } catch { store.error = ChatError.text(error) }
+        Notices.ask("Delete this side chat?", "Its messages are deleted. This can't be undone.", action: "Delete") {
+            Task { do { try await ChatActions.delete(store, chat["id"].string); chats.removeAll { $0["id"] == chat["id"] } } catch { store.error = ChatError.text(error) } }
         }
     }
 }
