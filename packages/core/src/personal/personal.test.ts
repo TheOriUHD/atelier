@@ -238,6 +238,19 @@ describe('progress on the lock screen', () => {
     }
   });
 
+  it('tells a phone nothing more once its sign-in ended', () => {
+    const { live, sent } = make();
+    void live.follow('s', { ...phone, signIn: { id: 'lost', userId: 'ada' } }, start);
+    void live.follow('s', { token: 'cd'.repeat(32), sandbox: false, signIn: { id: 'mine', userId: 'ada' } }, start);
+    live.signedOut((id) => id === 'lost');
+    sent.length = 0;
+    live.event('s', { type: 'status', status: 'waiting' });
+    expect(sent).toHaveLength(1);
+    live.signedOut((_id, user) => user === 'ada');
+    live.event('s', { type: 'status', status: 'running' });
+    expect(sent).toHaveLength(1);
+  });
+
   it('ends at once what was over before the phone had asked', async () => {
     const { live, sent } = make();
     expect(await live.follow('s', phone, { ...start, state: { ...state, phase: 'done' } })).toBe(true);

@@ -23,6 +23,8 @@ export interface LivePhone {
   sandbox: boolean;
   /** What its words are sealed with; an older app sends none and gets none. */
   key?: string;
+  /** The sign-in it asked with: when that ends, it is told nothing more. */
+  signIn?: { id: string; userId: string };
 }
 
 interface Followed {
@@ -79,6 +81,11 @@ export class LiveProgress {
     if (turned || over) return this.tell(sessionId, chat, over);
     chat.timer ??= setTimeout(() => this.tell(sessionId, chat, false), Math.max(0, chat.sentAt + (this.deps.everyMs ?? EVERY_MS) - Date.now()));
     chat.timer.unref?.();
+  }
+
+  /** Sign-ins that ended (signed out, revoked, account off): their phones hear no more of any chat. */
+  signedOut(pick: (signInId: string, userId: string) => boolean): void {
+    for (const [sessionId, chat] of [...this.chats]) for (const [token, { signIn }] of [...chat.phones]) if (signIn && pick(signIn.id, signIn.userId)) this.drop(sessionId, chat, token);
   }
 
   dispose(): void {

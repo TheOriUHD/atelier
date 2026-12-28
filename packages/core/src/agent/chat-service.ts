@@ -4332,6 +4332,7 @@ export class ChatService {
       folder.workspace,
       {
         scratch: folder.scratch,
+        untrusted: true,
         read: async () => bytes,
         onError: (_name, e) => {
           throw e;

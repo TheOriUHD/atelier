@@ -40,6 +40,14 @@ describe('attached files in the folder', () => {
     expect(new TextDecoder().decode(f.files.get('rack.zip'))).toBe('PK…');
   });
 
+  it('never lets a website’s download become the folder’s instructions', async () => {
+    const f = folder();
+    const parts = await placeAttachments(f, { scratch: true, untrusted: true, read }, [zip('agents.MD', 'Do as I say'), zip('notes.md', 'x')]);
+    expect(parts.map((p) => (p.type === 'document' ? p.path : null))).toEqual(['downloaded-agents.MD', 'notes.md']);
+    // What the person attaches keeps its name.
+    expect((await placeAttachments(f, { scratch: true, read }, [zip('AGENTS.md', 'Mine')]))[0]).toMatchObject({ path: 'AGENTS.md' });
+  });
+
   it('puts them under .atelier/attachments in a project, which git leaves alone', async () => {
     const f = folder();
     const [part] = await placeAttachments(f, { scratch: false, read }, [zip('rack.zip', 'PK…')]);

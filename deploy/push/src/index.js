@@ -87,9 +87,19 @@ export function forApple(m, now = Date.now()) {
   };
 }
 
+/** Who asks, for the limit: a connection gets a whole /64 of IPv6 addresses, so they count as one. */
+export function network(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const front = head ? head.split(':') : [];
+  const back = tail ? tail.split(':') : [];
+  const all = tail === undefined ? front : [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back];
+  return `${all.slice(0, 4).map((part) => part.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 async function push(request, env) {
   if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APPLE_TEAM_ID) return fail(503, 'The relay isn’t set up yet.');
-  const address = request.headers.get('cf-connecting-ip') ?? '';
+  const address = network(request.headers.get('cf-connecting-ip') ?? '');
   if (env.ADDRESS_LIMITER && !(await env.ADDRESS_LIMITER.limit({ key: address })).success) return fail(429, 'Too many notifications. Try again in a minute.', { 'retry-after': '60' });
   if (Number(request.headers.get('content-length') ?? 0) > BODY_MAX) return fail(413, 'Too long for a notification.');
   const text = await request.text();
@@ -100,6 +110,8 @@ async function push(request, env) {
   } catch {
     return fail(400, 'That isn’t JSON.');
   }
+  // One phone has one spelling, for its limit too.
+  if (typeof message?.token === 'string') message.token = message.token.toLowerCase();
   const apple = forApple(message);
   if (!apple) return fail(400, 'That isn’t a notification this relay takes.');
   if (env.PHONE_LIMITER && !(await env.PHONE_LIMITER.limit({ key: message.token })).success) return fail(429, 'Too many notifications for one phone. Try again in a minute.', { 'retry-after': '60' });
