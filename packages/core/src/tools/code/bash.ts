@@ -121,7 +121,7 @@ export function createBashTools(workspace: Workspace, background?: BackgroundCom
         },
         description: {
           type: 'string',
-          description: "What the command achieves, in 5 to 10 words in the active voice, shown to the person (\"Run the unit tests\"). Don't repeat the command.",
+          description: "What the command is for, shown live to the person: 4 to 8 words like \"Checking that the unit tests pass\". Don't repeat the command.",
         },
       },
       required: ['command'],

@@ -2,6 +2,7 @@
  * Code's compact transcript (design/components.md › Code activity): a running run of tool calls reads as what it does
  * right now ("Creating launch.json"); a finished one as its summary (`activitySummary` in tool-cards.tsx).
  */
+import { OWN_STEP_FIELDS, STEP_FIELD, stepLine } from '@atelier/protocol';
 import type { ActivityStepView } from './turns.ts';
 import { displayPath } from './paths.ts';
 
@@ -29,18 +30,43 @@ export function failedCount(steps: readonly ActivityStepView[]): number {
 }
 
 /**
+ * The steps, with what the model already wrote about one whose input is still arriving (`inputs`, by the step's key):
+ * a long file being written then says what it is for from the start. Only a finished line counts, not half a word.
+ */
+export function withStreamedPurpose(steps: readonly ActivityStepView[], inputs: Record<string, string>): ActivityStepView[] {
+  return steps.map((step) => {
+    const json = step.kind === 'tool' && step.running ? inputs[step.key] : undefined;
+    if (step.kind !== 'tool' || !json || stepLine(step.call)) return step;
+    for (const field of [STEP_FIELD, OWN_STEP_FIELDS[step.call.name]]) {
+      const written = field && new RegExp(`"${field}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(json)?.[1];
+      if (!written) continue;
+      try {
+        return { ...step, call: { ...step.call, input: { ...input(step), [STEP_FIELD]: JSON.parse(written) as string } } };
+      } catch {
+        // Not valid text after all: the plain label stands.
+      }
+    }
+    return step;
+  });
+}
+
+/**
  * What a running run of calls is doing now: the step still running, else the latest one. `asking`: the call an open
- * card belongs to (the person is being asked about it), so "Asking…" shows only while it really asks.
+ * card belongs to (the person is being asked about it), so "Asking…" shows only while it really asks. The model's own
+ * words for the step come first, when it gave any.
  */
 export function activityLabel(steps: readonly ActivityStepView[], root: string | null, asking: string | null = null): string {
   const step = steps.findLast((s) => s.kind === 'tool' && s.running) ?? steps.at(-1);
   if (!step) return 'Working';
-  if (step.kind === 'thinking') return 'Thinking';
+  // After an error the conversation goes on from, the next thing is thought about.
+  if (step.kind === 'thinking' || step.kind === 'error') return 'Thinking';
   if (step.kind === 'notice') {
     if (step.notice.kind === 'continued') return 'Not finished yet, carrying on';
     if (step.notice.kind === 'terminal') return 'Reading the terminal';
     return step.notice.kind === 'agent' ? 'A background agent finished' : `Reading a message from ${MESSAGE_FROM[step.notice.from.relation]}`;
   }
+  const purpose = asking === step.call.id ? null : stepLine(step.call);
+  if (purpose) return purpose;
   const args = input(step);
   const path = () => displayPath(text(args.file_path), root);
   switch (step.call.name) {
@@ -141,6 +167,18 @@ export function noticePhrases(steps: readonly ActivityStepView[]): string[] {
   const checked = notices.filter((n) => n.notice.kind === 'continued').length;
   if (checked) phrases.push(checked === 1 ? 'carried on after a check' : `carried on after ${checked} checks`);
   return phrases;
+}
+
+/** How a run's line names the errors in it that the conversation went on from; null without any. */
+export function errorPhrase(steps: readonly ActivityStepView[]): string | null {
+  const n = steps.filter((s) => s.kind === 'error').length;
+  return n ? (n === 1 ? 'an error occurred' : `${n} errors occurred`) : null;
+}
+
+/** A run's line with its errors at the end: "Ran 3 commands, an error occurred", or "An error occurred" alone. */
+export function withErrors(line: string, errors: string | null): string {
+  if (!errors) return line;
+  return line ? `${line}, ${errors}` : errors.charAt(0).toUpperCase() + errors.slice(1);
 }
 
 /** Who a SendMessage call writes to, from its `to`: "parent", a sub-agent's task id, or a session id. */

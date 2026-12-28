@@ -37,6 +37,12 @@ describe('the transcript rows', () => {
     expect(finalCount(rows)).toBe(5);
   });
 
+  it('marks an error the conversation went on from, not the last one', () => {
+    const failed = (id: string, createdAt: number) => msg({ id, role: 'assistant', parts: [], stopReason: 'error', error: { code: 'x', message: `Broke ${id}` }, createdAt });
+    const rows = buildRows({ messages: [failed('a', 1), msg({ id: 'u', role: 'user', parts: [{ type: 'text', text: 'continue' }], createdAt: 2 }), failed('b', 3)], streamingMessageId: null, session: session('idle') });
+    expect(rows.flatMap((r) => (r.kind === 'error' ? [[r.text, !!r.past]] : []))).toEqual([['Broke a', true], ['Broke b', false]]);
+  });
+
   it('closes each finished turn with how long it took, from the message to the end of the last reply', () => {
     const turn = (n: number, at: number, reply: Partial<Message>) => [
       msg({ id: `u${n}`, role: 'user', parts: [{ type: 'text', text: `ask ${n}` }], createdAt: at }),

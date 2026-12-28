@@ -6,9 +6,9 @@
  */
 import { Box, Text } from 'ink';
 import type { ReactNode } from 'react';
-import { bashResult, displayPath, formatElapsed, placedEditRows, resultText, shownCall, summarize, writeRows, type DiffRow } from '@atelier/client';
+import { bareCall, bashResult, displayPath, formatElapsed, placedEditRows, resultText, shownCall, summarize, writeRows, type DiffRow } from '@atelier/client';
 import { studioPast } from '../art/words.ts';
-import type { Todo, ToolCallPart, ToolResultPart } from '@atelier/protocol';
+import { stepLine, type Todo, type ToolCallPart, type ToolResultPart } from '@atelier/protocol';
 import { strip, type Paint } from '../style.ts';
 import { renderMarkdown } from './markdown.ts';
 import type { Row } from './rows.ts';
@@ -127,8 +127,8 @@ function toolDetail(call: ToolCallPart, result: ToolResultPart | undefined, ctx:
   }
 }
 
-/** The step's one line: "Read src/app.ts · 84 lines", with "Edited", "Created" for file changes. */
-export function toolLine(call: ToolCallPart, result: ToolResultPart | undefined, ctx: ViewContext): string {
+/** The step's one line: "Read src/app.ts · 84 lines", with "Edited", "Created" for file changes; `under` a line that says what it is for. */
+export function toolLine(call: ToolCallPart, result: ToolResultPart | undefined, ctx: ViewContext, under = false): string {
   const { paint } = ctx;
   // A Read of a folder says it listed the folder; one that brought an image, that it looked at it.
   const s = summarize(shownCall({ call, result }), result ? resultText(result) : null, ctx.root);
@@ -147,18 +147,20 @@ export function toolLine(call: ToolCallPart, result: ToolResultPart | undefined,
     verb = `${server} › ${tool}`;
   }
   const target = s.target ? ` ${call.name === 'Bash' ? paint.fg('secondary', s.target) : s.target}` : '';
-  return `${paint.bold(verb)}${target}${meta ? paint.fg('muted', ` · `) + (strip(meta) === meta ? paint.fg('muted', meta) : meta) : ''}`;
+  return `${under ? paint.fg('secondary', verb) : paint.bold(verb)}${target}${meta ? paint.fg('muted', ` · `) + (strip(meta) === meta ? paint.fg('muted', meta) : meta) : ''}`;
 }
 
 export function ToolRow({ call, result, ctx, running, output, dab, open }: { call: ToolCallPart; result: ToolResultPart | undefined; ctx: ViewContext; running?: boolean; output?: string; dab?: string; open?: boolean }) {
   const { paint } = ctx;
   const denied = !!result?.isError && /denied|didn’t allow|did not allow|declined/i.test(resultText(result).slice(0, 200));
   const mark = running ? paint.fg('accent', dab ?? '●') : !result ? paint.fg('muted', '○') : denied ? paint.fg('warn', '●') : result.isError ? paint.fg('bad', '●') : paint.fg('good', '●');
+  // What the step is for, in the model's words, with what it did under it.
+  const purpose = call.name === 'Agent' ? null : stepLine(call);
   const detail = toolDetail(call, result, ctx, output, open);
   return (
     <Box flexDirection="column" marginBottom={1}>
       <Gutter mark={mark}>
-        <Text>{toolLine(call, result, ctx)}</Text>
+        <Text>{purpose ? `${paint.bold(purpose)}\n${toolLine(bareCall(call), result, ctx, true)}` : toolLine(call, result, ctx)}</Text>
       </Gutter>
       {detail.length > 0 && (
         <Gutter mark={paint.fg('faint', '⎿ ')} width={4}>
@@ -226,6 +228,15 @@ export function RowView({ row, ctx, open }: { row: Row; ctx: ViewContext; open?:
         </Box>
       );
     case 'error':
+      // One the conversation went on from: a muted line among the steps.
+      if (row.past)
+        return (
+          <Box marginBottom={1}>
+            <Gutter mark={paint.fg('muted', '○')}>
+              <Text>{paint.fg('muted', `An error occurred · ${row.text}`)}</Text>
+            </Gutter>
+          </Box>
+        );
       return (
         <Box flexDirection="column" marginBottom={1}>
           <Gutter mark={paint.fg('bad', '✗')}>

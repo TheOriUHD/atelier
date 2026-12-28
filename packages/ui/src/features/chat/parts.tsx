@@ -2,6 +2,7 @@ import { createContext, Fragment, memo, useContext, useEffect, useState, type Re
 import { inExtension } from '../../panel/link.ts';
 import { hasThought, resultText, summarize } from '@atelier/client';
 import { ChevronRight, CircleAlert, OctagonX, Pencil, RotateCcw } from 'lucide-react';
+import { withoutStepField } from '@atelier/protocol';
 import type { MessageError as MessageErrorData, RunPhase, ToolCallPart, ToolResultPart, TranscriptView } from '@atelier/protocol';
 import { Button, Icon, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { useOpenSettings } from '../../app/navigation.ts';
@@ -9,8 +10,8 @@ import { blobUrl } from '../../lib/platform.ts';
 import type { ActivityStepView } from './turns.ts';
 import { WithViewedImages, ZoomableImage } from './images.tsx';
 import { MEMORY_TOOLS, MemoryStep, MemoryStepRow, memoryStepLabel, splitMemorySteps } from './memory-steps.tsx';
-import { activityPhrases, joinPhrases } from '@atelier/client/tools.ts';
-import { activityLabel } from '@atelier/client/activity.ts';
+import { activityPhrases, bareCall, joinPhrases, stepPurposes } from '@atelier/client/tools.ts';
+import { activityLabel, errorPhrase, withErrors, withStreamedPurpose } from '@atelier/client/activity.ts';
 import { usePhaseText } from './run-phase.tsx';
 
 /** The newest thought, as a one-line live summary. */
@@ -147,10 +148,29 @@ export function ToolActivity({ steps, live = false, line, turnSince }: { steps: 
   // Only looks at memory (or one save): that line itself opens to the memories, not to a second line saying the same.
   const [only, ...more] = splitMemorySteps(shown);
   if (only?.kind === 'memory' && !more.length && !between && !shown.some(isActive)) return <MemoryStep steps={only.steps} />;
+  const error = shown.length === 1 && !between ? shown[0]! : null;
+  if (error?.kind === 'error') return <PastError error={error.error} />;
   return shown.length ? <GenericActivity steps={shown} line={between} turnSince={turnSince} /> : null;
 }
 
-/** What a running step says: "Searching the web", "Looking at memories", or the thinking's last line. */
+/** Tool-call input still streaming in, by the call's part key: what has arrived of it (a plan being written). */
+export const StreamingInputs = createContext<Record<string, string>>({});
+
+/** A row's words: what the step is for with what it did under it, or only what it did. */
+export function StepText({ purpose, children }: { purpose: string | undefined; children: ReactNode }) {
+  if (!purpose) return <span className="min-w-0 flex-1 truncate">{children}</span>;
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate text-fg">{purpose}</span>
+      <span className="truncate text-footnote text-fg-muted">{children}</span>
+    </span>
+  );
+}
+
+/** A row's height: one line, or two with a description. */
+export const rowHeight = (purpose: string | undefined) => (purpose ? 'min-h-9 py-1.5' : 'h-9');
+
+/** What a running step says, in the model's words when it gave some: "Searching the web", "Looking at memories", or the thinking's last line. */
 function runningLabel(step: ActivityStepView): string {
   if (step.kind === 'thinking') return lastLine(step.text) || 'Thinking…';
   if (step.kind !== 'tool') return 'Working';
@@ -161,14 +181,17 @@ function runningLabel(step: ActivityStepView): string {
 function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]; line?: RunLine; turnSince?: number }) {
   const [open, setOpen] = useState(useContext(TranscriptDetail) === 'verbose');
   const phaseText = usePhaseText(line?.phase ?? null);
-  const current = steps.findLast(isActive);
+  const streaming = useContext(StreamingInputs);
+  const current = withStreamedPurpose(steps, streaming).findLast(isActive);
   const since = turnSince ?? (current?.kind === 'tool' ? current.since : undefined);
   const working = !!current || !!line;
   const now = useNow(working && since !== undefined);
   const tools = steps.filter((s) => s.kind === 'tool');
   const failed = tools.filter((s) => s.result?.isError).length;
   const said = useContext(NoticePhrases)(steps);
-  const finished = joinPhrases([...activityPhrases(tools.map((s) => s.call), null), ...said]) || 'Thought';
+  const errors = errorPhrase(steps);
+  const finished = withErrors(joinPhrases([...activityPhrases(tools.map((s) => s.call), null), ...said]) || (errors ? '' : 'Thought'), errors);
+  const purposes = stepPurposes(steps);
 
   return (
     <div className="flex flex-col">
@@ -183,7 +206,7 @@ function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]
           ) : (
             <span className="truncate">
               {finished}
-              {failed > 0 && failed === tools.length && <span className="text-danger-text"> · failed</span>}
+              {failed > 0 && failed === tools.length && !errors && <span className="text-danger-text"> · failed</span>}
             </span>
           )}
         </Summary>
@@ -193,7 +216,7 @@ function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]
           {splitMemorySteps(steps).flatMap((segment) =>
             segment.kind === 'memory'
               ? [<MemoryStepRow key={segment.steps[0]!.key} steps={segment.steps} />]
-              : segment.steps.map((step) => <StepRow key={step.key} step={step} now={now} />),
+              : segment.steps.map((step) => <StepRow key={step.key} step={step} purpose={purposes.get(step.key)} now={now} />),
           )}
         </ul>
       )}
@@ -201,31 +224,33 @@ function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]
   );
 }
 
-function StepRow({ step, now }: { step: ActivityStepView; now: number }) {
+function StepRow({ step, purpose, now }: { step: ActivityStepView; purpose: string | undefined; now: number }) {
   const [open, setOpen] = useState(useContext(TranscriptDetail) === 'verbose');
   const notice = useContext(NoticeRows);
   if (step.kind === 'notice') return <li className="border-t border-line px-3 py-1.5 first:border-t-0">{notice(step)}</li>;
   // A sentence, as everywhere else: "Searched the web for Sony FX5", "Opened sony.de", not the tool's name and its input.
-  const said = step.kind === 'tool' ? summarize(step.call, step.result ? resultText(step.result) : null, null) : null;
+  const said = step.kind === 'tool' ? summarize(bareCall(step.call), step.result ? resultText(step.result) : null, null) : null;
   return (
     <li className="border-t border-line first:border-t-0">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center gap-2 px-3 text-left text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover"
+        className={cn('flex w-full items-center gap-2 px-3 text-left text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover', rowHeight(purpose))}
       >
-        <span className="min-w-0 flex-1 truncate">
+        <StepText purpose={purpose}>
           {step.kind === 'thinking' ? (
             lastLine(step.text) || 'Thought process'
+          ) : step.kind === 'error' ? (
+            <span className="text-fg">An error occurred</span>
           ) : (
             <>
-              <span className="text-fg">{said!.verb}</span>
+              <span className={purpose ? undefined : 'text-fg'}>{said!.verb}</span>
               {said!.target && ` ${said!.target}`}
               {said!.meta && <span className="text-fg-muted"> · {said!.meta}</span>}
             </>
           )}
-        </span>
+        </StepText>
         {isActive(step) && <ThinkingDots />}
         {step.kind === 'tool' && step.running && <span className="tabular-nums">{elapsed(now, step.since)}</span>}
         {step.kind === 'tool' && step.result?.isError && <span className="text-danger-text">Failed</span>}
@@ -234,6 +259,10 @@ function StepRow({ step, now }: { step: ActivityStepView; now: number }) {
       {open &&
         (step.kind === 'thinking' ? (
           <ThinkingText text={step.text} className="mx-3 mb-3" />
+        ) : step.kind === 'error' ? (
+          <div className="px-3 pb-3">
+            <PastErrorText error={step.error} />
+          </div>
         ) : (
           <ToolDetail call={step.call} result={step.result} />
         ))}
@@ -249,7 +278,7 @@ function ToolDetail({ call, result }: { call: ToolCallPart; result: ToolResultPa
   const images = (result?.content ?? []).flatMap((c) => (c.type === 'image' ? [{ src: blobUrl(c.blob), alt: 'Tool result' }] : []));
   return (
     <div className="flex flex-col gap-2 px-3 pb-3">
-      <pre className={cn(detailClass, 'text-fg')}>{JSON.stringify(call.input, null, 2)}</pre>
+      <pre className={cn(detailClass, 'text-fg')}>{JSON.stringify(withoutStepField(call.input), null, 2)}</pre>
       {text && <pre className={cn(detailClass, result?.isError ? 'text-danger-text' : 'text-fg')}>{text}</pre>}
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -285,32 +314,61 @@ export function ProviderStopped({ onEdit, onRetry }: { onEdit?: () => void; onRe
   );
 }
 
-/** Failed reply: what went wrong, a link to the settings page that fixes it, and Retry. */
-export function MessageError({ error, onRetry }: { error: MessageErrorData; onRetry?: () => void }) {
+/** The links that lead to what fixes an error. */
+function ErrorLinks({ error }: { error: MessageErrorData }) {
   const openSettings = useOpenSettings();
   const fixPage = error.fix?.replace(/^settings\//, '');
+  const link = 'rounded-xs text-interactive-text underline-offset-2 outline-none hover:underline focus-ring';
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body">
-      <Icon icon={CircleAlert} className="text-danger-text" />
-      <span className="text-danger-text">{error.message}</span>
+    <>
       {fixPage && (
-        <button
-          type="button"
-          onClick={() => openSettings(fixPage)}
-          className="rounded-xs text-interactive-text underline-offset-2 outline-none hover:underline focus-ring"
-        >
+        <button type="button" onClick={() => openSettings(fixPage)} className={link}>
           Fix in Settings
         </button>
       )}
       {error.code === 'limit_reached' && (
-        <button
-          type="button"
-          onClick={() => openSettings('usage')}
-          className="rounded-xs text-interactive-text underline-offset-2 outline-none hover:underline focus-ring"
-        >
+        <button type="button" onClick={() => openSettings('usage')} className={link}>
           See your usage
         </button>
       )}
+    </>
+  );
+}
+
+/** An error the conversation went on from, opened: its full message, without alarm. */
+export function PastErrorText({ error }: { error: MessageErrorData }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-fg-secondary">
+      <span data-selectable className="min-w-0 break-words whitespace-pre-wrap">{error.message}</span>
+      <ErrorLinks error={error} />
+    </div>
+  );
+}
+
+/** An error the conversation went on from, with no steps around it to join: one muted line that opens to the message. */
+export function PastError({ error }: { error: MessageErrorData }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col">
+      <Summary open={open} onToggle={() => setOpen((o) => !o)}>
+        <span className="truncate">An error occurred</span>
+      </Summary>
+      {open && (
+        <div className="mt-2 ml-1.5 border-l-2 border-line pl-4">
+          <PastErrorText error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Failed reply, while it is the last thing in the conversation: what went wrong, a link to the settings page that fixes it, and Retry. */
+export function MessageError({ error, onRetry }: { error: MessageErrorData; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body">
+      <Icon icon={CircleAlert} className="text-danger-text" />
+      <span className="text-danger-text">{error.message}</span>
+      <ErrorLinks error={error} />
       {onRetry && (
         <Button size="sm" leadingIcon={RotateCcw} onClick={onRetry}>
           Retry

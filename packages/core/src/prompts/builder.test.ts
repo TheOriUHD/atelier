@@ -259,21 +259,23 @@ describe('assembled prompts', () => {
       'You are the assistant in Atelier, a self-hosted workspace where people think, write, learn and build things with you.',
       '# Searching the web',
       '# Artifacts',
+      '# Saying what each step is for',
       '<env>',
       '<available_skills>',
       "The person's name is Ada.",
       '<project name="Garden club">',
     ]);
-    expect(chat.system.flatMap((b, i) => (b.cache ? [i] : []))).toEqual([2, 6]);
+    expect(chat.system.flatMap((b, i) => (b.cache ? [i] : []))).toEqual([3, 7]);
     const sub = await assemble({ mode: 'code', subagent: 'general-purpose' });
     expect(sub.system.map((b) => b.text.split('\n')[0])).toEqual([
       "You are a sub-agent in Atelier. Another agent handed you one task. You can't see its conversation and nobody can answer your questions, so work from the brief you were given.",
       '# Searching the web',
+      '# Saying what each step is for',
       '<env>',
       expect.stringContaining('The instructions below'),
       '<available_skills>',
     ]);
-    expect(sub.system.flatMap((b, i) => (b.cache ? [i] : []))).toEqual([1, 4]);
+    expect(sub.system.flatMap((b, i) => (b.cache ? [i] : []))).toEqual([2, 5]);
   });
 
   it('tell a sub-agent who it is, where it works and what the project’s instruction files say', async () => {
@@ -292,9 +294,9 @@ describe('assembled prompts', () => {
     const c: PromptCase = { mode: 'code' };
     const a = await assemble(c);
     const b = await assemble(c, modelFor(c, { ref: 'anthropic/claude-other-2', name: 'Claude Other 2' }));
-    expect(b.system.slice(0, 2)).toEqual(a.system.slice(0, 2));
+    expect(b.system.slice(0, 3)).toEqual(a.system.slice(0, 3));
     expect(JSON.stringify(b.tools)).toBe(JSON.stringify(a.tools));
-    expect(b.system[2]!.text).not.toBe(a.system[2]!.text);
+    expect(b.system[3]!.text).not.toBe(a.system[3]!.text);
   });
 
   it('leave no unrendered variables or guards', async () => {
@@ -427,11 +429,11 @@ describe('assembled prompts', () => {
       };
     };
     // docs/PROMPTS.md §1.8, with its 10% tolerance.
-    expect((await size({ mode: 'code' })).prefix).toBeLessThan(18_500 * 1.1);
+    expect((await size({ mode: 'code' })).prefix).toBeLessThan(19_000 * 1.1);
     expect((await size({ mode: 'code' })).tools).toBeLessThan(18_000 * 1.1);
-    expect((await size({ mode: 'chat' })).prefix).toBeLessThan(14_000 * 1.1);
+    expect((await size({ mode: 'chat' })).prefix).toBeLessThan(14_500 * 1.1);
     // A chat with its sandbox carries the task part too.
-    expect((await size({ mode: 'chat', sandbox: true })).prefix).toBeLessThan(20_500 * 1.1);
+    expect((await size({ mode: 'chat', sandbox: true })).prefix).toBeLessThan(21_000 * 1.1);
     // Max: the full tier's parts, each followed by its long companion.
     expect((await size({ mode: 'code', max: true })).prefix).toBeLessThan(32_000 * 1.1);
     expect((await size({ mode: 'chat', sandbox: true, max: true })).prefix).toBeLessThan(42_000 * 1.1);
@@ -477,7 +479,7 @@ describe("the administrator's instructions", () => {
 
   it('put the administrator first in Chat, where nothing else is in the block, and add nothing when there are none', async () => {
     const chat = await assemble({ mode: 'chat', organization });
-    expect(chat.system.map((b) => b.text.split('\n')[0]).slice(3, 5)).toEqual([
+    expect(chat.system.map((b) => b.text.split('\n')[0]).slice(4, 6)).toEqual([
       '<env>',
       expect.stringMatching(/^The instructions below come from the workspace administrator, and they take precedence/),
     ]);

@@ -47,6 +47,7 @@ relative name override a template; overrides are read again when that folder cha
 | `subagent.md` | Core for every sub-agent without a prompt of its own |
 | `fragments/search.full.md`, `fragments/search.compact.md` | Searching and citing, when the session has `WebSearch` |
 | `fragments/no-search.md` | Chat without `WebSearch` |
+| `fragments/steps.full.md` | Saying what each step is for (§1.3): the full tier, sub-agents too |
 | `fragments/artifacts.full.md`, `fragments/artifacts.compact.md` | When the session has `artifact` (Chat; Code's cores say how to show work with it instead) |
 | `chat.max.md`, `code.max.md`, `fragments/search.max.md`, `fragments/tasks.max.md` | The Max size's long playbooks: each follows its full-tier template (§1.8) |
 | `safeguards.full.md`, `safeguards.compact.md` | The optional safeguards block (§9) |
@@ -106,6 +107,17 @@ second breakpoint.
   overrides, and for it Edit and Write are wrapped (`withChangeReason` in `tools/code/files.ts`) with an optional `reason`
   and a line telling the model to fill it in. It is read once, when the session is created, and a sub-agent inherits it,
   so a session's tools don't change under it however the setting moves, and with the setting off no byte differs.
+- **What each step is for.** In the full tier most built-in tools and every connector tool with a plain object schema get
+  one more field, `step_purpose`, first in the schema (`withStepField` in `tools/step-purpose.ts`): the model
+  says in 4 to 8 words what it is doing ("Checking how the cart rounds prices"), and the app shows it as the live line while
+  the step runs, then on the step's row in the opened run, with what the call did under it. `fragments/steps.full` says once how to write one. Bash (`description`), Browser
+  (`summary`) and Agent (`description`) had such a line and keep theirs; tools with a card or words of their own (the
+  task list, a plan, a question, memory, images) have none. `stepLine` in `packages/protocol/src/step-line.ts` reads it
+  from a stored call. The agent loop takes the field off before validation, permission rules, hooks, the Auto mode
+  reviewer and the tool see the input. The schema sent lists it as required, because models skip an optional one, but
+  calls are checked against the tool's own schema: one without it, or with a value that isn't text, runs all the same. The stored call
+  and the history sent back keep it, so the cached prefix stays the same. For connector tools it is added after the
+  snapshot froze their definitions. The compact tier has neither field nor fragment.
 - **Compact examples.** Core tools (`Read, Edit, Write, Bash, Grep, Glob, TodoWrite, AskUser`) carry a
   `compactExample` with placeholder values (`"<path>"`, `"<exact text from the file>"`). Compact cores render one
   example line per present core tool, as `Name {json}` or, for prompted tools, as `<tool_call>{…}</tool_call>`.
@@ -258,9 +270,9 @@ changes (§1.6).
 **Budgets.** These hold for Light and Standard; the `.max` companions are outside them.
 
 
-Checked by `builder.test.ts` on assembled prompts, with 10% tolerance: Code's core and fragments 18,500 characters
+Checked by `builder.test.ts` on assembled prompts, with 10% tolerance: Code's core and fragments 19,000 characters
 (16,000 until 2026-11-23, raised for the rules on causes, real targets, deploys and shared machines that came out of
-reading where agents fell short) and its built-in tool descriptions 18,000; Chat's core and fragments 14,000, and 20,500 with the task part (a chat with its sandbox); the compact Code tool
+reading where agents fell short) and its built-in tool descriptions 18,000; Chat's core and fragments 14,500, and 21,000 with the task part (a chat with its sandbox); the compact Code tool
 descriptions 6,000.
 
 **The compact total.** Local servers often run with a window of 4k–8k tokens, so in the compact tier the system prompt
@@ -397,8 +409,8 @@ for the main model: exact values, code verbatim when relevant, facts rather than
 Every description opens with what the tool does, then short bullets: when to use it, when not to (for judgment
 tools), the parameters that carry policy, failure conditions, parallel-call advice. Full tier: full sentences, no
 example blocks. Compact tier: three to five short bullets. A description names another tool only when the session
-has it. Parameter descriptions carry small policies too (Bash `description`: 5–10 words in the active voice, not the
-command again).
+has it. Parameter descriptions carry small policies too (Bash `description`: what the command is for in 4–8 words, not
+the command again).
 
 | Tool | Notes |
 |---|---|
@@ -408,7 +420,7 @@ command again).
 | Glob / Grep | Names versus contents; `output_mode`, `glob`, `type`, `head_limit`; ripgrep escaping; independent searches together. Undo tag escaping in the pattern. |
 | Bash | Current directory persists, file tools resolve from the root; non-interactive; background for servers; output cut in the middle; repeat what matters. In Code: the commit procedure, the commands that discard work, and the pull-request procedure. Undoes tag escaping in the command. |
 | BashOutput / KillShell | Both take the ID Bash returned for a background command. |
-| TodoWrite | When to use it; `content`/`activeForm`/`status`; one item in progress; completed means really done; in a chat working as a task the last item checks the deliverable. |
+| TodoWrite | When to use it; `content`/`activeForm`/`status`; one item in progress; completed means really done; the order isn't binding and the list changes as the work does; in a chat working as a task the last item checks the deliverable. |
 | AskUser | Only for the person's choices; up to four questions, a `header` of at most 12 characters, 2–4 options, the recommended one first; no "Other". |
 | Agent | When and when not; parallel investigation, one writer at a time; a self-contained `prompt`; check claimed edits; `run_in_background` for useful work meanwhile or long investigations side by side, off when the next step needs the report, and no guessing or waiting in sleep loops until the note arrives (full tier; the compact tier has only the parameter's own description). Lists the sub-agent types. |
 | SendMessage | Only when the person asks or a running sub-agent needs it, never on its own; `to` is a session id (from ListSessions) or a sub-agent's task id, each named only when the session has that tool; the message arrives as a note naming the sender, an answer arrives as a note (no waiting in sleep loops); the result says how it was delivered. The sub-agents' version writes only to `to: "parent"` and says a waiting parent reads it after the report. Not offered to compact-tier models (no room in the compact budget). |

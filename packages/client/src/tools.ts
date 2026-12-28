@@ -2,7 +2,7 @@
  * What a tool call did, in words: "Read src/app.ts · 40 lines", "Ran 3 commands, read app.ts", how a Bash command
  * ended. The app's tool cards and the terminal's transcript say the same things.
  */
-import { pageAddress, type BackgroundTask, type Todo, type ToolCallPart, type ToolResultPart } from '@atelier/protocol';
+import { bareStepInput, pageAddress, stepLine, type BackgroundTask, type Todo, type ToolCallPart, type ToolResultPart } from '@atelier/protocol';
 import { messageTargetKind } from './activity.ts';
 import { editRows, writeRows } from './diff.ts';
 import { displayPath } from './paths.ts';
@@ -231,6 +231,27 @@ export function activityPhrases(calls: readonly Pick<ToolCallPart, 'name' | 'inp
     }
   });
   return phrases;
+}
+
+type Call = Pick<ToolCallPart, 'name' | 'input'>;
+
+/** The call without the model's words for it, for the line that says what it did: "Ran npm test", not "Ran Checking…". */
+export function bareCall<C extends Call>(call: C): C {
+  const input = bareStepInput(call);
+  return input === call.input ? call : { ...call, input };
+}
+
+/** The description each step's row shows, by the step's key: none where it only repeats the row above. */
+export function stepPurposes(steps: readonly ({ kind: 'tool'; key: string; call: Call } | { kind: string; key: string })[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let last: string | null = null;
+  for (const step of steps) {
+    if (!('call' in step)) continue;
+    const line = stepLine(step.call);
+    if (line && line !== last) out.set(step.key, line);
+    last = line;
+  }
+  return out;
 }
 
 /**

@@ -5,9 +5,11 @@
  * so a snapshot taken mid-stream reflects every event emitted so far.
  */
 import type { Effort, Message, MessageError, ModelInfo, Part, RunEvent, StopReason, ToolCallPart, ToolResultPart, Usage } from '@atelier/protocol';
+import { bareStepInput } from '@atelier/protocol';
 import { escapeTags } from '../prompts/escape.ts';
 import type { ChatRequest, JsonSchema, ProviderAdapter, QueueOptions, SystemBlock } from '../providers/types.ts';
 import type { SessionRepo } from '../sessions/session-repo.ts';
+import { ownSchema, toolInput } from '../tools/step-purpose.ts';
 import type { DescribedTool, ToolOutput } from '../tools/types.ts';
 import { newId } from '../util/ids.ts';
 
@@ -119,10 +121,10 @@ const REPEAT_WINDOW = 60;
 /** Waiting on something else changes nothing by design: polling a background command is not a loop. */
 const POLLING = new Set(['BashOutput', 'TaskStop', 'AskUser', 'TodoWrite']);
 
-/** A call and what came of it, for noticing the same thing happening over and over. */
+/** A call and what came of it, for noticing the same thing happening over and over, however the step is described. */
 function signature(call: Extract<Part, { type: 'tool_call' }>, result: ToolResultPart): string {
   const text = result.content.map((c) => (c.type === 'text' ? c.text : '[image]')).join('\n').slice(0, 400);
-  return `${call.name}\u0000${JSON.stringify(call.input ?? null)}\u0000${result.isError ? 'E' : 'O'}\u0000${text}`;
+  return `${call.name}\u0000${JSON.stringify(bareStepInput(call) ?? null)}\u0000${result.isError ? 'E' : 'O'}\u0000${text}`;
 }
 
 export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
@@ -523,8 +525,8 @@ export function callWrittenAsText(
     return null;
   }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema });
-  if (validate && !validate(input)) return null;
+  const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: ownSchema(tool.inputSchema) });
+  if (validate && !validate(toolInput(tool, input))) return null;
   return { index, call: { type: 'tool_call', id: `call_${newId()}`, name: tool.name, input } };
 }
 
@@ -570,8 +572,8 @@ export function callInsideText(
       return null;
     }
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-    const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema });
-    if (validate && !validate(input)) return null;
+    const validate = validatorFor({ name: tool.name, description: tool.description ?? '', inputSchema: ownSchema(tool.inputSchema) });
+    if (validate && !validate(toolInput(tool, input))) return null;
     const before = part.text.slice(0, found.index).trimEnd();
     const after = part.text.slice(end).trim();
     return {
@@ -686,10 +688,13 @@ async function invoke(sent: Extract<Part, { type: 'tool_call' }>, tool: Describe
     return { content: [{ type: 'text', text: `Your tool call could not be parsed (${detail}). Emit exactly one well-formed call.` }], isError: true };
   }
   if (!tool) return { content: [{ type: 'text', text: `Unknown tool "${call.name}".` }], isError: true };
-  const validate = validatorFor(tool);
+  // What the step is for is said to the person; the stored call keeps it, nothing from here on sees it.
+  const bare = toolInput(tool, call.input);
+  if (bare !== call.input) call = { ...call, input: bare };
+  const validate = validatorFor({ ...tool, inputSchema: ownSchema(tool.inputSchema) });
   if (validate && !validate(call.input)) {
     const why = validate.errors?.map((e) => `${e.instancePath || 'input'} ${e.message}`).join('; ') ?? 'invalid input';
-    const parsed = parseStringifiedArgs(call.input, tool.inputSchema);
+    const parsed = parseStringifiedArgs(call.input, ownSchema(tool.inputSchema));
     if (!parsed || !validate(parsed)) return { content: [{ type: 'text', text: `Invalid input for ${tool.name}: ${why}` }], isError: true };
     // The call as stored stays as the model sent it; permissions, hooks and the tool see the parsed arguments.
     call = { ...call, input: parsed };
