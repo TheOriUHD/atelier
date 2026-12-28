@@ -193,7 +193,7 @@ struct RootView: View {
             .onChange(of: store.signedIn) { _, signedIn in if !signedIn { hub.clearCaches(); PhoneNotices.badge(0) } }
             .onAppear {
                 #if DEBUG
-                if Demo.requested == "conversation-root" || Demo.requested == "stream" || Demo.requested == "preview-chat" { showDetail() }
+                if Demo.requested == "conversation-root" || Demo.requested == "steps" || Demo.requested == "stream" || Demo.requested == "preview-chat" { showDetail() }
                 // `--rapid <ms>`: Code, then Chat again after that many milliseconds (a quick switch back and forth, as a person's finger does).
                 if let wait = Launch.value("--rapid").flatMap(Double.init) {
                     Task {

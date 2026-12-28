@@ -151,6 +151,7 @@ struct DemoRoot: View {
     @ViewBuilder private var screen: some View {
         switch Demo.requested ?? "" {
         case "signin": SignInView(store: store)
+        case "steps" where UIDevice.current.userInterfaceIdiom == .pad: RootView(store: store, onList: true)
         case "home", "split", "conversation-root", "preview-list", "preview-chat", "stream", "launch": RootView(store: store, onList: Demo.requested != "launch")
         case "code": RootViewInCode(store: store)
         case "settings": SettingsView(store: store)

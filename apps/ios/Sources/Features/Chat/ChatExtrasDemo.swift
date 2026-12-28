@@ -23,7 +23,7 @@ enum ChatExtrasDemo {
     static var scheduled: [JSON] {
         [
             item("sc1", "reminder", "Call the dentist", ["type": "once", "date": "2026-12-24", "time": "18:00"], next: until(18)),
-            item("sc2", "watch", "Headphones below 80 €", ["type": "interval", "minutes": 360], next: 9000, last: -3000, result: "quiet",
+            item("sc2", "watch", "Headphones below €80", ["type": "interval", "minutes": 360], next: 9000, last: -3000, result: "quiet",
                  live: ["value": "€89", "note": "Down from €99 on Monday", "at": at(-3000), "history": [["at": at(-90000), "value": "€99"], ["at": at(-60000), "value": "€94.50"], ["at": at(-30000), "value": "€96"], ["at": at(-3000), "value": "€89"]]]),
             item("sc3", "task", "Morning briefing", ["type": "weekly", "days": [1, 2, 3, 4, 5, 6, 7], "time": "07:00"], next: until(7), last: -36000, result: "done"),
             item("sc4", "task", "Weekly review", ["type": "weekly", "days": [5], "time": "17:00"], next: until(17, weekday: 6), last: -400000, result: clean ? "done" : "failed", error: clean ? .null : "The model could not be reached. It is tried again next time."),
