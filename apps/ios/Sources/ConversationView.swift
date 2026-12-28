@@ -132,6 +132,7 @@ struct ConversationView: View {
                         store.sessions[i] = Conversation(raw: .object(raw))
                     }
                 case "artifacts": showArtifacts = true
+                case "suggestion": if let id = store.selected { hub.suggestion[id] = "Run the whole suite once more" }
                 default: break
                 }
             }
@@ -1101,6 +1102,11 @@ struct DebugMediaViewer: ViewModifier {
 private struct PutAside: ViewModifier {
     let aside: Bool
     func body(content: Content) -> some View {
-        content.frame(height: aside ? 0 : nil, alignment: .top).clipped().opacity(aside ? 0 : 1).allowsHitTesting(!aside).accessibilityHidden(aside)
+        content.frame(height: aside ? 0 : nil, alignment: .top).clipShape(Cut(on: aside)).opacity(aside ? 0 : 1).allowsHitTesting(!aside).accessibilityHidden(aside)
+    }
+    /// In its place, the box reaches past itself: its ground goes to the bottom of the screen (`ChatDock`), and the effort panel over its top.
+    private struct Cut: Shape {
+        let on: Bool
+        func path(in rect: CGRect) -> Path { Path(on ? rect : rect.insetBy(dx: -4000, dy: -4000)) }
     }
 }
