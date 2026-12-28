@@ -30,6 +30,7 @@ describe('where a conversation opens', () => {
       for (const [ms, told] of [[300, 0], [2000, 1]] as const) {
         resetBackend({ 'reading.get': () => Promise.resolve({ messageId: 'q' }), 'reading.set': () => Promise.resolve({ ok: true }) });
         const view = renderHook(() => useReading('s1', long, { ...follow, atBottom: false }));
+        await act(async () => {});
         await act(() => vi.advanceTimersByTimeAsync(ms));
         expect(view.result.current.newFrom).toBe('a');
         expect(callsTo('reading.set')).toHaveLength(0);
