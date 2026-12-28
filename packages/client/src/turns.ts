@@ -2,6 +2,7 @@ import type {
   ContextPart,
   ImageProgress,
   Message,
+  MessageError,
   Notice,
   TextPart,
   ThinkingPart,
@@ -70,17 +71,25 @@ export interface PartRef<P> {
   part: P;
 }
 
+/** An error the conversation went on from: no part of its message, but a step of the work around it. */
+export interface PastErrorPart {
+  type: 'error';
+  error: MessageError;
+}
+
 /**
  * A step of a run of work: thinking, a tool call, another agent's word reaching the model (`agentNote`), or a check
  * that sent it back to work (`continuedNote`), with the reply it folded away (`report`).
  */
-export type ActivityStep = PartRef<ThinkingPart> | PartRef<ToolCallPart> | (PartRef<ContextPart> & { report?: string });
+export type ActivityStep = PartRef<ThinkingPart> | PartRef<ToolCallPart> | PartRef<PastErrorPart> | (PartRef<ContextPart> & { report?: string });
 
 /** An activity step as the transcript shows it: thinking (live or done) or a tool call with its result. */
 export type ActivityStepView =
   | { kind: 'thinking'; key: string; text: string; active: boolean }
   /** A message from another agent, a background sub-agent that ended, or a check that sent the model back to work. */
   | { kind: 'notice'; key: string; notice: Extract<Notice, { kind: 'message' | 'agent' | 'terminal' | 'continued' }>; report?: string }
+  /** An error the conversation went on from. */
+  | { kind: 'error'; key: string; error: MessageError }
   | {
       kind: 'tool';
       key: string;
@@ -109,6 +118,7 @@ export const isStreaming = (ref: PartRef<unknown>, streamingMessageId: string | 
 export function stepView(ref: ActivityStep, results: Map<string, ToolResultPart>, run: RunState): ActivityStepView {
   if (ref.part.type === 'thinking')
     return { kind: 'thinking', key: ref.key, text: ref.part.text, active: isStreaming(ref, run.streamingMessageId) };
+  if (ref.part.type === 'error') return { kind: 'error', key: ref.key, error: ref.part.error };
   if (ref.part.type === 'context') {
     const report = 'report' in ref ? ref.report : undefined;
     return { kind: 'notice', key: ref.key, notice: ref.part.notice as Extract<Notice, { kind: 'message' | 'agent' | 'terminal' | 'continued' }>, ...(report ? { report } : {}) };
@@ -141,6 +151,7 @@ export type TurnItem =
   | { kind: 'audio'; ref: PartRef<ToolCallPart> }
   /** A run of tool calls, with the thinking between them, shown as one collapsible summary. */
   | { kind: 'activity'; key: string; steps: ActivityStep[] }
+  /** An error that is still the last thing in the conversation (one it went on from is an activity step). */
   | { kind: 'error'; message: Message }
   /** The model provider ended the reply itself (its own content filter). */
   | { kind: 'refusal'; message: Message };
@@ -168,21 +179,25 @@ export function hasThought(text: string): boolean {
   return lines.length > 1 || plain.split(/\s+/).length > 8;
 }
 
-/** What an assistant turn renders, in order. Thinking only joins an activity run when the run has a tool call. */
-export function turnItems(messages: readonly Message[]): TurnItem[] {
+/**
+ * What an assistant turn renders, in order. Thinking only joins an activity run when the run has a tool call.
+ * `past`: something follows these messages, so an error at their end is one the conversation went on from.
+ */
+export function turnItems(messages: readonly Message[], past = false): TurnItem[] {
+  const lastReply = messages.findLastIndex((m) => m.role === 'assistant');
   const items: TurnItem[] = [];
   // An artifact or a card that failed made nothing to show: it is a step like any other, not a card that says "Failed".
   const failed = new Set<string>();
   for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.isError) failed.add(p.callId);
   let run: ActivityStep[] = [];
   const flush = () => {
-    if (run.some((s) => s.part.type === 'tool_call' || s.part.type === 'context'))
+    if (run.some((s) => s.part.type !== 'thinking'))
       items.push({ kind: 'activity', key: run[0]!.key, steps: run });
     else for (const ref of run) items.push({ kind: 'thinking', ref: ref as PartRef<ThinkingPart> });
     run = [];
   };
   const last = messages.at(-1);
-  for (const message of messages) {
+  for (const [at, message] of messages.entries()) {
     // The reply that ended the turn before a check sent the model back is folded into the check's step: only the last
     // report stays in view.
     const again = continuedNote(message);
@@ -235,7 +250,10 @@ export function turnItems(messages: readonly Message[]): TurnItem[] {
         items.push({ kind: 'text', ref: { key, message, index, part } });
       }
     });
-    if (message.error || message.stopReason === 'refusal') {
+    // Once the conversation went on, an error is a step of the run it broke off, not a red block in the middle of it.
+    if (message.error && (past || at < lastReply))
+      run.push({ key: `${message.id}:error`, message, index: message.parts.length, part: { type: 'error', error: message.error } });
+    else if (message.error || message.stopReason === 'refusal') {
       flush();
       items.push({ kind: message.error ? 'error' : 'refusal', message });
     }

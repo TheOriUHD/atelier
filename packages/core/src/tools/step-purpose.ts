@@ -10,7 +10,7 @@ import type { JsonSchema } from '../providers/types.ts';
 import { isRecord } from '../providers/util.ts';
 
 /** Kept short, as every tool carries it: how to write one is said once, in `fragments/steps.full`. */
-const FIELD = { type: 'string', description: 'What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded".' };
+const FIELD = { type: 'string', description: 'What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices".' };
 
 /** Built-in tools that get the field. The others have a card or a line of their own that says it (a plan, a question, the task list, an image). */
 const DESCRIBED: ReadonlySet<string> = new Set(['Read', 'Write', 'Edit', 'Glob', 'Grep', 'BashOutput', 'WebSearch', 'WebFetch', 'ComputerApps', 'OpenApp', 'Screenshot', 'ComputerAction', 'Preview', 'Panes']);

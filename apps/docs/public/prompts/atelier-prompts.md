@@ -889,12 +889,12 @@ File: packages/core/prompts/fragments/steps.full.md
 ````text
 # Saying what each step is for
 
-The person follows your work through a line you write with each tool call, in `step_purpose`<!-- if:Bash --> (Bash: `description`)<!-- endif --><!-- if:Browser --> (Browser: `summary`)<!-- endif -->. Fill it in every time:
+While a tool runs, the person sees a line you write with the call, in `step_purpose`<!-- if:Bash --> (Bash: `description`)<!-- endif --><!-- if:Browser --> (Browser: `summary`)<!-- endif -->. Fill it in every time:
 
-- Say what the step is for. The tool and the file show beside it already: "Finding where prices are rounded", not "Searching for round" or "Reading cart.ts".
-- 3 to 10 words, for something under way ("Checking…", "Fixing…"), in the person's language.
-- Calls made together for one purpose may share a line; otherwise say what this step adds.
-- What the person must know or decide still goes in your message.
+- 4 to 8 words, starting with the action under way ("Checking…", not "Check"), in the person's language, no full stop.
+- Name the actual thing: whose page, which feature, what about it. "Checking how the cart rounds prices", not "Searching for round" or "Reading cart.ts".
+- Calls made together for one purpose may share a line; otherwise say what this one adds.
+- What the person must know or decide goes in your message.
 ````
 
 ---
@@ -2164,7 +2164,7 @@ Pull requests (only when the person asks):
     },
     "description": {
       "type": "string",
-      "description": "What the command is for, in 3 to 10 words, shown to the person (\"Checking that the unit tests pass\"). Don't repeat the command."
+      "description": "What the command is for, shown live to the person: 4 to 8 words like \"Checking that the unit tests pass\". Don't repeat the command."
     }
   },
   "required": [
@@ -2723,7 +2723,7 @@ Searches the web and returns up to 10 numbered results, each with a title, URL a
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "query": {
       "type": "string",
@@ -2788,7 +2788,7 @@ Fetches a URL and returns its readable content as Markdown. With `prompt`, a hel
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "url": {
       "type": "string",
@@ -2857,7 +2857,7 @@ Lists apps on the person's computer (running ones first), with the ones you may 
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "query": {
       "type": "string"
@@ -2882,7 +2882,7 @@ Opens an app, first asking the person for it when you may not use it yet. In the
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "app": {
       "type": "string",
@@ -2913,7 +2913,7 @@ Shows the screen (Full control), or in the background one app’s window as it i
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "app": {
       "type": "string",
@@ -2978,7 +2978,7 @@ Clicks, types, presses keys and scrolls in the apps you may use: a list of actio
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "actions": {
       "type": "array",
@@ -3725,7 +3725,7 @@ Opens a web page in the browser pane beside the conversation, where the person s
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "page": {
       "type": "string",
@@ -3757,7 +3757,7 @@ What the person has open in panes beside this conversation: their terminals, the
   "properties": {
     "step_purpose": {
       "type": "string",
-      "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+      "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
     },
     "action": {
       "type": "string",

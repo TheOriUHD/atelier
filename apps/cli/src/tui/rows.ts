@@ -13,7 +13,7 @@ export type Row =
   | { key: string; kind: 'thinking'; text: string; final: boolean; seconds: number | null }
   | { key: string; kind: 'tool'; call: ToolCallPart; result: ToolResultPart | undefined; final: boolean; since: number }
   | { key: string; kind: 'notice'; text: string }
-  | { key: string; kind: 'error'; text: string; fix?: string | undefined }
+  | { key: string; kind: 'error'; text: string; fix?: string | undefined; past?: boolean }
   | { key: string; kind: 'local'; lines: string[]; at: number }
   /** Under a finished turn: how long it took, from the message to the end of the reply, and when it ended. */
   | { key: string; kind: 'turn'; since: number; end: number; stopped: boolean };
@@ -82,7 +82,8 @@ export function buildRows(state: Pick<LiveSessionState, 'messages' | 'streamingM
       rows.push({ key: l.key, kind: 'local', lines: l.lines, at: l.at });
     }
   };
-  for (const m of state.messages) {
+  const goesOn = state.messages.findLastIndex((m) => m.role === 'assistant' || (m.role === 'user' && m.kind === 'normal'));
+  for (const [at, m] of state.messages.entries()) {
     // A message of the person's own starts a turn; the one before it is over.
     if (m.role === 'user' && m.kind === 'normal') {
       endTurn(true);
@@ -114,7 +115,7 @@ export function buildRows(state: Pick<LiveSessionState, 'messages' | 'streamingM
         rows.push({ key, kind: 'tool', call: part, result, final: !!result || (done && !running), since: m.createdAt });
       }
     });
-    if (m.error) rows.push({ key: `${m.id}:error`, kind: 'error', text: m.error.message, fix: m.error.fix });
+    if (m.error) rows.push({ key: `${m.id}:error`, kind: 'error', text: m.error.message, fix: m.error.fix, ...(at < goesOn ? { past: true } : {}) });
     else if (m.stopReason === 'refusal') rows.push({ key: `${m.id}:refusal`, kind: 'error', text: 'The model’s provider ended this reply.' });
     if (turn?.last === m) turn.after = rows.length;
   }

@@ -89,7 +89,7 @@ Video models you can use with GenerateVideo, the person's choice first:
 - fal/kling/v4/text-to-video (Kling 4.0): 3 to 30 seconds, usually 5; 720p/1080p; 16:9 or 9:16 or 1:1; silent; can start from an image; prompt in plain sentences
 </context-update>
 
-# Tools: 18, 12611 characters of JSON
+# Tools: 18, 12615 characters of JSON
 
 [
   {
@@ -284,7 +284,7 @@ Video models you can use with GenerateVideo, the person's choice first:
         },
         "description": {
           "type": "string",
-          "description": "What the command is for, in 3 to 10 words, shown to the person (\"Checking that the unit tests pass\"). Don't repeat the command."
+          "description": "What the command is for, shown live to the person: 4 to 8 words like \"Checking that the unit tests pass\". Don't repeat the command."
         }
       },
       "required": [

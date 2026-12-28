@@ -109,8 +109,8 @@ second breakpoint.
   so a session's tools don't change under it however the setting moves, and with the setting off no byte differs.
 - **What each step is for.** In the full tier most built-in tools and every connector tool with a plain object schema get
   one more field, `step_purpose`, first in the schema (`withStepField` in `tools/step-purpose.ts`): the model
-  says in a few words what the call is for ("Finding where prices are rounded"), and the app shows it as the step's line
-  with what the call did under it. `fragments/steps.full` says once how to write one. Bash (`description`), Browser
+  says in 4 to 8 words what it is doing ("Checking how the cart rounds prices"), and the app shows it as the live line while
+  the step runs, then on the step's row in the opened run, with what the call did under it. `fragments/steps.full` says once how to write one. Bash (`description`), Browser
   (`summary`) and Agent (`description`) had such a line and keep theirs; tools with a card or words of their own (the
   task list, a plan, a question, memory, images) have none. `stepLine` in `packages/protocol/src/step-line.ts` reads it
   from a stored call. The agent loop takes the field off before validation, permission rules, hooks, the Auto mode
@@ -409,7 +409,7 @@ for the main model: exact values, code verbatim when relevant, facts rather than
 Every description opens with what the tool does, then short bullets: when to use it, when not to (for judgment
 tools), the parameters that carry policy, failure conditions, parallel-call advice. Full tier: full sentences, no
 example blocks. Compact tier: three to five short bullets. A description names another tool only when the session
-has it. Parameter descriptions carry small policies too (Bash `description`: what the command is for in 3–10 words, not
+has it. Parameter descriptions carry small policies too (Bash `description`: what the command is for in 4–8 words, not
 the command again).
 
 | Tool | Notes |

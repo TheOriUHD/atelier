@@ -228,6 +228,15 @@ export function RowView({ row, ctx, open }: { row: Row; ctx: ViewContext; open?:
         </Box>
       );
     case 'error':
+      // One the conversation went on from: a muted line among the steps.
+      if (row.past)
+        return (
+          <Box marginBottom={1}>
+            <Gutter mark={paint.fg('muted', '○')}>
+              <Text>{paint.fg('muted', `An error occurred · ${row.text}`)}</Text>
+            </Gutter>
+          </Box>
+        );
       return (
         <Box flexDirection="column" marginBottom={1}>
           <Gutter mark={paint.fg('bad', '✗')}>

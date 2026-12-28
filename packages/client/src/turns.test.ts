@@ -136,3 +136,31 @@ describe('offering to keep a scratch session’s files', () => {
     expect(offersKeepingFiles([user('1'), reply('2', ['a.ts']), user('3'), reply('4', [])])).toBe(false);
   });
 });
+
+describe('an error in the transcript', () => {
+  const failed = (id: string, parts: Message['parts'] = [], text = 'The model request failed'): Message => ({ ...message(id, 'assistant', parts), stopReason: 'error', error: { code: 'provider_error', message: text } });
+  const ran = [message('a1', 'assistant', [call('c1', 'Bash')]), message('t1', 'tool', [{ type: 'tool_result', callId: 'c1', content: [{ type: 'text', text: 'ok' }] }])];
+  const shape = (items: ReturnType<typeof turnItems>) => items.map((i) => (i.kind === 'activity' ? i.steps.map((s) => s.part.type) : i.kind));
+
+  it('stays an item of its own while it is last, also when its calls got their results after it', () => {
+    expect(shape(turnItems([...ran, failed('a2')]))).toEqual([['tool_call'], 'error']);
+    expect(shape(turnItems([failed('a1', [call('c1', 'Bash')]), ran[1]!]))).toEqual([['tool_call'], 'error']);
+  });
+
+  it('is a step of the run before it once the person or the model went on', () => {
+    expect(shape(turnItems([...ran, failed('a2')], true))).toEqual([['tool_call', 'error']]);
+    expect(shape(turnItems([...ran, failed('a2'), message('a3', 'assistant', [call('c2', 'Read')])]))).toEqual([['tool_call', 'error', 'tool_call']]);
+  });
+
+  it('is a run by itself with nothing before it, and two in a row are one run', () => {
+    expect(shape(turnItems([failed('a1')], true))).toEqual([['error']]);
+    expect(shape(turnItems([failed('a1'), failed('a2')], true))).toEqual([['error', 'error']]);
+    // The later one is still last: only the first is in the past.
+    expect(shape(turnItems([...ran, failed('a2'), failed('a3')]))).toEqual([['tool_call', 'error'], 'error']);
+    expect(shape(turnItems([failed('a1', [{ type: 'text', text: 'Half a reply' }])], true))).toEqual(['text', ['error']]);
+  });
+
+  it('leaves a reply the provider stopped as it is', () => {
+    expect(shape(turnItems([{ ...message('a1', 'assistant', []), stopReason: 'refusal' }], true))).toEqual(['refusal']);
+  });
+});

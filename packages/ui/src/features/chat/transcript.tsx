@@ -597,8 +597,8 @@ const AssistantTurn = memo(function AssistantTurn({
   // latest version anyway, so the earlier ones only repeated it.
   // Steps done before and after the person left are two groups: the line stands between them.
   const seam = newFrom ? messages.findIndex((m) => m.id === newFrom) : -1;
-  const fresh = seam > 0 ? turnItems(messages.slice(seam)) : [];
-  const items = (seam > 0 ? [...turnItems(messages.slice(0, seam)), ...fresh] : turnItems(messages)).filter((item, i, all) => {
+  const fresh = seam > 0 ? turnItems(messages.slice(seam), !last) : [];
+  const items = (seam > 0 ? [...turnItems(messages.slice(0, seam), !last || messages.slice(seam).some((m) => m.role === 'assistant')), ...fresh] : turnItems(messages, !last)).filter((item, i, all) => {
     const key = artifactKeyOf(item, toolInputs);
     return !key || !all.slice(i + 1).some((later) => artifactKeyOf(later, toolInputs) === key);
   });
