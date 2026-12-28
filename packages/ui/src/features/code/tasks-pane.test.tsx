@@ -222,7 +222,7 @@ describe('TasksPane', () => {
     expect(await screen.findByText('Fake Chat 8B')).toBeTruthy();
     expect(screen.getByText('Look through the repository and report its layout.')).toBeTruthy();
     const steps = screen.getByRole('region', { name: 'Steps' });
-    expect(within(steps).getByRole('button', { name: /^List files, Show history/ })).toBeTruthy();
+    expect(within(steps).getByRole('button', { name: /^Ran 2 commands, read README\.md/ })).toBeTruthy();
     expect(within(steps).getByText('The repository has a README.')).toBeTruthy();
     expect(within(steps).getByRole('button', { name: /^Ran a command/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to background tasks' }));

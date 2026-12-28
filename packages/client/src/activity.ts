@@ -58,7 +58,8 @@ export function withStreamedPurpose(steps: readonly ActivityStepView[], inputs: 
 export function activityLabel(steps: readonly ActivityStepView[], root: string | null, asking: string | null = null): string {
   const step = steps.findLast((s) => s.kind === 'tool' && s.running) ?? steps.at(-1);
   if (!step) return 'Working';
-  if (step.kind === 'thinking') return 'Thinking';
+  // After an error the conversation goes on from, the next thing is thought about.
+  if (step.kind === 'thinking' || step.kind === 'error') return 'Thinking';
   if (step.kind === 'notice') {
     if (step.notice.kind === 'continued') return 'Not finished yet, carrying on';
     if (step.notice.kind === 'terminal') return 'Reading the terminal';
@@ -168,6 +169,18 @@ export function noticePhrases(steps: readonly ActivityStepView[]): string[] {
   const checked = notices.filter((n) => n.notice.kind === 'continued').length;
   if (checked) phrases.push(checked === 1 ? 'carried on after a check' : `carried on after ${checked} checks`);
   return phrases;
+}
+
+/** How a run's line names the errors in it that the conversation went on from; null without any. */
+export function errorPhrase(steps: readonly ActivityStepView[]): string | null {
+  const n = steps.filter((s) => s.kind === 'error').length;
+  return n ? (n === 1 ? 'an error occurred' : `${n} errors occurred`) : null;
+}
+
+/** A run's line with its errors at the end: "Ran 3 commands, an error occurred", or "An error occurred" alone. */
+export function withErrors(line: string, errors: string | null): string {
+  if (!errors) return line;
+  return line ? `${line}, ${errors}` : errors.charAt(0).toUpperCase() + errors.slice(1);
 }
 
 /** Who a SendMessage call writes to, from its `to`: "parent", a sub-agent's task id, or a session id. */

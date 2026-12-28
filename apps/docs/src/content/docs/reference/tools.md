@@ -381,7 +381,7 @@ Runs a command in the shell and returns what it printed.
 | `command` | string | yes | The command to run. |
 | `timeout` | number | no | Milliseconds before the command is stopped (default 120000, at most 600000). |
 | `run_in_background` | boolean | no | Start the command and return at once with an ID for BashOutput and KillShell. For servers and watchers. |
-| `description` | string | no | What the command is for, in 3 to 10 words, shown to the person ("Checking that the unit tests pass"). Don't repeat the command. |
+| `description` | string | no | What the command is for, shown live to the person: 4 to 8 words like "Checking that the unit tests pass". Don't repeat the command. |
 
 ## BashOutput
 
@@ -858,7 +858,7 @@ Searches the web; up to 10 results (title, URL, snippet).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `query` | string | yes | A short search query. |
 | `allowed_domains` | array of string | no | Only results from these domains. |
 | `blocked_domains` | array of string | no | No results from these domains. |
@@ -910,7 +910,7 @@ Fetches a web page and returns its text, or an answer to `prompt` about it.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `url` | string | yes | The full http or https URL to fetch. |
 | `prompt` | string | no | What to find out from the page; say exactly what to extract. |
 
@@ -983,7 +983,7 @@ Lists apps on the person's computer (running ones first), with the ones you may 
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `query` | string | no |  |
 
 ## OpenApp
@@ -1000,7 +1000,7 @@ Opens an app, first asking the person for it when you may not use it yet. In the
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `app` | string | yes | Its name ("Calculator", "Numbers"). |
 | `reason` | string | no | What you will do in it, in a sentence the person reads if they are asked. |
 
@@ -1018,7 +1018,7 @@ Shows the screen (Full control), or in the background one app’s window as it i
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `app` | string | no | Background: the app whose window to see and work in from now on (one at a time). |
 | `display` | string | no | Full control: another display by name; the main one by default. |
 
@@ -1072,7 +1072,7 @@ Clicks, types, presses keys and scrolls on the screen, in order. Coordinates are
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `actions` | array of object | yes |  |
 
 ## Browser
@@ -1481,7 +1481,7 @@ Opens a web page in the browser pane beside the chat: an .html file in the works
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `page` | string | yes | An .html file in the workspace, or an address such as http://localhost:5173. |
 
 ## Panes
@@ -1516,7 +1516,7 @@ What the person has open in panes beside the chat: list them, read a terminal or
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `step_purpose` | string | yes | What this step is for, shown to the person: 3 to 10 words like "Finding where prices are rounded". |
+| `step_purpose` | string | yes | What you are doing in this step and to what, shown live to the person: 4 to 8 words like "Checking how the cart rounds prices". |
 | `action` | "list" \| "read" \| "screenshot" \| "open_terminal" | yes |  |
 | `pane` | string | no | read, screenshot: a name from list, such as terminal/k3f9, or terminal or browser for the one in front. |
 | `lines` | integer | no | read: how many of a terminal’s last lines. |

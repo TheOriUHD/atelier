@@ -22,6 +22,8 @@ import { Markdown, OpenFilePath, PaneLinks } from '../chat/markdown.tsx';
 import {
   Chevron,
   MessageError,
+  PastError,
+  PastErrorText,
   ProviderStopped,
   StepText,
   StreamingInputs,
@@ -41,7 +43,7 @@ import { DiffCard, editRows, placedEditRows, writeRows } from './inline-diff.tsx
 import { displayPath, languageOf } from './paths.ts';
 import { workspaceLabel } from './workspaces.ts';
 import { TodoList } from './todo-widget.tsx';
-import { OWN_CARD, activityLabel, failedCount, noticePhrases, withStreamedPurpose } from './activity-summary.ts';
+import { OWN_CARD, activityLabel, errorPhrase, failedCount, noticePhrases, withErrors, withStreamedPurpose } from './activity-summary.ts';
 import { SESSION_ROUTE } from '../../app/navigation.ts';
 import { SearchResults } from './search-results.tsx';
 import { WithViewedImages } from '../chat/images.tsx';
@@ -58,7 +60,6 @@ import {
   changedLines,
   count,
   messageReceipt,
-  purposeSummary,
   resultText,
   shownCall,
   stepPurposes,
@@ -168,9 +169,11 @@ function CompactActivity({
   const folded = steps.filter((s) => !kept.includes(s));
   // The whole turn, from the person's message, not the step the run is in.
   const since = turnSince ?? steps.find((s) => s.kind === 'tool')?.since;
+  const alone = folded.length === 1 && folded[0]!.kind === 'error' && !live ? folded[0]! : null;
   return (
     <div className="flex flex-col gap-2.5">
-      {folded.length > 0 && (
+      {alone?.kind === 'error' && <PastError error={alone.error} />}
+      {folded.length > 0 && !alone && (
         <WithViewedImages steps={folded}>
           {live ? (
             <div role="status" aria-live="off" className="flex">
@@ -187,7 +190,7 @@ function CompactActivity({
           )}
         </WithViewedImages>
       )}
-      {open && folded.length > 0 && <ActivityRows steps={folded} did={live ? null : runLine(folded, root, '').did} />}
+      {open && folded.length > 0 && !alone && <ActivityRows steps={folded} />}
       {kept.length > 0 && <ActivityList steps={kept} />}
     </div>
   );
@@ -202,18 +205,6 @@ export function runSummary(steps: readonly ActivityStepView[], root: string | nu
   const notices = noticePhrases(steps);
   const line = [tools.length ? activitySummary(tools.map(shownCall), root) : '', ...notices].filter(Boolean).join(', ');
   return line ? line.charAt(0).toUpperCase() + line.slice(1) : idle;
-}
-
-/**
- * A finished run's line: what it was for, in the model's words, with `did` (what `runSummary` says) for the opened list;
- * or that summary itself when the steps came without descriptions.
- */
-export function runLine(steps: readonly ActivityStepView[], root: string | null, idle: string): { line: string; did: string | null } {
-  const tools = steps.filter((s): s is ToolStep => s.kind === 'tool');
-  const did = runSummary(steps, root, idle);
-  const purpose = purposeSummary(tools.map((s) => s.call));
-  if (!purpose) return { line: did, did: null };
-  return { line: [purpose, ...noticePhrases(steps)].join(', '), did: tools.length > 1 ? did : null };
 }
 
 /** A message from another agent, or a background agent that ended, as its row in the transcript. */
@@ -256,7 +247,7 @@ export function ContinuedNotice({ notice, report }: { notice: Extract<Notice, { 
   );
 }
 
-/** What the run was for, or "Read app.ts, ran 9 commands (1 failed)", with the lines its edits added and removed. */
+/** "Read app.ts, ran 9 commands (1 failed)" with the lines its edits added and removed. */
 function FinishedLine({
   steps,
   root,
@@ -270,14 +261,14 @@ function FinishedLine({
 }) {
   const tools = steps.filter((s) => s.kind === 'tool');
   const failed = failedCount(tools);
+  const errors = errorPhrase(steps);
   const changed = tools
     .map((s) => changedLines(s.call))
     .reduce((a, b) => ({ added: a.added + b.added, removed: a.removed + b.removed }), { added: 0, removed: 0 });
   return (
     <Summary open={open} onToggle={onToggle}>
       <span className="truncate">
-        {runLine(steps, root, 'Thought it over').line}
-        {failed > 0 && ` (${failed} failed)`}
+        {withErrors(`${runSummary(steps, root, errors ? '' : 'Thought it over')}${failed > 0 ? ` (${failed} failed)` : ''}`, errors)}
       </span>
       {(changed.added > 0 || changed.removed > 0) && <DiffStat added={changed.added} removed={changed.removed} />}
     </Summary>
@@ -286,14 +277,12 @@ function FinishedLine({
 
 /**
  * An opened compact line: one bordered group with a row per step. A row is titled by what the
- * step is for, with what it did under it, and opens to its command and output, its diff or its result. `did`: what the
- * run did in all, above the rows, when its line says what it was for.
+ * step is for, with what it did under it, and opens to its command and output, its diff or its result.
  */
-function ActivityRows({ steps, did }: { steps: ActivityStepView[]; did: string | null }) {
+function ActivityRows({ steps }: { steps: ActivityStepView[] }) {
   const purposes = stepPurposes(steps);
   return (
     <div role="group" aria-label="Steps" className="overflow-hidden rounded-xl inset-ring inset-ring-line">
-      {did && <p className="px-3 py-2 text-footnote text-fg-muted">{did}</p>}
       {steps.map((step) => (
         <ActivityRow key={step.key} step={step} purpose={purposes.get(step.key)} />
       ))}
@@ -372,6 +361,9 @@ function ActivityRow({ step, purpose }: { step: ActivityStepView; purpose: strin
         );
     }
     if (failed && !status) status = <span className="shrink-0 text-danger-text">Failed</span>;
+  } else if (step.kind === 'error') {
+    title = 'An error occurred';
+    body = <PastErrorText error={step.error} />;
   } else {
     body = <ThinkingText text={step.text} />;
   }
@@ -448,6 +440,8 @@ export function ActivityList({ steps }: { steps: ActivityStepView[] }) {
           <ThinkingBlock key={item.key} text={item.text} active={item.active} />
         ) : item.kind === 'notice' ? (
           <Fragment key={item.key}>{noticeRow(item)}</Fragment>
+        ) : item.kind === 'error' ? (
+          <PastError key={item.key} error={item.error} />
         ) : (
           <ToolCard key={item.key} step={item} purpose={purposes.get(item.key)} />
         ),
@@ -511,6 +505,7 @@ function BackgroundCommandsCard({ steps }: { steps: ToolStep[] }) {
 export function GroupedActivity({ steps }: { steps: ActivityStepView[] }) {
   const root = useContext(WorkspaceRoot);
   const [open, setOpen] = useState(useStartsOpen(false));
+  const errors = errorPhrase(steps);
   const tools = steps.filter((s) => s.kind === 'tool');
   const changed = tools
     .map((s) => changedLines(s.call))
@@ -520,7 +515,7 @@ export function GroupedActivity({ steps }: { steps: ActivityStepView[] }) {
       <WithViewedImages steps={steps}>
         <Summary open={open} onToggle={() => setOpen((o) => !o)}>
           {steps.some((s) => (s.kind === 'tool' ? s.running : s.kind === 'thinking' && s.active)) && <ThinkingDots />}
-          <span className="truncate">{runLine(steps, root, 'Thought process').line}</span>
+          <span className="truncate">{withErrors(runSummary(steps, root, errors ? '' : 'Thought process'), errors)}</span>
           {(changed.added > 0 || changed.removed > 0) && <DiffStat added={changed.added} removed={changed.removed} />}
         </Summary>
       </WithViewedImages>

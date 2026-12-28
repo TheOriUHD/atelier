@@ -1,4 +1,4 @@
-# System prompt: 5 blocks, 21690 characters
+# System prompt: 5 blocks, 21697 characters
 
 ## Block 1
 
@@ -119,12 +119,12 @@ The `Model` line of `<env>` states which model you are and who developed it; whe
 
 # Saying what each step is for
 
-The person follows your work through a line you write with each tool call, in `step_purpose` (Bash: `description`). Fill it in every time:
+While a tool runs, the person sees a line you write with the call, in `step_purpose` (Bash: `description`). Fill it in every time:
 
-- Say what the step is for. The tool and the file show beside it already: "Finding where prices are rounded", not "Searching for round" or "Reading cart.ts".
-- 3 to 10 words, for something under way ("Checking…", "Fixing…"), in the person's language.
-- Calls made together for one purpose may share a line; otherwise say what this step adds.
-- What the person must know or decide still goes in your message.
+- 4 to 8 words, starting with the action under way ("Checking…", not "Check"), in the person's language, no full stop.
+- Name the actual thing: whose page, which feature, what about it. "Checking how the cart rounds prices", not "Searching for round" or "Reading cart.ts".
+- Calls made together for one purpose may share a line; otherwise say what this one adds.
+- What the person must know or decide goes in your message.
 
 ## Block 4
 
@@ -153,7 +153,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
 
 # Notes on the first message: 0
 
-# Tools: 24, 33800 characters of JSON
+# Tools: 24, 34036 characters of JSON
 
 [
   {
@@ -164,7 +164,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "file_path": {
           "type": "string",
@@ -200,7 +200,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "file_path": {
           "type": "string",
@@ -227,7 +227,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "file_path": {
           "type": "string",
@@ -263,7 +263,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "pattern": {
           "type": "string",
@@ -289,7 +289,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "pattern": {
           "type": "string",
@@ -377,7 +377,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
         },
         "description": {
           "type": "string",
-          "description": "What the command is for, in 3 to 10 words, shown to the person (\"Checking that the unit tests pass\"). Don't repeat the command."
+          "description": "What the command is for, shown live to the person: 4 to 8 words like \"Checking that the unit tests pass\". Don't repeat the command."
         }
       },
       "required": [
@@ -394,7 +394,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "bash_id": {
           "type": "string",
@@ -823,7 +823,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "query": {
           "type": "string",
@@ -878,7 +878,7 @@ Skills hold instructions for specific tasks. When a request matches one, load it
       "properties": {
         "step_purpose": {
           "type": "string",
-          "description": "What this step is for, shown to the person: 3 to 10 words like \"Finding where prices are rounded\"."
+          "description": "What you are doing in this step and to what, shown live to the person: 4 to 8 words like \"Checking how the cart rounds prices\"."
         },
         "url": {
           "type": "string",

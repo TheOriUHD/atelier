@@ -31,11 +31,10 @@ const run = () => [
 const rows = (list: HTMLElement) => within(list).getAllByRole('button').map((r) => r.textContent);
 
 describe('steps the model described, in a chat', () => {
-  it('fold into what they were for, and open to what each did', () => {
+  it('keep the standard line when done, and open to what each was for and did', () => {
     render(<ToolActivity steps={run()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Finding where prices are rounded, fixing the rounding everywhere and 1 more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Searched the code, read cart.ts, edited cart.ts, ran a command' }));
     const list = screen.getByRole('list');
-    expect(within(list).getByText('Searched the code, read cart.ts, edited cart.ts, ran a command')).toBeTruthy();
     // A purpose shared with the row above isn't said twice.
     expect(rows(list)).toEqual(['Finding where prices are roundedSearched for round( · 1 line', 'Read /repo/src/cart.ts', 'Fixing the rounding everywhereEdit /repo/src/cart.ts', 'Checking that the tests passRan npm test']);
     fireEvent.click(within(list).getByRole('button', { name: /^Read/ }));
@@ -73,11 +72,10 @@ describe('steps the model described, in Code', () => {
       </TranscriptDetail.Provider>,
     );
 
-  it('fold into what they were for with the lines changed, and open to what each did', () => {
+  it('keep the standard line when done, and open to what each was for and did', () => {
     show(run());
-    fireEvent.click(screen.getByRole('button', { name: /^Finding where prices are rounded, fixing the rounding everywhere and 1 more/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Searched the code, read cart\.ts, edited cart\.ts, ran a command/ }));
     const group = screen.getByRole('group', { name: 'Steps' });
-    expect(within(group).getByText('Searched the code, read cart.ts, edited cart.ts, ran a command')).toBeTruthy();
     expect(rows(group)).toEqual(['Finding where prices are roundedSearched for round(1 line', 'Read src/cart.ts', 'Fixing the rounding everywhereEdited src/cart.ts', 'Checking that the tests passnpm test']);
   });
 

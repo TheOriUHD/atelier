@@ -29,7 +29,7 @@ prompts or replies.
 | [`chat.full.personality-technical`](/prompts/assembled/chat.full.personality-technical.txt) | Chat with a built-in personality selected (technical and earnest). | 51 KB |
 | [`code.compact.personality-relaxed`](/prompts/assembled/code.compact.personality-relaxed.txt) | Code, compact tier, with a built-in personality selected (relaxed, more emoji). | 22 KB |
 | [`chat.full.personality-custom`](/prompts/assembled/chat.full.personality-custom.txt) | Chat with a custom personality and a concise response style. | 51 KB |
-| [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 50 KB |
+| [`chat.full.personalization`](/prompts/assembled/chat.full.personalization.txt) | Chat with a name, a response style and the person’s own instructions. | 51 KB |
 | [`chat.max.sandbox`](/prompts/assembled/chat.max.sandbox.txt) | Chat with a conversation sandbox at the Max prompt size: the long form follows each part. | 88 KB |
 | [`code.max`](/prompts/assembled/code.max.txt) | Code at the Max prompt size: the full tier followed by its long form. | 77 KB |
 | [`chat.compact`](/prompts/assembled/chat.compact.txt) | Chat, compact tier. | 15 KB |
@@ -46,13 +46,13 @@ prompts or replies.
 | [`code.full.images`](/prompts/assembled/code.full.images.txt) | Code with an image model: GenerateImage and SaveImage. | 72 KB |
 | [`code.compact.images`](/prompts/assembled/code.compact.images.txt) | Code, compact tier, with an image model: the shorter GenerateImage schema. | 24 KB |
 | [`chat.full.videos`](/prompts/assembled/chat.full.videos.txt) | Chat with a video model: GenerateVideo and how to use it. | 55 KB |
-| [`code.full.videos`](/prompts/assembled/code.full.videos.txt) | Code with a video model: GenerateVideo and SaveVideo. | 69 KB |
+| [`code.full.videos`](/prompts/assembled/code.full.videos.txt) | Code with a video model: GenerateVideo and SaveVideo. | 70 KB |
 | [`code.compact.videos`](/prompts/assembled/code.compact.videos.txt) | Code, compact tier, with a video model: the shorter GenerateVideo schema. | 23 KB |
 | [`chat.full.audio`](/prompts/assembled/chat.full.audio.txt) | Chat with a sound model: GenerateAudio for speech, music and sound effects, and how to use it. | 57 KB |
 | [`code.full.audio`](/prompts/assembled/code.full.audio.txt) | Code with a sound model: GenerateAudio and SaveAudio. | 72 KB |
 | [`code.compact.audio`](/prompts/assembled/code.compact.audio.txt) | Code, compact tier, with a sound model: the shorter GenerateAudio schema. | 24 KB |
 | [`chat.full.decide`](/prompts/assembled/chat.full.decide.txt) | Chat with a decision model: the Decide tool, for sorting many texts at once. | 53 KB |
-| [`code.full.decide`](/prompts/assembled/code.full.decide.txt) | Code with a decision model: the Decide tool. | 67 KB |
+| [`code.full.decide`](/prompts/assembled/code.full.decide.txt) | Code with a decision model: the Decide tool. | 68 KB |
 | [`code.compact.computer`](/prompts/assembled/code.compact.computer.txt) | Code, compact tier, with computer use on. | 26 KB |
 | [`code.compact.browser`](/prompts/assembled/code.compact.browser.txt) | Code, compact tier, with computer use on and Atelier for Chrome connected. | 35 KB |
 | [`code.full.desktop`](/prompts/assembled/code.full.desktop.txt) | Code, full tier, written from the desktop app: Preview opens web pages in its Browser pane, and Panes reads what is open beside the conversation. | 70 KB |
