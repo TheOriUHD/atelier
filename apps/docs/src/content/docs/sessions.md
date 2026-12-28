@@ -101,17 +101,18 @@ Code rows start with a dot that tells you where to look, and chats show the same
 
 | Dot | Meaning |
 |---|---|
-| Hollow circle | Idle (also a session that ended in an error or was interrupted). |
+| Hollow circle | Idle (also a session that was interrupted). |
 | **Grey** pulsing dot | Running. |
 | **Yellow** dot ("Needs your attention") | It is waiting for you: a permission, a question, a plan, a folder change, or a reply that ends by asking you something. |
+| **Red** pulsing dot ("Stopped by an error") | An error stopped it. It shows until you open the session, and while it is open until the work goes on. |
 | **Blue** dot ("Finished") | A turn finished while you were in another session, and you have not opened it since. |
 
-The tab you are not in, **Chat** or **Code**, carries the most urgent dot of its list: yellow first, then blue, then
-grey. A turn that finished more than an hour ago gives way to one that is running now. The dots mean the same in every app: the browser, the desktop app, the iPhone and iPad app, the browser
+The tab you are not in, **Chat** or **Code**, carries the most urgent dot of its list: yellow first, then red, blue
+and grey. A turn that ended more than an hour ago gives way to one that is running now. The dots mean the same in every app: the browser, the desktop app, the iPhone and iPad app, the browser
 extension’s list, and `/resume` in the terminal.
 
-Opening the session, or watching the turn end, clears the blue dot on all your devices. A turn you stopped, or one that ended in an
-error, does not turn it blue. The marks are kept by the backend, so they survive a restart and show on every device.
+Opening the session, or watching the turn end, clears the blue dot on all your devices. A turn you stopped yourself leaves no
+dot. The marks are kept by the backend, so they survive a restart and show on every device.
 The Chat sidebar also shows a document icon when the conversation made something (**Made an artifact**, or **Made
 files** on a former Cowork task).
 

@@ -568,6 +568,8 @@ describe('ChatService', () => {
     const snap = await chat.snapshot(s.id);
     expect(snap.messages[1]!.error).toMatchObject({ code: 'no_model', fix: 'settings/providers' });
     expect(snap.session.status).toBe('error');
+    // The person may be elsewhere: the list says so until they open it.
+    expect(await repo.get(s.id)).toMatchObject({ finishedUnseen: true, finishedAsking: false });
   });
 
   it('compacts manually into a summary node that starts the model history', async () => {

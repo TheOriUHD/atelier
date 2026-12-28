@@ -35,6 +35,7 @@ export interface Arranged {
 
 const STATES = [
   { key: 'waiting', label: SESSION_DOT_LABELS.waiting, has: (s: SessionSummary) => sessionDot(s) === 'waiting' },
+  { key: 'failed', label: SESSION_DOT_LABELS.failed, has: (s: SessionSummary) => sessionDot(s) === 'failed' },
   { key: 'running', label: SESSION_DOT_LABELS.running, has: (s: SessionSummary) => sessionDot(s) === 'running' },
   { key: 'unread', label: SESSION_DOT_LABELS.finished, has: (s: SessionSummary) => sessionDot(s) === 'finished' },
   { key: 'idle', label: 'Idle', has: () => true },

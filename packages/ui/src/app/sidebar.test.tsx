@@ -188,7 +188,7 @@ describe('Sidebar', () => {
 
   it('marks chats that finished or asked something while you were away', async () => {
     resetBackend({
-      'sessions.list': ({ mode }: { mode: Mode }) => (mode === 'chat' ? [session('News', 'chat', { finishedUnseen: true }), session('Asks', 'chat', { finishedUnseen: true, finishedAsking: true }), session('Read', 'chat')] : []),
+      'sessions.list': ({ mode }: { mode: Mode }) => (mode === 'chat' ? [session('News', 'chat', { finishedUnseen: true }), session('Asks', 'chat', { finishedUnseen: true, finishedAsking: true }), session('Read', 'chat'), session('Broke', 'chat', { status: 'error', finishedUnseen: true }), session('Old', 'chat', { status: 'error' })] : []),
       'projects.list': () => [],
       'workspaces.list': () => [],
     });
@@ -198,6 +198,8 @@ describe('Sidebar', () => {
     expect((await row('News')).getByRole('img', { name: 'Finished' })).toBeTruthy();
     expect((await row('Asks')).getByRole('img', { name: 'Needs your attention' })).toBeTruthy();
     expect((await row('Read')).queryByRole('img')).toBeNull();
+    expect((await row('Broke')).getByRole('img', { name: 'Stopped by an error' }).className).toMatch(/bg-danger.*animate-pulse/);
+    expect((await row('Old')).queryByRole('img')).toBeNull();
   });
 
   it('offers a Code session’s menu: pin, unread, rename, fork, move to a group, archive, delete, each with its key', async () => {
