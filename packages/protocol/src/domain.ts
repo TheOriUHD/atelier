@@ -38,7 +38,7 @@ export const SessionSummary = z.object({
   imageModel: z.string().optional(),
   /** From `sessions.list` only: whether it made an artifact or, in Cowork, changed files in its folder. */
   produced: z.boolean().optional(),
-  /** A turn finished while the person was elsewhere, and they haven't opened the session since (the sidebar's blue dot). */
+  /** A turn finished, or an error stopped it, while the person was elsewhere, and they haven't opened the session since (the sidebar's blue or red dot). */
   finishedUnseen: z.boolean().optional(),
   /** That turn ended on a question to the person: its dot is yellow, like one that waits for an answer (absent from older backends). */
   finishedAsking: z.boolean().optional(),

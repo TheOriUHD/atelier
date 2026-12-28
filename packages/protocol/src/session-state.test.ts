@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionSummary } from './domain.ts';
-import { sessionDot, urgentDot } from './session-state.ts';
+import { nextSession, sessionDot, urgentDot } from './session-state.ts';
 
 const s = (raw: object) => ({ status: 'idle', ...raw }) as SessionSummary;
 
@@ -13,6 +13,18 @@ describe('a session’s dot', () => {
     expect(sessionDot(s({ finishedUnseen: true }))).toBe('finished');
     expect(sessionDot(s({ finishedUnseen: true, finishedAsking: true }))).toBe('waiting');
     expect(sessionDot(s({ finishedUnseen: true, finishedAsking: true }), true)).toBeNull();
+  });
+  it('says that an error stopped it, until it was opened and while it is open', () => {
+    expect(sessionDot(s({ status: 'error', finishedUnseen: true }))).toBe('failed');
+    expect(sessionDot(s({ status: 'error' }), true)).toBe('failed');
+    expect(sessionDot(s({ status: 'error' }))).toBeNull();
+    // Brought back by a reminder.
+    expect(sessionDot(s({ status: 'error', finishedUnseen: true, finishedAsking: true }))).toBe('waiting');
+    expect(sessionDot(s({ status: 'running', finishedUnseen: true }), true)).toBe('running');
+    const list = [s({ id: 'done', finishedUnseen: true, updatedAt: 1 }), s({ id: 'failed', status: 'error', finishedUnseen: true, updatedAt: 2 }), s({ id: 'asks', status: 'waiting', updatedAt: 3 })];
+    expect(nextSession(list)?.id).toBe('asks');
+    expect(nextSession(list, ['asks'])?.id).toBe('failed');
+    expect(nextSession(list, ['asks', 'failed'])?.id).toBe('done');
   });
   it('in co-op, only what is this person’s to answer waits for them', () => {
     expect(sessionDot(s({ status: 'waiting', coop: { role: 'editor', waitingOnYou: false } }))).toBe('running');
@@ -28,5 +40,8 @@ describe('a session’s dot', () => {
     expect(urgentDot([s({ status: 'running', updatedAt: now }), s({ finishedUnseen: true, updatedAt: ago(3000) })], now)).toBe('running');
     expect(urgentDot([s({ finishedUnseen: true, updatedAt: ago(3000) })], now)).toBe('finished');
     expect(urgentDot([s({ finishedUnseen: true }), s({ status: 'waiting' })])).toBe('waiting');
+    const failed = (minutes: number) => s({ status: 'error', finishedUnseen: true, updatedAt: ago(minutes) });
+    expect(urgentDot([failed(5), s({ finishedUnseen: true, updatedAt: ago(1) }), s({ status: 'running', updatedAt: now })], now)).toBe('failed');
+    expect(urgentDot([failed(3000), s({ status: 'running', updatedAt: now })], now)).toBe('running');
   });
 });

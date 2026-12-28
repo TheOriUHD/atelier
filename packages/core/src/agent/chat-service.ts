@@ -1966,7 +1966,7 @@ export class ChatService {
         // A background sub-agent's question may still wait for the person.
         const asking = this.interactions.asking(sessionId);
         // A turn that ran to its end is news to anyone who isn't looking (cleared when they open the session).
-        await this.setStatus(sessionId, asking ? 'waiting' : finalStatus, finalStatus === 'idle' && !asking && !signal.aborted);
+        await this.setStatus(sessionId, asking ? 'waiting' : finalStatus, !asking && !signal.aborted);
         // The turn is over: the person gets their mouse and keyboard back.
         await this.releaseComputer(sessionId);
       }
@@ -2986,7 +2986,7 @@ export class ChatService {
   }
 
   private async setStatus(sessionId: string, status: SessionSummary['status'], finished = false): Promise<void> {
-    await this.deps.repo.patchQuietly(sessionId, { status, seq: this.seqs.get(sessionId) ?? 0, ...(finished ? { finishedUnseenAt: Date.now(), finishedAsking: asksBack(await this.lastReply(sessionId)) } : {}) });
+    await this.deps.repo.patchQuietly(sessionId, { status, seq: this.seqs.get(sessionId) ?? 0, ...(finished ? { finishedUnseenAt: Date.now(), finishedAsking: status !== 'error' && asksBack(await this.lastReply(sessionId)) } : {}) });
     const startedAt = status === 'running' || status === 'waiting' ? this.runs.get(sessionId)?.startedAt : undefined;
     this.emit(sessionId, { type: 'status', status, ...(startedAt !== undefined ? { runStartedAt: startedAt } : {}) });
     const summary = await this.deps.repo.get(sessionId);

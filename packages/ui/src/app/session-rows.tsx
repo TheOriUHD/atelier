@@ -90,6 +90,7 @@ export function GroupHeader({ label, children }: { label: string; children?: Rea
 
 const DOTS: Record<SessionDot, string> = {
   waiting: 'bg-warning',
+  failed: cn('bg-danger animate-pulse', reducedMotionClass),
   running: cn('bg-fg-muted animate-pulse', reducedMotionClass),
   finished: 'bg-interactive',
 };
@@ -101,15 +102,15 @@ export function GlyphDot({ glyph, className }: { glyph: SessionDot; className?: 
 
 /**
  * Code and Cowork rows lead with the session's state: a hollow circle when idle, a pulsing grey dot while it runs, a
- * yellow one when it waits for you (a permission, a question, a reply that ends on one) and a blue one when a turn
- * finished while you were elsewhere (until you open it). Chats show the same dot at the end of their row.
+ * yellow one when it waits for you (a permission, a question, a reply that ends on one), a pulsing red one when an error
+ * stopped it and a blue one when a turn finished while you were elsewhere (until you open it). Chats show the same dot at the end of their row.
  */
 export function StatusGlyph({ glyph }: { glyph: SessionDot | null }) {
   if (glyph) return <GlyphDot glyph={glyph} />;
   return <span aria-hidden className="size-2 rounded-full border-[1.5px] border-fg-muted" />;
 }
 
-/** A session's glyph in a list; the one you are in has nothing to announce that you aren't looking at. */
+/** A session's glyph in a list; the one you are in announces only an error that stopped it. */
 function SessionGlyph({ session }: { session: SessionSummary }) {
   const params = useParams({ strict: false });
   const { cells } = useCodeSplit();
