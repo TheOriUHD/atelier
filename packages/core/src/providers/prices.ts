@@ -2,9 +2,9 @@
  * What the model providers charge per million tokens, for the models Atelier knows them for: the cost of a request is
  * shown without anyone having to enter prices. A price set in Settings › Usage for a model wins over these.
  *
- * List prices as published on the providers' pricing pages on 2026-10-15 (docs.claude.com pricing, OpenAI API pricing).
+ * List prices as published on the providers' pricing pages on 2026-12-28 (platform.claude.com pricing, OpenAI API pricing).
  * They change: that is why a person's own price overrides, and why a model that isn't here shows no cost instead of a
- * guess. Cache writes are the 5-minute rate. The ChatGPT subscription has no per-token price (the plan's limits are
+ * guess: usage/backfill.ts fills that in once the price is known. Cache writes are the 5-minute rate. The ChatGPT subscription has no per-token price (the plan's limits are
  * what it spends), and neither has a Mistral Vibe key.
  */
 import type { Price, ProviderType } from '@atelier/protocol';
@@ -19,10 +19,13 @@ const p = (input: number, output: number, cacheRead?: number, cacheWrite?: numbe
 
 /** Anthropic, by model id without a date suffix and with dashes (`claude-sonnet-5-5`). */
 const ANTHROPIC: Record<string, Price> = {
+  'claude-fable-5-2': p(8, 40, 0.2, 10),
   'claude-fable-5-1': p(10, 50, 0.25, 12.5),
   'claude-fable-5': p(10, 50, 1, 12.5),
+  'claude-mythos-5-2': p(8, 40, 0.2, 10),
   'claude-mythos-5-1': p(10, 50, 0.25, 12.5),
   'claude-mythos-5': p(10, 50, 1, 12.5),
+  'claude-opus-5-6': p(4, 20, 0.2, 5),
   'claude-opus-5-5': p(4, 20, 0.2, 5),
   'claude-opus-5': p(5, 25, 0.5, 6.25),
   'claude-opus-4-8': p(5, 25, 0.5, 6.25),
@@ -31,6 +34,7 @@ const ANTHROPIC: Record<string, Price> = {
   'claude-opus-4-5': p(5, 25, 0.5, 6.25),
   'claude-opus-4-1': p(15, 75, 1.5, 18.75),
   'claude-opus-4': p(15, 75, 1.5, 18.75),
+  'claude-sonnet-5-6': p(2, 10, 0.1, 2.5),
   'claude-sonnet-5-5': p(2, 10, 0.1, 2.5),
   'claude-sonnet-5': p(2, 10, 0.2, 2.5),
   'claude-sonnet-4-6': p(3, 15, 0.3, 3.75),
@@ -43,11 +47,15 @@ const ANTHROPIC: Record<string, Price> = {
 
 /** OpenAI, by model id. Past 272K input tokens a request is charged the long-context rates. */
 const OPENAI: Record<string, Price> = {
+  'gpt-6.3-astra': p(8, 40, 0.4, undefined, { above: 272_000, input: 16, output: 60, cacheRead: 0.8 }),
+  'gpt-6.2-astra': p(8, 40, 0.4, undefined, { above: 272_000, input: 16, output: 60, cacheRead: 0.8 }),
+  'gpt-6.2-sol': p(2, 10, 0.1, undefined, { above: 272_000, input: 4, output: 15, cacheRead: 0.2 }),
+  'gpt-6.1-terra': p(1, 5, 0.05, undefined, { above: 272_000, input: 2, output: 7.5, cacheRead: 0.1 }),
   'gpt-6-astra': p(10, 50, 1, undefined, { above: 272_000, input: 20, output: 75, cacheRead: 2 }),
   'gpt-6.1-sol': p(2, 10, 0.1, undefined, { above: 272_000, input: 4, output: 15, cacheRead: 0.2 }),
   'gpt-6-sol': p(2, 10, 0.2, undefined, { above: 272_000, input: 4, output: 15, cacheRead: 0.4 }),
   'gpt-6-luna': p(0.1, 0.5, 0.01, undefined, { above: 272_000, input: 0.2, output: 0.75, cacheRead: 0.02 }),
-  'gpt-5.6-sol': p(4, 20, 0.4, undefined, { above: 272_000, input: 8, output: 30, cacheRead: 0.8 }),
+  'gpt-5.6-sol': p(5, 30, 0.5, undefined, { above: 272_000, input: 10, output: 45, cacheRead: 1 }),
   'gpt-5.6-terra': p(2, 12, 0.2, undefined, { above: 272_000, input: 4, output: 18, cacheRead: 0.4 }),
   'gpt-5.6-luna': p(0.2, 1.2, 0.02, undefined, { above: 272_000, input: 0.4, output: 1.8, cacheRead: 0.04 }),
   'gpt-5.5': p(5, 30, 0.5, undefined, { above: 272_000, input: 10, output: 45, cacheRead: 1 }),
@@ -56,6 +64,7 @@ const OPENAI: Record<string, Price> = {
   'gpt-5.4-pro': p(30, 180, undefined, undefined, { above: 272_000, input: 60, output: 270 }),
   'gpt-5.4-mini': p(0.75, 4.5, 0.075),
   'gpt-5.4-nano': p(0.2, 1.25, 0.02),
+  'gpt-5.3-codex': p(1.75, 14, 0.175),
   'gpt-5.2': p(1.75, 14, 0.175),
   'gpt-5.2-pro': p(21, 168),
   'gpt-5.1': p(1.25, 10, 0.125),
@@ -63,13 +72,19 @@ const OPENAI: Record<string, Price> = {
   'gpt-5-mini': p(0.25, 2, 0.025),
   'gpt-5-nano': p(0.05, 0.4, 0.005),
   'gpt-5-pro': p(15, 120),
+  'gpt-4.1': p(2, 8, 0.5),
+  'gpt-4.1-mini': p(0.4, 1.6, 0.1),
+  'gpt-4o': p(2.5, 10, 1.25),
+  'gpt-4o-mini': p(0.15, 0.6, 0.075),
 };
 
 /**
  * Mistral, by model id (dated forms and `-latest` names resolve through `mistralPrice`). From docs.mistral.ai's pricing
- * page on 2026-11-06. Cached input costs a tenth of input; Mistral charges nothing to write the cache.
+ * page on 2026-12-28 (models it no longer lists keep their last price). Cached input costs a tenth of input; Mistral charges nothing to write the cache.
  */
 const MISTRAL: Record<string, Price> = {
+  'mistral-5-nano': p(0.105, 0.3, 0.0125),
+  'mistral-5-flash': p(0.21, 0.6, 0.025),
   'mistral-large-4': p(0.7, 2.1, 0.07),
   'mistral-medium-3-5': p(1.5, 7.5, 0.15),
   'mistral-medium-2604': p(1.5, 7.5, 0.15),
@@ -79,6 +94,7 @@ const MISTRAL: Record<string, Price> = {
   'ministral-8b-2512': p(0.15, 0.15, 0.015),
   'ministral-3b-2512': p(0.1, 0.1, 0.01),
   'codestral-2508': p(0.3, 0.9, 0.03),
+  'zai-glm-5-4': p(1.4, 4.4, 0.18),
   'zai-glm-5-3': p(1.4, 4.4, 0.14),
   'zai-glm-5-3-flash': p(0.15, 0.5, 0.03),
   'deepseek-v4-1-flash': p(0.3, 1.2, 0.007),

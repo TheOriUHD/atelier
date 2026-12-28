@@ -8,10 +8,12 @@ describe('listPrice', () => {
     expect(listPrice('anthropic', 'claude-haiku-4-5-20251001')).toMatchObject({ input: 1, output: 5 });
     expect(listPrice('anthropic', 'claude-opus-5-5')).toMatchObject({ input: 4, output: 20 });
     expect(listPrice('anthropic', 'claude-opus-5')).toMatchObject({ input: 5, output: 25 });
+    expect(listPrice('anthropic', 'claude-opus-5-6')).toEqual({ input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 });
+    expect(listPrice('anthropic', 'claude-fable-5-2')).toEqual({ input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 });
   });
 
   it('knows OpenAI models by id', () => {
-    expect(listPrice('openai', 'gpt-5.6-sol')).toMatchObject({ input: 4, output: 20, cacheRead: 0.4 });
+    expect(listPrice('openai', 'gpt-5.6-sol')).toMatchObject({ input: 5, output: 30, cacheRead: 0.5 });
     expect(listPrice('openai', 'gpt-6.1-sol')).toMatchObject({ input: 2, output: 10, cacheRead: 0.1 });
   });
 
@@ -32,8 +34,8 @@ describe('costOf', () => {
 
   it('charges the long-context rates for a whole request past the threshold', () => {
     const sol = listPrice('openai', 'gpt-5.6-sol')!;
-    expect(costOf(sol, { input: 200_000, output: 1_000 })).toBeCloseTo(0.8 + 0.02, 6);
+    expect(costOf(sol, { input: 200_000, output: 1_000 })).toBeCloseTo(1 + 0.03, 6);
     // 300k of input in all (some cached): everything at the long-context rates.
-    expect(costOf(sol, { input: 100_000, output: 1_000, cacheRead: 200_000 })).toBeCloseTo(0.8 + 0.03 + 0.16, 6);
+    expect(costOf(sol, { input: 100_000, output: 1_000, cacheRead: 200_000 })).toBeCloseTo(1 + 0.045 + 0.2, 6);
   });
 });

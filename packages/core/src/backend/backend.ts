@@ -139,6 +139,7 @@ import { PhonePush, PUSH_RELAY, type PhoneAbout } from '../personal/phone-push.t
 import { ScheduledService, ScheduleError, short } from '../scheduled/service.ts';
 import { isTimeZone } from '../scheduled/when.ts';
 import { UsageLimits } from '../usage/limits.ts';
+import { priceUnpriced } from '../usage/backfill.ts';
 import { sessionUsage, statsSummary, usageSummary } from '../usage/usage.ts';
 import { buildChatExcerpt } from '../reports/chat-excerpt.ts';
 import { collectBackendDiagnostics } from '../reports/collect.ts';
@@ -1372,11 +1373,31 @@ export async function createBackend(platform: Platform): Promise<Backend> {
     admins: async () => (await accounts.list()).filter((u) => u.role === 'admin' && !u.disabled).map((u) => u.name || u.username),
   });
 
+  /** A price the person set wins; else the provider's list price where Atelier knows it (providers/prices.ts). */
+  const priceFor = (providerId: string, modelId: string) => {
+    const type = settings.effective.providers.find((p) => p.id === providerId)?.type;
+    return settings.effective.pricing[`${providerId}/${modelId}`] ?? (type ? listPrice(type, modelId) : null);
+  };
+  // A model is often used before its price is known here: the requests made until then get their cost once it is.
+  const fillPrices = () => {
+    try {
+      priceUnpriced(db, priceFor, (event) => limits.priced(event.userId, event.ts, event.costUsd));
+    } catch (e) {
+      platform.logger.error('pricing earlier usage failed', e);
+    }
+  };
+  fillPrices();
+  let pricedWith = JSON.stringify([settings.effective.pricing, settings.effective.providers.map((p) => [p.id, p.type])]);
+  settings.on('change', () => {
+    const now = JSON.stringify([settings.effective.pricing, settings.effective.providers.map((p) => [p.id, p.type])]);
+    if (now === pricedWith) return;
+    pricedWith = now;
+    fillPrices();
+  });
+
   /** One model request's tokens and cost, for Settings › Usage. */
   const recordUsage = ({ model, sessionId, mode, usage, userId, participant }: { model: ModelInfo; sessionId: string | null; mode: string; usage: Usage; userId: string | null; participant?: string | null }) => {
-    // A price the person set wins; else the provider's list price where Atelier knows it (providers/prices.ts).
-    const providerType = settings.effective.providers.find((p) => p.id === model.providerId)?.type;
-    const price = settings.effective.pricing[model.ref] ?? (providerType ? listPrice(providerType, model.modelId) : null);
+    const price = priceFor(model.providerId, model.modelId);
     const cost = price ? costOf(price, usage) : null;
     // Before the row is inserted: a person the limits see for the first time is seeded from the table without it.
     limits.record(userId, { tokens: usage.input + usage.output + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0), costUsd: cost });

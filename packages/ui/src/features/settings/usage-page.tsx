@@ -500,7 +500,7 @@ function PriceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={editing ? 'Edit price' : 'Add price'} description="Dollars per million tokens. Requests made from now on use it.">
+      <DialogContent title={editing ? 'Edit price' : 'Add price'} description="Dollars per million tokens. It counts from now on, and for earlier requests that had no price.">
         <form noValidate onSubmit={form.onSubmit(values)} className="flex flex-col gap-4">
           <Field label="Model" error={form.errors.model}>
             <SearchSelect
