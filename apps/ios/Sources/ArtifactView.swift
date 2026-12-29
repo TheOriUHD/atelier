@@ -72,7 +72,7 @@ struct ArtifactView: View {
                                 Divider()
                                 Picker("Version", selection: Binding(get: { current }, set: { select($0) })) { ForEach((1...versions).reversed(), id: \.self) { Text("Version \($0)").tag($0) } }
                             }
-                        } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Artifact actions")
+                        } label: { Image(systemName: "ellipsis") }.called("Artifact actions")
                     }
                 }
                 .fileExporter(isPresented: $exporting, document: ArtifactDocument(text: text), contentType: .plainText, defaultFilename: fileName) { if case .failure(let error) = $0 { Notices.fail(error.localizedDescription) } }

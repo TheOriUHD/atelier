@@ -12,14 +12,15 @@ import UIKit
         return alert
     }
 
-    /// Asks before something that can't be taken back.
-    static func ask(_ title: String, _ message: String? = nil, action: String, destructive: Bool = true, run: @escaping () -> Void) {
+    /// Asks before something that can't be taken back. Closed together with what is under it, it calls neither.
+    @discardableResult static func ask(_ title: String, _ message: String? = nil, action: String, destructive: Bool = true, cancelled: @escaping () -> Void = {}, run: @escaping () -> Void) -> UIAlertController {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in cancelled() })
         let yes = UIAlertAction(title: action, style: destructive ? .destructive : .default) { _ in run() }
         alert.addAction(yes)
         if !destructive { alert.preferredAction = yes }
         show(alert)
+        return alert
     }
 
     /// Asks for one short text. Nothing but spaces can't be saved.
@@ -54,13 +55,26 @@ import UIKit
     }
     private static let tag = 7_041
 
+    /// Puts words on the clipboard and says so: a tap of the phone alone is nothing on an iPad, which has none.
+    static func copy(_ text: String, said: String = "Copied") {
+        UIPasteboard.general.string = text
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        say(said)
+    }
+
     /// The system's share sheet, from the topmost screen: a menu it was chosen in is gone by the time the file is there.
-    static func share(_ url: URL) {
+    /// At the button it was asked for with, where that is known; else in the middle, pointing at nothing.
+    static func share(_ url: URL, at place: CGRect? = nil) {
         guard let top = CodePresenter.topController() else { return }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = top.view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-        sheet.popoverPresentationController?.permittedArrowDirections = []
+        // A button that has been scrolled away since is no place either.
+        if let spot = place.map({ top.view.convert($0, from: nil) }), !spot.isEmpty, top.view.bounds.intersects(spot) {
+            sheet.popoverPresentationController?.sourceRect = spot
+        } else {
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            sheet.popoverPresentationController?.permittedArrowDirections = []
+        }
         top.present(sheet, animated: true)
     }
 
@@ -77,7 +91,14 @@ import UIKit
     }
 }
 
+/// Where a Share button is in the window. Not observed: it changes with every bit of scrolling, and only a tap asks for it.
+@MainActor final class SharePlace { var rect: CGRect? }
+
 extension View {
+    func notes(_ place: SharePlace) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.rect = $0 }
+    }
+
     /// A question before something happens, with a way out of it. The system draws its own kind of these (`confirmationDialog`) as a
     /// bubble that points at whatever it hangs on, and leaves out Cancel.
     func asks<A: View, M: View>(_ title: String, isPresented: Binding<Bool>, @ViewBuilder actions: @escaping () -> A, @ViewBuilder message: @escaping () -> M) -> some View {

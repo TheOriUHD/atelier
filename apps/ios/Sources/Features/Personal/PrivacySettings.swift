@@ -27,7 +27,6 @@ struct PrivacySettings: View {
     @State private var prefs: PersonalPrefs
     @State private var route: PrivacyRoute?
     @State private var exporting = false
-    @State private var shared: PersonalSharedFile?
     @State private var confirmClear = false
 
     init(store: AppStore) {
@@ -81,7 +80,6 @@ struct PrivacySettings: View {
             case .leaves: PersonalLeavesDevicePage(store: store)
             }
         }
-        .sheet(item: $shared) { file in PersonalShareSheet(url: file.url).sheetHeights([.medium, .large]) }
         .asks("Clear drafts on this device?", isPresented: $confirmClear) {
             Button("Clear drafts", role: .destructive) { store.clearDrafts(); store.draft = ""; store.attachments = []; store.notify("Drafts cleared") }
         } message: { Text("Unsent messages and attachments saved on this device are removed. Nothing on your server changes.") }
@@ -93,7 +91,8 @@ struct PrivacySettings: View {
             defer { exporting = false }
             let made = try await store.rpc.call("privacy.export")
             let name = made["name"].string.isEmpty ? "atelier-export.zip" : made["name"].string
-            shared = PersonalSharedFile(url: try await PersonalBlob.download(store: store, sha: made["sha256"].string, fileName: name))
+            // Over whatever is open by then: making the file takes a while, and another page may have been chosen.
+            Notices.share(try await PersonalBlob.download(store: store, sha: made["sha256"].string, fileName: name))
         }
     }
 }

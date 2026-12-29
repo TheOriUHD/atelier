@@ -43,20 +43,36 @@ struct CodeTrack: Identifiable, Equatable, Sendable {
 struct CodeTracksSection: View {
     let store: AppStore
     var people: [JSON] = []
+    @Environment(\.wideWindow) private var wide
 
     var body: some View {
         let tracks = CodeTracks.shared.list
         if !tracks.isEmpty {
             Section {
                 ForEach(tracks) { track in
-                    NavigationLink { CodeTrackDiffView(store: store, track: track) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title.isEmpty ? track.branch : track.title).foregroundStyle(Theme.ink).lineLimit(2)
-                            Text([people.first { $0["id"].string == track.participant }?["name"].string, track.statusWord].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(track.status == "done" ? Theme.clay : Theme.inkMuted)
-                        }
+                    if wide {
+                        // An iPad shows this list in a small panel at its button: no place to read a diff.
+                        Button {
+                            CodePresenter.present(CodePanelFrame(title: track.title.isEmpty ? "Track" : track.title, store: store) { CodeTrackDiffView(store: store, track: track) }, roomy: true)
+                        } label: {
+                            HStack(spacing: 8) {
+                                row(track)
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    } else {
+                        NavigationLink { CodeTrackDiffView(store: store, track: track) } label: { row(track) }
                     }
                 }
             } header: { Text("Tracks") } footer: { Text("Open one to see its changes. Tracks are started, merged and closed on a computer.") }
+        }
+    }
+
+    private func row(_ track: CodeTrack) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(track.title.isEmpty ? track.branch : track.title).foregroundStyle(Theme.ink).lineLimit(2)
+            Text([people.first { $0["id"].string == track.participant }?["name"].string, track.statusWord].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(track.status == "done" ? Theme.clay : Theme.inkMuted)
         }
     }
 }

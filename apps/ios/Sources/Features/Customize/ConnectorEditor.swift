@@ -20,6 +20,7 @@ struct ConnectorAddFlow: View {
         }
         .tint(Theme.clay)
         .presentationDragIndicator(.visible)
+        .holdsDrafts()
     }
 
     private var catalog: some View {
@@ -129,6 +130,7 @@ struct ConnectorPresetForm: View {
             }
             CustomizeSubmitRow(title: oauth ? "Add and sign in" : "Add connector", busy: saving, enabled: valid, error: error) { Task { await save() } }
         }
+        .keepsDraft(!token.isEmpty || fields.values.contains { !$0.isEmpty })
         .onChange(of: name) { touched.insert("name") }
         .onChange(of: token) { touched.insert("token") }
         .onChange(of: fields) { old, new in for key in new.keys where old[key] != new[key] { touched.insert(key) } }
@@ -193,6 +195,7 @@ struct CustomizeConnectorEditor: View {
             if old.pairs != new.pairs || old.type != new.type { touched.insert(.pairs) }
         }
         .scrollDismissesKeyboard(.interactively)
+        .keepsDraft(of: form)
     }
 
     private var typeHelp: String {

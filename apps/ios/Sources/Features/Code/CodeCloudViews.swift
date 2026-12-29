@@ -315,7 +315,7 @@ struct CloudSettings: View {
                     Divider()
                     Button("Delete", systemImage: "trash", role: .destructive) { deleting = codespace }
                 } label: { Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundStyle(Theme.inkMuted).frame(width: 36, height: 36).contentShape(Rectangle()) }
-                    .accessibilityLabel("Actions for \(codespace["displayName"].string)")
+                    .pointer(Circle()).called("Actions for \(codespace["displayName"].string)")
             }
         }
         .swipeActions(edge: .trailing) { Button("Delete", role: .destructive) { deleting = codespace } }

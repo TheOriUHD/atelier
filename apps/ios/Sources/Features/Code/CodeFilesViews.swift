@@ -219,7 +219,7 @@ struct CodeFileViewer: View {
     @State private var raw: String?
     @State private var sharing = false
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.wideWindow) private var wide
 
     private var theme: CodeSyntaxTheme { CodeAppearance.shared.theme(dark: scheme == .dark) }
 
@@ -239,7 +239,8 @@ struct CodeFileViewer: View {
                     }
                 }
             case .image(let image):
-                ScrollView([.vertical, .horizontal]) { Image(uiImage: image).resizable().scaledToFit().padding(16).frame(maxWidth: .infinity) }
+                // As wide as there is room, and never bigger than it is.
+                ScrollView { Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity) }
                     .background(Theme.surface)
             case .pdf(let total, let pages): CodePdfView(store: store, workspace: workspace, path: path, total: total, pages: pages)
             case .text(let lines, let truncated, _):
@@ -269,10 +270,10 @@ struct CodeFileViewer: View {
                     case .image, .pdf: Button("Share a copy…", systemImage: "square.and.arrow.up") { Task { await share() } }
                     default: EmptyView()
                     }
-                } label: { Image(systemName: "ellipsis") }.accessibilityLabel("File actions")
+                } label: { Image(systemName: "ellipsis") }.called("File actions")
             }
         }
-        .task { wrap = sizeClass != .regular; await CodeAppearance.shared.load(store: store); await load() }
+        .task { wrap = !wide; await CodeAppearance.shared.load(store: store); await load() }
     }
 
     private func load() async {
@@ -306,12 +307,7 @@ struct CodeFileViewer: View {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let url = folder.appending(path: CodePath.name(path))
             try data.write(to: url, options: .atomic)
-            CodePresenter.topController().map { top in
-                let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                controller.popoverPresentationController?.sourceView = top.view
-                controller.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-                top.present(controller, animated: true)
-            }
+            Notices.share(url)
         } catch is CancellationError { return } catch { store.error = error.localizedDescription }
     }
 }

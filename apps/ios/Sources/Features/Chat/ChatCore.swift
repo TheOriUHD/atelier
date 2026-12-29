@@ -226,6 +226,44 @@ enum ChatArrange {
     }
 }
 
+/// What the list of chats holds and in which order, worked out in one place: the list draws it, and ⌥⌘↑ and ⌥⌘↓ go through it
+/// also while the list is hidden.
+@MainActor struct ChatListLook {
+    let store: AppStore
+    let hub: ChatHub
+    let mode: HomeMode
+    /// How chats are arranged is this device's choice; for Code sessions it is the account's.
+    var chatGrouping = UserDefaults.standard.string(forKey: "chat.grouping") ?? ""
+    var chatSorting = UserDefaults.standard.string(forKey: "chat.sorting") ?? ""
+
+    var visible: [Conversation] {
+        guard mode == .code else { return store.listed(mode) }
+        let status = hub.sidebarStatus
+        let list = (status == "archived" ? [] : store.listed(mode)) + (status == "active" ? [] : hub.archivedCode)
+        return list.filter { ChatEnvironment.shows($0, workspaces: hub.workspaces, shown: hub.sidebarEnvironments) }
+    }
+    var grouping: ChatGrouping {
+        if mode == .code { return hub.sidebarGrouping }
+        let value = ChatGrouping(rawValue: chatGrouping) ?? .date
+        return [.date, .custom, .state, .none].contains(value) ? value : .date
+    }
+    var sorting: ChatSorting { mode == .code ? hub.sidebarSorting : (ChatSorting(rawValue: chatSorting) ?? .activity) }
+    var arranged: (pinned: [Conversation], groups: [ChatListGroup]) {
+        ChatArrange.arrange(visible, grouping: grouping, sorting: sorting, groups: hub.groups, workspaces: hub.workspaces, showEmptyGroups: hub.showEmptyGroups)
+    }
+    /// The rows from top to bottom. What a folded group holds isn't on the screen and is left out.
+    var order: [String] {
+        let all = arranged
+        return (all.pinned + all.groups.filter { !$0.collapsed }.flatMap(\.sessions)).map(\.id)
+    }
+
+    /// The row above or below; nil at either end. From a page that is no chat, down begins at the top and up at the bottom.
+    nonisolated static func step(_ by: Int, from current: String?, in order: [String]) -> String? {
+        guard let current, let at = order.firstIndex(of: current) else { return by > 0 ? order.first : order.last }
+        return order.indices.contains(at + by) ? order[at + by] : nil
+    }
+}
+
 /// How a folder is named in lists.
 enum ChatFolders {
     /// The last part of a folder's path, whether it is written with / or with \ (the Windows paths a computer reports), and

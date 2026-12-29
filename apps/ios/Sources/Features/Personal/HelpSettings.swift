@@ -142,11 +142,14 @@ struct PersonalReportPage: View {
         }
         .task(id: "\(model.kind.rawValue)-\(model.withDiagnostics)-\(model.chosenChat ?? "")") { await model.prepare() }
         .onChange(of: photos) { _, items in loadPhotos(items) }
+        .keepsDraft(typed)
         .sheet(item: $previewing) { preview in PersonalPreviewSheet(preview: preview) }
         .asks("Send this to the Atelier developer?", isPresented: $confirm) {
             Button(model.kind == .issue ? "Send report" : "Send request") { Task { await model.send(theme: theme) } }
         } message: { Text(consentText) }
     }
+
+    private var typed: Bool { model.receipt == nil && (!model.pictures.isEmpty || model.drafts.values.contains { !$0.title.isEmpty || !$0.description.isEmpty }) }
 
     private var consentText: String {
         var items = ["your title and description"]

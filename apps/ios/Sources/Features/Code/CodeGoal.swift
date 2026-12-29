@@ -112,7 +112,7 @@ struct CodeGoalBar: View {
             } label: {
                 Group { if busy { ProgressView().controlSize(.small) } else { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkMuted) } }
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(busy).accessibilityLabel("Clear the goal")
+            }.buttonStyle(.plain).pointer(Circle(), on: !busy).disabled(busy).called("Clear the goal")
         }
         .padding(.leading, 14)
         .glassEffect(.regular, in: .rect(cornerRadius: 22, style: .continuous))

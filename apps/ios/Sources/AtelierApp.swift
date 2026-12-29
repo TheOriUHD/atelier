@@ -63,6 +63,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
+    /// The pages the menu's commands lead to are there: signed in, and past a temporary password.
+    private var inside: Bool { store.signedIn && !store.authStatus["user"]["mustChangePassword"].bool }
+
     var body: some Scene {
         WindowGroup {
             content
@@ -121,13 +124,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Conversation") { NotificationCenter.default.post(name: .atelierNewConversation, object: nil) }.keyboardShortcut("n", modifiers: .command)
-            }
-            CommandGroup(after: .newItem) {
-                Button("Next Chat That Needs You") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) }.keyboardShortcut("j", modifiers: .command)
-            }
-            CommandGroup(after: .appInfo) {
-                Button("Settings…") { NotificationCenter.default.post(name: .atelierSettings, object: nil) }.keyboardShortcut(",", modifiers: .command)
+                Button("New Conversation") { NotificationCenter.default.post(name: .atelierNewConversation, object: nil) }.keyboardShortcut("n", modifiers: .command).disabled(!inside)
+                Button("New Temporary Chat") { NotificationCenter.default.post(name: .atelierNewTemporaryChat, object: nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!inside)
+                // Here and not in the list, which may be hidden. All in the one group that takes the place of the system's: a second
+                // one next to it didn't come up.
+                Button("Search") { NotificationCenter.default.post(name: .atelierSearch, object: nil) }.keyboardShortcut("k", modifiers: .command).disabled(!inside)
+                Button("Next Chat That Needs You") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) }.keyboardShortcut("j", modifiers: .command).disabled(!inside)
+                Button("Previous Chat") { NotificationCenter.default.post(name: .atelierStepChat, object: nil, userInfo: ["by": -1]) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!inside)
+                Button("Next Chat") { NotificationCenter.default.post(name: .atelierStepChat, object: nil, userInfo: ["by": 1]) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(!inside)
             }
         }
     }

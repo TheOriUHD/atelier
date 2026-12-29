@@ -54,6 +54,7 @@ struct AMProviderWizard: View {
         .toasts(store)
         .presentationDragIndicator(.visible)
         .presentationSizing(.page)
+        .holdsDrafts()
         .task { await probeSignIns() }
         .task { openLaunchRoute() }
     }
@@ -230,6 +231,7 @@ struct AMProviderFormView: View {
             actionSection
         }
         .scrollDismissesKeyboard(.interactively)
+        .keepsDraft(of: form)
         .toolbar { if let onCancel { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } } }
         .onChange(of: focus) { old, _ in if let old { touch(old) } }
         .task {

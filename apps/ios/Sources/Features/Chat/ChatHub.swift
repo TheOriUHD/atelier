@@ -1,3 +1,4 @@
+import GameController
 import WidgetKit
 import SwiftUI
 import Observation
@@ -38,6 +39,8 @@ import UniformTypeIdentifiers
     var workspaces: [JSON] = []
     var slash: [JSON] = []
     var savedPrompts: [JSON] = []
+    /// Archived Code sessions, when the list's view options show them.
+    var archivedCode: [Conversation] = []
     var shellLoaded = false
 
     /// Why the person is looking at the sign-in screen again, when the server ended their sign-in.
@@ -270,6 +273,18 @@ import UniformTypeIdentifiers
     /// The box is to take the cursor, with a keyboard on the table: any box, or the one of the chat that is about to open.
     enum Focus { case any, docked }
     var focusWanted: Focus?
+    /// Puts the cursor into the box of the page that is open, if there is a keyboard with keys: the one on the glass must not come
+    /// up unasked. Not while something lies over the page, which may want the keys itself.
+    func takeCursor() {
+        guard let store else { return }
+        let box = store.box
+        Task {
+            // The menu or the panel it was chosen in is still going away.
+            try? await Task.sleep(for: .milliseconds(350))
+            guard GCKeyboard.coalesced != nil, store.box == box, store.transcript.pending == .null, !OpenSheets.any else { return }
+            focusWanted = .any
+        }
+    }
     /// Messages being edited, by id, until the server has the new version or the person cancels.
     @ObservationIgnored var edits: [String: String] = [:]
     /// The message being edited in its bubble. The message box is out of the way meanwhile.
@@ -324,7 +339,7 @@ import UniformTypeIdentifiers
         // Signed out. Clearing only the pictures takes nothing from the person.
         if store?.signedIn != true { waiting = nil; edits = [:]; starting = nil }
         PracticeHub.shared.clear(); DecideModel.shared.clear()
-        groups = []; savedPrompts = []; listLoaded = false; listError = nil; shellLoaded = false
+        groups = []; savedPrompts = []; archivedCode = []; listLoaded = false; listError = nil; shellLoaded = false
     }
 }
 

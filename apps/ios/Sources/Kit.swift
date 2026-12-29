@@ -93,7 +93,7 @@ struct ValueRow: View {
             Spacer(minLength: 8)
             Text(value).font(mono ? .mono(.subheadline) : .subheadline).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.trailing).textSelection(.enabled)
         }
-        .contextMenu { if copyable { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = value } } }
+        .contextMenu { if copyable { Button("Copy", systemImage: "doc.on.doc") { Notices.copy(value) } } }
     }
 }
 
@@ -293,11 +293,29 @@ struct ResourceList<Value, Content: View, Empty: View>: View {
                 if isEmpty(value) { ScrollView { empty.padding(.top, 60) } } else { List { content(value) }.listStyle(.insetGrouped) }
             }
         }
+        .readableColumn()
         .scrollContentBackground(.hidden)
         .background(Theme.sunken)
         .refreshable { await resource.reload() }
         .task { if case .idle = resource.state { await resource.reload() } }
     }
+}
+
+/// On an iPad a list fills the page beside the sidebar, up to 1,400 points: a row's name would be at one end and its button at
+/// the other. Its rows keep to a column in the middle; the whole width still scrolls.
+private struct ReadableColumn: ViewModifier {
+    static let widest: CGFloat = 760
+    @State private var width: CGFloat = 0
+    func body(content: Content) -> some View {
+        let side = (width - Self.widest) / 2
+        // Less than the system's own margin is no margin to set.
+        // As safe area, not as content margins: a grouped list takes those on one side only.
+        content.safeAreaPadding(.horizontal, side > 20 ? side - 20 : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+extension View {
+    func readableColumn() -> some View { modifier(ReadableColumn()) }
 }
 
 // MARK: - Small helpers

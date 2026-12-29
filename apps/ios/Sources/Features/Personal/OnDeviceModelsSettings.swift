@@ -90,7 +90,7 @@ struct OnDeviceModelsSettings: View {
     @ViewBuilder private func action(_ spec: LocalModelSpec, _ state: LocalModelStore.State) -> some View {
         switch state {
         case .installed:
-            Button(role: .destructive) { asking = spec } label: { Image(systemName: "trash") }.buttonStyle(.borderless).accessibilityLabel("Delete \(spec.name)")
+            Button(role: .destructive) { asking = spec } label: { Image(systemName: "trash") }.buttonStyle(.borderless).called("Delete \(spec.name)")
         case .downloading, .reconnecting, .waitingForWiFi:
             HStack(spacing: 8) {
                 Button("Pause") { models.pause(spec) }.buttonStyle(.bordered).controlSize(.small)

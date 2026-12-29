@@ -144,6 +144,17 @@ import SwiftUI
         XCTAssertTrue(ChatArrange.arrange(list, grouping: .custom, sorting: .name, groups: groups, workspaces: [], showEmptyGroups: true).groups[1].collapsed)
     }
 
+    func testTheKeysGoThroughTheListAndStopAtItsEnds() {
+        let order = ["pin", "a", "b"]
+        XCTAssertEqual(ChatListLook.step(1, from: "pin", in: order), "a")
+        XCTAssertEqual(ChatListLook.step(-1, from: "b", in: order), "a")
+        XCTAssertNil(ChatListLook.step(1, from: "b", in: order), "the last one stays open")
+        XCTAssertNil(ChatListLook.step(-1, from: "pin", in: order))
+        XCTAssertEqual(ChatListLook.step(1, from: nil, in: order), "pin", "from a page that is no chat")
+        XCTAssertEqual(ChatListLook.step(-1, from: "elsewhere", in: order), "b")
+        XCTAssertNil(ChatListLook.step(1, from: nil, in: []))
+    }
+
     /// The same cases as packages/protocol/src/session-state.test.ts.
     func testADotSaysTheSameAsInTheOtherApps() {
         func dot(_ raw: [String: JSON]) -> StatusDot.Kind? { Conversation(raw: .object(raw)).dot }

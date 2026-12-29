@@ -40,7 +40,6 @@ struct ServerSettings: View {
             AdminProviderSheet(model: model, store: store, redirectBase: model.snapshot?.redirectBase ?? "", provider: target.provider)
         }
         .adminAlert($model.failure)
-        .adminToast(store)
     }
 
     // MARK: Version
@@ -315,7 +314,7 @@ struct AdminProviderSheet: View {
             } message: { Text("It no longer signs anyone in. Their accounts stay.") }
         }
         .tint(Theme.clay)
-        .interactiveDismissDisabled(saving || removing)
+        .staysWhileTyped(draft != (provider.map { AdminProviderDraft($0) } ?? AdminProviderDraft()), busy: saving || removing)
         .adminToast(store)
         .onAppear { if let provider { draft = AdminProviderDraft(provider) } }
     }

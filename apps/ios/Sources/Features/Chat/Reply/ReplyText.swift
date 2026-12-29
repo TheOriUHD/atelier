@@ -451,9 +451,9 @@ struct ReplyTextView: UIViewRepresentable {
             let whole = content?.root.map { ($0.hasSuffix("/") ? $0 : $0 + "/") + path } ?? path
             return UITextItem.MenuConfiguration(menu: UIMenu(children: [
                 UIAction(title: "Open", image: UIImage(systemName: "doc")) { [weak self] _ in self?.tap(.file(path)) },
-                UIAction(title: "Copy path", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = whole },
-                UIAction(title: "Copy relative path", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = path },
-                UIAction(title: "Copy name", image: UIImage(systemName: "textformat")) { _ in UIPasteboard.general.string = CodePath.name(path) },
+                UIAction(title: "Copy path", image: UIImage(systemName: "doc.on.doc")) { _ in Notices.copy(whole) },
+                UIAction(title: "Copy relative path", image: UIImage(systemName: "doc.on.doc")) { _ in Notices.copy(path) },
+                UIAction(title: "Copy name", image: UIImage(systemName: "textformat")) { _ in Notices.copy(CodePath.name(path)) },
             ]))
         }
 

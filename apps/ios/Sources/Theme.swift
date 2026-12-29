@@ -227,19 +227,24 @@ struct ClayButtonStyle: ButtonStyle {
         .background(Theme.clay.opacity(enabled ? 1 : 0.38), in: Capsule())
         .scaleEffect(configuration.isPressed ? 0.985 : 1)
         .animation(.spring(duration: 0.2), value: configuration.isPressed)
+        .pointer(Capsule(), on: enabled)
     }
 }
 
 /// A quiet second action beside the main one.
 struct QuietButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(.body, weight: .medium))
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Theme.fillButton, in: Capsule())
+            // One that can't be pressed now looks like it.
+            .opacity(enabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .pointer(Capsule(), on: enabled)
     }
 }
 
@@ -253,6 +258,15 @@ struct CardBackground: ViewModifier {
     }
 }
 extension View {
+    /// Lights up under a trackpad's pointer in the shape it is drawn in; without one the system draws a box around it.
+    func pointer<S: Shape>(_ shape: S, on: Bool = true) -> some View { contentShape(.hoverEffect, shape).hoverEffect(.highlight, isEnabled: on) }
+
+    /// The name of a button that shows only a symbol: read aloud, and shown when the pointer rests on it.
+    func called(_ words: String, hint: String = "") -> some View {
+        // The tooltip would be read aloud as the hint, too: the same words twice.
+        help(words).accessibilityLabel(words).accessibilityHint(hint)
+    }
+
     func card(radius: CGFloat = 20) -> some View { modifier(CardBackground(radius: radius)) }
 }
 

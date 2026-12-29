@@ -86,7 +86,7 @@ struct CodeSessionStrip: View {
                 Spacer(minLength: 0)
                 Button { dismissed = CodeKeepFiles.remember(id, in: dismissed) } label: {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkMuted).frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Not now")
+                }.buttonStyle(.plain).pointer(Circle()).called("Not now")
             }
             Button("Move to a folder…") { CodePanel.folder.present(store: store) }.font(.footnote.weight(.semibold)).tint(Theme.clay).frame(minHeight: 40).padding(.leading, 28)
         }

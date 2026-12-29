@@ -127,6 +127,11 @@ struct CodeSshConnectionSheet: View {
     }
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !host.trimmingCharacters(in: .whitespaces).isEmpty && hostProblem == nil && portProblem == nil }
 
+    private var edited: Bool {
+        let before = connection ?? .null
+        return name != before["name"].string || host != before["host"].string || port != (before["port"].intOrNil.map(String.init) ?? "") || key != before["keyPath"].string || folder != before["folder"].string
+    }
+
     private var input: [String: JSON] {
         func text(_ value: String) -> JSON { value.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(value.trimmingCharacters(in: .whitespaces)) }
         var params: [String: JSON] = ["name": .string(name.trimmingCharacters(in: .whitespaces)), "host": .string(host.trimmingCharacters(in: .whitespaces)), "port": Int(port).map { .number(Double($0)) } ?? .null, "keyPath": text(key), "folder": text(folder)]
@@ -176,6 +181,7 @@ struct CodeSshConnectionSheet: View {
             }
         }
         .tint(Theme.clay)
+        .staysWhileTyped(edited)
     }
 
     private func test() async {

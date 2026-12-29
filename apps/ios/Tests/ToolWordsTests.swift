@@ -96,6 +96,11 @@ import XCTest
         XCTAssertEqual(StepLine.rows(two), ["1": "Looking at the pictures", "3": "Naming them"])
     }
 
+    func testABlockedCallSaysWhy() {
+        XCTAssertEqual(ToolWords.autoBlockReason("Auto mode blocked this action: [Force push]: rewrites main on the remote. Don't reach the same result another way. Take a safer approach."), "rewrites main on the remote.")
+        XCTAssertNil(ToolWords.autoBlockReason("Exit code 1."))
+    }
+
     func testMemoriesAreRead() {
         let step = ToolStep(call: call("MemorySearch"), result: ["type": "tool_result", "isError": false, "content": [text("2 memories\n- id: m1 | people | Beans\n  Likes beans\n- id: m2 | work | Job")]])
         XCTAssertEqual(MemoryStepView.hits(step), [.init(id: "m1", title: "Beans", detail: "Likes beans"), .init(id: "m2", title: "Job", detail: "")])

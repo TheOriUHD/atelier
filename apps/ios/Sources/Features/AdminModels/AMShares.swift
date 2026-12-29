@@ -174,7 +174,7 @@ struct AMShareSheet: View {
         .tint(Theme.clay)
         .toasts(store)
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(busy)
+        .staysWhileChanged(form, busy: busy)
         #if DEBUG
         .task { if AMLaunch.has("made") { await create() } }
         #endif
@@ -323,6 +323,7 @@ struct AMRedeemShareView: View {
             AMButtonRow { Button("Redeem") { Task { await redeem() } }.buttonStyle(ClayButtonStyle(busy: busy)).disabled(busy || !Self.isCode(code)) }
         }
         .scrollDismissesKeyboard(.interactively)
+        .keepsDraft(!code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private func redeem() async {

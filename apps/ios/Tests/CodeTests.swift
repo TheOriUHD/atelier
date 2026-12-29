@@ -197,6 +197,60 @@ final class CodeTerminalTests: XCTestCase {
         XCTAssertEqual(term.lines.map(TerminalEmulator.text).filter { !$0.isEmpty }, ["a", "b", "c"])
     }
 
+    func testNarrowingAndWideningKeepsTheEndsOfLines() {
+        var term = TerminalEmulator(cols: 12, rows: 3)
+        term.feed("abcdefghijkl\r\nmnopqrstuvwx\r\n123456789012\r\nlast")
+        let before = term.lines.map(TerminalEmulator.text)
+        XCTAssertEqual(before, ["abcdefghijkl", "mnopqrstuvwx", "123456789012", "last"])
+        term.resize(cols: 6, rows: 2)
+        term.resize(cols: 12, rows: 3)
+        XCTAssertEqual(term.lines.map(TerminalEmulator.text).filter { !$0.isEmpty }, before)
+        // Written on while the window is narrow: that line is as wide as the window, and nothing hidden slides into view.
+        term = TerminalEmulator(cols: 12, rows: 3)
+        term.feed("abcdefghijkl\r\nmnopqrstuvwx\r\n123456789012")
+        term.resize(cols: 6, rows: 3)
+        term.feed("\u{1B}[1;1HZ\u{1B}[2;1H\u{1B}[2P")
+        term.resize(cols: 12, rows: 3)
+        XCTAssertEqual(term.screen.map(TerminalEmulator.text), ["Zbcdef", "opqr", "123456789012"])
+        XCTAssertTrue(term.screen.allSatisfy { $0.count == 12 })
+    }
+
+    #if DEBUG
+    @MainActor func testTerminalsOutliveTheirWindowAndEndWithTheirSession() async throws {
+        final class Calls { var opened = 0; var closed: [String] = [] }
+        let calls = Calls()
+        let store = AppStore()
+        store.signedIn = true
+        store.rpc.stub = { method, params in
+            switch method {
+            case "terminals.open": calls.opened += 1; return ["terminalId": .string("t\(calls.opened)")]
+            case "terminals.close": calls.closed.append(params["terminalId"]?.string ?? ""); return ["ok": true]
+            default: return ["ok": true]
+            }
+        }
+        let terminals = CodeTerminals()
+        for _ in 1...3 { terminals.add(in: "s1", workspace: "w1", directory: nil, store: store) }
+        XCTAssertEqual(terminals.tabs("s1").map(\.title), ["Terminal 1", "Terminal 2", "Terminal 3"])
+        for tab in terminals.tabs("s1") { await tab.open(cols: 80, rows: 24) }
+        XCTAssertEqual(terminals.running("s1"), 3)
+        // One closed: only that one ends, and its number is free again.
+        terminals.close(terminals.tabs("s1")[1], in: "s1")
+        terminals.add(in: "s1", workspace: "w1", directory: nil, store: store)
+        XCTAssertEqual(terminals.current("s1")?.title, "Terminal 2")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(calls.closed, ["t2"])
+        CodeEvents.shared.emit("sessions.removed", ["id": "s1"])
+        XCTAssertTrue(terminals.tabs("s1").isEmpty)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(calls.closed.sorted(), ["t1", "t2", "t3"])
+        // Nothing is left for whoever signs in next.
+        terminals.add(in: "s2", workspace: "w1", directory: nil, store: store)
+        store.signedIn = false
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(terminals.tabs("s2").isEmpty)
+    }
+    #endif
+
     func testWideCharactersTakeTwoCells() {
         var term = TerminalEmulator(cols: 6, rows: 2)
         term.feed("a漢b")

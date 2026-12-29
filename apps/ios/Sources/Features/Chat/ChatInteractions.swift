@@ -142,7 +142,7 @@ struct ChatPermissionCard: View {
             }
             if changes, !changeReason.isEmpty { Text(changeReason).font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(4) }
             preview
-            if !payload["reason"].string.isEmpty, !payload["reason"].string.hasSuffix("needs your approval.") { Text(payload["reason"].string).font(.footnote).foregroundStyle(Theme.inkMuted) }
+            if !payload["reason"].string.isEmpty, payload["reason"].string.range(of: #"^\S+ needs your approval\.?$"#, options: .regularExpression) == nil { Text(payload["reason"].string).font(.footnote).foregroundStyle(Theme.inkMuted) }
             if changes { Button("See the whole file") { openWhole() }.font(.subheadline.weight(.medium)).tint(Theme.clay) }
             if reasonOpen {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -163,7 +163,7 @@ struct ChatPermissionCard: View {
                 }
             }
         }
-        .sheet(item: Binding(get: { whole.map { WholeFile(preview: $0) } }, set: { if $0 == nil { whole = nil } })) { ChatChangeSheet(preview: $0.preview, title: Self.title(payload), actions: nil) }
+        .sheet(item: Binding(get: { whole.map { WholeFile(preview: $0) } }, set: { if $0 == nil { whole = nil } })) { ChatChangeSheet(preview: $0.preview, title: Self.title(payload), actions: nil).presentationSizing(.page) }
     }
 
     private struct WholeFile: Identifiable { let preview: JSON; var id = UUID() }
@@ -445,7 +445,7 @@ struct ChatPlanReader: View {
                                     Image(systemName: "text.bubble").foregroundStyle(Theme.clay)
                                     Text(comment.text).font(.subheadline)
                                     Spacer()
-                                    Button { CodePlanComments.shared.remove(sessionID, id: comment.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).accessibilityLabel("Remove comment")
+                                    Button { CodePlanComments.shared.remove(sessionID, id: comment.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).called("Remove comment")
                                 }.padding(10).background(Theme.clay.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             if commenting == chunk {

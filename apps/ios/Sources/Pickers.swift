@@ -20,7 +20,10 @@ struct ModelPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                if usable == 0 { noModels }
+                if usable == 0, !store.modelsKnown {
+                    // Not read yet is not the same as none.
+                    Section { HStack(spacing: 10) { ProgressView(); Text(store.connected ? "Loading models" : "Waiting for the connection").foregroundStyle(Theme.inkMuted) } }
+                } else if usable == 0 { Section { NoModelsNote(store: store) { dismiss(); openSettings(.providers) }.padding(.vertical, 8) } }
                 else if groups.isEmpty { Section { Text("No model matches \"\(query)\".").foregroundStyle(Theme.inkMuted) } }
                 ForEach(groups) { group in
                     Section {
@@ -46,23 +49,6 @@ struct ModelPicker: View {
         .sheetHeights([.medium, .large])
     }
 
-    @ViewBuilder private var noModels: some View {
-        Section {
-            if store.isAdmin {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("No models yet").font(.system(.title3, weight: .medium))
-                    Text("Connect a provider to start. Atelier works with Ollama, llama.cpp, Anthropic, OpenAI and compatible endpoints.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                    Button("Add a provider") { dismiss(); openSettings(.providers) }.buttonStyle(ClayButtonStyle())
-                }.padding(.vertical, 8)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No models available").font(.system(.title3, weight: .medium))
-                    Text("Ask an admin of this server to connect a provider.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                }.padding(.vertical, 8)
-            }
-        }
-    }
-
     private func row(_ model: JSON) -> some View {
         let selected = model["ref"].string == chosen
         let unavailable = model["available"] == .bool(false)
@@ -76,7 +62,7 @@ struct ModelPicker: View {
                 if selected { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.clay) }
             }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(unavailable && !selected)
+        .buttonStyle(.plain).pointer(.rect(cornerRadius: 10), on: !unavailable).disabled(unavailable && !selected)
         .accessibilityLabel("\(model["displayName"].string), \(ChatModels.subtitle(model))").accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -87,6 +73,8 @@ struct ModelPicker: View {
             dismiss()
             return
         }
+        // The choice is made: the list goes, as on the page of a new Code session.
+        dismiss()
         if store.selected == nil { store.modelPicked = true }
         guard ref != store.selectedModel else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -103,6 +91,31 @@ struct ModelPicker: View {
     }
 }
 
+/// What to do where the server has no model: an admin connects a provider, anyone else asks one.
+struct NoModelsNote: View {
+    let store: AppStore
+    let connect: () -> Void
+    var body: some View {
+        if store.isAdmin {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("No models yet").font(.system(.title3, weight: .medium))
+                Text("Connect a provider to start. Atelier works with Ollama, llama.cpp, Anthropic, OpenAI and compatible endpoints.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                Button("Add a provider", action: connect).buttonStyle(ClayButtonStyle())
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No models available").font(.system(.title3, weight: .medium))
+                Text("Ask an admin of this server to connect a provider.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            }
+        }
+    }
+}
+
+extension AppStore {
+    /// What a model's button says without one: until the models are read, nobody has anything to choose.
+    var unnamedModel: String { modelsKnown ? "Choose a model" : connected ? "Loading models…" : "Model" }
+}
+
 /// The effort chip: it opens the effort panel, which takes the message box's place until the person taps elsewhere.
 struct EffortChip: View {
     let label: String
@@ -116,7 +129,7 @@ struct EffortChip: View {
             }
             .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
+        .buttonStyle(.plain).pointer(Capsule())
         .accessibilityLabel("Effort: \(label)").accessibilityHint("Choose how hard it thinks")
     }
 }

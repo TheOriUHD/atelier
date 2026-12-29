@@ -204,9 +204,11 @@ struct ScheduledRow: View {
                 if live != .null { value(live) }
                 Menu { ScheduledActions(store: store, item: item, session: session, edit: { editing = true }, open: open) } label: {
                     Image(systemName: "ellipsis").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Options for \(title)")
+                }.buttonStyle(.plain).pointer(.rect(cornerRadius: 10)).called("Options for \(title)")
             }
         }
+        // In a chat its card leaves the menu to the reply around it.
+        .contextMenu { if !card { ScheduledActions(store: store, item: item, session: session, edit: { editing = true }, open: open) } }
         .sheet(isPresented: $editing) { ScheduledEditor(store: store, item: item) }
     }
 

@@ -65,6 +65,18 @@ enum ToolWords {
     static let looks: Set<String> = ["read", "find", "screenshot", "tabs"]
     static let memoryTools: Set<String> = ["MemorySearch", "MemoryView", "MemoryUpdate", "ChatSearch", "ChatRead"]
 
+    /// Why Auto mode didn't let a call run, from its result; nil for any other (packages/client/src/tools.ts, `autoBlockReason`).
+    static func autoBlockReason(_ text: String) -> String? {
+        let ends = [("Auto mode blocked this action: ", " Don't reach the same result another way."), ("Auto mode suggests a less intrusive way: ", " Reach the same result that way.")]
+        for (start, end) in ends where text.hasPrefix(start) {
+            guard let stop = text.range(of: end) else { continue }
+            // The kind in front ("[Force push]:") is for the agent.
+            let why = String(text[text.index(text.startIndex, offsetBy: start.count)..<stop.lowerBound]).replacingOccurrences(of: #"^\[[^\]]*\]:\s*"#, with: "", options: .regularExpression)
+            return why.isEmpty ? nil : why
+        }
+        return nil
+    }
+
     // MARK: a finished run
 
     /// What a run did, lowercase, in the order its tools were first used.

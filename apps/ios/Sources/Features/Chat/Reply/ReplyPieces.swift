@@ -69,6 +69,17 @@ struct ReplyPictures: View {
             }
         } label: { content() }
             .buttonStyle(.plain).accessibilityLabel(alt.isEmpty ? "Picture" : alt).accessibilityHint("Opens it full screen")
+            // Its own menu, not the reply's: a right click on a picture is about the picture.
+            .contextMenu {
+                switch item {
+                case .blob(let blob, let mime):
+                    let picture = JSON.obj(["blob": .string(blob), "mime": .string(mime), "id": .string(ReplyImages.id(blob: blob))])
+                    ShareFileButton(blob: blob, mime: mime, name: MediaNaming.fileName(picture))
+                    SavePhotoButton(item: picture)
+                case .data(let source):
+                    if let image = Self.decode(source) { ShareLink(item: Image(uiImage: image), preview: SharePreview(alt.isEmpty ? "Picture" : alt, image: Image(uiImage: image))) { Label("Share", systemImage: "square.and.arrow.up") } }
+                }
+            }
     }
 
     private static func decode(_ source: String) -> UIImage? {
@@ -89,7 +100,7 @@ struct ReplyDraft: View {
                 .environment(\.layoutDirection, MarkdownInline.isRightToLeft(text) ? .rightToLeft : .leftToRight)
             HStack(spacing: 0) {
                 Spacer()
-                ShareLink(item: text) { Image(systemName: "square.and.arrow.up").font(.subheadline.weight(.medium)).frame(width: 44, height: 40).contentShape(Rectangle()) }.accessibilityLabel("Share")
+                ShareLink(item: text) { Image(systemName: "square.and.arrow.up").font(.subheadline.weight(.medium)).frame(width: 44, height: 40).contentShape(Rectangle()) }.pointer(.rect(cornerRadius: 10)).called("Share")
                 Button {
                     UIPasteboard.general.string = text
                     copied = true
@@ -137,6 +148,7 @@ private struct ReplyFileCard: View {
     let store: AppStore
     let workspace: CodeWorkspace
     let file: ReplyFile
+    @State private var card = SharePlace()
 
     private var place: String {
         if workspace.scratch { return file.folder.isEmpty ? "" : "in \(file.folder)" }
@@ -157,10 +169,10 @@ private struct ReplyFileCard: View {
             }
             .padding(12).card(radius: 18).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).pointer(.rect(cornerRadius: 18)).notes(card)
         .contextMenu {
-            Button("Share a copy…", systemImage: "square.and.arrow.up") { ReplyFiles.share(file.path, store: store, workspace: workspace) }
-            Button("Copy path", systemImage: "link") { UIPasteboard.general.string = workspace.root + "/" + file.path }
+            Button("Share a copy…", systemImage: "square.and.arrow.up") { ReplyFiles.share(file.path, store: store, workspace: workspace, at: card.rect) }
+            Button("Copy path", systemImage: "link") { Notices.copy(workspace.root + "/" + file.path) }
         }
         .accessibilityLabel("\(file.name) \(place)").accessibilityHint("Opens the file")
     }
@@ -173,15 +185,10 @@ private struct ReplyFileCard: View {
         CodePresenter.present(ReplyFileSheet(store: store, workspace: workspace, path: path))
     }
 
-    static func share(_ path: String, store: AppStore, workspace: CodeWorkspace) {
+    static func share(_ path: String, store: AppStore, workspace: CodeWorkspace, at place: CGRect? = nil) {
         Task {
             do {
-                let url = try await copy(path, store: store, workspace: workspace)
-                guard let top = CodePresenter.topController() else { return }
-                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                sheet.popoverPresentationController?.sourceView = top.view
-                sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-                top.present(sheet, animated: true)
+                Notices.share(try await copy(path, store: store, workspace: workspace), at: place)
             } catch is CancellationError { return } catch { store.error = error.localizedDescription }
         }
     }
@@ -224,7 +231,7 @@ private struct ReplyFileSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 if kind == .markdown { ToolbarItem(placement: .topBarTrailing) { Button(source ? "Preview" : "Source") { source.toggle() } } }
-                if kind != .text, !source { ToolbarItem(placement: .topBarTrailing) { Button { ReplyFiles.share(path, store: store, workspace: workspace) } label: { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share a copy") } }
+                if kind != .text, !source { ToolbarItem(placement: .topBarTrailing) { Button { ReplyFiles.share(path, store: store, workspace: workspace) } label: { Image(systemName: "square.and.arrow.up") }.called("Share a copy") } }
             }
         }
         .codeToast(store)

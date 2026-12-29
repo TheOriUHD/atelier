@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 
 enum HomeMode: String, CaseIterable, Identifiable {
@@ -110,6 +111,10 @@ struct RootView: View {
     @State private var leftListAt: Date?
     @State private var route: ChatRoute = .conversation
     @State private var openProject: String?
+    /// A new one each time a page is asked for: the page may be there already, with a project open in it, and starts over.
+    @State private var visit = UUID()
+    /// The list's search is open.
+    @State private var searching = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var phase
 
@@ -136,7 +141,7 @@ struct RootView: View {
     var body: some View {
         if store.signedIn, !needsNewPassword {
             NavigationSplitView(columnVisibility: $column, preferredCompactColumn: $compactColumn) {
-                ChatSidebar(store: store, mode: $mode, actions: sidebarActions, route: route)
+                ChatSidebar(store: store, mode: $mode, searching: $searching, actions: sidebarActions, route: route)
                     .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
             } detail: {
                 detail
@@ -146,20 +151,39 @@ struct RootView: View {
             .tint(Theme.clay)
             .environment(\.chatServer, store.address)
             .onReceive(NotificationCenter.default.publisher(for: .atelierNewConversation)) { _ in
-                // Asked for with ⌘N: the hands are on a keyboard.
-                if mode == .chat { hub.focusWanted = .any }
-                compose()
+                // Asked for with ⌘N: the hands are on a keyboard, and Settings would hide what it opens.
+                SettingsDrafts.leave {
+                    settings = nil
+                    if mode == .chat { hub.focusWanted = .any }
+                    compose()
+                }
+            }
+            .modifier(KeyCommands(temporary: { SettingsDrafts.leave { newTemporary() } }, search: { SettingsDrafts.leave { openSearch() } }, step: { step($0) }))
+            .task { await cursorAtStart() }
+            // The chat that was open is gone (New conversation in its menu, deleted, left). In Code the page for a new session comes,
+            // not the one for a new chat under a switch that says Code.
+            .onChange(of: store.selected) { before, now in
+                // One that was deleted elsewhere stays on the conversation's page, which says so and has the text that was typed.
+                if before != nil, now == nil, mode == .code, route == .conversation, hub.endedNote == nil { route = .newCode }
+                // Another one opened right after it (the chat a deleted side chat belonged to).
+                else if before == nil, now != nil, route == .newCode { route = .conversation }
             }
             .modifier(WaitingMessage(store: store))
             .onReceive(NotificationCenter.default.publisher(for: .atelierShowPage)) { note in
                 guard let page = note.userInfo?["route"] as? ChatRoute else { return }
-                route = page; openProject = note.userInfo?["project"] as? String; showDetail()
+                show(page, project: note.userInfo?["project"] as? String)
             }
             .onReceive(NotificationCenter.default.publisher(for: .atelierNextSession)) { _ in
-                if let next = Following.next(store.sessions, current: seen == nil ? nil : store.selected) { open(next.id) } else { store.notify("No chat needs you") }
+                SettingsDrafts.leave {
+                    settings = nil
+                    if let next = Following.next(store.sessions, current: seen == nil ? nil : store.selected) { open(next.id) } else { store.notify("No chat needs you") }
+                }
             }
             .onChange(of: Following.needingYou(store.sessions), initial: true) { _, count in PhoneNotices.badge(count) }
-            .onReceive(NotificationCenter.default.publisher(for: .atelierSettings)) { _ in settings = SettingsRequest() }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierSettings)) { _ in
+                // Open already, a second request would replace it and lose the page the person is on.
+                if settings == nil { settings = SettingsRequest() }
+            }
             .sheet(item: $settings) { SettingsView(store: store, start: $0.page) }
             .onReceive(NotificationCenter.default.publisher(for: .atelierOpenSettings)) { note in
                 settings = SettingsRequest(page: (note.userInfo?["page"] as? String).flatMap(SettingsPageID.init(rawValue:)))
@@ -170,9 +194,11 @@ struct RootView: View {
                 store.wanted = nil
                 // Coming back to the list after a while starts a new chat, but not when a chat was asked for.
                 leftListAt = nil
-                settings = nil
-                OpenSheets.close()
-                open(id)
+                SettingsDrafts.leave {
+                    settings = nil
+                    OpenSheets.close()
+                    open(id)
+                }
             }
             .onChange(of: phase) { _, now in
                 // The system keeps the app for hours: coming back to the list after a while is opening it, too.
@@ -225,9 +251,9 @@ struct RootView: View {
         ChatSidebarActions(
             open: { open($0) },
             compose: { compose() },
-            show: { route = $0; openProject = nil; showDetail() },
+            show: { show($0) },
             settings: { settings = SettingsRequest() },
-            openProject: { openProject = $0; route = .projects; showDetail() }
+            openProject: { show(.projects, project: $0) }
         )
     }
 
@@ -239,7 +265,7 @@ struct RootView: View {
     @ViewBuilder private var page: some View {
         switch route {
         case .conversation: EmptyView()
-        case .projects: ChatProjectsPage(store: store, initial: openProject, open: { open($0) }, startIn: { startIn(project: $0) })
+        case .projects: ChatProjectsPage(store: store, initial: openProject, open: { open($0) }, startIn: { startIn(project: $0) }).id(visit)
         case .artifacts: NavigationStack { ArtifactsPage(store: store, openConversation: { open($0) }) }
         case .scheduled: NavigationStack { ScheduledPage(store: store, open: { open($0) }) }
         case .images: NavigationStack { GalleryPage(store: store, open: { open($0) }) }
@@ -250,6 +276,35 @@ struct RootView: View {
 
     /// On a phone the detail slides over the list; on an iPad the list stays where the person left it.
     private func showDetail() { compactColumn = .detail }
+
+    private func show(_ page: ChatRoute, project: String? = nil) {
+        route = page; openProject = project; visit = UUID()
+        showDetail()
+    }
+
+    /// ⇧⌘N
+    private func newTemporary() {
+        settings = nil
+        mode = .chat
+        hub.focusWanted = .any
+        ChatPages.newTemporaryChat(store)
+        route = .conversation
+        showDetail()
+    }
+
+    /// ⌘K: the search belongs to the list, so the list comes first when it is hidden.
+    private func openSearch() {
+        let wide = sizeClass == .regular
+        let covered = settings != nil || (wide ? column == .detailOnly : compactColumn != .sidebar)
+        settings = nil
+        guard covered else { searching = true; return }
+        if wide { withAnimation { column = .all } } else { compactColumn = .sidebar }
+        Task {
+            // A field that is still sliding in doesn't take the keyboard.
+            try? await Task.sleep(for: .milliseconds(450))
+            searching = true
+        }
+    }
 
     /// The Chat | Code choice over the box of a new conversation: the page and the list follow it.
     private func switchMode(_ new: HomeMode) {
@@ -276,12 +331,49 @@ struct RootView: View {
         route = .conversation
         ChatNav.newConversation(store)
         showDetail()
+        hub.takeCursor()
+    }
+
+    /// The app opens on a new chat: with a keyboard on the table, what is typed goes into its box.
+    private func cursorAtStart() async {
+        // The system says only some time after the start whether there is one.
+        for _ in 0..<12 where GCKeyboard.coalesced == nil { try? await Task.sleep(for: .milliseconds(250)) }
+        guard GCKeyboard.coalesced != nil else { return }
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled, visible, store.selected == nil, store.wanted == nil, WhatsNewState.shared.pending.isEmpty else { return }
+        hub.takeCursor()
+    }
+
+    /// ⌥⌘↑ and ⌥⌘↓: the chat above or below the open one, in the order the list has.
+    private func step(_ by: Int) {
+        // What a window covers must not change behind it. Settings closes, as it does for ⌘J.
+        guard settings != nil || !OpenSheets.any else { return }
+        SettingsDrafts.leave {
+            let current = route == .conversation ? store.selected : nil
+            guard let next = ChatListLook.step(by, from: current, in: ChatListLook(store: store, hub: hub, mode: mode).order) else { return }
+            settings = nil
+            open(next)
+        }
     }
 
     private func startIn(project id: String) {
+        // Projects can be reached from Code, too (by search), and what starts here is a chat.
+        mode = .chat
         route = .conversation
         ChatNav.newConversation(store, project: id)
         showDetail()
+        hub.takeCursor()
+    }
+}
+
+/// What the menu's keys ask of the page and the list beside it.
+private struct KeyCommands: ViewModifier {
+    let temporary: () -> Void, search: () -> Void, step: (Int) -> Void
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .atelierNewTemporaryChat)) { _ in temporary() }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierSearch)) { _ in search() }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierStepChat)) { note in if let by = note.userInfo?["by"] as? Int { step(by) } }
     }
 }
 
@@ -296,6 +388,8 @@ private struct WaitingMessage: ViewModifier {
 
 /// What lies over the app when a notification or the lock screen asks for a chat: the chat would open behind it, as if nothing happened.
 @MainActor enum OpenSheets {
+    /// A window, a panel or a question is open over the page.
+    static var any: Bool { !shown().isEmpty }
     static func close() {
         let before = shown()
         // The pages take away their own.
@@ -319,6 +413,8 @@ struct SettingsRequest: Identifiable {
 
 extension Notification.Name {
     static let atelierNewConversation = Notification.Name("atelier.newConversation")
+    static let atelierNewTemporaryChat = Notification.Name("atelier.newTemporaryChat")
+    static let atelierStepChat = Notification.Name("atelier.stepChat")
     static let atelierNextSession = Notification.Name("atelier.nextSession")
     static let atelierCloseSheets = Notification.Name("atelier.closeSheets")
     static let atelierSettings = Notification.Name("atelier.settings")

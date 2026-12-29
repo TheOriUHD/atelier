@@ -92,6 +92,7 @@ struct AdminCodeSettings: View {
     @State private var settings: CodeSystemSettings
     @State private var retention = ""
     @State private var retentionProblem: String?
+    @FocusState private var editingDays: Bool
 
     init(store: AppStore) {
         self.store = store
@@ -180,7 +181,7 @@ struct AdminCodeSettings: View {
                 }
                 Spacer(minLength: 8)
                 TextField("30", text: $retention)
-                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 64)
+                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 64).focused($editingDays)
                     .onSubmit { Task { await saveRetention() } }
                     .onChange(of: retention) { _, _ in retentionProblem = nil }
                 Text("days").foregroundStyle(Theme.inkMuted)
@@ -188,7 +189,7 @@ struct AdminCodeSettings: View {
             if let retentionProblem { Text(retentionProblem).font(.footnote).foregroundStyle(Theme.danger) }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { Task { await saveRetention() } } }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editingDays = false; Task { await saveRetention() } } }
         }
         .onDisappear { Task { await saveRetention() } }
     }

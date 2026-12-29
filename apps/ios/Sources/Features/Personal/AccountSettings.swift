@@ -491,6 +491,8 @@ struct PersonalDraftField: View {
         .onAppear { text = value }
         .onChange(of: value) { _, new in if !focused { text = new } }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }
+        // Another page chosen in the list takes the field away before it can lose the keyboard.
+        .onDisappear { Task { await save() } }
     }
 
     private func save() async {

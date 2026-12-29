@@ -13,11 +13,13 @@ enum PersonalShortcuts {
     /// The keys the iPad app answers to with a hardware keyboard, as the app implements them (AtelierApp's menu and the message box).
     static let thisApp: [Entry] = [
         Entry(id: "new", title: "New conversation", keys: ["⌘", "N"]),
+        Entry(id: "new-temporary-chat", title: "New temporary chat", keys: ["⇧", "⌘", "N"]),
         Entry(id: "next-session", title: "Go to the next chat that needs you", keys: ["⌘", "J"]),
+        Entry(id: "previous-chat", title: "Previous chat in the list", keys: ["⌥", "⌘", "↑"]),
+        Entry(id: "next-chat", title: "Next chat in the list", keys: ["⌥", "⌘", "↓"]),
         Entry(id: "search", title: "Search", keys: ["⌘", "K"]),
         Entry(id: "find", title: "Find in this chat", keys: ["⌘", "F"]),
         Entry(id: "stop", title: "Stop while it works", keys: ["⌘", "."]),
-        Entry(id: "settings", title: "Settings", keys: ["⌘", ","]),
         Entry(id: "send", title: "Send the message", keys: ["Return"]),
         Entry(id: "newline", title: "New line in the message", keys: ["⇧", "Return"]),
     ]

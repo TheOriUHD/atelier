@@ -14,7 +14,7 @@ struct ChatInlineVisual: View {
     @State private var problem: String?
     @State private var attempt = 0
     @State private var exports = 0
-    @State private var exported: URL?
+    @State private var sharePlace = SharePlace()
     @State private var visible = true
     @State private var filled: (from: String, html: String)?
     @Environment(\.colorScheme) private var scheme
@@ -49,7 +49,7 @@ struct ChatInlineVisual: View {
                         Text(title).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                         Spacer(minLength: 8)
                         action("Reset visual", "arrow.counterclockwise") { reset() }
-                        action("Share as HTML", "square.and.arrow.up") { exports += 1 }
+                        action("Share as HTML", "square.and.arrow.up") { exports += 1 }.notes(sharePlace)
                         action("Full screen", "arrow.up.left.and.arrow.down.right") { full = true }
                     }
                 }
@@ -61,7 +61,6 @@ struct ChatInlineVisual: View {
             let wanted = source
             filled = (wanted, await SandboxImages.resolve(wanted, images: context.images, server: server))
         }
-        .sheet(item: Binding(get: { exported.map { Exported(url: $0) } }, set: { if $0 == nil { exported = nil } })) { ShareSheet(items: [$0.url]).sheetHeights([.medium, .large]) }
         .fullScreenCover(isPresented: $full) {
             NavigationStack {
                 frame(scrolls: true).padding(.horizontal, 16).background(Theme.background).ignoresSafeArea(edges: .bottom).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -70,10 +69,8 @@ struct ChatInlineVisual: View {
         }
     }
 
-    private struct Exported: Identifiable { let url: URL; var id: URL { url } }
-
     private func action(_ label: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 40, height: 36).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted).accessibilityLabel(label)
+        Button(action: run) { Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 40, height: 36).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted).called(label)
     }
 
     private func frame(scrolls: Bool) -> some View {
@@ -83,7 +80,7 @@ struct ChatInlineVisual: View {
             case .height(let next) where !scrolls: height = next
             case .failed(let why): if final { problem = why }
             case .ask(let words): full = false; say(words)
-            case .export(let html) where !scrolls: exported = ArtifactFiles.shareable(text: html, name: ArtifactFiles.fileName(title: title, type: "html", language: nil))
+            case .export(let html) where !scrolls: Notices.share(ArtifactFiles.shareable(text: html, name: ArtifactFiles.fileName(title: title, type: "html", language: nil)), at: sharePlace.rect)
             default: break
             }
         }
@@ -91,10 +88,4 @@ struct ChatInlineVisual: View {
     }
 
     private func reset() { problem = nil; attempt += 1 }
-}
-
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

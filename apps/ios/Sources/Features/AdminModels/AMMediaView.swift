@@ -322,7 +322,7 @@ struct AMMediaModelsPage: View {
                 }
             }
         }
-        .searchable(text: $search, prompt: "Search models")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
     }
 
     private func providerIDs(_ items: [AMMediaModel]) -> [String] {
@@ -424,6 +424,7 @@ struct AMMediaModelDetail: View {
             if let item { SettingsPage(title: item.displayName) { content(item) } }
             else { SettingsPage(title: "Model") { EmptyState(title: "This model is gone", symbol: "photo.on.rectangle", message: "Its provider no longer lists it. Go back and pull down to refresh.") } }
         }
+        .keepsDraft(form != loaded)
         .task(id: ref) { reload() }
         .onChange(of: focus) { old, _ in if let old { touched.insert(old) } }
     }
@@ -627,7 +628,11 @@ struct AMLimitRow: View {
                 loaded = true
             }
         }
+        // Changed elsewhere, and read again here: leaving the page must not put the old one back.
+        .onChange(of: model.settings.value(path)) { _, new in if !focused { text = new.doubleOrNil.map { AMMediaOverrideForm.number($0) } ?? "" } }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }
+        // Another page chosen in the list takes the field away before it can lose the keyboard.
+        .onDisappear { Task { await save() } }
         .onSubmit { Task { await save() } }
     }
 

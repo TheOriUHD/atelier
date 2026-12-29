@@ -23,6 +23,16 @@ struct FoundServer: Identifiable, Equatable {
     private(set) var state: State = .idle
     private(set) var found: [FoundServer] = []
 
+    /// Whether looking can't bring up iOS's question any more: a server answered before, so it was allowed then. The system has no
+    /// way to ask it.
+    static var mayLook: Bool {
+        #if DEBUG
+        if Demo.requested == "signin" { return true }
+        #endif
+        return UserDefaults.standard.bool(forKey: allowedKey)
+    }
+    private static let allowedKey = "networkSearchAllowed"
+
     func scan() async {
         guard state != .scanning else { return }
         state = .scanning
@@ -43,6 +53,7 @@ struct FoundServer: Identifiable, Equatable {
         let results = await Self.probeAll(prefixes: prefixes)
         guard !Task.isCancelled else { return }
         found = results.sorted { $0.host.localizedStandardCompare($1.host) == .orderedAscending }
+        if !found.isEmpty { UserDefaults.standard.set(true, forKey: Self.allowedKey) }
         state = .finished
     }
 

@@ -23,23 +23,6 @@ private struct SheetHeights: ViewModifier {
     }
 }
 
-/// The same content as a sheet on a phone, and on an iPad as a panel at the button that opens it.
-private struct PanelAtButton<Panel: View>: ViewModifier {
-    @Binding var shown: Bool
-    let size: CGSize
-    let edge: Edge
-    var closed: () -> Void
-    @ViewBuilder let panel: () -> Panel
-    @Environment(\.wideWindow) private var wide
-    func body(content: Content) -> some View {
-        content
-            .popover(isPresented: Binding(get: { shown && wide }, set: { if !$0, wide { shown = false } }), arrowEdge: edge) {
-                panel().frame(width: size.width, height: size.height).onDisappear { closed() }
-            }
-            .sheet(isPresented: Binding(get: { shown && !wide }, set: { if !$0, !wide { shown = false } }), onDismiss: closed) { panel() }
-    }
-}
-
 /// Only the iPad's panel: for a button in a toolbar, where a phone's sheet doesn't come up. The page brings that one itself.
 private struct PopoverAtButton<Panel: View>: ViewModifier {
     @Binding var shown: Bool
@@ -60,11 +43,8 @@ private struct SheetOnAPhone<Panel: View>: ViewModifier {
 }
 
 extension View {
-    func popoverOnAPad<Panel: View>(isPresented: Binding<Bool>, size: CGSize, @ViewBuilder _ panel: @escaping () -> Panel) -> some View { modifier(PopoverAtButton(shown: isPresented, size: size, panel: panel)) }
-    func sheetOnAPhone<Panel: View>(isPresented: Binding<Bool>, @ViewBuilder _ panel: @escaping () -> Panel) -> some View { modifier(SheetOnAPhone(shown: isPresented, panel: panel)) }
     func sheetHeights(_ heights: Set<PresentationDetent>) -> some View { modifier(SheetHeights(heights: heights)) }
     func sheetHeights(_ heights: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View { modifier(SheetHeights(heights: heights, selection: selection)) }
-    func panel<Panel: View>(isPresented: Binding<Bool>, size: CGSize, edge: Edge = .bottom, closed: @escaping () -> Void = {}, @ViewBuilder _ panel: @escaping () -> Panel) -> some View {
-        modifier(PanelAtButton(shown: isPresented, size: size, edge: edge, closed: closed, panel: panel))
-    }
+    func popoverOnAPad<Panel: View>(isPresented: Binding<Bool>, size: CGSize, @ViewBuilder _ panel: @escaping () -> Panel) -> some View { modifier(PopoverAtButton(shown: isPresented, size: size, panel: panel)) }
+    func sheetOnAPhone<Panel: View>(isPresented: Binding<Bool>, @ViewBuilder _ panel: @escaping () -> Panel) -> some View { modifier(SheetOnAPhone(shown: isPresented, panel: panel)) }
 }

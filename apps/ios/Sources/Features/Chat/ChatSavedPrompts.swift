@@ -110,7 +110,7 @@ struct SavedPromptsSettings: View {
         }
         .scrollContentBackground(.hidden).background(Theme.sunken)
         .navigationTitle("Saved prompts").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { editing = Editing() } label: { Image(systemName: "plus") }.accessibilityLabel("New prompt") } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { editing = Editing() } label: { Image(systemName: "plus") }.called("New prompt") } }
         .sheet(item: $editing) { SavedPromptSheet(store: store, prompt: $0.prompt) }
         .task { await hub.loadSavedPrompts() }
     }

@@ -125,16 +125,16 @@ struct TurnView: View, Equatable {
             HStack(spacing: 0) {
                 Reading { ChatVersionSwitcher(store: store, messageID: turn.id, siblings: versions, disabled: busy) }
                 if isLast, !running, mayEdit, !turn.plainText.isEmpty {
-                    Button { startEditing() } label: { Image(systemName: "pencil") }.accessibilityLabel("Edit message")
+                    Button { startEditing() } label: { Image(systemName: "pencil") }.called("Edit message")
                 }
-                if isLast, !turn.plainText.isEmpty { Button { UIPasteboard.general.string = turn.plainText; UIImpactFeedbackGenerator(style: .light).impactOccurred() } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy message") }
+                if isLast, !turn.plainText.isEmpty { Button { Notices.copy(turn.plainText) } label: { Image(systemName: "doc.on.doc") }.called("Copy message") }
             }.buttonStyle(RowIconStyle()).font(.system(size: 14)).foregroundStyle(Theme.inkMuted).padding(.trailing, -11).padding(.vertical, -9)
         }
     }
 
     @ViewBuilder private var userMenu: some View {
         if !turn.plainText.isEmpty {
-            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = turn.plainText }
+            Button("Copy", systemImage: "doc.on.doc") { Notices.copy(turn.plainText) }
             Button("Quote in reply", systemImage: "quote.opening") { quote(turn.plainText) }
         }
         if mayEdit, !busy, !turn.plainText.isEmpty, turn.notice == nil {
@@ -208,14 +208,14 @@ struct TurnView: View, Equatable {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            Button { UIPasteboard.general.string = turn.plainText; UIImpactFeedbackGenerator(style: .light).impactOccurred(); store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy reply")
-            if mayEdit { Reading { Button { retry(turn.messageIDs.first ?? turn.id) } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Try again").disabled(busy) } }
+            Button { Notices.copy(turn.plainText) } label: { Image(systemName: "doc.on.doc") }.called("Copy reply")
+            if mayEdit { Reading { Button { retry(turn.messageIDs.first ?? turn.id) } label: { Image(systemName: "arrow.clockwise") }.called("Try again").disabled(busy) } }
             ChatReadAloudButton(id: turn.lastMessageID, text: turn.plainText)
             Reading { ChatVersionSwitcher(store: store, messageID: turn.id, siblings: siblings[turn.id] ?? [], disabled: busy || !isHost) }
             ChatReplyStatsButton(messages: snapshot["messages"].array.filter { turn.messageIDs.contains($0["id"].string) })
             Menu {
                 Reading { assistantMenu }
-            } label: { Image(systemName: "ellipsis").rowIcon() }.accessibilityLabel("More")
+            } label: { Image(systemName: "ellipsis").rowIcon() }.pointer(.rect(cornerRadius: 10)).called("More")
             Spacer(minLength: 0)
             if !turn.model.isEmpty { Text(ChatModels.name(turn.model, in: store.models)).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1) }
         }
@@ -226,7 +226,7 @@ struct TurnView: View, Equatable {
 
     @ViewBuilder private var assistantMenu: some View {
         if !turn.plainText.isEmpty {
-            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = turn.plainText }
+            Button("Copy", systemImage: "doc.on.doc") { Notices.copy(turn.plainText) }
             Button("Quote in reply", systemImage: "quote.opening") { quote(turn.plainText) }
         }
         if mayEdit, !busy {
@@ -375,9 +375,9 @@ struct ChatVersionSwitcher: View {
     var body: some View {
         if siblings.count > 1, let index = siblings.firstIndex(of: messageID) {
             HStack(spacing: 0) {
-                Button { go(siblings[index - 1]) } label: { Image(systemName: "chevron.left").frame(width: 32, height: 40).contentShape(Rectangle()) }.disabled(disabled || index <= 0).accessibilityLabel("Previous version")
+                Button { go(siblings[index - 1]) } label: { Image(systemName: "chevron.left").frame(width: 32, height: 40).contentShape(Rectangle()) }.pointer(.rect(cornerRadius: 10), on: !disabled && index > 0).disabled(disabled || index <= 0).called("Previous version")
                 Text("\(index + 1)/\(siblings.count)").font(.caption.monospacedDigit()).accessibilityLabel("Version \(index + 1) of \(siblings.count)")
-                Button { go(siblings[index + 1]) } label: { Image(systemName: "chevron.right").frame(width: 32, height: 40).contentShape(Rectangle()) }.disabled(disabled || index >= siblings.count - 1).accessibilityLabel("Next version")
+                Button { go(siblings[index + 1]) } label: { Image(systemName: "chevron.right").frame(width: 32, height: 40).contentShape(Rectangle()) }.pointer(.rect(cornerRadius: 10), on: !disabled && index < siblings.count - 1).disabled(disabled || index >= siblings.count - 1).called("Next version")
             }.font(.system(size: 12, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.inkMuted)
         }
     }
@@ -394,7 +394,7 @@ extension View {
 }
 struct RowIconStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View { configuration.label.rowIcon().opacity(configuration.isPressed ? 0.45 : enabled ? 1 : 0.4) }
+    func makeBody(configuration: Configuration) -> some View { configuration.label.rowIcon().opacity(configuration.isPressed ? 0.45 : enabled ? 1 : 0.4).pointer(.rect(cornerRadius: 10), on: enabled) }
 }
 
 /// The emoji people put on a message in a shared conversation; tapping one adds or takes back yours.

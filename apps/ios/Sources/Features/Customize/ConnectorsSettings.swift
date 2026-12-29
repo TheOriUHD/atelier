@@ -28,7 +28,7 @@ struct ConnectorsSettings: View {
         .toolbar {
             if model.phase == .ready {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(admin ? "Add connector" : "Add your own connector")
+                    Button { adding = true } label: { Image(systemName: "plus") }.called(admin ? "Add connector" : "Add your own connector")
                 }
             }
         }

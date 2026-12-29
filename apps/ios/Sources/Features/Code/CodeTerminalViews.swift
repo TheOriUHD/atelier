@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import UIKit
 
@@ -23,6 +24,8 @@ import UIKit
     private var observer: UUID?
     private var size = (cols: 80, rows: 24)
     private var resizeTask: Task<Void, Never>?
+    /// It was closed while the shell was still starting: that one ends as soon as it is there.
+    private var closed = false
 
     init(store: AppStore, workspaceId: String, directory: String?, title: String) {
         self.store = store
@@ -52,27 +55,40 @@ import UIKit
 
     func open(cols: Int, rows: Int) async {
         guard terminalId == nil, !starting else { return }
-        starting = true; ended = nil
+        starting = true; ended = nil; closed = false
         size = (cols, rows)
         emulator = TerminalEmulator(cols: cols, rows: rows)
-        received = 0
+        received = 0; pending = ""
         defer { starting = false }
         do {
             var params: [String: JSON] = ["workspaceId": .string(workspaceId), "cols": .number(Double(cols)), "rows": .number(Double(rows))]
             if let directory, !directory.isEmpty { params["dir"] = .string(directory) }
             let id = try await codeCall(store, "terminals.open", params)["terminalId"].string
+            if closed { early.removeAll(); _ = try? await store.rpc.call("terminals.close", ["terminalId": .string(id)]); return }
             terminalId = id
             for (target, data) in early where target == id { receive(data) }
             early.removeAll()
+            // The window changed its size meanwhile (its keyboard went): the shell started with the old one.
+            if (size.cols, size.rows) != (cols, rows) { await sendResize() }
         } catch is CancellationError { return } catch { ended = error.localizedDescription }
     }
 
     func close() {
-        flush?.cancel()
-        guard let id = terminalId else { return }
-        terminalId = nil
+        guard let id = leave() else { return }
         let store = store
         Task { _ = try? await store.rpc.call("terminals.close", ["terminalId": .string(id)]) }
+    }
+    /// The same, back once the server has it (or can't be asked).
+    func end() async {
+        guard let id = leave() else { return }
+        _ = try? await store.rpc.call("terminals.close", ["terminalId": .string(id)], timeout: 3)
+    }
+    /// Lets go of the shell and says which one it was.
+    private func leave() -> String? {
+        flush?.cancel(); flush = nil
+        closed = true
+        defer { terminalId = nil }
+        return terminalId
     }
 
     func restart() async {
@@ -226,6 +242,7 @@ struct CodeTerminalInput: UIViewRepresentable {
     }
     func updateUIView(_ view: CodeTerminalKeyView, context: Context) {
         view.model = model
+        view.wanted = focused
         if focused, !view.isFirstResponder { DispatchQueue.main.async { _ = view.becomeFirstResponder() } }
         if !focused, view.isFirstResponder { DispatchQueue.main.async { _ = view.resignFirstResponder() } }
     }
@@ -237,6 +254,10 @@ final class CodeTerminalKeyView: UIView, UIKeyInput {
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
+    /// It is to have the keyboard, also when it was asked for before it was on the screen.
+    var wanted = false
+    /// The key held down, sent again and again until it is let go.
+    private var held: (code: UIKeyboardHIDUsage, repeating: Task<Void, Never>)?
 
     // Typing traits: nothing is corrected, capitalized or replaced.
     var autocorrectionType: UITextAutocorrectionType = .no
@@ -249,10 +270,47 @@ final class CodeTerminalKeyView: UIView, UIKeyInput {
     var returnKeyType: UIReturnKeyType = .default
 
     override func becomeFirstResponder() -> Bool { let ok = super.becomeFirstResponder(); if ok { onFocusChange?(true) }; return ok }
-    override func resignFirstResponder() -> Bool { let ok = super.resignFirstResponder(); if ok { onFocusChange?(false) }; return ok }
+    override func resignFirstResponder() -> Bool { let ok = super.resignFirstResponder(); if ok { release(); onFocusChange?(false) }; return ok }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { release(); return }
+        if wanted { DispatchQueue.main.async { [weak self] in if let self, self.window != nil, self.wanted { _ = self.becomeFirstResponder() } } }
+    }
 
     func insertText(_ text: String) { model?.type(text) }
     func deleteBackward() { model?.send("\u{7F}") }
+
+    // ⌘V.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(UIResponderStandardEditActions.paste(_:)) ? UIPasteboard.general.hasStrings : super.canPerformAction(action, withSender: sender)
+    }
+    override func paste(_ sender: Any?) { model?.paste() }
+
+    /// The system repeats a held letter by itself, but tells of these keys only once.
+    private static func repeats(_ code: UIKeyboardHIDUsage) -> TerminalKey? {
+        switch code {
+        case .keyboardUpArrow: .up
+        case .keyboardDownArrow: .down
+        case .keyboardLeftArrow: .left
+        case .keyboardRightArrow: .right
+        case .keyboardPageUp: .pageUp
+        case .keyboardPageDown: .pageDown
+        case .keyboardDeleteForward: .delete
+        default: nil
+        }
+    }
+    private func hold(_ code: UIKeyboardHIDUsage, _ key: TerminalKey) {
+        release()
+        held = (code, Task { [weak model = self.model] in
+            try? await Task.sleep(for: .milliseconds(400))
+            while !Task.isCancelled, let model {
+                model.press(key)
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        })
+    }
+    private func release() { held?.repeating.cancel(); held = nil }
+    private func released(_ presses: Set<UIPress>) { if let held, presses.contains(where: { $0.key?.keyCode == held.code }) { release() } }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled = Set<UIPress>()
@@ -260,18 +318,12 @@ final class CodeTerminalKeyView: UIView, UIKeyInput {
             guard let key = press.key else { unhandled.insert(press); continue }
             let handled: Bool = {
                 guard let model else { return false }
+                if let again = Self.repeats(key.keyCode) { model.press(again); hold(key.keyCode, again); return true }
                 switch key.keyCode {
-                case .keyboardUpArrow: model.press(.up)
-                case .keyboardDownArrow: model.press(.down)
-                case .keyboardLeftArrow: model.press(.left)
-                case .keyboardRightArrow: model.press(.right)
                 case .keyboardEscape: model.press(.escape)
                 case .keyboardTab: model.press(key.modifierFlags.contains(.shift) ? .backTab : .tab)
                 case .keyboardHome: model.press(.home)
                 case .keyboardEnd: model.press(.end)
-                case .keyboardPageUp: model.press(.pageUp)
-                case .keyboardPageDown: model.press(.pageDown)
-                case .keyboardDeleteForward: model.press(.delete)
                 default:
                     if key.modifierFlags.contains(.control), let character = key.charactersIgnoringModifiers.first, let control = TerminalKey.control(character) { model.send(control) }
                     else { return false }
@@ -282,25 +334,33 @@ final class CodeTerminalKeyView: UIView, UIKeyInput {
         }
         if !unhandled.isEmpty { super.pressesBegan(unhandled, with: event) }
     }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) { released(presses); super.pressesEnded(presses, with: event) }
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) { released(presses); super.pressesCancelled(presses, with: event) }
 }
 
 // MARK: The panel
 
-/// Terminals on the session's folder, as tabs: a screen, a key row for what a phone keyboard lacks, and the keyboard.
+/// Terminals on the session's folder, as tabs: a screen, a key row for what a phone keyboard lacks, and the keyboard. The shells
+/// themselves are kept by `CodeTerminals`, so they go on when this window closes.
 struct CodeTerminalPanel: View {
     let store: AppStore
     var startDirectory: String?
     @State private var folders: CodeFolders
-    @State private var tabs: [CodeTerminalModel] = []
-    @State private var active: UUID?
+    /// The session it was opened for, whatever is chosen behind it later.
+    @State private var session: String
+    /// The person went to another tab or made one: they are typing, so the keyboard goes along.
+    @State private var switched = false
+    @Environment(\.dismiss) private var dismiss
 
     init(store: AppStore, startDirectory: String? = nil) {
         self.store = store
         self.startDirectory = startDirectory
+        _session = State(initialValue: CodeSession(store: store).id ?? "")
         _folders = State(initialValue: CodeFolders(store: store))
     }
 
-    private var current: CodeTerminalModel? { tabs.first { $0.id == active } ?? tabs.first }
+    private var tabs: [CodeTerminalModel] { CodeTerminals.shared.tabs(session) }
+    private var current: CodeTerminalModel? { CodeTerminals.shared.current(session) }
 
     var body: some View {
         CodePanelFrame(title: "Terminal", store: store) {
@@ -308,17 +368,23 @@ struct CodeTerminalPanel: View {
                 VStack(spacing: 0) {
                     if tabs.count > 1 { tabStrip }
                     if let current {
-                        CodeTerminalScreen(model: current).id(current.id)
+                        CodeTerminalScreen(model: current, takesKeyboard: switched).id(current.id)
                     }
                 }
-                .task(id: workspace.id) { if tabs.isEmpty { addTab(workspace) } }
+                // A session that moved has its shells in the old folder still, and gets one in the new.
+                .task(id: workspace.id) {
+                    // One that ended before the window was opened is nothing to come back to.
+                    for tab in tabs where tab.ended != nil { CodeTerminals.shared.close(tab, in: session) }
+                    if !tabs.contains(where: { $0.workspaceId == workspace.id }) { addTab(workspace) }
+                }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
-                            Button("New terminal", systemImage: "plus") { addTab(workspace) }
+                            Button("New terminal", systemImage: "plus") { switched = true; addTab(workspace) }
                             if let current {
+                                Button("Copy all", systemImage: "doc.on.doc") { UIPasteboard.general.string = current.emulator.text; store.notify("Copied") }
                                 Button("Clear", systemImage: "eraser") { current.clear() }
-                                if tabs.count > 1 { Button("Close this terminal", systemImage: "xmark", role: .destructive) { close(current) } }
+                                Button("Close this terminal", systemImage: "xmark", role: .destructive) { close(current) }
                             }
                         } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Terminal actions")
                     }
@@ -326,14 +392,13 @@ struct CodeTerminalPanel: View {
             }
         }
         .task { await folders.load() }
-        .onDisappear { tabs.forEach { $0.close() } }
     }
 
     private var tabStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(tabs) { tab in
-                    Button { active = tab.id } label: {
+                    Button { switched = true; CodeTerminals.shared.show(tab.id, in: session) } label: {
                         Text(tab.title).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 6)
                             .foregroundStyle(tab.id == current?.id ? .white : Theme.ink)
                             .background(tab.id == current?.id ? AnyShapeStyle(Theme.clay) : AnyShapeStyle(Theme.fill), in: Capsule())
@@ -345,21 +410,25 @@ struct CodeTerminalPanel: View {
     }
 
     private func addTab(_ workspace: CodeWorkspace) {
-        let number = tabs.count + 1
-        let tab = CodeTerminalModel(store: store, workspaceId: workspace.id, directory: tabs.isEmpty ? startDirectory : nil, title: number == 1 ? "Terminal" : "Terminal \(number)")
-        tabs.append(tab); active = tab.id
-        if tabs.count == 2 { tabs[0].title = "Terminal 1" }
+        CodeTerminals.shared.add(in: session, workspace: workspace.id, directory: tabs.isEmpty ? startDirectory : nil, store: store)
     }
     private func close(_ tab: CodeTerminalModel) {
-        tab.close()
-        tabs.removeAll { $0.id == tab.id }
-        active = tabs.last?.id
+        switched = true
+        CodeTerminals.shared.close(tab, in: session)
+        // Nothing is left to show.
+        if tabs.isEmpty { dismiss() }
     }
 }
 
 /// One shell's screen with its key row.
 struct CodeTerminalScreen: View {
     let model: CodeTerminalModel
+    /// Its keyboard comes up by itself. One with keys, which covers nothing, always does.
+    var takesKeyboard = false
+    /// A hardware keyboard is there, with keys of its own for what the row offers.
+    @State private var realKeys = false
+    /// The on-screen keyboard is up all the same (the iPad was taken off its keyboard).
+    @State private var keysOnScreen = false
     @State private var focused = false
     @State private var follow = true
     @Environment(\.scenePhase) private var phase
@@ -371,6 +440,7 @@ struct CodeTerminalScreen: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let shown = model.emulator.cols
             let cols = Int((geometry.size.width - 16) / cell.width)
             let rows = Int((geometry.size.height - 12) / cell.height)
             ScrollViewReader { proxy in
@@ -379,7 +449,7 @@ struct CodeTerminalScreen: View {
                         let lines = model.emulator.lines
                         ForEach(lines.indices, id: \.self) { index in
                             let cursor = model.emulator.cursorVisible && focused && index == model.emulator.cursorLine ? model.emulator.cursorCol : nil
-                            Text(CodeTerminalColors.attributed(lines[index], cursor: cursor, size: fontSize))
+                            Text(CodeTerminalColors.attributed(Array(lines[index].prefix(shown)), cursor: cursor, size: fontSize))
                                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                                 .frame(height: cell.height, alignment: .leading)
                                 .id(index)
@@ -410,8 +480,16 @@ struct CodeTerminalScreen: View {
                 if model.terminalId == nil, !model.starting, model.ended == nil { await model.open(cols: cols, rows: rows) } else { model.fit(cols: cols, rows: rows) }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { keyRow }
-        .onChange(of: model.store.connected) { _, connected in if connected { Task { await model.reattach() } } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !realKeys || keysOnScreen { keyRow } }
+        .onAppear { realKeys = GCKeyboard.coalesced != nil; if takesKeyboard || GCKeyboard.coalesced != nil { focused = true } }
+        // The system may tell of a keyboard only a moment after it was first asked.
+        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in realKeys = true; focused = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { note in
+            // With a hardware keyboard only a low bar comes up.
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            keysOnScreen = frame.height > 120 && frame.minY < UIScreen.main.bounds.height - 120
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in realKeys = GCKeyboard.coalesced != nil }
         .accessibilityLabel("Terminal")
     }
 

@@ -23,7 +23,7 @@ struct ScheduledPage: View {
         }
         .background(Theme.sunken)
         .navigationTitle("Scheduled").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { creating = ScheduledStart() } label: { Image(systemName: "plus") }.accessibilityLabel("Schedule something").disabled(hub.items == nil) } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { creating = ScheduledStart() } label: { Image(systemName: "plus") }.called("Schedule something").disabled(hub.items == nil) } }
         .task(id: store.connected) { await hub.load(store); await practice.load(store) }
         .task(id: phase) { if phase == .active { await look() } }
         .sheet(item: $creating) { start in ScheduledEditor(store: store, preset: start.draft) }
@@ -53,7 +53,7 @@ struct ScheduledPage: View {
             }
             if !hub.done.isEmpty { Section("Done") { ForEach(hub.done.prefix(30), id: \.idString) { row($0) } } }
         }
-        .listStyle(.insetGrouped).scrollContentBackground(.hidden).listSectionSpacing(16).contentMargins(.top, 8, for: .scrollContent)
+        .listStyle(.insetGrouped).scrollContentBackground(.hidden).listSectionSpacing(16).contentMargins(.top, 8, for: .scrollContent).readableColumn()
         .refreshable { await hub.load(store); await practice.load(store) }
     }
 
@@ -216,6 +216,7 @@ struct ScheduledEditor: View {
     @State private var failure: String?
     @FocusState private var naming: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.wideWindow) private var wide
 
     init(store: AppStore, item: JSON = .null, preset: JSON = .null) {
         self.store = store; self.item = item
@@ -242,6 +243,8 @@ struct ScheduledEditor: View {
                 if let failure { Section { Text(failure).font(.subheadline).foregroundStyle(Theme.danger) } }
             }
             .scrollContentBackground(.hidden).background(Theme.sunken).scrollDismissesKeyboard(.interactively).contentMargins(.top, 12, for: .scrollContent)
+            // Opened from a row, it would take over the wide margins of the list behind it.
+            .contentMargins(.horizontal, wide ? 20 : nil, for: .scrollContent)
             .navigationTitle(item == .null ? "Schedule" : "Edit").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

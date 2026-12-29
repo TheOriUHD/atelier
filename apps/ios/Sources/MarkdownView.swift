@@ -133,7 +133,7 @@ private extension View {
         if let onQuote {
             contextMenu {
                 Button("Quote in reply", systemImage: "quote.opening") { onQuote(text) }
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                Button("Copy", systemImage: "doc.on.doc") { Notices.copy(text) }
             }
         } else { self }
     }

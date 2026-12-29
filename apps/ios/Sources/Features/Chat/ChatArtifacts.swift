@@ -244,7 +244,7 @@ struct ChatArtifactRow: View {
                 Spacer()
                 if busy { ProgressView() } else { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(busy)
+        }.buttonStyle(.plain).pointer(.rect(cornerRadius: 10)).disabled(busy)
     }
 }
 
@@ -255,12 +255,16 @@ struct ChatArtifactRow: View {
     var type = ""
 
     func load(store: AppStore, more: Bool = false) async {
-        if more { guard cursor != nil else { return }; state = .more } else { state = .loading }
+        // What is on screen stays while the list is read again: a spinner in its place would lose where the person was.
+        if more { guard cursor != nil else { return }; state = .more } else if items.isEmpty || (state != .loaded && state != .more) { state = .loading }
+        let asked = type
         var params: [String: JSON] = ["limit": 60]
         if more, let cursor { params["cursor"] = .string(cursor) }
         if !type.isEmpty { params["type"] = .string(type) }
         do {
             let page = try await store.rpc.call("artifacts.listAll", params)
+            // Another kind was chosen meanwhile, and its own answer is on the way.
+            guard asked == type else { return }
             items = more ? items + page["items"].array : page["items"].array
             cursor = page["nextCursor"].stringOrNil
             state = .loaded
@@ -276,6 +280,7 @@ struct ArtifactsPage: View {
     @State private var content: JSON?
     @State private var opening: String?
     @State private var query = ""
+    @Environment(\.wideWindow) private var wide
 
     private var shown: [JSON] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -292,7 +297,7 @@ struct ArtifactsPage: View {
                     ScrollView { EmptyState(title: model.items.isEmpty ? "No artifacts yet" : "Nothing matches", symbol: "doc.on.doc", message: model.items.isEmpty ? "Documents, pages and code that Atelier writes for you collect here." : "Try another search or type.").padding(.top, 60) }
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 155, maximum: 260), spacing: 14, alignment: .top)], spacing: 22) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 220 : 155, maximum: wide ? 320 : 260), spacing: 14, alignment: .top)], spacing: 22) {
                             ForEach(shown, id: \.self) { artifact in
                                 ArtifactTile(store: store, artifact: artifact, busy: opening == artifact["id"].string) { open(artifact) }
                                     .contextMenu {
@@ -317,8 +322,8 @@ struct ArtifactsPage: View {
         .onChange(of: model.type) { _, _ in Task { await model.load(store: store) } }
         .refreshable { await model.load(store: store) }
         .task { if model.state == .idle { await model.load(store: store) } }
-        // A widget can be changed on its own page.
-        .onChange(of: content == nil) { _, closed in if closed { Task { await model.load(store: store) } } }
+        // A widget can be changed on its own page; nothing else can, so the list stays as it was left.
+        .onChange(of: content) { before, now in if now == nil, before?["type"].string == "widget" { Task { await model.load(store: store) } } }
         .sheet(isPresented: Binding(get: { content != nil }, set: { if !$0 { content = nil } })) { ArtifactView(artifact: content ?? .null, store: store).presentationSizing(.page) }
     }
 
@@ -330,7 +335,7 @@ struct ArtifactsPage: View {
                     Button { model.type = type } label: {
                         Text(type.isEmpty ? "All" : ChatArtifactKind.label(type)).font(.subheadline.weight(.medium)).foregroundStyle(on ? Theme.background : Theme.ink)
                             .padding(.horizontal, 14).frame(height: 34).background(on ? Theme.ink : Theme.fill, in: Capsule()).padding(.vertical, 5).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    }.buttonStyle(.plain).pointer(Capsule()).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.padding(.horizontal, 16)
         }.padding(.vertical, 4).background(Theme.sunken)
@@ -381,7 +386,7 @@ struct ArtifactTile: View {
                 }.padding(.horizontal, 2)
             }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(busy)
+        .buttonStyle(.plain).pointer(.rect(cornerRadius: 14)).disabled(busy)
         .task(id: "\(artifact["id"].string)|\(artifact["version"].int)|\(scheme == .dark)") { ArtifactLooks.shared.want(artifact, dark: scheme == .dark, store: store) }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(artifact["title"].string), \(ChatArtifactKind.label(type)), \(about)").accessibilityAddTraits(.isButton)
     }

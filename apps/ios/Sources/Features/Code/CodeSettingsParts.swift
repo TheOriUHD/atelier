@@ -42,7 +42,7 @@ struct CodeRulesSection: View {
                     Button("Remove", role: .destructive) { removing = index }
                 }
                 .contextMenu {
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = rule }
+                    Button("Copy", systemImage: "doc.on.doc") { Notices.copy(rule) }
                     Button("Remove", systemImage: "trash", role: .destructive) { removing = index }
                 }
                 .accessibilityAction(named: "Remove") { removing = index }
@@ -207,6 +207,7 @@ struct CodeTextPage: View {
             }
         }
         .background(Theme.sunken)
+        .keepsDraft(dirty)
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .confirmationAction) {

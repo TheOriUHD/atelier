@@ -239,6 +239,8 @@ enum SettingsSearch {
 struct SettingsSearchResults: View {
     let store: AppStore
     let query: String
+    /// On an iPad, where the page opens beside the list. Without it a result is a link in the list's own stack.
+    var choose: (@MainActor (SettingsPageID) -> Void)?
     var body: some View {
         let results = SettingsSearch.results(query, for: store)
         if results.isEmpty {
@@ -246,11 +248,13 @@ struct SettingsSearchResults: View {
         } else {
             Section {
                 ForEach(results) { result in
-                    NavigationLink(value: result.page) {
-                        NavRow(symbol: result.page.symbol, title: result.title, subtitle: result.row == nil ? nil : result.page.isAdmin ? "Admin › \(result.page.title)" : result.page.title)
-                    }
+                    if let choose { Button { choose(result.page) } label: { label(result) } } else { NavigationLink(value: result.page) { label(result) } }
                 }
             }
         }
+    }
+
+    private func label(_ result: SettingsSearch.Result) -> some View {
+        NavRow(symbol: result.page.symbol, title: result.title, subtitle: result.row == nil ? nil : result.page.isAdmin ? "Admin › \(result.page.title)" : result.page.title)
     }
 }

@@ -266,7 +266,7 @@ struct ReplyFormula: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
-        .contextMenu { Button("Copy formula", systemImage: "doc.on.doc") { UIPasteboard.general.string = source } }
+        .contextMenu { Button("Copy formula", systemImage: "doc.on.doc") { Notices.copy(source) } }
         .accessibilityElement(children: .ignore).accessibilityLabel(reading)
     }
 }
@@ -290,8 +290,8 @@ struct ReplyDiagram: View {
                 Spacer()
                 Button(showsSource ? "Show diagram" : "Show source") { withAnimation(.snappy) { showsSource.toggle() } }
                     .font(.caption.weight(.medium)).buttonStyle(.plain).foregroundStyle(Theme.inkMuted).padding(.vertical, 11).padding(.leading, 16).contentShape(Rectangle())
-                Button { UIPasteboard.general.string = source; UIImpactFeedbackGenerator(style: .light).impactOccurred() } label: { Image(systemName: "doc.on.doc").font(.caption.weight(.medium)).padding(.vertical, 11).padding(.leading, 18).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(Theme.inkMuted).accessibilityLabel("Copy source")
+                Button { Notices.copy(source) } label: { Image(systemName: "doc.on.doc").font(.caption.weight(.medium)).padding(.vertical, 11).padding(.leading, 18).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.inkMuted).pointer(.rect(cornerRadius: 10)).called("Copy source")
             }.padding(.horizontal, 14)
             Divider().overlay(Theme.hairline)
             if showsSource { code } else {
@@ -341,9 +341,9 @@ struct ReplyPictureScreen: View {
                 if abs(travelled) > 110 || abs(speed) > 900 { dismiss() } else { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { pull = 0 } }
             }).ignoresSafeArea().offset(y: pull).accessibilityLabel(title)
             HStack {
-                ShareLink(item: Image(uiImage: image), preview: SharePreview(title, image: Image(uiImage: image))) { Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44) }.buttonStyle(.glass).clipShape(Circle()).accessibilityLabel("Share")
+                ShareLink(item: Image(uiImage: image), preview: SharePreview(title, image: Image(uiImage: image))) { Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44) }.buttonStyle(.glass).clipShape(Circle()).called("Share")
                 Spacer()
-                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44) }.buttonStyle(.glass).clipShape(Circle()).accessibilityLabel("Close")
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44) }.buttonStyle(.glass).clipShape(Circle()).keyboardShortcut(.escape, modifiers: []).called("Close")
             }.padding(.horizontal, 16).padding(.top, 8)
         }
     }

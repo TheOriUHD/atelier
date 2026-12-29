@@ -20,7 +20,10 @@ struct SignInView: View {
     private enum Field: Hashable { case server, name, username, password, token, invite, current, next, confirm }
 
     private var hub: ChatHub { ChatHub.of(store) }
-    private var typing: Bool { field != nil && model.screen != .approval }
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// A phone's keyboard needs the room of the header. On an iPad there is enough, and with keys attached none comes: the form
+    /// would only slide away from the pointer.
+    private var typing: Bool { field != nil && model.screen != .approval && sizeClass != .regular }
     private var mustChangePassword: Bool { store.signedIn && store.authStatus["user"]["mustChangePassword"].bool }
 
     /// The server says it has no account yet: the first one is made here, whichever screen was showing.
@@ -39,7 +42,7 @@ struct SignInView: View {
                 header
                 if let message = hub.signedOutMessage, screen == .signIn { notice(message, symbol: "person.crop.circle.badge.exclamationmark") }
                 content
-                Text("No account with us: you sign in to your server. Files and prompts go to it and to the model providers it uses.")
+                Text("You don't need an account with us. You sign in to your own server, and your files and prompts go only to it and to the model providers it uses.")
                     .font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center).padding(.horizontal, 12)
             }
             .frame(maxWidth: 460).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
@@ -49,7 +52,8 @@ struct SignInView: View {
         .paperBehind()
         .tint(Theme.clay)
         .fullScreenCover(isPresented: $scanning) { QRScanSheet(onAddress: { store.address = $0; field = .username }) { link in pair(link) } }
-        .task { if store.address.isEmpty, discovery.state == .idle { await discovery.scan() } }
+        // The first look makes iOS ask for the local network. On a fresh install that waits for the person's tap, so the question has a reason.
+        .task { if store.address.isEmpty, discovery.state == .idle, NetworkDiscovery.mayLook { await discovery.scan() } }
         .onAppear {
             if store.address.isEmpty == false, model.probe == .idle { model.schedule(store.address) }
             #if DEBUG
@@ -175,7 +179,7 @@ struct SignInView: View {
         if discovery.state == .scanning || !discovery.found.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text("Found on your network").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                    Text(discovery.found.isEmpty ? "Looking for servers on your network" : "Found on your network").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
                     if discovery.state == .scanning { ProgressView().controlSize(.mini) }
                     Spacer()
                     if discovery.state == .finished { Button("Look again") { Task { await discovery.scan() } }.font(.footnote.weight(.medium)) }
@@ -200,9 +204,12 @@ struct SignInView: View {
                     }.card(radius: 18)
                 }
             }
-        } else if discovery.state == .finished, store.address.isEmpty {
-            Button { Task { await discovery.scan() } } label: { Label("Look for servers on this network", systemImage: "dot.radiowaves.left.and.right").font(.subheadline) }
-                .foregroundStyle(Theme.clay).frame(maxWidth: .infinity)
+        } else if store.address.isEmpty {
+            if discovery.state == .finished {
+                Text("No server found on this network. If you only just allowed the search, look again.").font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            Button { Task { await discovery.scan() } } label: { Label(discovery.state == .finished ? "Look again" : "Look for servers on this network", systemImage: "dot.radiowaves.left.and.right").font(.subheadline) }
+                .foregroundStyle(Theme.clay).pointer(Capsule()).frame(maxWidth: .infinity)
         }
     }
 
@@ -381,16 +388,21 @@ struct SignInView: View {
                 Divider().overlay(Theme.hairline).padding(.leading, 48)
                 row("lock") { SecureField("New password", text: $next).textContentType(.newPassword).focused($field, equals: .next).submitLabel(.next).onSubmit { field = .confirm } }
                 Divider().overlay(Theme.hairline).padding(.leading, 48)
-                row("lock.rotation") { SecureField("Confirm new password", text: $confirm).textContentType(.newPassword).focused($field, equals: .confirm).submitLabel(.go) }
+                row("lock.rotation") { SecureField("Confirm new password", text: $confirm).textContentType(.newPassword).focused($field, equals: .confirm).submitLabel(.go).onSubmit { savePassword() } }
             }.card(radius: 18)
             VStack(alignment: .leading, spacing: 4) {
                 if !next.isEmpty, !long { hint("The new password needs at least 8 characters.", bad: true) }
                 if !confirm.isEmpty, !same { hint("The two passwords don't match.", bad: true) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4) }
-            Button("Save and continue") { Task { await model.changePassword(current: current, next: next, store: store); if model.error == nil { current = ""; next = ""; confirm = "" } } }
+            Button("Save and continue") { savePassword() }
                 .buttonStyle(ClayButtonStyle(busy: model.busy)).disabled(model.busy || current.isEmpty || !long || !same)
         }
+    }
+
+    private func savePassword() {
+        guard !model.busy, !current.isEmpty, next.count >= 8, next == confirm else { return }
+        Task { await model.changePassword(current: current, next: next, store: store); if model.error == nil { current = ""; next = ""; confirm = "" } }
     }
 
     // MARK: pieces

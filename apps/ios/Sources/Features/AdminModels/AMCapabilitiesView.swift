@@ -186,7 +186,11 @@ struct AMSearxngRow: View {
             if error == nil { AMNote(text: "The address of your instance. JSON output must be on in its settings.yml.") }
         }
         .onAppear { if !loaded { text = model.settings.value(["capabilities", "webSearch", "url"]).string; loaded = true } }
+        // Changed elsewhere, and read again here: leaving the page must not put the old one back.
+        .onChange(of: model.settings.value(["capabilities", "webSearch", "url"]).string) { _, new in if !focused { text = new } }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }
+        // Another page chosen in the list takes the field away before it can lose the keyboard.
+        .onDisappear { Task { await save() } }
     }
 
     private func save() async {
@@ -227,6 +231,7 @@ struct AMSearchKeyRow: View {
                 AMNote(text: "Stored encrypted by Atelier, never in settings files.")
             }
         }
+        .keepsDraft(!value.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
     private func save() async {
@@ -254,11 +259,14 @@ struct AMCrisisRow: View {
             AMNote(text: "A helpline or service the self-harm safeguard can point to, such as a national number.")
         }
         .onAppear { if !loaded { text = model.settings.value(["safeguards", "crisisResources"]).string; loaded = true } }
-        .onChange(of: focused) { _, now in
-            if !now, text != model.settings.value(["safeguards", "crisisResources"]).string {
-                Task { await store.attempt { try await model.settings.set(["safeguards", "crisisResources"], .string(String(text.prefix(500)))) } }
-            }
-        }
+        .onChange(of: model.settings.value(["safeguards", "crisisResources"]).string) { _, new in if !focused { text = new } }
+        .onChange(of: focused) { _, now in if !now { Task { await save() } } }
+        .onDisappear { Task { await save() } }
+    }
+
+    private func save() async {
+        guard loaded, text != model.settings.value(["safeguards", "crisisResources"]).string else { return }
+        await store.attempt { try await model.settings.set(["safeguards", "crisisResources"], .string(String(text.prefix(500)))) }
     }
 }
 
@@ -329,6 +337,7 @@ struct AMInstructionsPage: View {
             }
         }
         .onAppear { if !loaded { draft = saved; loaded = true } }
+        .keepsDraft(loaded && dirty)
         .scrollDismissesKeyboard(.interactively)
     }
 

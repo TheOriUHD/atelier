@@ -41,7 +41,6 @@ struct UsersSettings: View {
         .sheet(isPresented: $adding) { AdminAddUserSheet(model: model, store: store) }
         .sheet(isPresented: $inviting) { AdminInviteSheet(model: model, store: store) }
         .adminAlert($model.failure)
-        .adminToast(store)
     }
 
     // MARK: Sections
@@ -188,7 +187,6 @@ struct AdminUserDetail: View {
         .navigationTitle(model.person(id)?.name ?? "Person").navigationBarTitleDisplayMode(.inline)
         .background(Theme.sunken)
         .adminAlert(Binding(get: { model.failure }, set: { model.failure = $0 }))
-        .adminToast(store)
     }
 
     private func content(_ person: AdminPerson) -> some View {
@@ -269,6 +267,7 @@ struct AdminUserDetail: View {
         }
         .listStyle(.insetGrouped).scrollContentBackground(.hidden).tint(Theme.clay)
         .onAppear { if !seeded { name = person.name; seeded = true } }
+        .keepsDraft(seeded && !renamed.isEmpty && renamed != person.name)
         .task {
             let step = AdminDebug.parts(after: "user")?.dropFirst().first
             if step == "password" { issued = await model.resetPassword(person) }
@@ -347,7 +346,7 @@ struct AdminPasswordSheet: View {
             AdminPasswordContent(issued: issued, store: store, heading: title, handedOver: $handedOver) { close() }
                 .navigationTitle("Temporary password").navigationBarTitleDisplayMode(.inline)
         }
-        .interactiveDismissDisabled(!handedOver)
+        .staysWhileTyped(!handedOver)
         .adminToast(store)
         .alert("You have not copied the password", isPresented: $warn) {
             Button("Close anyway", role: .destructive) { dismiss() }
@@ -397,7 +396,7 @@ struct AdminAddUserSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(issued != nil && !handedOver)
+        .staysWhileTyped(issued != nil ? !handedOver : !trimmedName.isEmpty || !username.isEmpty, busy: creating)
         .adminToast(store)
         .alert("You have not copied the password", isPresented: $warn) {
             Button("Close anyway", role: .destructive) { dismiss() }

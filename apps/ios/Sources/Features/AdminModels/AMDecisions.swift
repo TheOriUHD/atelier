@@ -521,6 +521,7 @@ private struct AMNamedDecisionPage: View {
             }
             AMButtonRow { Button("Use it") { use() }.buttonStyle(ClayButtonStyle(busy: saving)).disabled(source == nil || saving) }
         }
+        .keepsDraft(!typed.isEmpty)
     }
 
     private func tryIt() {
@@ -579,6 +580,7 @@ private struct AMDecisionServiceSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .tint(Theme.clay)
+        .holdsDrafts()
     }
 }
 
@@ -615,6 +617,7 @@ private struct AMDecisionServiceEditor: View {
             AMButtonRow { Button(existing == nil ? "Add service" : "Save") { save() }.buttonStyle(ClayButtonStyle(busy: saving)).disabled(saving) }
         }
         .onChange(of: form) { outcome = nil }
+        .keepsDraft(of: form)
     }
 
     private func test() {

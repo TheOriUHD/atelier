@@ -27,7 +27,7 @@ struct ModelsSettings: View {
                 awaySections(snapshot)
             }
         }
-        .searchable(text: $filter.search, prompt: "Search models")
+        .searchable(text: $filter.search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
         .onServerEvent("providers.changed") { _ in Task { await model.resource.reload() } }
         .sheet(isPresented: $adding) { AMAddModelSheet(model: model) }
@@ -255,7 +255,7 @@ struct AMModelChoicePage: View {
                 }
             }
         }
-        .searchable(text: $search, prompt: "Search models")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
     }
 
     private func providerIDs(_ models: [AMModel]) -> [String] {
@@ -356,6 +356,7 @@ struct AMAddModelSheet: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.medium, .large])
+        .staysWhileChanged(modelID, busy: saving)
     }
 }
 
@@ -387,6 +388,7 @@ struct AMModelDetail: View {
                 SettingsPage(title: "Model") { EmptyState(title: "This model is gone", symbol: "square.stack.3d.up", message: "Its provider no longer lists it. Go back and pull down to refresh.") }
             }
         }
+        .keepsDraft(dirty)
         .task(id: ref) {
             load()
             if AMLaunch.has("probe") { await runProbe() }

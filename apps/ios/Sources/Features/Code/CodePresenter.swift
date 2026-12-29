@@ -18,20 +18,40 @@ struct CodeHosted<Content: View>: View {
     }
 }
 
+enum CodeRoom {
+    /// Most of the window, with enough of the page around it to see that this lies over it, and to tap there.
+    static func size(in window: CGSize) -> CGSize { CGSize(width: (window.width * 0.92).rounded(), height: window.height - 64) }
+}
+
+/// A window that stays as big as the app's window lets it while that one is turned or resized.
+private final class RoomyHost<Content: View>: UIHostingController<Content> {
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let window = view.window else { return }
+        let size = CodeRoom.size(in: window.bounds.size)
+        if preferredContentSize != size { preferredContentSize = size }
+    }
+}
+
 @MainActor enum CodePresenter {
     /// Shows `content` as a sheet over whatever is on screen. Returns the controller, to dismiss it from outside.
+    /// `roomy`: on an iPad it takes most of the window, for what is wide itself (code, a diff, a terminal).
     @discardableResult
-    static func present<Content: View>(_ content: Content, detents: [UISheetPresentationController.Detent] = [.large()], modal: Bool = false, retries: Int = 6) -> UIViewController? {
+    static func present<Content: View>(_ content: Content, detents: [UISheetPresentationController.Detent] = [.large()], modal: Bool = false, roomy: Bool = false, tall: Bool = false, retries: Int = 6) -> UIViewController? {
         guard let top = topController() else { return nil }
         if top.isBeingPresented || top.isBeingDismissed {
             // Another sheet is still coming or going: try again in a moment.
-            if retries > 0 { Task { try? await Task.sleep(for: .milliseconds(250)); present(content, detents: detents, modal: modal, retries: retries - 1) } }
+            if retries > 0 { Task { try? await Task.sleep(for: .milliseconds(250)); present(content, detents: detents, modal: modal, roomy: roomy, tall: tall, retries: retries - 1) } }
             return nil
         }
         // The window decides, not the sheet on top of it: that one counts as narrow on an iPad, too.
         let wide = top.viewIfLoaded?.window?.rootViewController?.traitCollection.horizontalSizeClass == .regular
-        let host = UIHostingController(rootView: CodeHosted { content }.environment(\.wideWindow, wide))
-        host.modalPresentationStyle = wide && detents.map(\.identifier) == [.medium] ? .formSheet : .pageSheet
+        let root = CodeHosted { content }.environment(\.wideWindow, wide)
+        let host = controller(root, roomy: wide && roomy)
+        // A form sheet unless there is a lot to read (`tall`): in the page's size, a few rows leave most of the window empty. It is
+        // also the only one that takes a size of its own (`roomy`).
+        host.modalPresentationStyle = wide && (roomy || !tall) ? .formSheet : .pageSheet
+        if wide, roomy, let window = top.viewIfLoaded?.window { host.preferredContentSize = CodeRoom.size(in: window.bounds.size) }
         host.isModalInPresentation = modal
         if let sheet = host.sheetPresentationController {
             // Half a screen high is a phone's sheet: on an iPad it would hang on the bottom edge.
@@ -40,6 +60,14 @@ struct CodeHosted<Content: View>: View {
             sheet.preferredCornerRadius = 28
         }
         top.present(host, animated: true)
+        return host
+    }
+
+    private static func controller<Root: View>(_ root: Root, roomy: Bool) -> UIHostingController<Root> {
+        guard roomy else { return UIHostingController(rootView: root) }
+        let host = RoomyHost(rootView: root)
+        // Its size is the window's business, not the content's.
+        host.sizingOptions = []
         return host
     }
 
@@ -118,7 +146,7 @@ enum CodePanel: String, CaseIterable, Identifiable {
     }
 
     @MainActor func present(store: AppStore) {
-        CodePresenter.present(view(store: store), detents: [.large()])
+        CodePresenter.present(view(store: store), detents: [.large()], roomy: [.files, .changes, .git, .terminal].contains(self), tall: self == .plan)
     }
 }
 
@@ -130,11 +158,17 @@ struct CodeToolsMenu: View {
     private var session: CodeSession { CodeSession(store: store) }
     private var running: Int { session.tasks.filter(\.running).count }
 
+    /// Shells go on when their window closes: how many there are is said here.
+    private func title(_ panel: CodePanel) -> String {
+        let open = panel == .terminal ? CodeTerminals.shared.running(session.id ?? "") : 0
+        return open > 0 ? "\(panel.title) (\(open) open)" : panel.title
+    }
+
     var body: some View {
         if session.isCode {
             Section("Code") {
                 ForEach([CodePanel.files, .changes, .git, .terminal]) { panel in
-                    Button(panel.title, systemImage: panel.symbol) { panel.present(store: store) }
+                    Button(title(panel), systemImage: panel.symbol) { panel.present(store: store) }
                 }
             }
             Section {

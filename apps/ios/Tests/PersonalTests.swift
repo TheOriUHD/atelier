@@ -156,7 +156,7 @@ import XCTest
         XCTAssertNil(entries.first { $0.id == "report-issue" }?.keys, "turned off")
         XCTAssertEqual(entries.first { $0.id == "new-chat" }?.keys, ["⌘", "N"], "the default stays")
         XCTAssertNotNil(PersonalShortcuts.entries(PersonalShortcuts.desktopApp, changes: .null).first { $0.id == "report-issue" }?.keys)
-        XCTAssertEqual(PersonalShortcuts.thisApp.map(\.title), ["New conversation", "Go to the next chat that needs you", "Search", "Find in this chat", "Stop while it works", "Settings", "Send the message", "New line in the message"])
+        XCTAssertEqual(PersonalShortcuts.thisApp.map(\.title), ["New conversation", "New temporary chat", "Go to the next chat that needs you", "Previous chat in the list", "Next chat in the list", "Search", "Find in this chat", "Stop while it works", "Send the message", "New line in the message"])
     }
 
     // MARK: Account

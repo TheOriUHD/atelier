@@ -127,15 +127,20 @@ struct PluginsSettings: View {
     private var marketplace: some View {
         Group {
             Section {
-                FieldRow(placeholder: "owner/repo", text: $repo, keyboard: .URL, mono: true)
+                FieldRow(placeholder: "owner/repo", text: $repo, keyboard: .URL, mono: true).submitLabel(.go).onSubmit { browse() }
                 ForEach(model.known, id: \.self) { known in
                     NavigationLink { PluginMarketplaceView(model: model, repo: known) } label: { NavRow(symbol: "clock.arrow.circlepath", title: known, subtitle: "Added before") }
                 }
             } header: { Text("Add from a marketplace") } footer: {
                 Text("A GitHub repository with a .claude-plugin/marketplace.json, as Claude Code uses: owner/repo or a github.com address.")
             }
-            CustomizeSubmitRow(title: "Browse", enabled: CustomizeMarketplace.looksValid(repo)) { browsing = repo.trimmingCharacters(in: .whitespaces) }
+            CustomizeSubmitRow(title: "Browse", enabled: CustomizeMarketplace.looksValid(repo)) { browse() }
         }
+    }
+
+    private func browse() {
+        guard CustomizeMarketplace.looksValid(repo) else { return }
+        browsing = repo.trimmingCharacters(in: .whitespaces)
     }
 
     private func openLaunchRoute() {

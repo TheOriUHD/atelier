@@ -198,6 +198,7 @@ struct PersonalPriceEditor: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.medium, .large])
+        .staysWhileChanged([model, input, output, cacheRead, cacheWrite], busy: saving)
     }
 
     private func amount(_ title: String, _ text: Binding<String>, required: Bool) -> some View {

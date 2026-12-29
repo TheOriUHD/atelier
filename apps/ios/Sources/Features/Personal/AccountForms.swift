@@ -23,6 +23,8 @@ struct PersonalChangePasswordPage: View {
     @State private var busy = false
     @State private var failure: String?
     @State private var tried = false
+    @FocusState private var focus: Field?
+    private enum Field { case current, next, confirm }
     @Environment(\.dismiss) private var dismiss
     private var hasPassword: Bool { account["hasPassword"].boolOrNil ?? true }
     private var problem: String? { PersonalPassword.problem(current: current, next: next, confirm: confirm, needsCurrent: hasPassword) }
@@ -30,9 +32,9 @@ struct PersonalChangePasswordPage: View {
     var body: some View {
         PersonalPage(title: hasPassword ? "Change password" : "Set a password") {
             Section {
-                if hasPassword { FieldRow(title: account["mustChangePassword"].bool ? "Temporary password" : "Current password", placeholder: "Current password", text: $current, secure: true).textContentType(.password) }
-                FieldRow(title: "New password", placeholder: "At least 8 characters", text: $next, secure: true).textContentType(.newPassword)
-                FieldRow(title: "New password again", placeholder: "Repeat the new password", text: $confirm, secure: true).textContentType(.newPassword)
+                if hasPassword { FieldRow(title: account["mustChangePassword"].bool ? "Temporary password" : "Current password", placeholder: "Current password", text: $current, secure: true).textContentType(.password).focused($focus, equals: .current).submitLabel(.next).onSubmit { focus = .next } }
+                FieldRow(title: "New password", placeholder: "At least 8 characters", text: $next, secure: true).textContentType(.newPassword).focused($focus, equals: .next).submitLabel(.next).onSubmit { focus = .confirm }
+                FieldRow(title: "New password again", placeholder: "Repeat the new password", text: $confirm, secure: true).textContentType(.newPassword).focused($focus, equals: .confirm).submitLabel(.go).onSubmit { submit() }
                 if tried, let message = failure ?? problem { Text(message).font(.footnote).foregroundStyle(Theme.danger) }
             } footer: {
                 Text(hasPassword ? "You stay signed in here. Everywhere else you are signed out." : "The desktop app signs in with it. You stay signed in here.")
@@ -42,9 +44,11 @@ struct PersonalChangePasswordPage: View {
                     .buttonStyle(ClayButtonStyle(busy: busy)).disabled(busy || (tried && problem != nil)).personalButtonRow()
             }
         }
+        .keepsDraft(!(current + next + confirm).isEmpty)
     }
 
     private func submit() {
+        guard !busy else { return }
         tried = true; failure = nil
         guard problem == nil else { return }
         busy = true
@@ -266,6 +270,7 @@ struct PersonalTextEditorSheet: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.large])
+        .staysWhileChanged(draft, busy: saving)
     }
 }
 
@@ -416,5 +421,6 @@ private struct PersonalModeEditor: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.large])
+        .staysWhileChanged([name, instructions], busy: saving)
     }
 }

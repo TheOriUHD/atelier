@@ -19,15 +19,17 @@ struct ChatSidebarActions {
 struct ChatSidebar: View {
     @Bindable var store: AppStore
     @Binding var mode: HomeMode
+    @Binding var searching: Bool
     let actions: ChatSidebarActions
     /// What the detail column shows next to the list. The open conversation is marked in the list only when it is on
     /// screen beside it: on a phone the list is the whole screen, so nothing is "open" there.
     var route: ChatRoute = .conversation
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The list's own size class can say "compact" beside a page, so what depends on the page being there asks the window.
+    @Environment(\.wideWindow) private var wide
     @AppStorage("chat.grouping") private var chatGrouping = ChatGrouping.date.rawValue
     @AppStorage("chat.sorting") private var chatSorting = ChatSorting.activity.rawValue
     @State private var search = ""
-    @State private var searching = false
     @State private var prompt = ChatSessionPrompt()
     @State private var groupPrompt = ChatGroupPrompt()
     @State private var managing = false
@@ -41,11 +43,11 @@ struct ChatSidebar: View {
     @State private var decide = DecideModel.shared
     @State private var deciding = false
     @State private var reporting: PersonalReportKind?
+    /// The pinned project whose name and description are being changed.
+    @State private var project: JSON?
     /// An artifact found by search: the one being fetched, then the one shown.
     @State private var fetching: String?
     @State private var artifact: JSON?
-    /// Archived Code sessions, when the view options show them.
-    @State private var archived: [Conversation] = []
     @Environment(\.openURL) private var openURL
     /// How far the list is pulled down past its top, and whether that is far enough to open search on letting go.
     @State private var pull: CGFloat = 0
@@ -54,21 +56,10 @@ struct ChatSidebar: View {
     private let pullThreshold: CGFloat = 54
     private var hub: ChatHub { ChatHub.of(store) }
 
-    private var visible: [Conversation] {
-        guard mode == .code else { return store.listed(mode) }
-        let status = hub.sidebarStatus
-        let list = (status == "archived" ? [] : store.listed(mode)) + (status == "active" ? [] : archived)
-        return list.filter { ChatEnvironment.shows($0, workspaces: hub.workspaces, shown: hub.sidebarEnvironments) }
-    }
-    private var grouping: ChatGrouping {
-        if mode == .code { return hub.sidebarGrouping }
-        let value = ChatGrouping(rawValue: chatGrouping) ?? .date
-        return [.date, .custom, .state, .none].contains(value) ? value : .date
-    }
-    private var sorting: ChatSorting { mode == .code ? hub.sidebarSorting : (ChatSorting(rawValue: chatSorting) ?? .activity) }
-    private var arranged: (pinned: [Conversation], groups: [ChatListGroup]) {
-        ChatArrange.arrange(visible, grouping: grouping, sorting: sorting, groups: hub.groups, workspaces: hub.workspaces, showEmptyGroups: hub.showEmptyGroups)
-    }
+    private var look: ChatListLook { ChatListLook(store: store, hub: hub, mode: mode, chatGrouping: chatGrouping, chatSorting: chatSorting) }
+    private var visible: [Conversation] { look.visible }
+    private var grouping: ChatGrouping { look.grouping }
+    private var sorting: ChatSorting { look.sorting }
     private var pinnedProjects: [JSON] { mode == .chat ? store.projects.filter { $0["pinnedAt"] != .null } : [] }
     /// Pinned projects and conversations in one list, the newest pin first.
     private func pinnedRows(_ sessions: [Conversation]) -> [ChatPinned] {
@@ -99,6 +90,8 @@ struct ChatSidebar: View {
         .environment(\.defaultMinListRowHeight, 1)
         .scrollContentBackground(.hidden)
         .background(isPad ? Theme.sidebar : Theme.background)
+        // Also where a hardware keyboard's bar of suggestions stands: the system's own ground shone through there.
+        .background { if isPad { Theme.sidebar.ignoresSafeArea(.all) } }
         // On an iPad the list is its own surface, with a fine line where it meets the page.
         .overlay(alignment: .trailing) { if isPad { Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea() } }
         // An iPad's three buttons at the bottom float: no bar behind them, only the soft fade of the rows that run under them,
@@ -106,6 +99,10 @@ struct ChatSidebar: View {
         .toolbarBackgroundVisibility(isPad ? .hidden : .automatic, for: .bottomBar)
         .scrollEdgeEffectStyle(isPad ? .soft : .automatic, for: .bottom)
         .contentMargins(.bottom, isPad ? 64 : 0, for: .scrollContent)
+        // The rows run out before the round buttons: a word between two of them reads as part of the bar.
+        .overlay(alignment: .bottom) {
+            if isPad { LinearGradient(stops: [.init(color: Theme.sidebar.opacity(0), location: 0), .init(color: Theme.sidebar, location: 0.45)], startPoint: .top, endPoint: .bottom).frame(height: 96).ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false) }
+        }
         .overlay { overlay }
         .task(id: "\(store.connected)\(mode.rawValue)") {
             guard store.connected, mode == .code else { return }
@@ -114,7 +111,7 @@ struct ChatSidebar: View {
         }
         .task(id: "\(store.connected) \(mode.rawValue) \(hub.sidebarStatus) \(store.sessions.count)") {
             guard store.connected, mode == .code, hub.sidebarStatus != "active" else { return }
-            if let list = try? await store.rpc.call("sessions.list", ["mode": "code", "archived": "archived", "limit": 200]) { archived = list.array.map(Conversation.init).filter { $0.remindAt == nil && $0.mode == "code" } }
+            if let list = try? await store.rpc.call("sessions.list", ["mode": "code", "archived": "archived", "limit": 200]) { hub.archivedCode = list.array.map(Conversation.init).filter { $0.remindAt == nil && $0.mode == "code" } }
         }
         .task(id: store.connected) {
             guard store.connected else { return }
@@ -126,6 +123,7 @@ struct ChatSidebar: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in max(0, -(geometry.contentOffset.y + geometry.contentInsets.top)) } action: { _, distance in
+            guard !isPad else { return }
             pull = distance
             let armed = distance >= pullThreshold
             if armed != pullArmed {
@@ -143,6 +141,8 @@ struct ChatSidebar: View {
             }
         }
         .overlay(alignment: .top) { pullIndicator }
+        .modifier(PullReloads(on: isPad) { await hub.reloadAll() })
+        .modifier(ChatProjectEditor(store: store, project: $project))
         .chatSessionPrompts(store: store, prompt: prompt) { id in if id == store.selected { ChatNav.newConversation(store) } }
         .modifier(ChatGroupPrompts(store: store, prompt: groupPrompt))
         .sheet(isPresented: $managing) { ChatGroupsSheet(store: store, hub: hub) }
@@ -151,11 +151,9 @@ struct ChatSidebar: View {
         .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store).presentationSizing(.page) }
         .sheet(isPresented: $news) { NavigationStack { WhatsNewPage(versions: WhatsNew.versions).navigationTitle("What's new").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { news = false } } } }.tint(Theme.clay) }
         .sheet(isPresented: $joining) { ChatJoinCoopSheet(store: store) { actions.open($0) } }
-        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; artifact = nil; joining = false; news = false; prompt.remind = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; project = nil; artifact = nil; joining = false; news = false; prompt.remind = nil }
         .onChange(of: search) { _, value in results.schedule(value, store: store, mode: mode) }
         .onChange(of: mode) { _, _ in if isSearching { results.schedule(search, store: store, mode: mode) } }
-        .onReceive(NotificationCenter.default.publisher(for: .atelierSearch)) { _ in searching = true }
-        .background { Button("") { searching = true }.keyboardShortcut("k", modifiers: .command).opacity(0).accessibilityHidden(true) }
         .onAppear {
             #if DEBUG
             if let route = Launch.route("home") {
@@ -203,19 +201,21 @@ struct ChatSidebar: View {
             // The wordmark starts where the rows below it do (their text begins 28 points in; the bar's own margin is 14).
             ToolbarItem(placement: .topBarLeading) { Text("Atelier").font(.system(.title2, design: .serif, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).fixedSize().padding(.leading, 14) }
                 .sharedBackgroundVisibility(.hidden)
+            // A narrow window shows the list or the page, and the page has no room for the choice.
+            if !wide { ToolbarItem(placement: .principal) { ModeSwitch(store: store, mode: $mode, width: 170) } }
             // Three buttons, each on its own round glass bubble of one size, as the sidebar button at the top has: nothing
             // behind them and nothing shared between them (the system's own shape is off, so the bubble is not drawn twice).
             ToolbarItem(placement: .bottomBar) {
-                Button { actions.settings() } label: { Avatar(name: store.userName, size: 30).bubble() }.buttonStyle(.plain).accessibilityLabel("Settings")
+                Button { actions.settings() } label: { Avatar(name: store.userName, size: 30).bubble() }.buttonStyle(.plain).pointer(Circle()).called("Settings")
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) { viewMenu(bubble: true).buttonStyle(.plain) }
+            ToolbarItem(placement: .bottomBar) { viewMenu(bubble: true).buttonStyle(.plain).pointer(Circle()) }
                 .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 Button { actions.compose() } label: { Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .regular)).foregroundStyle(Theme.clay).bubble() }
-                    .buttonStyle(.plain).accessibilityLabel(mode == .code ? "New Code session" : "New conversation")
+                    .buttonStyle(.plain).pointer(Circle()).called(mode == .code ? "New Code session" : "New conversation")
             }
             .sharedBackgroundVisibility(.hidden)
         } else {
@@ -231,7 +231,7 @@ struct ChatSidebar: View {
             if sizeClass != .regular {
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) { Button { actions.compose() } label: { Image(systemName: "square.and.pencil") }.accessibilityLabel(mode == .code ? "New Code session" : "New conversation") }
+                ToolbarItem(placement: .bottomBar) { Button { actions.compose() } label: { Image(systemName: "square.and.pencil") }.called(mode == .code ? "New Code session" : "New conversation") }
             }
         }
     }
@@ -269,7 +269,7 @@ struct ChatSidebar: View {
             if bubble { Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .regular)).foregroundStyle(Theme.clay).bubble() }
             else { Image(systemName: "line.3.horizontal.decrease") }
         }
-        .accessibilityLabel("View options")
+        .called("View options")
     }
 
     private var environmentMenu: some View {
@@ -300,16 +300,16 @@ struct ChatSidebar: View {
         // On an iPad the bar at the bottom has the button, so the list starts with what there is to open.
         if sizeClass == .regular, !isPad { newRow }
         if mode == .chat {
-            navRow("folder", "Projects", count: store.projects.count) { actions.show(.projects) }
-            navRow("doc.on.doc", "Artifacts", count: nil) { actions.show(.artifacts) }
-            if scheduled.items != nil { navRow("calendar.badge.clock", "Scheduled", count: scheduled.coming.count) { actions.show(.scheduled) } }
-            if store.offers("imageGeneration") { navRow("photo.on.rectangle", "Images", count: nil) { actions.show(.images) } }
+            navRow("folder", "Projects", .projects, count: store.projects.count) { actions.show(.projects) }
+            navRow("doc.on.doc", "Artifacts", .artifacts, count: nil) { actions.show(.artifacts) }
+            if scheduled.items != nil { navRow("calendar.badge.clock", "Scheduled", .scheduled, count: scheduled.coming.count) { actions.show(.scheduled) } }
+            if store.offers("imageGeneration") { navRow("photo.on.rectangle", "Images", .images, count: nil) { actions.show(.images) } }
         }
         if mode == .code, !devices.isEmpty { CodeDevicesStrip(devices: devices) }
         if loading {
             ForEach(Array([190, 150, 230, 170, 210, 140, 200].enumerated()), id: \.offset) { _, width in skeletonRow(width: CGFloat(width)) }
         } else {
-            let arranged = arranged
+            let arranged = look.arranged
             if !arranged.pinned.isEmpty || !pinnedProjects.isEmpty {
                 Section {
                     ForEach(pinnedRows(arranged.pinned)) { pin in
@@ -401,24 +401,24 @@ struct ChatSidebar: View {
                 Image(systemName: "square.and.pencil").font(.system(size: 15, weight: .medium)).foregroundStyle(.white).frame(width: 32, height: 32).background(Theme.clay, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 Text(mode == .code ? "New Code session" : "New conversation").font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink)
                 Spacer()
-            }.contentShape(Rectangle())
+            }.padding(.vertical, 4).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
     }
 
-    private func navRow(_ symbol: String, _ title: String, count: Int?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func navRow(_ symbol: String, _ title: String, _ page: ChatRoute, count: Int?, action: @escaping () -> Void) -> some View {
+        let open = wide && route == page
+        return Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.clay).frame(width: 32, height: 32).background(Theme.clay.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 Text(title).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink)
                 Spacer()
                 if let count, count > 0 { Text("\(count)").font(.footnote).foregroundStyle(Theme.inkMuted) }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted)
-            }.contentShape(Rectangle())
+                // Beside the list the page changes in place: nothing slides in from there.
+                if !wide { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
+            }.padding(.vertical, 4).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).accessibilityAddTraits(open ? .isSelected : []).chatRowGround(open: open)
     }
 
     private func pinnedProject(_ project: JSON) -> some View {
@@ -427,32 +427,29 @@ struct ChatSidebar: View {
                 Text(project["name"].string).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                 Spacer(minLength: 8)
                 Label("Project", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).labelStyle(.titleAndIcon)
-            }.padding(.vertical, 9).contentShape(Rectangle())
+            }.padding(.vertical, 9).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-        .contextMenu { Button("Unpin", systemImage: "pin.slash") { Task { _ = try? await ChatActions.updateProject(store, id: project["id"].string, patch: ["pinned": .bool(false)]); await hub.reloadProjects() } } }
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
+        .contextMenu {
+            ChatProjectActions(store: store, project: project, edit: { self.project = project }) {
+                mode = .chat
+                ChatNav.newConversation(store, project: project["id"].string)
+                actions.show(.conversation)
+                hub.takeCursor()
+            }
+        }
     }
 
     // MARK: rows
 
     private func isOpen(_ session: Conversation) -> Bool {
-        sizeClass == .regular && route == .conversation && store.selected == session.id
+        wide && route == .conversation && store.selected == session.id
     }
 
     private func row(_ session: Conversation) -> some View {
-        ChatSessionRow(store: store, session: session, selected: isOpen(session), underFolder: session.mode == "code" && grouping == .folder && !session.pinned) { actions.open(session.id) }
-            .listRowBackground(isOpen(session) ? Theme.fill : Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-            .listRowSeparator(.hidden)
-            .swipeActions(edge: .leading) {
-                Button { Task { do { try await ChatActions.setPinned(store, session.id, !session.pinned) } catch { store.error = ChatError.text(error) } } } label: { Label(session.pinned ? "Unpin" : "Pin", systemImage: session.pinned ? "pin.slash" : "pin") }.tint(Theme.clay)
-            }
-            .swipeActions(edge: .trailing) {
-                Button(role: .destructive) { if session.isGuest && !session.coopEnded { prompt.leave = session } else { prompt.delete = session } } label: { Label(session.isGuest ? "Leave" : "Delete", systemImage: "trash") }
-                Button { Task { do { try await ChatActions.setArchived(store, session.id, true) } catch { store.error = ChatError.text(error) } } } label: { Label("Archive", systemImage: "archivebox") }.tint(.gray)
-            }
-            .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in actions.open(id) } }
+        ChatSessionRow(store: store, session: session, selected: isOpen(session), underFolder: session.mode == "code" && grouping == .folder && !session.pinned, edge: ChatRowGround.words) { actions.open(session.id) }
+            .chatRowGround(open: isOpen(session))
+            .chatRowActions(store: store, session: session, prompt: prompt) { id in actions.open(id) }
     }
 
     // MARK: states
@@ -485,10 +482,9 @@ struct ChatSidebar: View {
                             Image(systemName: "folder").font(.system(size: 15)).foregroundStyle(Theme.inkSecondary).frame(width: 22)
                             Text(project["name"].string).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                             Spacer(minLength: 0)
-                        }.padding(.vertical, 9).contentShape(Rectangle())
+                        }.padding(.vertical, 9).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
+                    .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
                 }
             } header: { header("Projects") }
         }
@@ -514,8 +510,8 @@ struct ChatSidebar: View {
         if !sessions.isEmpty {
             Section {
                 ForEach(sessions) { session in
-                    ChatSessionRow(store: store, session: session, selected: isOpen(session), showsArchived: true) { actions.open(session.id) }
-                        .listRowBackground(isOpen(session) ? Theme.fill : Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18)).listRowSeparator(.hidden)
+                    ChatSessionRow(store: store, session: session, selected: isOpen(session), showsArchived: true, edge: ChatRowGround.words) { actions.open(session.id) }
+                        .chatRowGround(open: isOpen(session))
                         .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in actions.open(id) } }
                 }
             } header: { header(title) }
@@ -558,6 +554,8 @@ struct ChatSessionRow: View {
     var showsArchived = false
     /// Under its folder's heading, which already names the folder.
     var underFolder = false
+    /// The room beside the words that belongs to the row, where the list itself leaves none.
+    var edge: CGFloat = 0
     let open: () -> Void
 
     /// A Code session's second line: where it works, or that it is waiting for an answer.
@@ -600,10 +598,10 @@ struct ChatSessionRow: View {
                 // Opening one that an error stopped doesn't make it go on.
                 if let dot = session.dot ?? (selected && session.status == "error" ? .failed : nil) { StatusDot(kind: dot) }
             }
-            .padding(.vertical, 7).contentShape(Rectangle())
+            .padding(.vertical, 7).padding(.horizontal, edge).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverEffect(.highlight)
+        .pointer(ChatRowGround.shape)
         .accessibilityElement(children: .combine)
         .accessibilityLabel([session.displayTitle, session.mode == "code" ? codeLine : model, ChatCoopLabel.hint(session) ?? "", session.dot?.label ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -675,7 +673,7 @@ struct ChatGroupsSheet: View {
             .navigationTitle("Your groups").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button { name = ""; adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("New group") }
+                ToolbarItem(placement: .topBarTrailing) { Button { name = ""; adding = true } label: { Image(systemName: "plus") }.called("New group") }
             }
             .alert("New group", isPresented: $adding) {
                 TextField("Group name", text: $name)
@@ -765,6 +763,43 @@ struct CodeDevicesStrip: View {
         }
         .padding(.top, 6)
         .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 6, trailing: 0))
+    }
+}
+
+/// The ground of a row in the list: rounded, and the same whether the pointer is on it or its chat is open. The words begin 18
+/// points in, as the headings do, and the whole of the row takes a click.
+enum ChatRowGround {
+    static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    /// From the list's edge to the ground, and from there to the words.
+    static let margin: CGFloat = 8, words: CGFloat = 10
+}
+extension View {
+    func chatRowGround(open: Bool = false) -> some View {
+        listRowBackground(ChatRowGround.shape.fill(open ? Theme.fill : Color.clear).padding(.horizontal, ChatRowGround.margin))
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: ChatRowGround.margin, bottom: 0, trailing: ChatRowGround.margin))
+    }
+
+    /// What a chat's row can do wherever chats are listed: swipes to both sides, and the menu.
+    @MainActor func chatRowActions(store: AppStore, session: Conversation, prompt: ChatSessionPrompt, open: @escaping (String) -> Void) -> some View {
+        swipeActions(edge: .leading) {
+            Button { Task { do { try await ChatActions.setPinned(store, session.id, !session.pinned) } catch { store.error = ChatError.text(error) } } } label: { Label(session.pinned ? "Unpin" : "Pin", systemImage: session.pinned ? "pin.slash" : "pin") }.tint(Theme.clay)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { if session.isGuest && !session.coopEnded { prompt.leave = session } else { prompt.delete = session } } label: { Label(session.isGuest ? "Leave" : "Delete", systemImage: "trash") }
+            Button { Task { do { try await ChatActions.setArchived(store, session.id, true) } catch { store.error = ChatError.text(error) } } } label: { Label("Archive", systemImage: "archivebox") }.tint(.gray)
+        }
+        .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in open(id) } }
+    }
+}
+
+/// On an iPad pulling the list down reads it again and does nothing else: a trackpad pulls it past its top all the time.
+private struct PullReloads: ViewModifier {
+    let on: Bool
+    let reload: @MainActor () async -> Void
+    func body(content: Content) -> some View {
+        // In a task of its own: the list is drawn anew while it is read, which would end the system's.
+        if on { content.refreshable { await Task { await reload() }.value } } else { content }
     }
 }
 

@@ -270,6 +270,7 @@ struct AMWorkflowMapping: View {
             if let problem { Section { AMOutcome(kind: .bad, text: problem) } }
             AMButtonRow { Button("Save workflow") { Task { await save() } }.buttonStyle(ClayButtonStyle(busy: saving)).disabled(saving) }
         }
+        .keepsDraft(of: workflow)
     }
 
     private func save() async {

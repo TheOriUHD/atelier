@@ -158,7 +158,7 @@ private struct PhotoCover: View {
             GeometryReader { room in
                 BlobImage(blob: photo["blob"].string, mime: photo["mime"].string, maxHeight: room.size.height, maxWidth: room.size.width, corner: 0).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.4), in: Circle()).padding()
+            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.4), in: Circle()).keyboardShortcut(.escape, modifiers: []).padding()
         }
         .overlay(alignment: .bottom) {
             if let url = web(photo["url"].string) { Link(photo["site"].string.isEmpty ? "Open its page" : photo["site"].string, destination: url).font(.footnote).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: Capsule()).padding(.bottom, 12) }
@@ -439,7 +439,7 @@ private struct StopRow: View {
             Menu {
                 Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { StopMaps.open([stop]) }
                 if let url = web(stop.json["url"].string) { Link(destination: url) { Label("Website", systemImage: "safari") } }
-            } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 36) }.accessibilityLabel("More for \(stop.json["name"].string)")
+            } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 36) }.called("More for \(stop.json["name"].string)")
         }
     }
 }
@@ -751,7 +751,7 @@ private struct CookView: View {
             VStack(spacing: 16) {
                 TabView(selection: Binding(get: { at }, set: { memory.numbers["\(id):step"] = $0 })) {
                     ForEach(steps.indices, id: \.self) { index in
-                        ScrollView { Text(steps[index]["text"].string).font(.system(size: 30, weight: .medium)).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity) }.defaultScrollAnchor(.center, for: .alignment).tag(index)
+                        ScrollView { Text(steps[index]["text"].string).font(.system(size: 30, weight: .medium)).multilineTextAlignment(.center).padding(24).frame(maxWidth: 760).frame(maxWidth: .infinity) }.defaultScrollAnchor(.center, for: .alignment).tag(index)
                     }
                 }.tabViewStyle(.page(indexDisplayMode: .never))
                 TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -760,7 +760,7 @@ private struct CookView: View {
                 HStack(spacing: 12) {
                     Button("Back") { step(-1) }.buttonStyle(QuietButtonStyle()).disabled(at == 0).opacity(at == 0 ? 0.4 : 1)
                     Button(at + 1 == steps.count ? "Done" : "Next step") { if at + 1 == steps.count { memory.numbers["\(id):step"] = 0; dismiss() } else { step(1) } }.buttonStyle(ClayButtonStyle())
-                }.padding(.horizontal, 20).padding(.bottom, 12)
+                }.frame(maxWidth: 560).padding(.horizontal, 20).padding(.bottom, 12)
             }
             .background(Theme.background)
             .navigationTitle("Step \(at + 1) of \(steps.count)").navigationBarTitleDisplayMode(.inline)

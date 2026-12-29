@@ -56,6 +56,7 @@ struct CodePlanPanel: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { if waiting && approval { if revising { reviseBar } else { approvalBar } } }
+            .interactiveDismissDisabled(revising && !feedback.isEmpty)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if let latest { Button("Copy plan", systemImage: "doc.on.doc") { UIPasteboard.general.string = latest.plan; store.notify("Copied") } }
@@ -98,7 +99,7 @@ struct CodePlanPanel: View {
                     }
                     Spacer(minLength: 4)
                     Button { if let id = session.id { CodePlanComments.shared.remove(id, id: item.id) } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }
-                        .buttonStyle(.plain).accessibilityLabel("Remove comment")
+                        .buttonStyle(.plain).pointer(Circle()).called("Remove comment")
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 14)
             }
@@ -227,7 +228,7 @@ struct CodeTasksPanel: View {
                             Button("Stop all loops", systemImage: "stop.circle", role: .destructive) { stoppingLoops = true }
                         }
                         Button("Clear finished", systemImage: "trash", role: .destructive) { clearing = true }.disabled(!tasks.contains { !$0.running })
-                    } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Task actions")
+                    } label: { Image(systemName: "ellipsis") }.called("Task actions")
                 }
             }
         }
@@ -273,7 +274,7 @@ struct CodeTasksPanel: View {
                         Button { stopping = task } label: {
                             RoundedRectangle(cornerRadius: 3).fill(Theme.inkSecondary).frame(width: 10, height: 10).frame(width: 34, height: 34)
                                 .overlay(Circle().stroke(Theme.fillStrong, lineWidth: 1))
-                        }.buttonStyle(.plain).accessibilityLabel("Stop \(task.title)")
+                        }.buttonStyle(.plain).pointer(Circle()).called("Stop \(task.title)")
                     }
                 }
             }
@@ -656,6 +657,7 @@ struct CodeNewLoopSheet: View {
             }
         }
         .tint(Theme.clay).sheetHeights([.large])
+        .interactiveDismissDisabled(!prompt.isEmpty)
     }
 
     private func start() {

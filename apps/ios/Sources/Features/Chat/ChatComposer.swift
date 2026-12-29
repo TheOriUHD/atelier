@@ -208,6 +208,68 @@ struct ChatDock: ViewModifier {
     }
 }
 
+/// What lies over the message box, kept by the page: the box changes places with the window's width, and is built anew then.
+@MainActor @Observable final class ChatBoxPanels {
+    /// The + sheet.
+    var add = false
+    /// What was chosen in it, and how often it has closed: the box goes on from there.
+    var choice: ChatAddChoice?
+    var closed = 0
+    /// The effort panel covers the box, bottom edges together, until the person taps elsewhere.
+    var effort = false
+    /// Skills and commands of the Code session's folder (the server lists them per folder).
+    var folderSlash: [JSON]?
+}
+
+/// Attaching a file to a message, wherever it came from.
+@MainActor enum ChatAttach {
+    static func add(_ original: Data, name originalName: String, mime originalMime: String, to box: String, store: AppStore, hub: ChatHub) async {
+        var data = original, name = originalName, mime = originalMime
+        // A big picture (a camera photo, an image from Files) is scaled down first: it has to cross the network in one piece.
+        if mime.hasPrefix("image/"), let prepared = ChatPhotoFile.prepare(original), prepared.data.count < original.count {
+            data = prepared.data
+            mime = prepared.mime
+            name = (originalName as NSString).deletingPathExtension + (mime == "image/png" ? ".png" : ".jpg")
+        }
+        let picture = mime.hasPrefix("image/") ? UIImage(data: data) : nil
+        // The message shows the picture from this copy until the full one has come back from the server.
+        let preview = picture.flatMap { $0.preparingThumbnail(of: CGSize(width: 720, height: 720)) ?? $0 }
+        let thumbnail = preview.flatMap { $0.preparingThumbnail(of: CGSize(width: 160, height: 160)) ?? $0 }
+        await send(data, name: name, mime: mime, thumbnail: thumbnail, preview: preview, to: box, store: store, hub: hub)
+    }
+
+    /// Adds the file to the message it was picked for: it shows at once with its progress, and is replaced by the attached file when
+    /// done. Without a connection it waits for one.
+    private static func send(_ data: Data, name: String, mime: String, thumbnail: UIImage?, preview: UIImage? = nil, to box: String, store: AppStore, hub: ChatHub) async {
+        let item = ChatUpload(name: name, thumbnail: thumbnail, bytes: data.count, box: box)
+        withAnimation(.smooth(duration: 0.25)) { hub.uploading.append(item) }
+        do {
+            let file = try await store.uploadPatiently(data, name: name, mime: mime)
+            if let index = hub.uploading.firstIndex(where: { $0.id == item.id }) { hub.uploading[index].finished = true }
+            try? await Task.sleep(for: .milliseconds(220))
+            // The ring has filled: the attached file takes the place of the one on its way, in one step, so the two are never both there.
+            if let thumbnail { hub.thumbnails[file["blob"].string] = thumbnail }
+            if let preview { ChatBlobs.shared.setPreview(preview, sha: file["blob"].string) }
+            var swap = Transaction(animation: nil)
+            swap.disablesAnimations = true
+            withTransaction(swap) {
+                // Taken away while it was on its way.
+                guard hub.uploading.contains(where: { $0.id == item.id }) else { return }
+                store.attach(file, to: box)
+                hub.uploading.removeAll { $0.id == item.id }
+            }
+        } catch is CancellationError {
+            hub.uploading.removeAll { $0.id == item.id }
+        } catch {
+            if hub.uploading.contains(where: { $0.id == item.id }) {
+                hub.uploadFailures += 1
+                store.error = ChatError.text(error)
+            }
+            withAnimation(.smooth(duration: 0.25)) { hub.uploading.removeAll { $0.id == item.id } }
+        }
+    }
+}
+
 /// The message box: the text, what is attached, and the controls under it.
 struct ChatComposer: View {
     @Bindable var store: AppStore
@@ -221,6 +283,7 @@ struct ChatComposer: View {
     var onSent: () -> Void = {}
     /// It stands at the bottom of the screen over a conversation, which goes behind it.
     var docked = false
+    let panels: ChatBoxPanels
     @Binding var modelPicker: Bool
     @State private var filePicker = false
     @State private var camera = false
@@ -234,19 +297,21 @@ struct ChatComposer: View {
     /// The microphone is being held: where it is, since when, and whether that has started a recording.
     @State private var micFrame = CGRect.zero
     @State private var heldAt: Date?
+    /// A finger is on the microphone, which answers to the box's gesture and so looks pressed only by itself.
+    @GestureState private var micPressed = false
     @State private var held = false
-    @State private var addSheet = false
-    /// The effort panel is open: it covers the box, bottom edges together, until the person taps elsewhere.
-    @State private var effortOpen = false
-    @State private var afterAdd: ChatAddChoice?
+    /// The keyboard was here when something else took it for a while.
+    @State private var refocus = false
+    /// The row of the `/` list the arrow keys moved to.
+    @State private var marked: Int?
     /// A message or a command is on its way.
     @State private var submitting = false
-    /// Skills and commands of the Code session's folder (the server lists them per folder).
-    @State private var folderSlash: [JSON]?
     @Environment(\.scenePhase) private var phase
     @Environment(\.keyboardHeight) private var keyboardHeight
     @FocusState private var focused: Bool
 
+    private var effortOpen: Bool { get { panels.effort } nonmutating set { panels.effort = newValue } }
+    private var folderSlash: [JSON]? { panels.folderSlash }
     private var mode: String { session?.mode ?? "chat" }
     private var temporaryBox: Bool { session?.isTemporary == true || (session == nil && hub.newOptions.temporary) }
     private var current: JSON? { store.models.first { $0["ref"].string == store.selectedModel } }
@@ -281,8 +346,8 @@ struct ChatComposer: View {
             }
             .animation(.snappy, value: commandMatches.count)
             .task(id: session?.workspaceID) {
-                guard mode == "code", let folder = session?.workspaceID else { folderSlash = nil; return }
-                folderSlash = (try? await store.rpc.call("slash.list", ["workspaceId": .string(folder)]))?.array
+                guard mode == "code", let folder = session?.workspaceID else { panels.folderSlash = nil; return }
+                panels.folderSlash = (try? await store.rpc.call("slash.list", ["workspaceId": .string(folder)]))?.array
             }
         }
     }
@@ -300,9 +365,9 @@ struct ChatComposer: View {
                         .frame(maxWidth: .infinity)
                         .fixedSize(horizontal: false, vertical: true)
                         .raisedBox()
-                        .background(alignment: .bottom) {
-                            // Anywhere else on the screen closes it.
-                            Color.black.opacity(0.18).frame(width: 3000, height: 3000)
+                        .background {
+                            // Anywhere else on the screen closes it, also below it: on an iPad's start page the box is in the middle.
+                            Color.black.opacity(0.18).frame(width: 6000, height: 6000)
                                 .contentShape(Rectangle()).onTapGesture { effortOpen = false }
                                 .accessibilityHidden(true)
                         }
@@ -327,7 +392,7 @@ struct ChatComposer: View {
             hub.focusWanted = nil
             focused = true
         }
-        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in addSheet = false; camera = false; filePicker = false; photoPicker = false; modelPicker = false }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in panels.add = false; refocus = false; camera = false; filePicker = false; photoPicker = false; modelPicker = false }
     }
 
     private var composerBox: some View {
@@ -344,9 +409,23 @@ struct ChatComposer: View {
                     switch ReturnKey.meaning(press) {
                     case .text: return .ignored
                     case .nothing: return .handled
-                    case .send: if !stopping, !waiting { go() }; return .handled
+                    case .send:
+                        if nothingMeant { return .handled }
+                        if let command = commandForReturn { pick(command) } else if !stopping, !waiting { go() }
+                        return .handled
                     }
                 }
+                .onKeyPress(keys: [.upArrow, .downArrow, .tab], phases: [.down, .repeat]) { press in
+                    let last = min(commandMatches.count, ChatSlashMenu.most) - 1
+                    guard last >= 0, press.modifiers.isEmpty || press.key != .tab else { return .ignored }
+                    switch press.key {
+                    case .tab: complete(commandMatches[commandRow])
+                    case .downArrow: marked = nothingMeant || commandRow >= last ? 0 : commandRow + 1
+                    default: marked = commandRow <= 0 ? last : commandRow - 1
+                    }
+                    return .handled
+                }
+                .onChange(of: slashQuery) { _, _ in marked = nil }
                 .onChange(of: store.draft) { _, _ in store.saveDraft() }
                 .accessibilityLabel("Message")
             if dictation.active { voiceControls.transition(.opacity) } else { controls.transition(.opacity) }
@@ -381,7 +460,7 @@ struct ChatComposer: View {
             dictation.onEnded = { words, message in keep(words); store.error = message }
             #if DEBUG
             switch Launch.route("conversation") {
-            case "add", "add-large", "add-plugins": addSheet = true
+            case "add", "add-large", "add-plugins": panels.add = true
             case "voice": voiceBase = ""; voiceBox = store.box; dictation.demo(words: "Hello, this is an example voice")
             case "listening": voiceBase = ""; voiceBox = store.box; dictation.demo(words: "")
             case "voice-long": voiceBase = ""; voiceBox = store.box; dictation.demo(words: (1...60).map { "sentence \($0) goes on." }.joined(separator: " ") + " These are the newest words.")
@@ -398,9 +477,10 @@ struct ChatComposer: View {
             #endif
         }
         .onDisappear { keepDictation() }
-        .dropDestination(for: URL.self) { urls, _ in
-            for url in urls { Task { [box = store.box] in await upload(url, to: box) } }
-            return !urls.isEmpty
+        .onChange(of: panels.closed) { _, _ in runAfterAdd() }
+        .onChange(of: camera || filePicker || photoPicker) { _, open in
+            // Not before the screen it had is gone.
+            if !open { Task { try? await Task.sleep(for: .milliseconds(450)); takeFocusBack() } }
         }
     }
 
@@ -424,43 +504,49 @@ struct ChatComposer: View {
     private var modelChip: some View {
         Button { modelPicker = true } label: {
             HStack(spacing: 5) {
-                Text(modelName.isEmpty ? "Choose a model" : modelName).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(modelName.isEmpty ? store.unnamedModel : modelName).font(.subheadline.weight(.medium)).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
             }
             .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
-        }.buttonStyle(.plain).hoverEffect(.highlight).accessibilityLabel("Model: \(modelName.isEmpty ? "none chosen" : modelName)").accessibilityHint("Opens the model list")
-        .popover(isPresented: $modelPicker, arrowEdge: .bottom) {
-            ModelPicker(store: store).frame(minWidth: 340, idealWidth: 380, minHeight: 420).presentationCompactAdaptation(.sheet)
+        }.buttonStyle(.plain).pointer(Capsule()).accessibilityLabel("Model: \(modelName.isEmpty ? (store.modelsKnown ? "none chosen" : "loading") : modelName)").accessibilityHint("Opens the model list")
+        // At its button only over a conversation, where the whole page is above it: in the middle of the start page it would be squeezed.
+        .popover(isPresented: Binding(get: { modelPicker && docked }, set: { if !$0, docked { modelPicker = false } }), arrowEdge: .bottom) {
+            ModelPicker(store: store).frame(minWidth: 340, idealWidth: 380, minHeight: 420, idealHeight: 560).presentationCompactAdaptation(.sheet)
         }
+        .sheet(isPresented: Binding(get: { modelPicker && !docked }, set: { if !$0, !docked { modelPicker = false } })) { ModelPicker(store: store) }
     }
 
     private var researchChip: some View {
         Button { setResearch(false) } label: {
             HStack(spacing: 6) { Image(systemName: "binoculars").font(.system(size: 12)); Text("Research").font(.subheadline); Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                 .foregroundStyle(Theme.clay).padding(.horizontal, 12).frame(minHeight: 36).background(Theme.clay.opacity(0.12), in: Capsule())
-        }.buttonStyle(.plain).accessibilityLabel("Research is on").accessibilityHint("Switches it off")
+        }.buttonStyle(.plain).pointer(Capsule()).accessibilityLabel("Research is on").accessibilityHint("Switches it off")
     }
 
     // MARK: the + menu
 
     private var plusMenu: some View {
-        Button { focused = false; addSheet = true } label: {
+        Button { refocus = focused; focused = false; panels.add = true } label: {
             Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
-        }.buttonStyle(.plain).hoverEffect(.highlight).accessibilityLabel("Add files and more")
-        .panel(isPresented: $addSheet, size: CGSize(width: 380, height: 540), closed: runAfterAdd) {
-            ChatAddSheet(store: store, hub: hub, mode: mode, folderSlash: folderSlash, choose: { afterAdd = $0 }, upload: { [box = store.box] data, name, mime in await uploadData(data, name: name, mime: mime, to: box) })
-        }
+        }.buttonStyle(.plain).pointer(Circle()).called("Add files and more")
     }
 
     /// What the + sheet asked for that needs the screen to itself (the camera, the file list, the photo library).
     private func runAfterAdd() {
-        guard let choice = afterAdd else { return }
-        afterAdd = nil
+        guard let choice = panels.choice else { takeFocusBack(); return }
+        panels.choice = nil
         switch choice {
         case .camera: camera = true
         case .files: filePicker = true
         case .photos: photoPicker = true
         }
+    }
+
+    /// Whoever was typing goes on typing.
+    private func takeFocusBack() {
+        guard refocus else { return }
+        refocus = false
+        focused = true
     }
 
     private func setResearch(_ on: Bool) {
@@ -481,10 +567,10 @@ struct ChatComposer: View {
                 else { Image(systemName: stopping ? "stop.fill" : "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white) }
             }.frame(width: 36, height: 36)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).pointer(Circle())
         .disabled(!waiting && (sending || (!stopping && (!canSend || store.uncertainDelivery))))
         .animation(.smooth(duration: 0.2), value: waiting)
-        .accessibilityLabel(waiting ? (uploading ? "Sends when the upload is done. Tap to cancel" : "Sends once Atelier is connected. Tap to cancel") : stopping ? "Stop" : running ? "Send, it joins at the next step" : "Send")
+        .called(waiting ? (uploading ? "Sends when the upload is done. Tap to cancel" : "Sends once Atelier is connected. Tap to cancel") : stopping ? "Stop" : running ? "Send, it joins at the next step" : "Send")
     }
 
     private func sendTapped() {
@@ -531,10 +617,11 @@ struct ChatComposer: View {
 
     private var micButton: some View {
         Image(systemName: "mic").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
+            .opacity(micPressed ? 0.45 : 1).animation(.smooth(duration: 0.12), value: micPressed)
             .contentShape(Circle())
             .onTapGesture { startDictation() }
-            .accessibilityElement().accessibilityLabel("Dictate").accessibilityAddTraits(.isButton)
-            .accessibilityHint(holdToRecord ? "Hold to record until you let go" : "")
+            .pointer(Circle())
+            .accessibilityElement().called("Dictate", hint: holdToRecord ? "Hold to record until you let go" : "").accessibilityAddTraits(.isButton)
             .accessibilityAction { startDictation() }
     }
 
@@ -545,6 +632,7 @@ struct ChatComposer: View {
     /// for the waveform as soon as recording starts.
     private var holdMicrophone: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("composer"))
+            .updating($micPressed) { value, pressed, _ in pressed = micFrame.contains(value.startLocation) }
             .onChanged { value in
                 guard holdToRecord, hub.dictationOn, heldAt == nil, !dictation.active, micFrame.contains(value.startLocation) else { return }
                 let began = Date()
@@ -569,26 +657,27 @@ struct ChatComposer: View {
         return HStack(spacing: 10) {
             Button { cancelDictation() } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
-            }.buttonStyle(.plain).disabled(finishing).accessibilityLabel("Cancel dictation")
+            }.buttonStyle(.plain).pointer(Circle()).disabled(finishing).called("Cancel dictation")
             VoiceWave(track: dictation.track, moving: !finishing).frame(height: 36).frame(maxWidth: .infinity)
             Button { finishDictation(send: false) } label: {
                 ZStack {
                     Circle().fill(Theme.fill)
                     if finishing { ProgressView() } else { Image(systemName: "stop.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink) }
                 }.frame(width: 36, height: 36)
-            }.buttonStyle(.plain).disabled(finishing).accessibilityLabel("Stop dictation and keep the words")
+            }.buttonStyle(.plain).pointer(Circle()).disabled(finishing).called("Stop dictation and keep the words")
             Button { finishDictation(send: true) } label: {
                 Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 36, height: 36).background(Theme.clay, in: Circle())
-            }.buttonStyle(.plain).disabled(finishing || !store.connected).accessibilityLabel("Stop dictation and send")
+            }.buttonStyle(.plain).pointer(Circle()).disabled(finishing || !store.connected).called("Stop dictation and send")
         }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
 
     private func startDictation() {
+        refocus = focused
         focused = false
         voiceBase = store.draft
         voiceBox = store.box
         Task {
-            do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
+            do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError { return } catch { store.error = ChatError.text(error); takeFocusBack() }
         }
     }
 
@@ -596,6 +685,7 @@ struct ChatComposer: View {
         guard dictation.active else { return }
         dictation.cancel()
         store.draft = voiceBase
+        takeFocusBack()
     }
 
     /// The app went away while someone was speaking: what was heard so far stays in the box.
@@ -614,7 +704,7 @@ struct ChatComposer: View {
             do {
                 let words = try await dictation.finish()
                 keep(words)
-                if send, voiceBox == store.box { go() }
+                if send, voiceBox == store.box { refocus = false; go() } else { takeFocusBack() }
             } catch is CancellationError { return } catch {
                 // What was heard stays in the box.
                 store.error = ChatError.text(error)
@@ -659,20 +749,7 @@ struct ChatComposer: View {
         }
     }
 
-    private func uploadData(_ original: Data, name originalName: String, mime originalMime: String, to box: String) async {
-        var data = original, name = originalName, mime = originalMime
-        // A big picture (a camera photo, an image from Files) is scaled down first: it has to cross the network in one piece.
-        if mime.hasPrefix("image/"), let prepared = ChatPhotoFile.prepare(original), prepared.data.count < original.count {
-            data = prepared.data
-            mime = prepared.mime
-            name = (originalName as NSString).deletingPathExtension + (mime == "image/png" ? ".png" : ".jpg")
-        }
-        let picture = mime.hasPrefix("image/") ? UIImage(data: data) : nil
-        // The message shows the picture from this copy until the full one has come back from the server.
-        let preview = picture.flatMap { $0.preparingThumbnail(of: CGSize(width: 720, height: 720)) ?? $0 }
-        let thumbnail = preview.flatMap { $0.preparingThumbnail(of: CGSize(width: 160, height: 160)) ?? $0 }
-        await send(data, name: name, mime: mime, thumbnail: thumbnail, preview: preview, to: box)
-    }
+    private func uploadData(_ data: Data, name: String, mime: String, to box: String) async { await ChatAttach.add(data, name: name, mime: mime, to: box, store: store, hub: hub) }
 
     private func upload(_ url: URL, to box: String) async {
         do {
@@ -684,40 +761,32 @@ struct ChatComposer: View {
         } catch is CancellationError { return } catch { store.error = ChatError.text(error) }
     }
 
-    /// Adds the file to the message it was picked for: it shows at once with its progress, and is replaced by the attached file when
-    /// done. Without a connection it waits for one.
-    private func send(_ data: Data, name: String, mime: String, thumbnail: UIImage?, preview: UIImage? = nil, to box: String) async {
-        let item = ChatUpload(name: name, thumbnail: thumbnail, bytes: data.count, box: box)
-        withAnimation(.smooth(duration: 0.25)) { hub.uploading.append(item) }
-        do {
-            let file = try await store.uploadPatiently(data, name: name, mime: mime)
-            if let index = hub.uploading.firstIndex(where: { $0.id == item.id }) { hub.uploading[index].finished = true }
-            try? await Task.sleep(for: .milliseconds(220))
-            // The ring has filled: the attached file takes the place of the one on its way, in one step, so the two are never both there.
-            if let thumbnail { hub.thumbnails[file["blob"].string] = thumbnail }
-            if let preview { ChatBlobs.shared.setPreview(preview, sha: file["blob"].string) }
-            var swap = Transaction(animation: nil)
-            swap.disablesAnimations = true
-            withTransaction(swap) {
-                // Taken away while it was on its way.
-                guard hub.uploading.contains(where: { $0.id == item.id }) else { return }
-                store.attach(file, to: box)
-                hub.uploading.removeAll { $0.id == item.id }
-            }
-        } catch is CancellationError {
-            hub.uploading.removeAll { $0.id == item.id }
-        } catch {
-            if hub.uploading.contains(where: { $0.id == item.id }) {
-                hub.uploadFailures += 1
-                store.error = ChatError.text(error)
-            }
-            withAnimation(.smooth(duration: 0.25)) { hub.uploading.removeAll { $0.id == item.id } }
-        }
-    }
-
     // MARK: the / menu
 
-    private var slashMenu: some View { ChatSlashMenu(commands: commandMatches, pick: pick) }
+    /// On the start page there is little room over the keyboard, and the box must stay above it. The row Return picks is marked for
+    /// a keyboard with keys; on the glass one a finger picks.
+    private var slashMenu: some View { ChatSlashMenu(commands: commandMatches, tallest: !docked && keyboardHeight > 0 ? 150 : 280, marked: keyboardHeight < 100 && !nothingMeant ? commandRow : marked, pick: pick) }
+    /// Only the "/" so far: Return must not run the first command of the list, which starts a new conversation.
+    private var nothingMeant: Bool { marked == nil && slashQuery?.isEmpty == true && !commandMatches.isEmpty }
+
+    /// The row Return and Tab pick: where the arrow keys are, else the command that is written out, else the first.
+    private var commandRow: Int {
+        let last = min(commandMatches.count, ChatSlashMenu.most) - 1
+        return max(0, min(marked ?? commandMatches.firstIndex { $0.name == slashQuery } ?? 0, last))
+    }
+    /// Nothing when there is no list, or when a command is written out: that one is sent as it stands.
+    private var commandForReturn: ChatSlashCommand? {
+        let matches = commandMatches
+        guard !matches.isEmpty, marked != nil || !matches.contains(where: { $0.name == slashQuery }) else { return nil }
+        return matches[commandRow]
+    }
+
+    /// Tab writes the command out; only Return runs it.
+    private func complete(_ command: ChatSlashCommand) {
+        if command.kind == .prompt { pick(command); return }
+        store.draft = "/\(command.name)" + (command.hint.isEmpty ? "" : " ")
+        focused = true
+    }
 
     private func pick(_ command: ChatSlashCommand) {
         if command.kind == .prompt { store.draft = command.text; focused = true; return }

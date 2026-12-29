@@ -260,7 +260,7 @@ struct ConnectorLogsView: View {
         .toolbar {
             if phase == .ready && !lines.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { UIPasteboard.general.string = lines.joined(separator: "\n"); model.store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy the log")
+                    Button { UIPasteboard.general.string = lines.joined(separator: "\n"); model.store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.called("Copy the log")
                 }
             }
         }

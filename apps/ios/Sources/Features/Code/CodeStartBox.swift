@@ -157,10 +157,7 @@ struct CodeStartBox<Chips: View>: View {
         }
         .photosPicker(isPresented: $photoPicker, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { _, items in if !items.isEmpty { photos = []; draft.add(items, store: store) } }
-        .dropDestination(for: URL.self) { urls, _ in
-            for url in urls { Task { await draft.add(url, store: store) } }
-            return !urls.isEmpty
-        }
+        .acceptsDroppedFiles({ data, name, mime in await draft.add(data, name: name, mime: mime, store: store) })
         .onChange(of: focused) { _, value in if typing != value { typing = value } }
         .onChange(of: typing) { _, value in if focused != value { focused = value } }
         .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
@@ -201,18 +198,18 @@ struct CodeStartBox<Chips: View>: View {
                 Button("Session options…", systemImage: "slider.horizontal.3") { options() }
             } label: {
                 Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.inkSecondary).frame(width: 36, height: 36).background(Theme.fill, in: Circle())
-            }.menuStyle(.button).buttonStyle(.plain).accessibilityLabel("Add files and more")
+            }.menuStyle(.button).buttonStyle(.plain).pointer(Circle()).called("Add files and more")
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { chips } }.scrollBounceBehavior(.basedOnSize)
             Spacer(minLength: 0)
             if hub.dictationOn {
-                Button { startDictation() } label: { round("mic") }.buttonStyle(.plain).disabled(dictation.phase == .starting).accessibilityLabel("Dictate")
+                Button { startDictation() } label: { round("mic") }.buttonStyle(.plain).pointer(Circle()).disabled(dictation.phase == .starting).called("Dictate")
             }
             Button { go() } label: {
                 ZStack {
                     Circle().fill(waiting ? Theme.fillStrong : Theme.clay.opacity(ready ? 1 : 0.35))
                     if waiting { ProgressView().tint(Theme.inkSecondary) } else if busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white) }
                 }.frame(width: 36, height: 36)
-            }.buttonStyle(.plain).disabled(!ready && !waiting).accessibilityLabel(waiting ? (store.connected ? "Starts when the upload is done. Tap to cancel" : "Starts once Atelier is connected. Tap to cancel") : "Start session")
+            }.buttonStyle(.plain).pointer(Circle()).disabled(!ready && !waiting).called(waiting ? (store.connected ? "Starts when the upload is done. Tap to cancel" : "Starts once Atelier is connected. Tap to cancel") : "Start session")
         }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
 
@@ -223,11 +220,11 @@ struct CodeStartBox<Chips: View>: View {
     private var voiceControls: some View {
         let finishing = dictation.phase == .finishing
         return HStack(spacing: 10) {
-            Button { cancelDictation() } label: { round("xmark") }.buttonStyle(.plain).disabled(finishing).accessibilityLabel("Cancel dictation")
+            Button { cancelDictation() } label: { round("xmark") }.buttonStyle(.plain).pointer(Circle()).disabled(finishing).called("Cancel dictation")
             VoiceWave(track: dictation.track, moving: !finishing).frame(height: 36).frame(maxWidth: .infinity)
             Button { finishDictation() } label: {
                 if finishing { ProgressView().frame(width: 36, height: 36).background(Theme.fill, in: Circle()) } else { round("stop.fill") }
-            }.buttonStyle(.plain).disabled(finishing).accessibilityLabel("Stop dictation and keep the words")
+            }.buttonStyle(.plain).pointer(Circle()).disabled(finishing).called("Stop dictation and keep the words")
         }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
 

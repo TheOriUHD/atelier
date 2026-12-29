@@ -184,6 +184,7 @@ enum CodeDemo {
     // MARK: Terminal
 
     nonisolated(unsafe) private static var shellLine = ""
+    nonisolated(unsafe) private static var shells = 0
     private static let prompt = "\u{1B}[1;32mmaya@mac\u{1B}[0m:\u{1B}[1;34m~/atelier-web\u{1B}[0m$ "
 
     private static func shell(_ text: String, _ id: String) {
@@ -378,12 +379,14 @@ enum CodeDemo {
 
         // Terminals
         case "terminals.open":
+            shells += 1
+            let id = "t\(shells)"
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))
                 let welcome = "Last login: Tue Nov 17 09:41:12 on ttys003\r\n\(prompt)git status\r\nOn branch \u{1B}[32mfeature/wait-for-port\u{1B}[0m\r\nYour branch is ahead of 'origin/feature/wait-for-port' by 2 commits.\r\n\r\nChanges not staged for commit:\r\n\t\u{1B}[31mmodified:   src/server.ts\u{1B}[0m\r\n\r\nUntracked files:\r\n\t\u{1B}[31mnotes.txt\u{1B}[0m\r\n\r\n\(prompt)"
-                CodeEvents.shared.emit("terminals.data", ["terminalId": "t1", "data": .string(welcome)])
+                CodeEvents.shared.emit("terminals.data", ["terminalId": .string(id), "data": .string(welcome)])
             }
-            return ["terminalId": "t1"]
+            return ["terminalId": .string(id)]
         case "terminals.write": shell(params["data"]?.string ?? "", params["terminalId"]?.string ?? "t1"); return ["ok": true]
         case "terminals.resize", "terminals.close": return ["ok": true]
         case "terminals.attach": return ["data": "", "truncated": false]

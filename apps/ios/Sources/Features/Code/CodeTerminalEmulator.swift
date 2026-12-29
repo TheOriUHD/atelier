@@ -6,7 +6,8 @@ import Foundation
 // keeps the grid they describe (a screen, the lines that scrolled off it, an alternate screen for full-screen programs)
 // so the app can draw what a person would see. It understands what shells, `ls`, `git`, `less`, `top` and editors
 // use: cursor movement, erasing, scrolling regions, insert/delete, 16, 256 and true colors, bold, underline, inverse and
-// the alternate screen. It does not reflow lines when the window changes size: the shell redraws itself.
+// the alternate screen. It does not reflow lines when the window changes size: the shell redraws itself. A line wider than
+// the window keeps its end, unseen, until something is written on it, so a window that was narrow for a moment loses nothing.
 
 enum TermColor: Equatable, Sendable {
     case `default`
@@ -71,7 +72,8 @@ struct TerminalEmulator: Sendable {
 
     // MARK: Reading
 
-    /// Everything to draw, oldest first: the scrolled-off lines, then the screen.
+    /// Everything to draw, oldest first: the scrolled-off lines, then the screen. A line can be longer than `cols`: only that
+    /// much of it shows.
     var lines: [[TermCell]] { scrollback + screen }
     /// The cursor's line in `lines`.
     var cursorLine: Int { scrollback.count + cursorRow }
@@ -95,7 +97,7 @@ struct TerminalEmulator: Sendable {
         let newCols = max(2, newCols), newRows = max(2, newRows)
         guard newCols != cols || newRows != rows else { return }
         func fit(_ line: [TermCell]) -> [TermCell] {
-            line.count == newCols ? line : line.count > newCols ? Array(line.prefix(newCols)) : line + Array(repeating: TermCell(), count: newCols - line.count)
+            line.count >= newCols ? line : line + Array(repeating: TermCell(), count: newCols - line.count)
         }
         screen = screen.map(fit)
         scrollback = scrollback.map(fit)
@@ -204,6 +206,9 @@ struct TerminalEmulator: Sendable {
         return 1
     }
 
+    /// Before a line is changed: what the window is too narrow to show of it goes.
+    private mutating func trim(_ row: Int) { if screen[row].count > cols { screen[row].removeLast(screen[row].count - cols) } }
+
     private mutating func put(_ scalar: Unicode.Scalar) {
         // Marks and joiners belong to the character before them.
         switch scalar.properties.generalCategory {
@@ -220,6 +225,7 @@ struct TerminalEmulator: Sendable {
             if autowrap { cursorCol = 0; lineFeed() }
             wrapPending = false
         }
+        trim(cursorRow)
         screen[cursorRow][cursorCol] = TermCell(char: Character(scalar), style: style)
         if w == 2, cursorCol + 1 < cols { screen[cursorRow][cursorCol + 1] = TermCell(char: " ", style: style, tail: true) }
         cursorCol += w
@@ -288,6 +294,7 @@ struct TerminalEmulator: Sendable {
         case "P": deleteChars(arg(0, 1))
         case "@": insertChars(arg(0, 1))
         case "X":
+            trim(cursorRow)
             for c in cursorCol..<min(cols, cursorCol + arg(0, 1)) { screen[cursorRow][c] = blank }
         case "S": scrollUp(arg(0, 1))
         case "T": scrollDown(arg(0, 1))
@@ -348,6 +355,7 @@ struct TerminalEmulator: Sendable {
         }
     }
     private mutating func eraseLine(_ how: Int) {
+        trim(cursorRow)
         switch how {
         case 0: for c in cursorCol..<cols { screen[cursorRow][c] = blank }
         case 1: for c in 0...cursorCol { screen[cursorRow][c] = blank }
@@ -371,11 +379,13 @@ struct TerminalEmulator: Sendable {
         cursorCol = 0
     }
     private mutating func deleteChars(_ n: Int) {
+        trim(cursorRow)
         let count = min(n, cols - cursorCol)
         screen[cursorRow].removeSubrange(cursorCol..<(cursorCol + count))
         screen[cursorRow].append(contentsOf: Array(repeating: blank, count: count))
     }
     private mutating func insertChars(_ n: Int) {
+        trim(cursorRow)
         let count = min(n, cols - cursorCol)
         screen[cursorRow].insert(contentsOf: Array(repeating: blank, count: count), at: cursorCol)
         screen[cursorRow].removeLast(count)

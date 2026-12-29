@@ -76,7 +76,7 @@ struct ChatRecentArtifacts: View {
                     HStack {
                         Text("Recent artifacts").font(.footnote).foregroundStyle(Theme.inkMuted)
                         Spacer()
-                        Button("View all") { ChatPages.show(.artifacts) }.font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary).buttonStyle(.plain).frame(minHeight: 32).contentShape(Rectangle()).hoverEffect(.highlight)
+                        Button("View all") { ChatPages.show(.artifacts) }.font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary).buttonStyle(.plain).frame(minHeight: 32).contentShape(Rectangle()).pointer(.rect(cornerRadius: 10))
                     }.padding(.horizontal, 4)
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(items, id: \.self) { tile($0) }
@@ -108,7 +108,7 @@ struct ChatRecentArtifacts: View {
                 }.font(.footnote).padding(.horizontal, 4)
             }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain).frame(maxWidth: .infinity).disabled(opening != nil)
+        .buttonStyle(.plain).pointer(.rect(cornerRadius: 14)).frame(maxWidth: .infinity).disabled(opening != nil)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(title), \(ChatArtifactKind.label(artifact["type"].string))").accessibilityAddTraits(.isButton)
     }
 

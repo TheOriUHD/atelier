@@ -801,6 +801,8 @@ enum Reconnecting {
     }
     func logout() async throws {
         // Also when the server can't be reached any more: this device forgets the sign-in either way.
+        // The shells end while the server still listens.
+        await CodeTerminals.shared.closeAll()
         _ = try? await rpc.call("auth.logout", timeout: 6)
         signOutHere()
     }

@@ -272,9 +272,12 @@ struct ToolStepRow: View {
     @State private var toggled: Bool?
     private var open: Bool { toggled ?? (startsOpen || Theme.expandedForDemo) }
     private var info: ToolInfo { ToolInfo(purpose == nil ? step.shownCall : StepLine.bare(step.shownCall), result: step.finished && !step.failed ? step.resultText : nil, root: root) }
+    /// Auto mode didn't let it run, and says why.
+    private var held: String? { step.failed ? ToolWords.autoBlockReason(step.resultText) : nil }
     /// How a command that didn't end well ended.
     private var outcome: String? {
         guard step.failed else { return nil }
+        if held != nil { return "Blocked" }
         guard step.name == "Bash" else { return "Failed" }
         let end = ToolWords.ending(step.resultText)
         return end.note ?? end.code.map { "Exit code \($0)" } ?? "Failed"
@@ -308,6 +311,7 @@ struct ToolStepRow: View {
             }.buttonStyle(.plain)
                 .accessibilityLabel("\(purpose.map { "\($0). " } ?? "")\(info.verb) \(info.target)\(step.failed ? ", failed" : running ? ", running" : "")")
                 .accessibilityHint(open ? "Hides the details" : "Shows the details")
+            if !open, let held { Text(held).font(.footnote).foregroundStyle(Theme.warning).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.leading, 28).padding(.bottom, 4) }
             if open { ToolDetail(step: step, output: output, onViewEdit: onViewEdit).transition(.opacity.combined(with: .move(edge: .top))) }
             else if running, !output.isEmpty { ToolDetail.mono(String(output.suffix(600)), muted: true).padding(.leading, 28) }
         }

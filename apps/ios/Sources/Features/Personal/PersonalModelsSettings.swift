@@ -329,6 +329,7 @@ struct PersonalProviderEditor: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.medium, .large])
+        .staysWhileChanged([name, "\(parallel)", "\(modelsAtOnce)"], busy: saving)
     }
 
     private func stepper(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {

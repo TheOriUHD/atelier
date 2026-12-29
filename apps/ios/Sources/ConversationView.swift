@@ -35,9 +35,13 @@ struct ConversationView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far the keyboard reaches up from the bottom of the screen.
     @State private var keyboard: CGFloat = 0
+    /// Keys on the screen. With a hardware keyboard only a low bar of suggestions stands there: the box keeps clear of it, and
+    /// nothing else on the page moves for it.
+    private var keysOnScreen: Bool { keyboard > 120 }
     @State private var prompt = ChatSessionPrompt()
     @State private var wholeFile: JSON?
     @State private var openingArtifact: JSON?
+    @State private var panels = ChatBoxPanels()
     @State private var lastTyping = Date.distantPast
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -70,12 +74,12 @@ struct ConversationView: View {
             // Over the page and behind the message box.
             .overlay { ChatFlightLayer(flight: flight, homing: follow) }
             .safeAreaInset(edge: .bottom, spacing: 0) { if !(isEmpty && wide) { bottom.modifier(PutAside(aside: editingHere)) } }
-            .padding(.bottom, keyboard)
+            .padding(.bottom, isEmpty && wide && !keysOnScreen ? 0 : keyboard)
         }
         .onChange(of: keyboard) { old, new in follower.shift(by: new - old) }
         .background { KeyboardProbe(height: $keyboard).allowsHitTesting(false).accessibilityHidden(true) }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .environment(\.keyboardHeight, keyboard)
+        .environment(\.keyboardHeight, keysOnScreen ? keyboard : 0)
         .environment(\.chatServer, store.address)
         .environment(\.chatFind, find)
         .modifier(TranscriptDetailScope(store: store))
@@ -88,10 +92,15 @@ struct ConversationView: View {
         .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         .chatSessionPrompts(store: store, prompt: prompt) { id in if id == store.selected { ChatNav.newConversation(store) } }
+        .acceptsDroppedFiles(attach, link: { store.draft = ChatComposer.join(store.draft, $0) }, on: readOnly == nil)
         .modifier(ArtifactsPresenter(store: store, shown: $showArtifacts, regular: sizeClass == .regular))
         .sheetOnAPhone(isPresented: panelShown) { chatPanel }
-        .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil) }
+        .sheet(item: Binding(get: { wholeFile.map { ChatFileBox(preview: $0) } }, set: { if $0 == nil { wholeFile = nil } })) { ChatChangeSheet(preview: $0.preview, title: "The file", actions: nil).presentationSizing(.page) }
         .sheet(item: Binding(get: { openingArtifact.map { ArtifactBox(artifact: $0) } }, set: { if $0 == nil { openingArtifact = nil } })) { ArtifactView(artifact: $0.artifact, store: store).presentationSizing(.page) }
+        // Here and not at its button: the box changes places when the window gets narrow, and the sheet would close with it.
+        .sheet(isPresented: $panels.add, onDismiss: { panels.closed += 1 }) {
+            ChatAddSheet(store: store, hub: hub, mode: session?.mode ?? "chat", folderSlash: panels.folderSlash, choose: { panels.choice = $0 }, upload: attach)
+        }
         .onChange(of: store.selected) { _, _ in follow = true; flight.end(); find.close(); hub.editing = nil; hub.outgoing = nil; hub.retrying = nil }
         .task(id: "\(store.opened) \((follow || nearBottom) && visible && !find.open) \(store.head.lastMessage) \(store.head.status)") {
             // Read means: the end of it was on screen for a moment.
@@ -133,12 +142,12 @@ struct ConversationView: View {
             #endif
         }
         .background {
-            if store.selected != nil, !isEmpty { Button("") { openFind() }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
-            if running {
-                Button("") { stop() }.keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true)
-                // Esc stops the reply, only while the box is empty.
-                if store.draft.isEmpty, !find.open { Button("") { stop() }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
-            }
+            // Never seen, but named: that is what the keyboard shows while ⌘ is held.
+            if store.selected != nil, !isEmpty { Button("Find in Chat") { openFind() }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
+            if running { Button("Stop the Reply") { stop() }.keyboardShortcut(".", modifiers: .command).opacity(0).accessibilityHidden(true) }
+            if panels.effort { Button("Close Effort") { panels.effort = false }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
+            // Esc stops the reply, only while the box is empty. With a question or a request open it is pressed to leave that card's field.
+            else if running, store.draft.isEmpty, !find.open, store.transcript.pending == .null { Button("Stop the Reply") { stop() }.keyboardShortcut(.escape, modifiers: []).opacity(0).accessibilityHidden(true) }
         }
     }
 
@@ -166,8 +175,7 @@ struct ConversationView: View {
                     Image(systemName: "circle.dashed").font(.system(size: 17, weight: .medium)).frame(width: 22, height: 22)
                         .symbolEffect(.bounce, value: hub.newOptions.temporary)
                 }
-                .tint(hub.newOptions.temporary ? Theme.clay : Theme.inkSecondary).accessibilityLabel("Temporary chat").accessibilityValue(hub.newOptions.temporary ? "On" : "Off")
-                .accessibilityHint("A temporary chat is deleted when you leave it")
+                .tint(hub.newOptions.temporary ? Theme.clay : Theme.inkSecondary).called("Temporary chat", hint: "A temporary chat is deleted when you leave it").accessibilityValue(hub.newOptions.temporary ? "On" : "Off")
             } else {
                 Menu {
                     // A temporary chat has no banner: what matters about it is here, first.
@@ -176,10 +184,16 @@ struct ConversationView: View {
                         Button("Keep chat", systemImage: "tray.and.arrow.down") { keepTemporary() }
                         Divider()
                     }
-                    Button("New conversation", systemImage: "square.and.pencil") { ChatNav.newConversation(store) }
+                    Button("New conversation", systemImage: "square.and.pencil") {
+                        // From a Code session the page for a new one comes, with a box of its own.
+                        let code = session?.mode == "code"
+                        ChatNav.newConversation(store)
+                        if !code { hub.takeCursor() }
+                    }
                     if Following.next(store.sessions, current: store.selected) != nil { Button("Next chat that needs you", systemImage: "arrow.right.circle") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) } }
                     if !isEmpty { Button("Find in chat", systemImage: "magnifyingglass") { openFind() } }
                     if let session, !session.isTemporary, session.mode == "code" { Button("Session details", systemImage: "info.circle") { sheet = .details } }
+                    if let id = session?.projectID { Button("Go to project", systemImage: "folder") { ChatPages.show(project: id) } }
                     Button("Context and usage", systemImage: "chart.pie") { sheet = .usage }
                     if !store.artifacts.isEmpty { Button("Artifacts (\(store.artifacts.count))", systemImage: "doc.on.doc") { showArtifacts = true } }
                     if let session, !session.isTemporary {
@@ -195,7 +209,7 @@ struct ConversationView: View {
                         }
                         if session.mode == "code" { CodeToolsMenu(store: store) }
                     }
-                } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Conversation actions")
+                } label: { Image(systemName: "ellipsis") }.called("Conversation actions")
                 .popoverOnAPad(isPresented: panelShown, size: panelSize) { chatPanel }
             }
         }
@@ -206,7 +220,7 @@ struct ConversationView: View {
         switch sheet ?? lastSheet {
         case .usage: CGSize(width: 420, height: 660)
         case .details: CGSize(width: 440, height: 660)
-        case .coop: CGSize(width: 400, height: coop == .null ? 230 : 480)
+        case .coop: CGSize(width: 400, height: 480)
         case .sideChats: CGSize(width: 400, height: 440)
         }
     }
@@ -248,7 +262,7 @@ struct ConversationView: View {
                 Notices.ask("Delete this side chat?", "Its messages are deleted. This can't be undone.", action: "Delete") {
                     Task { do { try await ChatActions.delete(store, id); hub.sideChatParent[id] = nil; await ChatNav.open(store, parent) } catch { store.error = ChatError.text(error) } }
                 }
-            } label: { Image(systemName: "trash") }.accessibilityLabel("Delete side chat")
+            } label: { Image(systemName: "trash") }.called("Delete side chat")
         }
         .tint(Theme.clay).padding(.horizontal, 16).padding(.vertical, 9).background(Theme.fill)
         .accessibilityElement(children: .contain)
@@ -289,9 +303,10 @@ struct ConversationView: View {
                     Text(note).font(.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button { hub.endedNote = nil } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)) }
-                        .buttonStyle(.plain).foregroundStyle(Theme.inkMuted).accessibilityLabel("Dismiss")
+                        .buttonStyle(.plain).foregroundStyle(Theme.inkMuted).called("Dismiss")
                 }
                 .padding(14).background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(maxWidth: Theme.readingWidth)
                 .padding(.horizontal, 16).padding(.top, 8)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -442,10 +457,10 @@ struct ConversationView: View {
                             .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).pointer(Circle())
+                    .called(running ? "Scroll to the end, still working" : "Scroll to the end")
                     .padding(.bottom, 12)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    .accessibilityLabel(running ? "Scroll to the end, still working" : "Scroll to the end")
                 }
             }
             .animation(.snappy, value: !follow && !nearBottom)
@@ -490,18 +505,24 @@ struct ConversationView: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted)
             }
             .padding(.horizontal, 16).padding(.vertical, 14).card(radius: 16)
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).pointer(.rect(cornerRadius: 16))
     }
 
     /// On an iPad the new-conversation page is one group in the middle: the greeting, and the box right under it.
     private var centeredStart: some View {
-        VStack(spacing: 30) {
+        // The gaps belong to the parts, so that nothing is left of one that is empty.
+        VStack(spacing: 0) {
             Spacer(minLength: 0)
-            NewConversation(store: store, inline: true)
-            bottom
-            ChatRecentArtifacts(store: store)
-            Spacer(minLength: 0)
-            Spacer(minLength: 0)
+            // It gets what the box leaves over, and gives way first.
+            NewConversation(store: store, inline: true).padding(.vertical, 30).layoutPriority(1)
+                // The effort panel is taller than the box and reaches up here.
+                .opacity(panels.effort ? 0 : 1).animation(.snappy(duration: 0.22), value: panels.effort)
+            // Over the artifacts under it, which the effort panel darkens too.
+            bottom.zIndex(1)
+            // Empty while there is a keyboard.
+            ChatRecentArtifacts(store: store).padding(.vertical, keysOnScreen ? 0 : 30)
+            // In the upper middle of the page, but right above the keyboard while there is one: the room left over goes above.
+            if !keysOnScreen { Spacer(minLength: 0); Spacer(minLength: 0) }
         }
         .frame(maxWidth: .infinity)
     }
@@ -517,7 +538,7 @@ struct ConversationView: View {
             composer
         }
         .frame(maxWidth: Theme.readingWidth + 40)
-        .padding(.horizontal, 12).padding(.bottom, 6)
+        .padding(.horizontal, 12).padding(.bottom, wide && keyboard > 0 ? 12 : 6)
         .frame(maxWidth: .infinity)
     }
 
@@ -567,7 +588,7 @@ struct ConversationView: View {
         // It can't go now: it waits in the box, like anything written.
         guard store.connected, !store.uncertainDelivery, !store.isSending else { hub.suggestion[id] = ""; store.draft = text; return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        if keyboard > 0 { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        if keysOnScreen { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         if !reduceMotion, !text.hasPrefix("/") { flight.begin(text, from: place, known: Set(store.transcript.messages.map { $0["id"].string })) }
         hub.suggestion[id] = ""
         follow = true
@@ -620,6 +641,7 @@ struct ConversationView: View {
             hooks: hooks,
             onSent: { follow = true },
             docked: !(isEmpty && wide),
+            panels: panels,
             modelPicker: $modelPicker
         )
     }
@@ -628,7 +650,12 @@ struct ConversationView: View {
 
     private func stop() { Task { do { try await ChatActions.stop(store) } catch { store.error = ChatError.text(error) } } }
 
-    private func openFind() { withAnimation(.snappy) { find.open = true } }
+    private func openFind() { withAnimation(.snappy) { find.open = true }; find.asked += 1 }
+
+    /// What is dropped on the page or picked in the + sheet goes into the box of the chat that was open then.
+    private var attach: DroppedFiles.Take {
+        { [store, hub, box = store.box] data, name, mime in await ChatAttach.add(data, name: name, mime: mime, to: box, store: store, hub: hub) }
+    }
 
     /// Deletes the temporary chat that is open, now, and leaves it for a new conversation.
     private func deleteTemporaryNow() {
@@ -705,7 +732,11 @@ struct NewConversation: View {
         let name = (hub.callMe.isEmpty ? store.userName : hub.callMe).components(separatedBy: " ").first ?? ""
         return name.isEmpty ? part : "\(part), \(name)"
     }
-    private var fewChats: Bool { store.sessions.filter { $0.mode == "chat" && !$0.archived }.count < 5 }
+    /// The list has been read. Before that everyone seems to have no chats, and the starters would come and go with every start.
+    private var listKnown: Bool { hub.listLoaded || !store.sessions.isEmpty }
+    /// The server has no model at all: a message would only come back with that.
+    private var noModels: Bool { store.modelsKnown && !store.models.contains { !$0["hidden"].bool } }
+    private var fewChats: Bool { listKnown && store.sessions.filter { $0.mode == "chat" && !$0.archived }.count < 5 }
     private var temporary: Bool { hub.newOptions.temporary }
     /// A temporary chat belongs to no project.
     private var offersProject: Bool { !temporary }
@@ -713,9 +744,10 @@ struct NewConversation: View {
     var body: some View {
         Group {
             // With the keyboard and the "/" list open there may be no room: less of it then, never under the title.
-            if inline { page() } else { ViewThatFits(in: .vertical) { page(); page(mark: false); Color.clear } }
+            if inline { ViewThatFits(in: .vertical) { page(); page(mark: false); Color.clear.frame(height: 0) } } else { ViewThatFits(in: .vertical) { page(); page(mark: false); Color.clear } }
         }
         .animation(.smooth(duration: 0.4), value: temporary)
+        .animation(.smooth(duration: 0.3), value: fewChats)
         .alert("New project", isPresented: $naming) {
             TextField("Name", text: $projectName)
             Button("Cancel", role: .cancel) {}
@@ -743,7 +775,8 @@ struct NewConversation: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if offersProject { projectChip.transition(.opacity) }
-            if !temporary, fewChats { starters.transition(.opacity) }
+            if noModels { NoModelsNote(store: store) { openSettings(.providers) }.padding(18).frame(maxWidth: 420, alignment: .leading).card(radius: 18).transition(.opacity) }
+            else if !temporary, fewChats { starters.transition(.opacity) }
             if !inline { Spacer(minLength: 0); Spacer(minLength: 0) }
         }
         .padding(.horizontal, inline ? 0 : 24).padding(.vertical, inline ? 0 : 8).frame(maxWidth: .infinity)
@@ -762,30 +795,44 @@ struct NewConversation: View {
         } label: {
             Label(current?["name"].string ?? "Project", systemImage: "folder").font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
                 .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.fill, in: Capsule())
-        }.accessibilityLabel("Project: \(current?["name"].string ?? "none")")
+        }.pointer(Capsule()).accessibilityLabel("Project: \(current?["name"].string ?? "none")")
+    }
+
+    /// The page stands in the middle, so whatever changes its height moves all of it: that has to be seen as a movement.
+    private func show(_ next: ChatStarter?) { withAnimation(.smooth(duration: 0.3)) { starter = next } }
+
+    private var starterChips: some View {
+        HStack(spacing: 8) {
+            ForEach(ChatStarter.all) { item in starterChip(item.title, item.symbol) { show(item) } }
+            starterChip("Surprise me", "dice") { show(ChatStarter(title: "Surprise me", symbol: "dice", prompts: Array(ChatStarter.surprises.shuffled().prefix(4)))) }
+        }.padding(.horizontal, 4)
+    }
+
+    private func starterChip(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 8)
+                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1)).contentShape(Capsule())
+        }.buttonStyle(.plain).pointer(Capsule())
     }
 
     private var starters: some View {
         VStack(spacing: 10) {
             if let starter {
                 VStack(spacing: 0) {
-                    HStack { Label(starter.title, systemImage: starter.symbol).font(.subheadline.weight(.medium)); Spacer(); Button { self.starter = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).accessibilityLabel("Close") }.padding(14)
+                    HStack { Label(starter.title, systemImage: starter.symbol).font(.subheadline.weight(.medium)); Spacer(); Button { show(nil) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).pointer(Circle()).called("Close") }.padding(14)
                     ForEach(starter.prompts, id: \.self) { prompt in
                         Divider().overlay(Theme.hairline)
-                        Button { store.draft = prompt; self.starter = nil } label: { Text(prompt.trimmingCharacters(in: .whitespaces)).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(14).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        Button { store.draft = prompt; show(nil); hub.takeCursor() } label: { Text(prompt.trimmingCharacters(in: .whitespaces)).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(14).contentShape(Rectangle()) }.buttonStyle(.plain).pointer(.rect(cornerRadius: 10))
                     }
-                }.card(radius: 18).frame(maxWidth: 420)
+                }.card(radius: 18).frame(maxWidth: 420).transition(.opacity)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(ChatStarter.all) { item in
-                            Button { starter = item } label: { Label(item.title, systemImage: item.symbol).font(.subheadline).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).padding(.vertical, 8).overlay(Capsule().stroke(Theme.hairline, lineWidth: 1)) }.buttonStyle(.plain)
-                        }
-                        Button { starter = ChatStarter(title: "Surprise me", symbol: "dice", prompts: Array(ChatStarter.surprises.shuffled().prefix(4))) } label: { Label("Surprise me", systemImage: "dice").font(.subheadline).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).padding(.vertical, 8).overlay(Capsule().stroke(Theme.hairline, lineWidth: 1)) }.buttonStyle(.plain)
-                    }.padding(.horizontal, 4)
-                }.scrollBounceBehavior(.basedOnSize)
+                // All of them side by side where there is room; a phone scrolls.
+                ViewThatFits(in: .horizontal) {
+                    starterChips
+                    ScrollView(.horizontal, showsIndicators: false) { starterChips }.scrollBounceBehavior(.basedOnSize)
+                }.transition(.opacity)
             }
-        }.frame(maxWidth: 480).accessibilityElement(children: .contain)
+        }.frame(maxWidth: inline ? Theme.readingWidth : 480).accessibilityElement(children: .contain)
     }
 }
 
@@ -1071,11 +1118,11 @@ struct ArtifactsPresenter: ViewModifier {
     @Binding var shown: Bool
     let regular: Bool
     func body(content: Content) -> some View {
-        if regular {
-            content.inspector(isPresented: $shown) { ArtifactList(store: store, embedded: true, close: { shown = false }).inspectorColumnWidth(min: 300, ideal: 400, max: 600) }
-        } else {
-            content.sheet(isPresented: $shown) { ArtifactList(store: store) }
-        }
+        // Both are always there. With one or the other, a window that gets narrow would build the whole conversation anew: what
+        // is open over it would close, and its place would be lost.
+        content
+            .inspector(isPresented: Binding(get: { shown && regular }, set: { if !$0, regular { shown = false } })) { ArtifactList(store: store, embedded: true, close: { shown = false }).inspectorColumnWidth(min: 300, ideal: 400, max: 600) }
+            .sheet(isPresented: Binding(get: { shown && !regular }, set: { if !$0, !regular { shown = false } })) { ArtifactList(store: store) }
     }
 }
 

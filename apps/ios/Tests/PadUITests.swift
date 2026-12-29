@@ -4,6 +4,10 @@ import XCTest
 @MainActor final class PadUITests: XCTestCase {
     private let app = XCUIApplication()
     private func shot(_ name: String) {
+        #if !targetEnvironment(simulator)
+        // These show the photos and files of whoever owns the iPad.
+        if name.contains("add") || name.contains("files") { return }
+        #endif
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name; picture.lifetime = .keepAlways
         add(picture)
@@ -54,5 +58,50 @@ import XCTest
             app.terminate()
             app.launchArguments = ["--demo", "conversation-root"]
         }
+    }
+
+    /// An iPad on its Magic Keyboard: typing goes into the box at once, the page stays where it is, and the shortcuts do what they say.
+    func testHardwareKeyboard() throws {
+        app.launchArguments = ["--demo", "home"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch(); sleep(3)
+        let box = app.textViews["Message"].exists ? app.textViews["Message"].firstMatch : app.descendants(matching: .any)["Message"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        let at = box.frame.midY
+        // Only with a hardware keyboard the box has the cursor by itself: XCTest may put the on-screen one in its place.
+        if box.value(forKey: "hasKeyboardFocus") as? Bool == true {
+            app.typeText("hello from the keys"); sleep(1)
+            shot("95 typed at once")
+            XCTAssertEqual(box.value as? String, "hello from the keys", "typing goes into the box without a click")
+            if !app.keyboards.keys["q"].exists { XCTAssertEqual(box.frame.midY, at, accuracy: 40, "the page doesn't jump") }
+            app.typeKey("a", modifierFlags: .command); app.typeText(XCUIKeyboardKey.delete.rawValue)
+        } else { print("no hardware keyboard: typing at once wasn't tried") }
+
+        app.typeKey("k", modifierFlags: .command); sleep(2)
+        shot("98 search by key")
+        XCTAssertTrue(app.searchFields.firstMatch.isHittable, "Command-K brings the list and its search")
+        app.typeText("plan"); sleep(1)
+        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "plan", "the search has the cursor")
+        shot("99 searched")
+    }
+
+    /// Stepping through the chats without the pointer.
+    func testChatsByKey() throws {
+        app.launchArguments = ["--demo", "home"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch(); sleep(3)
+        // The page says which chat it shows (debug builds only).
+        func title() -> String { app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'chat '")).firstMatch.identifier }
+        let first = title()
+        app.typeKey(XCUIKeyboardKey.downArrow, modifierFlags: [.command, .option]); sleep(2)
+        let second = title(); shot("99a first chat by key")
+        app.typeKey(XCUIKeyboardKey.downArrow, modifierFlags: [.command, .option]); sleep(2)
+        let third = title(); shot("99b next chat by key")
+        XCTAssertNotEqual(first, second); XCTAssertNotEqual(second, third)
+        app.typeKey(XCUIKeyboardKey.upArrow, modifierFlags: [.command, .option]); sleep(2)
+        XCTAssertEqual(title(), second, "back up")
+        app.typeKey("n", modifierFlags: .command); sleep(2)
+        app.typeText("new one"); sleep(1)
+        shot("99c new chat by key")
     }
 }

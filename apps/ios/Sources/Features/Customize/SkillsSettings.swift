@@ -106,7 +106,7 @@ struct SkillsSettings: View {
             CustomizeStateRows(phase: model.phase) { Task { await model.load() } }
             if model.phase == .ready { content }
         }
-        .searchable(text: $query, prompt: "Search skills")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search skills")
         .refreshable { await model.load() }
         .task { await model.load(); openLaunchRoute() }
         .navigationDestination(item: $opened) { name in SkillDetailView(model: model, name: name) }
@@ -157,14 +157,17 @@ struct SkillsSettings: View {
     private var installSection: some View {
         Group {
             Section {
-                FieldRow(placeholder: "owner/repo", text: Bindable(model).source, keyboard: .URL, mono: true)
+                FieldRow(placeholder: "owner/repo", text: Bindable(model).source, keyboard: .URL, mono: true).submitLabel(.go).onSubmit { install() }
             } header: { Text("Install from GitHub") } footer: {
                 Text("A repository or a folder in one: owner/repo, owner/repo@ref/path or a github.com address. Skills installed with other tools, like npx skills, show up here by themselves; remove those with the tool that installed them.")
             }
-            CustomizeSubmitRow(title: "Install", busy: model.installing, enabled: model.sourceLooksValid, error: model.installError) {
-                Task { await model.install(model.source.trimmingCharacters(in: .whitespaces), replace: false) }
-            }
+            CustomizeSubmitRow(title: "Install", busy: model.installing, enabled: model.sourceLooksValid, error: model.installError) { install() }
         }
+    }
+
+    private func install() {
+        guard model.sourceLooksValid, !model.installing else { return }
+        Task { await model.install(model.source.trimmingCharacters(in: .whitespaces), replace: false) }
     }
 
     private func openLaunchRoute() {

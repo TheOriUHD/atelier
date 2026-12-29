@@ -54,6 +54,10 @@ targets:
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         UIBackgroundModes: [remote-notification]
+        # One window: two would share one open chat and one message box. It can still be resized and stand beside another app.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
         # Looking for a server on the same Wi-Fi, and talking to one there without HTTPS (a desktop sharing itself).
         NSLocalNetworkUsageDescription: Find your Atelier server on this network.
         NSAppTransportSecurity:
@@ -73,7 +77,8 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) $(ATELIER_E2E)'
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        # The app writes its own (above): the generated one allows several windows.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: NO
         INFOPLIST_KEY_CFBundleDisplayName: Atelier
         INFOPLIST_KEY_UISupportedInterfaceOrientations: 'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown'
         INFOPLIST_KEY_NSCameraUsageDescription: Take a photo to attach to your conversation.
@@ -154,7 +159,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests
-        excludes: [SmokeUITests.swift, SendingUITests.swift, LiveTaskUITests.swift, DockUITests.swift, PadUITests.swift, integration-server.mjs]
+        excludes: [SmokeUITests.swift, SendingUITests.swift, LiveTaskUITests.swift, DockUITests.swift, PadUITests.swift, PadWalkUITests.swift, integration-server.mjs]
       # Extensions can't be loaded into a test: what one does is compiled in here.
       - path: Share/ShareModel.swift
     dependencies:
@@ -166,7 +171,7 @@ targets:
   AtelierUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift, Tests/LiveTaskUITests.swift, Tests/DockUITests.swift, Tests/PadUITests.swift]
+    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift, Tests/LiveTaskUITests.swift, Tests/DockUITests.swift, Tests/PadUITests.swift, Tests/PadWalkUITests.swift]
     dependencies:
       - target: Atelier
     settings:

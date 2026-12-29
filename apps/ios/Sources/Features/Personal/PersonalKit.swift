@@ -240,15 +240,6 @@ struct PersonalAvatar: View {
     }
 }
 
-/// The system share sheet for a file.
-struct PersonalShareSheet: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-
-struct PersonalSharedFile: Identifiable { let url: URL; var id: URL { url } }
-
 // MARK: - Small facts about the app and the device
 
 @MainActor enum PersonalApp {
@@ -262,7 +253,7 @@ struct PersonalSharedFile: Identifiable { let url: URL; var id: URL { url } }
         return identifier
     }
     static var family: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
-    static var system: String { "iOS \(UIDevice.current.systemVersion)" }
+    static var system: String { "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)" }
     /// The size and scale of the screen the app is on.
     static var screen: (CGSize, CGFloat) {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first

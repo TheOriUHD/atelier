@@ -97,9 +97,8 @@ struct ChatSearchRow: View {
                 }
                 Spacer(minLength: 0)
                 if busy { ProgressView().controlSize(.small) }
-            }.padding(.vertical, 9).frame(minHeight: 44).contentShape(Rectangle())
+            }.padding(.vertical, 9).frame(minHeight: 44).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
     }
 }

@@ -53,7 +53,6 @@ struct LimitsSettings: View {
             people(snapshot)
         }
         .navigationTitle("Limits").navigationBarTitleDisplayMode(.inline)
-        .adminToast(store)
         .onChange(of: model.resource.value) { old, new in
             guard old == nil, new != nil else { return }
             pushedLimit = AdminDebug.parts(after: "limit")?.first.flatMap(AdminLimitKey.init(rawValue:))
@@ -233,7 +232,7 @@ struct AdminEditLimitView: View {
         }
         .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Theme.sunken).tint(Theme.clay)
         .navigationTitle(key.title).navigationBarTitleDisplayMode(.inline)
-        .adminToast(store)
+        .keepsDraft(seeded && changed)
         .onAppear { if !seeded { text = current.map(AdminLimitAmount.text) ?? ""; seeded = true } }
     }
 
@@ -286,7 +285,7 @@ struct AdminPersonLimitsEditor: View {
             }
         }
         .adminAlert($failure)
-        .adminToast(store)
+        .keepsDraft(seeded && draft != initial)
         .onChange(of: resource.value) { _, snapshot in
             guard !seeded, let snapshot, let person = snapshot.people.first(where: { $0.id == personID }) else { return }
             draft = AdminLimitDraft(own: person.own); initial = draft; seeded = true

@@ -76,7 +76,7 @@ struct SecretsSettings: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add a secret")
+                Button { adding = true } label: { Image(systemName: "plus") }.called("Add a secret")
             }
         }
         .sheet(isPresented: $adding) { AMAddSecretSheet(store: store, model: model) }
@@ -157,7 +157,7 @@ struct AMSecretDetail: View {
                 Text("${secret:\(secret.id)}").font(.mono(.subheadline)).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
                 Text("How settings and connector headers refer to it.").font(.footnote).foregroundStyle(Theme.inkMuted)
             }
-            .contextMenu { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = "${secret:\(secret.id)}" } }
+            .contextMenu { Button("Copy", systemImage: "doc.on.doc") { Notices.copy("${secret:\(secret.id)}") } }
         }
         Section {
             if usedBy.isEmpty { Text("Not used by anything.").foregroundStyle(Theme.inkMuted) }
@@ -241,7 +241,7 @@ struct AMAddSecretSheet: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.medium, .large])
-        .interactiveDismissDisabled(saving)
+        .staysWhileTyped(!(label + value).isEmpty, busy: saving)
     }
 }
 
@@ -281,6 +281,6 @@ struct AMRotateSecretSheet: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.medium])
-        .interactiveDismissDisabled(saving)
+        .staysWhileTyped(!value.isEmpty, busy: saving)
     }
 }

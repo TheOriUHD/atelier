@@ -41,7 +41,6 @@ struct CodeChangesView: View {
     let model: CodeChangesModel
     let workspace: CodeWorkspace
     let store: AppStore
-    @State private var message = ""
     @State private var collapsed: Set<String> = []
     @State private var rejecting: (CodeDiffFile, Int)?
     @Environment(\.colorScheme) private var scheme
@@ -68,10 +67,12 @@ struct CodeChangesView: View {
                         Button("Collapse all", systemImage: "chevron.up.chevron.down") { collapsed = Set(model.changed.map(\.path)) }
                         Button("Expand all", systemImage: "chevron.down") { collapsed = [] }
                     }
-                } label: { Image(systemName: "ellipsis") }.accessibilityLabel("More")
+                } label: { Image(systemName: "ellipsis") }.called("More")
             }
         }
         .task { await CodeAppearance.shared.load(store: store); await model.reload() }
+        // A tap beside the window must not take a message with it. Done still closes it.
+        .interactiveDismissDisabled(!model.message.isEmpty)
         .refreshable { await model.reload() }
         .alert("Reject this change?", isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } })) {
             Button("Cancel", role: .cancel) { rejecting = nil }
@@ -126,7 +127,7 @@ struct CodeChangesView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(maxWidth: 820).frame(maxWidth: .infinity)
+            .frame(maxWidth: 1200).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { if model.isRepo { commitBar } }
@@ -186,24 +187,24 @@ struct CodeChangesView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.danger)
             Text(error).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            Button { model.actionError = nil } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted).accessibilityLabel("Dismiss")
+            Button { model.actionError = nil } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted).called("Dismiss")
         }
         .padding(14).background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var commitBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField(stagedCount > 0 ? "Commit message" : "Stage changes to commit them", text: $message, axis: .vertical)
+            TextField(stagedCount > 0 ? "Commit message" : "Stage changes to commit them", text: Binding(get: { model.message }, set: { model.message = $0 }), axis: .vertical)
                 .lineLimit(1...4).focused($typing)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             Button {
-                Task { if await model.commit(message.trimmingCharacters(in: .whitespacesAndNewlines)) { message = ""; typing = false; store.notify("Committed") } }
+                Task { if await model.commit(model.message.trimmingCharacters(in: .whitespacesAndNewlines)) { model.message = ""; typing = false; store.notify("Committed") } }
             } label: {
                 if model.acting == "commit" { ProgressView().tint(.white) } else { Text("Commit").fontWeight(.semibold) }
             }
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Theme.clay).controlSize(.large)
-            .disabled(stagedCount == 0 || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.acting != nil)
+            .disabled(stagedCount == 0 || model.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.acting != nil)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.bar)
@@ -230,8 +231,8 @@ struct CodeDiffCard: View {
                     Button { stage(!staged) } label: {
                         Image(systemName: staged ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(staged ? Theme.clay : Theme.inkMuted).frame(width: 36, height: 36)
                     }
-                    .buttonStyle(.plain).disabled(busy)
-                    .accessibilityLabel(staged ? "Unstage \(file.path)" : "Stage \(file.path)")
+                    .buttonStyle(.plain).pointer(Circle(), on: !busy).disabled(busy)
+                    .called(staged ? "Unstage \(file.path)" : "Stage \(file.path)")
                 }
                 Button(action: toggle) {
                     HStack(spacing: 8) {
@@ -387,7 +388,6 @@ struct CodeGitView: View {
     @State private var newBranch = false
     @State private var branchName = ""
     @State private var pullRequest = false
-    @State private var message = ""
     @Environment(\.openURL) private var openURL
 
     private var status: CodeGitStatus? { model.status }
@@ -418,6 +418,7 @@ struct CodeGitView: View {
         .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Theme.sunken)
         .navigationTitle("Git").navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.reload() }
+        .interactiveDismissDisabled(!model.message.isEmpty)
         .alert("New branch", isPresented: $newBranch) {
             TextField("feature/my-change", text: $branchName).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Cancel", role: .cancel) {}
@@ -457,11 +458,11 @@ struct CodeGitView: View {
             NavigationLink { CodeChangesView(model: model, workspace: workspace, store: store).navigationTitle("Changes").navigationBarTitleDisplayMode(.inline) } label: {
                 NavRow(symbol: "plusminus", title: "Changes", subtitle: "\(status.files.count) changed · \(staged.count) staged")
             }
-            TextField(staged.isEmpty ? "Stage changes to commit them" : "Commit message", text: $message, axis: .vertical).lineLimit(1...5)
+            TextField(staged.isEmpty ? "Stage changes to commit them" : "Commit message", text: Binding(get: { model.message }, set: { model.message = $0 }), axis: .vertical).lineLimit(1...5)
             ActionRow(title: staged.isEmpty ? "Commit" : "Commit \(staged.count) \(staged.count == 1 ? "file" : "files")", symbol: "checkmark.circle", busy: model.acting == "commit") {
-                Task { if await model.commit(message.trimmingCharacters(in: .whitespacesAndNewlines)) { message = ""; store.notify("Committed") } }
+                Task { if await model.commit(model.message.trimmingCharacters(in: .whitespacesAndNewlines)) { model.message = ""; store.notify("Committed") } }
             }
-            .disabled(staged.isEmpty || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !status.conflicts.isEmpty)
+            .disabled(staged.isEmpty || model.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !status.conflicts.isEmpty)
         }
     }
 
@@ -556,5 +557,6 @@ struct CodePullRequestSheet: View {
         }
         .tint(Theme.clay)
         .sheetHeights([.large])
+        .interactiveDismissDisabled(title != nil || !body_.isEmpty)
     }
 }
