@@ -154,19 +154,19 @@ export function MemoryStepRow({ steps }: { steps: ToolStep[] }) {
   const [open, setOpen] = useState(false);
   const { label, running, failed, rows } = useMemoryRows(steps);
   return (
-    <li className="border-t border-line first:border-t-0">
+    <li>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center gap-2 px-3 text-left text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover"
+        className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover"
       >
-        <span className="min-w-0 flex-1 truncate text-fg">{label}</span>
+        <span className="min-w-0 flex-1 truncate text-fg-secondary">{label}</span>
         {running && <ThinkingDots />}
         {failed && !running && <span className="text-danger-text">Failed</span>}
         <Chevron open={open} />
       </button>
-      {open && rows.length > 0 && <ul className="mx-3 mb-3 overflow-hidden rounded-xl inset-ring inset-ring-line">{rows}</ul>}
+      {open && rows.length > 0 && <ul className="mx-2 my-2 overflow-hidden rounded-xl inset-ring inset-ring-line">{rows}</ul>}
     </li>
   );
 }

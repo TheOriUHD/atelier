@@ -13,4 +13,5 @@ export * from './diff.ts';
 export * from './paths.ts';
 export * from './phase.ts';
 export * from './search-result.ts';
+export * from './spoken-text.ts';
 export * from './ws-transport.ts';

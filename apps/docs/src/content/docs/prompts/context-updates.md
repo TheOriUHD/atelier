@@ -57,7 +57,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`plan-off`](#plan-off) | Code: the picker ended plan mode. |
 | [`plan-on`](#plan-on) | Code: plan mode started. |
 | [`plan-still-on`](#plan-still-on) | Code: every turn while plan mode continues. |
-| [`progress`](#progress) | Code: 25 steps in a row without a word to the person, and every 25 after that. Follows the results of that step. |
+| [`progress`](#progress) | Code: 12 steps in a row without a word to the person, and every 12 after that. Follows the results of that step. |
 | [`refresher`](#refresher) | Right after a compaction, once per compaction cycle past 60% of the window, and every 30 person turns in Chat; repeats style guidance and lists open tasks. |
 | [`research`](#research) | Every message while Research is on and web search is enabled. |
 | [`restart-continue`](#restart-continue) | Atelier restarted while a reply was being written and the person asked it to continue. |
@@ -240,7 +240,7 @@ The person sent this while you were working. Take it into account now and carry 
 
 ### `progress`
 
-Code: 25 steps in a row without a word to the person, and every 25 after that. Follows the results of that step.
+Code: 12 steps in a row without a word to the person, and every 12 after that. Follows the results of that step.
 
 Source: [`packages/core/prompts/notes/progress.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/progress.md)
 

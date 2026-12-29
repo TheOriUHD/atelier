@@ -4,7 +4,8 @@ description: "Speak instead of typing: the microphone in the message box turns y
 ---
 
 The microphone at the right end of the message box turns speech into text while you speak. The words appear where the cursor was, in
-italics until you stop, and stay in the box to edit or send. Below the box a waveform moves with your voice.
+grey while they are new. You can change the text while you speak: click into it, fix a word, add or delete something. When you speak on,
+everything that stands there is kept as it is, and only the new words are grey, after what you dictated before. Below the box a waveform moves with your voice.
 
 It works in Chat and Code, in the desktop app and in a browser, in conversations and on the new-conversation screen.
 It also works in the browser extension's side panel, where a tab opens the first time to ask for the microphone, and in
@@ -19,8 +20,8 @@ the iPhone and iPad app. It needs no provider and no key.
 - **⇧⌘Space** (Ctrl+Shift+Space on Windows and Linux) does the same from the keyboard: press it to start and stop, or
   hold it while you speak. You can change it in **Settings › Shortcuts**.
 - **Enter** stops and sends the message with what you said.
-- **Esc** stops and throws away what you said; the message is as it was.
-- **Typing** stops dictating and goes on from the end of the words.
+- **Esc** stops and throws away the grey words. What you wrote or changed yourself stays.
+- **Typing** changes the text and dictation goes on.
 
 Text you select before you start is replaced by what you say. Dictation stops by itself after ten minutes, or when the
 microphone goes away.

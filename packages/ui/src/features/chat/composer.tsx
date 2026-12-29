@@ -19,7 +19,7 @@ import { useAccount, useDictationStatus, usePrefs, useSetPref } from '../../lib/
 import { useOpenSettings } from '../../app/navigation.ts';
 import { DictateButton, HOLD_MS } from '../dictation/dictate-button.tsx';
 import { Waveform } from '../dictation/waveform.tsx';
-import '../dictation/dictation.css';
+import { dropSpoken, editSpoken, hearSpoken, startSpoken, type SpokenText } from '@atelier/client/spoken-text.ts';
 import { useDictation, type DictationProblem, type GettingReady } from '../dictation/use-dictation.ts';
 import { useMacSpeech, usePrefersAtelierModel } from '../dictation/transports.ts';
 import { askForPanelMicrophone } from '../../panel/microphone.ts';
@@ -151,6 +151,9 @@ export function Composer({
   const [caret, setCaret] = useState(0);
   // Where the caret goes once the text a menu pick (or a rewind) put in has rendered.
   const placeCaret = useRef<number | null>(null);
+  /** The same for words that came in by voice, and whether the box scrolls to them. */
+  const placeSelection = useRef<[number, number] | null>(null);
+  const followWords = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -215,24 +218,52 @@ export function Composer({
   const canDictate =
     !readOnly && dictationStatus.data?.enabled !== false && (onMac !== false || (!!dictationStatus.data?.enabled && (!!dictationStatus.data.source || account?.role === 'admin')));
   const dictationPrefs = prefs?.dictation ?? { language: 'auto', holdToRecord: true };
-  const [spoken, setSpoken] = useState<SpokenPlace | null>(null);
-  const spokenRef = useRef<SpokenPlace | null>(null);
+  // What the box shows meanwhile, which the person can edit; `text` stays what it was until the dictation ends.
+  const [spoken, setSpoken] = useState<SpokenText | null>(null);
+  const spokenRef = useRef<SpokenText | null>(null);
+  const spokenFor = useRef('');
+  const setSpokenNow = (next: SpokenText | null) => {
+    spokenRef.current = next;
+    setSpoken(next);
+  };
+  // Words that came while a character was being composed (Japanese, an accent): they wait until it is there.
+  const composing = useRef(false);
+  const waitingWords = useRef<string | null>(null);
+  const hear = (words: string) => {
+    const now = spokenRef.current;
+    if (!now) return;
+    if (composing.current) {
+      waitingWords.current = words;
+      return;
+    }
+    const { text: next, grew } = hearSpoken(now, words);
+    const el = input.current;
+    if (el && next.value !== now.value) {
+      // New words take the caret with them; a word that is only corrected leaves it where the person put it.
+      const moved = (at: number) => (at > now.to ? at + next.value.length - now.value.length : Math.min(at, next.value.length));
+      placeSelection.current = grew ? [next.to, next.to] : [moved(el.selectionStart), moved(el.selectionEnd)];
+      followWords.current = grew;
+    }
+    setSpokenNow(next);
+  };
   /** Puts the words in the place they were spoken for; `then` gets the message and where the caret went. */
   const keepSpoken = (words: string, then?: (value: string, caret: number) => void) => {
-    const place = spokenRef.current;
-    if (!place) return;
-    spokenRef.current = null;
-    setSpoken(null);
+    const now = spokenRef.current;
+    if (!now) return;
+    const at = input.current?.selectionStart ?? now.to;
+    setSpokenNow(null);
+    waitingWords.current = null;
     // The box changed meanwhile (a message put back): the words go after what is there now.
-    const at = textRef.current === place.original ? place : { original: textRef.current, before: textRef.current, after: '', caret: textRef.current.length };
-    const { value, caret } = placeWords(at, words);
-    if (value !== textRef.current) replace(value, caret);
+    const { text: last, grew } =
+      textRef.current === spokenFor.current ? hearSpoken(now, words || (now.edited ? now.heard : '')) : hearSpoken(startSpoken(textRef.current), now.edited || now.settled ? now.value : words);
+    const caret = grew || !(now.edited || now.settled) ? last.to : Math.min(at, last.value.length);
+    if (last.value !== textRef.current) replace(last.value, caret);
     else input.current?.focus();
-    then?.(value, caret);
+    then?.(last.value, caret);
   };
-  const dictation = useDictation({ language: dictationPrefs.language, mac: onMac, onEnded: (heard) => keepSpoken(heard) });
+  const dictation = useDictation({ language: dictationPrefs.language, mac: onMac, onHeard: hear, onEnded: (heard) => keepSpoken(heard) });
   const dictating = spoken !== null;
-  const shownText = spoken ? placeWords(spoken, dictation.heard).value : text;
+  const shownText = spoken ? spoken.value : text;
   const empty = !shownText.trim() && !attachments.items.length;
   const canSend = hasModel && !empty;
 
@@ -301,9 +332,9 @@ export function Composer({
     const el = input.current;
     const from = el ? el.selectionStart : text.length;
     const to = el ? el.selectionEnd : text.length;
-    const place: SpokenPlace = { original: text, before: text.slice(0, from), after: text.slice(to), caret: from };
-    spokenRef.current = place;
-    setSpoken(place);
+    spokenFor.current = text;
+    followWords.current = true;
+    setSpokenNow(startSpoken(text, from, to));
     el?.focus();
     void dictation.start();
   };
@@ -340,18 +371,22 @@ export function Composer({
     }
   };
   const cancelDictation = () => {
+    const now = spokenRef.current;
     dictation.cancel();
     afterStop.current = null;
-    spokenRef.current = null;
-    setSpoken(null);
-    input.current?.focus();
+    waitingWords.current = null;
+    setSpokenNow(null);
+    // What the person wrote or changed meanwhile stays.
+    const kept = now && textRef.current === spokenFor.current ? dropSpoken(now) : null;
+    if (kept && kept.value !== textRef.current) replace(kept.value, kept.caret);
+    else input.current?.focus();
   };
   // Leaving with words heard keeps them in the draft.
   const keepHeard = useRef(() => {});
   useLayoutEffect(() => {
     keepHeard.current = () => {
-      const place = spokenRef.current;
-      if (place && dictation.heard.trim()) setText(placeWords(place, dictation.heard).value);
+      const now = spokenRef.current;
+      if (now && now.value !== text) setText(now.value);
     };
   });
   useEffect(() => () => keepHeard.current(), []);
@@ -429,18 +464,21 @@ export function Composer({
     const el = input.current;
     if (!el) return;
     el.style.height = 'auto';
-    // While dictating the words are drawn by the mirror, in italics: the box is as tall as the taller of the two.
-    const mirrored = spoken && mirror.current ? mirror.current.scrollHeight : 0;
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, mirrored), 384)}px`;
+    const scrolled = el.scrollTop;
+    el.style.height = `${Math.min(el.scrollHeight, 384)}px`;
     if (spoken) {
-      el.scrollTop = el.scrollHeight;
-      if (mirror.current) mirror.current.scrollTop = mirror.current.scrollHeight;
+      // The new words stay in view; someone changing something further up stays there.
+      el.scrollTop = followWords.current && !spoken.after ? el.scrollHeight : scrolled;
+      followWords.current = false;
+      if (placeSelection.current && document.activeElement === el) el.setSelectionRange(...placeSelection.current);
+      placeSelection.current = null;
+      if (mirror.current) mirror.current.scrollTop = el.scrollTop;
     }
     if (placeCaret.current !== null) {
       el.setSelectionRange(placeCaret.current, placeCaret.current);
       placeCaret.current = null;
     }
-  }, [text, spoken, dictation.heard]);
+  }, [text, spoken]);
 
   const attachButton = (
     <>
@@ -552,7 +590,7 @@ export function Composer({
               {'\n'}
             </div>
           )}
-          {/* While dictating, what is heard is drawn in italics where it will go, with a caret after it. */}
+          {/* While dictating, the words that may still change are grey. They are set as the box sets them, so that the caret stands right. */}
           {spoken && (
             <div
               ref={mirror}
@@ -563,11 +601,9 @@ export function Composer({
                 variant === 'new' ? 'mt-[5px] ml-2 min-h-[42px]' : 'ml-2 min-h-8 py-[5.5px]',
               )}
             >
-              {spokenParts(spoken, dictation.heard).before}
-              <span className="text-fg-secondary italic">{spokenParts(spoken, dictation.heard).words}</span>
-              <span className="dictation-caret ml-px inline-block h-[1.1em] w-[1.5px] translate-y-[0.15em] bg-fg align-baseline" />
-              {!dictation.heard && dictation.phase !== 'finishing' && <span className="text-fg-muted">{spoken.before || spoken.after ? '' : 'Listening…'}</span>}
-              {spokenParts(spoken, dictation.heard).after}
+              {spoken.value.slice(0, spoken.from)}
+              <span data-live="" className="text-fg-muted">{spoken.value.slice(spoken.from, spoken.to)}</span>
+              {spoken.value.slice(spoken.to)}
               {'\n'}
             </div>
           )}
@@ -575,18 +611,30 @@ export function Composer({
             ref={input}
             rows={1}
             value={shownText}
-            readOnly={dictating}
+            readOnly={dictating && dictation.phase === 'finishing'}
             aria-label="Message"
             {...menu.inputProps}
-            placeholder={spoken ? '' : (suggested ?? placeholder ?? (variant === 'new' ? 'How can I help you today?' : 'Reply'))}
+            placeholder={spoken ? 'Listening…' : (suggested ?? placeholder ?? (variant === 'new' ? 'How can I help you today?' : 'Reply'))}
             {...(suggested ? { 'aria-description': `Suggested: ${suggested}. Press Tab to use it.` } : {})}
             onChange={(e) => {
-              if (spokenRef.current) return;
+              if (spokenRef.current) {
+                if (!afterStop.current) setSpokenNow(editSpoken(spokenRef.current, e.target.value));
+                if (e.target.value.trim()) onTyping?.();
+                return;
+              }
               early.current = 0;
               setAfterUpload(false);
               setText(e.target.value);
               setCaret(e.target.selectionStart);
               if (e.target.value.trim()) onTyping?.();
+            }}
+            onCompositionStart={() => (composing.current = true)}
+            onCompositionEnd={(e) => {
+              composing.current = false;
+              if (spokenRef.current && !afterStop.current) setSpokenNow(editSpoken(spokenRef.current, e.currentTarget.value));
+              const words = waitingWords.current;
+              waitingWords.current = null;
+              if (words !== null) hear(words);
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onScroll={(e) => {
@@ -600,7 +648,8 @@ export function Composer({
               }
             }}
             onKeyDown={(e) => {
-              // While dictating: Escape drops what was said, Enter sends it, typing ends it and goes on from there.
+              // While dictating: Escape drops what was just said, Enter sends the message, any other key edits it as usual. While
+              // the last words are on their way, what is typed waits for them.
               if (spokenRef.current) {
                 if (isComposing(e) || pressIs(dictateKey, e)) return;
                 if (e.key === 'Escape') {
@@ -609,7 +658,7 @@ export function Composer({
                 } else if (isPlainEnter(e)) {
                   e.preventDefault();
                   void stopDictation({ send: true });
-                } else if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Backspace' || e.key === 'Delete') {
+                } else if (afterStop.current && ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Backspace' || e.key === 'Delete')) {
                   e.preventDefault();
                   void stopDictation(e.key.length === 1 ? { typed: e.key } : {});
                 }
@@ -645,7 +694,7 @@ export function Composer({
             className={cn(
               'relative max-h-96 min-w-0 flex-1 resize-none bg-transparent text-composer text-fg outline-none placeholder:text-fg-muted',
               lead && 'text-transparent caret-fg selection:bg-interactive/30 selection:text-transparent',
-              spoken && 'text-transparent caret-transparent selection:bg-transparent',
+              spoken && 'text-transparent caret-fg selection:bg-interactive/30 selection:text-transparent',
               // Insets: text starts 16px in, 13px down (new) or centered in 48px (reply).
               variant === 'new' ? 'mt-[5px] ml-2 min-h-[42px]' : 'ml-2 min-h-8 py-[5.5px]',
             )}
@@ -888,32 +937,6 @@ export function FileDropZone({ onFiles, label = 'Drop files to attach', children
       )}
     </div>
   );
-}
-
-/** Where dictated words go: the message as it was, split at the caret (a selection is replaced by them). */
-interface SpokenPlace {
-  original: string;
-  before: string;
-  after: string;
-  caret: number;
-}
-
-/** The text before the words (with a space before them where needed), the words, and the rest. */
-function spokenParts(place: SpokenPlace, words: string): { before: string; words: string; after: string } {
-  const w = words.trim();
-  if (!w) return { before: place.before, words: '', after: place.after };
-  return {
-    before: place.before && !/\s$/.test(place.before) ? `${place.before} ` : place.before,
-    words: w,
-    after: place.after && !/^\s/.test(place.after) ? ` ${place.after}` : place.after,
-  };
-}
-
-/** The message with the words in it, and where the caret goes (after them); no words leave it as it was. */
-function placeWords(place: SpokenPlace, words: string): { value: string; caret: number } {
-  if (!words.trim()) return { value: place.original, caret: place.caret };
-  const parts = spokenParts(place, words);
-  return { value: parts.before + parts.words + parts.after, caret: (parts.before + parts.words).length };
 }
 
 /** The first dictation fetches the speech model: how far it got, above the box. */

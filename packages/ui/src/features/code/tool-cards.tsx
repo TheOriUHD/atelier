@@ -33,7 +33,8 @@ import {
   TranscriptDetail,
   detailClass,
   elapsed,
-  rowHeight,
+  STEP_LIST,
+  STEP_ROW,
   useNow,
 } from '../chat/parts.tsx';
 import { LINE } from '../chat/rows.ts';
@@ -51,15 +52,17 @@ import { CommandCode } from './command-code.tsx';
 import { navigatorNotes } from '../coop/coop.ts';
 import { MEMORY_TOOLS, MemoryStep } from '../chat/memory-steps.tsx';
 import { autoBlockReason,
-  activitySummary,
   asRecord,
   backgroundId,
   backgroundSummary,
   bareCall,
   bashResult,
+  activityPhrases,
   changedLines,
   count,
+  joinPhrases,
   messageReceipt,
+  onlyPurpose,
   resultText,
   shownCall,
   stepPurposes,
@@ -171,7 +174,7 @@ function CompactActivity({
   const since = turnSince ?? steps.find((s) => s.kind === 'tool')?.since;
   const alone = folded.length === 1 && folded[0]!.kind === 'error' && !live ? folded[0]! : null;
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-1">
       {alone?.kind === 'error' && <PastError error={alone.error} />}
       {folded.length > 0 && !alone && (
         <WithViewedImages steps={folded}>
@@ -203,8 +206,7 @@ function CompactActivity({
 export function runSummary(steps: readonly ActivityStepView[], root: string | null, idle: string): string {
   const tools = steps.filter((s): s is ToolStep => s.kind === 'tool');
   const notices = noticePhrases(steps);
-  const line = [tools.length ? activitySummary(tools.map(shownCall), root) : '', ...notices].filter(Boolean).join(', ');
-  return line ? line.charAt(0).toUpperCase() + line.slice(1) : idle;
+  return joinPhrases([...activityPhrases(tools.map(shownCall), root), ...notices]) || idle;
 }
 
 /** A message from another agent, or a background agent that ended, as its row in the transcript. */
@@ -247,6 +249,17 @@ export function ContinuedNotice({ notice, report }: { notice: Extract<Notice, { 
   );
 }
 
+/** "+12 −1" as quiet as the line it stands in; what is zero isn't said. */
+function LineChanges({ added, removed }: { added: number; removed: number }) {
+  if (!added && !removed) return null;
+  return (
+    <span className="flex shrink-0 gap-1.5 text-footnote tabular-nums" aria-label={`${count(added, 'line')} added, ${removed} removed`}>
+      {added > 0 && <span aria-hidden className="text-success-text">+{added}</span>}
+      {removed > 0 && <span aria-hidden className="text-danger-text">−{removed}</span>}
+    </span>
+  );
+}
+
 /** "Read app.ts, ran 9 commands (1 failed)" with the lines its edits added and removed. */
 function FinishedLine({
   steps,
@@ -268,21 +281,21 @@ function FinishedLine({
   return (
     <Summary open={open} onToggle={onToggle}>
       <span className="truncate">
-        {withErrors(`${runSummary(steps, root, errors ? '' : 'Thought it over')}${failed > 0 ? ` (${failed} failed)` : ''}`, errors)}
+        {onlyPurpose(steps) ?? withErrors(`${runSummary(steps, root, errors ? '' : 'Thought it over')}${failed > 0 ? ` (${failed} failed)` : ''}`, errors)}
       </span>
-      {(changed.added > 0 || changed.removed > 0) && <DiffStat added={changed.added} removed={changed.removed} />}
+      <LineChanges {...changed} />
     </Summary>
   );
 }
 
 /**
- * An opened compact line: one bordered group with a row per step. A row is titled by what the
- * step is for, with what it did under it, and opens to its command and output, its diff or its result.
+ * An opened compact line: a plain list with one short row per step. A row says what the
+ * step is for and, paler beside it, what it did, and opens to its command and output, its diff or its result.
  */
 function ActivityRows({ steps }: { steps: ActivityStepView[] }) {
   const purposes = stepPurposes(steps);
   return (
-    <div role="group" aria-label="Steps" className="overflow-hidden rounded-xl inset-ring inset-ring-line">
+    <div role="group" aria-label="Steps" className={STEP_LIST}>
       {steps.map((step) => (
         <ActivityRow key={step.key} step={step} purpose={purposes.get(step.key)} />
       ))}
@@ -297,8 +310,8 @@ function ActivityRow({ step, purpose }: { step: ActivityStepView; purpose: strin
   const now = useNow(running);
   // Another agent's word: its own row, as in the transcript (it opens to the message).
   if (step.kind === 'notice')
-    return <div className="border-t border-line px-3 py-1.5 first:border-t-0">{noticeRow(step)}</div>;
-  let title: ReactNode = 'Thinking';
+    return <div className="px-2">{noticeRow(step)}</div>;
+  let title: ReactNode = running ? 'Thinking' : 'Thought';
   let status: ReactNode = null;
   let body: ReactNode;
   if (step.kind === 'tool') {
@@ -371,12 +384,12 @@ function ActivityRow({ step, purpose }: { step: ActivityStepView; purpose: strin
     body = <ThinkingText text={step.text} />;
   }
   return (
-    <div className="border-t border-line first:border-t-0">
+    <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={cn('flex w-full min-w-0 items-center gap-2 px-3 text-left text-body text-fg-secondary outline-none focus-ring hover:bg-fill-ghost-hover hover:text-fg', rowHeight(purpose))}
+        className={cn(STEP_ROW, 'text-fg-secondary hover:text-fg')}
       >
         {running && <ThinkingDots />}
         <StepText purpose={purpose}>{title}</StepText>
@@ -386,7 +399,7 @@ function ActivityRow({ step, purpose }: { step: ActivityStepView; purpose: strin
         {status}
         <Chevron open={open} />
       </button>
-      {open && body && <div className="px-3 pt-1 pb-3">{body}</div>}
+      {open && body && <div className="px-2 pt-1 pb-2">{body}</div>}
     </div>
   );
 }
@@ -519,7 +532,7 @@ export function GroupedActivity({ steps }: { steps: ActivityStepView[] }) {
         <Summary open={open} onToggle={() => setOpen((o) => !o)}>
           {steps.some((s) => (s.kind === 'tool' ? s.running : s.kind === 'thinking' && s.active)) && <ThinkingDots />}
           <span className="truncate">{withErrors(runSummary(steps, root, errors ? '' : 'Thought process'), errors)}</span>
-          {(changed.added > 0 || changed.removed > 0) && <DiffStat added={changed.added} removed={changed.removed} />}
+          <LineChanges {...changed} />
         </Summary>
       </WithViewedImages>
       {open && (

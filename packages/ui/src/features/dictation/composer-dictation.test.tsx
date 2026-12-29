@@ -78,7 +78,7 @@ describe('dictating into the message box', () => {
     expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
   });
 
-  it('streams what is heard into the box, in italics where the caret was, and keeps the final words', async () => {
+  it('streams what is heard into the box, grey where the caret was, and keeps the final words', async () => {
     const input = box();
     await dictateInto(input, 'Note:');
     expect(callsTo('dictation.start')).toEqual([{ language: 'auto' }]);
@@ -91,8 +91,8 @@ describe('dictating into the message box', () => {
     expect(atob((callsTo('dictation.audio')[0] as { pcm: string }).pcm)).toHaveLength(3200);
     heard('Hello wor');
     expect(input.value).toBe('Note: Hello wor');
-    expect(input.readOnly).toBe(true);
-    expect(mirror()?.querySelector('.italic')?.textContent).toBe('Hello wor');
+    expect(input.readOnly).toBe(false);
+    expect(mirror()?.querySelector('[data-live]')?.textContent).toBe('Hello wor');
     expect(screen.getByRole('img', { name: 'Listening' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }));
     await waitFor(() => expect(input.value).toBe('Note: Hello world.'));
@@ -122,12 +122,42 @@ describe('dictating into the message box', () => {
     expect(callsTo('dictation.stop')).toHaveLength(0);
   });
 
-  it('ends when the person starts typing, and types on after the words', async () => {
+  it('can be edited while it listens: the edit is kept, and only what is said next is grey, with the caret after it', async () => {
     const input = box();
     await dictateInto(input);
-    heard('Hello');
-    fireEvent.keyDown(input, { key: '!' });
-    await waitFor(() => expect(input.value).toBe('Hello world.!'));
+    heard('I like green tee');
+    // Typing does not end it.
+    fireEvent.change(input, { target: { value: 'I like black tea' } });
+    input.setSelectionRange(3, 3);
+    expect(callsTo('dictation.stop')).toHaveLength(0);
+    expect(mirror()?.querySelector('[data-live]')?.textContent).toBe('I like black tea');
+    // The service only corrects itself: the person's text and caret stay.
+    heard('I like green tea.');
+    expect(input.value).toBe('I like black tea');
+    expect(input.selectionStart).toBe(3);
+    input.focus();
+    heard('I like green tea. And coffee');
+    expect(input.value).toBe('I like black tea. And coffee');
+    expect(mirror()?.querySelector('[data-live]')?.textContent).toBe('. And coffee');
+    expect(input.selectionStart).toBe(input.value.length);
+    backend.handlers['dictation.stop'] = () => ({ text: 'I like green tea. And coffee too.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }));
+    await waitFor(() => expect(mirror()).toBeNull());
+    expect(input.value).toBe('I like black tea. And coffee too.');
+  });
+
+  it('keeps what the person wrote when the words are dropped, and words wait while a character is composed', async () => {
+    const input = box();
+    await dictateInto(input);
+    heard('one two');
+    fireEvent.compositionStart(input);
+    heard('one two three');
+    expect(input.value).toBe('one two');
+    fireEvent.change(input, { target: { value: 'One two' } });
+    fireEvent.compositionEnd(input);
+    expect(input.value).toBe('One two three');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input.value).toBe('One two');
   });
 
   it('keeps the words heard and says why when the service stops', async () => {
@@ -243,6 +273,8 @@ describe('dictating into the message box', () => {
     const input = box({ onSubmit });
     await dictateInto(input);
     heard('Hello');
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop dictation' }), { button: 0, pointerId: 1 });
+    expect(input.readOnly).toBe(true);
     fireEvent.keyDown(input, { key: ' ' });
     fireEvent.keyDown(input, { key: 'o' });
     fireEvent.keyDown(input, { key: 'k' });

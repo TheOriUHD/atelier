@@ -223,7 +223,7 @@ export const NOTE_WHEN: Record<string, { group: string; when: string }> = {
   'output-cut': { group: 'Long conversations', when: 'A reply stopped at the output limit; the loop carries on once, after this note.' },
   'restart-continue': { group: 'Long conversations', when: 'Atelier restarted while a reply was being written and the person asked it to continue.' },
   'todo-nudge': { group: 'Tool loops', when: 'Code, and a chat working as a task: ten tool calls without a TodoWrite while the task list has unfinished items. Rides on a tool result.' },
-  progress: { group: 'Tool loops', when: 'Code: 25 steps in a row without a word to the person, and every 25 after that. Follows the results of that step.' },
+  progress: { group: 'Tool loops', when: 'Code: 12 steps in a row without a word to the person, and every 12 after that. Follows the results of that step.' },
   'answer-shape': { group: 'Tool loops', when: 'In a chat, not in Code: the third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step.' },
   'visual-shown': { group: 'Tool loops', when: 'A visual was shown in the conversation (`inline_visual`) and the turn has changed nothing: says how short the text beside it is. Follows the results of that step.' },
   'instructions-nested': { group: 'Tool loops', when: 'Code, and a chat working as a task: the first file tool call in or under a folder that has its own instruction file. Rides on a tool result.' },

@@ -37,8 +37,8 @@ describe('progressNote', () => {
   it('comes once per so many silent steps, and starts over when the model says something', () => {
     const quiet = { steps: 0 };
     const at = (said: (step: number) => boolean, steps: number) => Array.from({ length: steps }, (_, i) => (progressNote(quiet, said(i + 1), {}) ? i + 1 : 0)).filter(Boolean);
-    expect(at(() => false, 80)).toEqual([QUIET_STEPS, 2 * QUIET_STEPS, 3 * QUIET_STEPS]);
+    expect(at(() => false, 3 * QUIET_STEPS + 2)).toEqual([QUIET_STEPS, 2 * QUIET_STEPS, 3 * QUIET_STEPS]);
     quiet.steps = 0;
-    expect(at((step) => step % 20 === 0, 100)).toEqual([]);
+    expect(at((step) => step % 10 === 0, 100)).toEqual([]);
   });
 });

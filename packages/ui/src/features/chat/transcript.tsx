@@ -583,6 +583,7 @@ const AssistantTurn = memo(function AssistantTurn({
   reactions,
 }: AssistantTurnProps) {
   const { data: models } = useModels();
+  const detail = useContext(TranscriptDetail);
   const results = toolResults(messages);
   const first = messages[0]!;
   const final = messages.findLast((m) => m.role === 'assistant') ?? first;
@@ -598,10 +599,13 @@ const AssistantTurn = memo(function AssistantTurn({
   // Steps done before and after the person left are two groups: the line stands between them.
   const seam = newFrom ? messages.findIndex((m) => m.id === newFrom) : -1;
   const fresh = seam > 0 ? turnItems(messages.slice(seam), !last) : [];
-  const items = (seam > 0 ? [...turnItems(messages.slice(0, seam), !last || messages.slice(seam).some((m) => m.role === 'assistant')), ...fresh] : turnItems(messages, !last)).filter((item, i, all) => {
+  const all = (seam > 0 ? [...turnItems(messages.slice(0, seam), !last || messages.slice(seam).some((m) => m.role === 'assistant')), ...fresh] : turnItems(messages, !last)).filter((item, i, all) => {
     const key = artifactKeyOf(item, toolInputs);
     return !key || !all.slice(i + 1).some((later) => artifactKeyOf(later, toolInputs) === key);
   });
+  // Code: a finished thought between two messages was a line that said nothing. The Thinking view shows them.
+  const quiet = Activity !== ToolActivity && detail === 'normal' && all.some((item) => item.kind !== 'thinking');
+  const items = quiet ? all.filter((item) => item.kind !== 'thinking' || isStreaming(item.ref, streamingMessageId)) : all;
   const firstNew = items.find((item) => fresh.includes(item));
   const streaming = (ref: PartRef<unknown>) => isStreaming(ref, streamingMessageId);
   const run = { busy: running, streamingMessageId, toolOutput, toolProgress };
