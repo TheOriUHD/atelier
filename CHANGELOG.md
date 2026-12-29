@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Cards come with the final answer.** Products, places and other cards were shown before a word was said, and again each time Atelier went on looking. Now a sentence comes first, then the card, and when an answer is worked over, only its last card stays in view; the earlier ones are among the steps.
+- **The summary of a compacted conversation opens in a window of its own.** Unfolded in the chat, it was so long that you lost your place.
 - **Auto mode no longer blocks ordinary commands as "repeated".** The command it was judging was in its list of what had already run, so once someone had written "stop looping", nearly every command looked like a repeat and was blocked, and after enough of those each one asked for an OK.
 - **You see why.** A question from Auto mode always says its reason, also when it paused after several blocks, and a step it held back says "Blocked" with the reason instead of "Failed".
 - **An answer in a chat stays.** Atelier checks whether a model stopped too early. In a chat it took a finished answer for unfinished, because it saw only the start of each web page, and sent the model back several times; each time the answer disappeared. An answer that only took looking things up or a calculation is no longer checked, and the check knows when it sees only part of a result.

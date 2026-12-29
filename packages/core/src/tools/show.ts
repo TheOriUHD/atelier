@@ -101,7 +101,7 @@ const describe =
       'Shows a card in the conversation where seeing, hearing or trying says it better than text. Use it unasked when the request is about one of these; not for a plain question, at most two a reply, nothing twice.',
       ...list,
       `- \`picture\` is an \`img_…\` id of this conversation${has('WebFetch') ? ' (a page you fetched gives you its picture’s)' : ''} or the path of an image file in the folder.`,
-      '- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.',
+      '- The card goes in your final answer, not between look-ups: say something before it, and after it only what it can’t.',
       ...(has('inline_visual') ? ['- For anything else to see or try, use inline_visual.'] : []),
     ].join('\n');
   };

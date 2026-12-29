@@ -1,7 +1,7 @@
 import { createContext, Fragment, memo, useContext, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Bell, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, FileText, History, Pencil, Repeat, RotateCcw } from 'lucide-react';
 import { messageText, unescapeTags, type ArtifactSummary, type ImageProgress, type Message, type ModelInfo, type Notice, type Part, type RunPhase, type SessionStatus } from '@atelier/protocol';
-import { Badge, Button, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ThinkingDots, cn, toast } from '../../components/ui/index.ts';
+import { Badge, Button, Dialog, DialogContent, Icon, IconButton, Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ThinkingDots, cn, toast } from '../../components/ui/index.ts';
 import { ITEM_GAPS, LINE, ROW_GAPS } from './rows.ts';
 import { blobUrl } from '../../lib/platform.ts';
 import { isComposing, isPlainEnter } from '../../lib/composing.ts';
@@ -797,7 +797,7 @@ function FilePreview({ part }: { part: Extract<Part, { type: 'document' }> }) {
   );
 }
 
-/** "Compacted session · saved 666.2k tokens": a muted line in the conversation that opens the summary. */
+/** "Compacted session · saved 666.2k tokens": a muted line in the conversation that opens the summary in a window. */
 function CompactionDivider({ message, noun }: { message: Message; noun: string }) {
   const [open, setOpen] = useState(false);
   const saved = message.parts.reduce((n, p) => (p.type === 'context' && p.notice?.kind === 'compaction' ? p.notice.saved : n), 0);
@@ -806,17 +806,24 @@ function CompactionDivider({ message, noun }: { message: Message; noun: string }
     <div {...LINE} className="flex flex-col gap-3">
       <button
         type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
         className="flex w-fit items-center gap-1.5 rounded-sm text-left text-body text-fg-muted outline-none focus-ring hover:text-fg-secondary"
       >
         <span>
           Compacted {noun}
           {saved > 0 && ` · saved ${formatTokenCount(saved)} tokens`}
         </span>
-        <Icon icon={ChevronRight} size="sm" className={cn('shrink-0 transition-transform', open && 'rotate-90')} />
+        <Icon icon={ChevronRight} size="sm" className="shrink-0" />
       </button>
-      {open && <Markdown text={messageText(message.parts)} streaming={false} />}
+      {/* In a window with its own scrolling: a summary is long, and unfolded here it pushed the conversation away. */}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title="Summary of the earlier conversation" description="What the model still knows of the messages above this line." width={720}>
+          <div className="-mx-2 max-h-[60vh] overflow-y-auto overscroll-contain px-2">
+            <Markdown text={messageText(message.parts)} streaming={false} />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
