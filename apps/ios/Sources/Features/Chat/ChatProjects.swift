@@ -83,6 +83,7 @@ struct ChatProjectsPage: View {
                     .contextMenu { ChatProjectActions(store: store, project: project, edit: { editing = project }) { startIn(project["id"].string) } }
                 }
             }
+            .overlay { UnderTheSearchField(ground: Theme.sunken) }
             .searchable(text: $query, prompt: "Search projects")
             .navigationTitle("Projects").navigationBarTitleDisplayMode(.inline)
             .toolbar {

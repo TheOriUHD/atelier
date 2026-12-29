@@ -64,6 +64,22 @@ import XCTest
         XCTAssertEqual(report, "All done")
     }
 
+    func testOnlyTheLastCardOfTheSameThingsStays() {
+        func show(_ id: String, _ kind: String, _ name: String, _ url: String) -> JSON { ["type": "tool_call", "id": .string(id), "name": "Show", "input": ["kind": .string(kind), "items": [["name": .string(name), "url": .string(url)]]]] }
+        let turns = Turn.build([
+            message("u", "user", [text("Which one?")]),
+            message("a1", "assistant", [text("Take the Pro."), show("s1", "products", "Pro", "https://shop.example/pro")]),
+            message("a2", "assistant", [text("It arrives today.")]),
+            message("n", "user", [["type": "context", "text": "x", "notice": ["kind": "continued", "reason": "Look at its page"]]], kind: "context"),
+            message("a3", "assistant", [text("Still the Pro."), show("s2", "products", "Pro 13", "https://shop.example/pro?th=1"), show("s3", "places", "Pro", "")]),
+            message("a4", "assistant", [text("Checked.")]),
+        ])
+        let kinds = turns[1].blocks.map { switch $0 { case .work: "work"; case .text: "text"; case .shown(_, let step): step.call["id"].string; default: "other" } }
+        XCTAssertEqual(kinds, ["work", "text", "s2", "s3", "text"])
+        guard case .work(_, let steps) = turns[1].blocks[0], steps.count == 2, case .notice(_, _, let report) = steps[1] else { return XCTFail("the card and the check are steps") }
+        XCTAssertEqual(report, "Take the Pro.\n\nIt arrives today.")
+    }
+
     private func error(_ id: String) -> JSON { message(id, "assistant", []).setting("error", ["code": "provider_error", "message": "The provider gave up"]) }
     private func shape(_ turns: [Turn]) -> [String] {
         turns.filter { $0.role == .assistant }.flatMap(\.blocks).map {

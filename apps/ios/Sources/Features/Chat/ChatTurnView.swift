@@ -311,7 +311,8 @@ struct TurnView: View, Equatable {
 
 // MARK: - Pieces
 
-/// "Compacted conversation · saved 666K tokens": a muted line that opens the summary.
+/// "Compacted conversation · saved 666K tokens": a muted line that opens the summary in a window of its own.
+/// Unfolded in the chat, it was longer than everything around it and took the place one was reading at away.
 struct ChatCompactionLine: View {
     let turn: Turn
     @State private var open = false
@@ -319,15 +320,26 @@ struct ChatCompactionLine: View {
     private var summary: String { turn.source["parts"].array.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n\n") }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.snappy) { open.toggle() } } label: {
+            Button { open = true } label: {
                 HStack(spacing: 8) {
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     Text("Earlier messages were summarized\(saved > 0 ? ", saving \(ChatText.tokens(saved)) tokens" : "")").font(.caption).foregroundStyle(Theme.inkMuted).fixedSize()
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.inkMuted).rotationEffect(.degrees(open ? 90 : 0))
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.inkMuted)
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                 }.contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityHint(open ? "Hides the summary" : "Shows the summary")
-            if open, !summary.isEmpty { MarkdownView(text: summary) }
+            }.buttonStyle(.plain).accessibilityHint("Shows the summary").disabled(summary.isEmpty)
+        }
+        .sheet(isPresented: $open) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("What the model still knows of the messages above this line.").font(.footnote).foregroundStyle(Theme.inkMuted)
+                        MarkdownView(text: summary)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                }
+                .navigationTitle("Summary").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { open = false } } }
+            }.sheetHeights([.medium, .large])
         }
     }
 }

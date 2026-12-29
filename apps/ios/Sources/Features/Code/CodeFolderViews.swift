@@ -90,7 +90,7 @@ struct FoldersSettings: View {
                     if !workspace.available { StatusBadge(text: "Offline", tone: .neutral) }
                 }
                 Text(workspace.location).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle)
-                Text("\(workspace.computer(devices: folders.devices)) · \(Date(timeIntervalSince1970: Double(workspace.lastUsedAt) / 1000).relative)").font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                Text(workspace.computer(devices: folders.devices) + (workspace.lastUsedAt > 0 ? " · \(Date(timeIntervalSince1970: Double(workspace.lastUsedAt) / 1000).relative)" : "")).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)

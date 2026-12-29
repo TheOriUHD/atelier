@@ -119,15 +119,17 @@ extension AppStore {
 /// The effort chip: it opens the effort panel, which takes the message box's place until the person taps elsewhere.
 struct EffortChip: View {
     let label: String
+    /// Three chips share a phone's row: without the arrows all of them can be seen.
+    var tight = false
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 5) {
                 Text(label).font(.subheadline)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+                if !tight { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)) }
             }
-            .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
+            .foregroundStyle(Theme.inkSecondary).padding(.horizontal, tight ? 10 : 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
         }
         .buttonStyle(.plain).pointer(Capsule())
         .accessibilityLabel("Effort: \(label)").accessibilityHint("Choose how hard it thinks")

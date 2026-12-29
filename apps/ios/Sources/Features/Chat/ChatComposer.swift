@@ -272,6 +272,7 @@ struct ChatDock: ViewModifier {
 
 /// The message box: the text, what is attached, and the controls under it.
 struct ChatComposer: View {
+    @Environment(\.wideWindow) private var wide
     @Bindable var store: AppStore
     let hub: ChatHub
     let session: Conversation?
@@ -490,9 +491,9 @@ struct ChatComposer: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     modelChip
-                    if let effortLabel, let current { EffortChip(label: effortLabel) { focused = false; effortOpen = true } }
+                    if let effortLabel, let current { EffortChip(label: effortLabel, tight: tightChips) { focused = false; effortOpen = true } }
                     if hub.webSearchOn, mode != "code", session?.research ?? hub.newOptions.research { researchChip }
-                    if mode == "code", session != nil { PermissionModeChip(store: store) }
+                    if mode == "code", session != nil { PermissionModeChip(store: store, tight: tightChips) }
                 }
             }.scrollBounceBehavior(.basedOnSize).mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
             Spacer(minLength: 0)
@@ -501,13 +502,15 @@ struct ChatComposer: View {
         }.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
 
+    /// A Code chat on a phone has three chips in a row made for two.
+    private var tightChips: Bool { !wide && mode == "code" && session != nil }
     private var modelChip: some View {
         Button { modelPicker = true } label: {
             HStack(spacing: 5) {
                 Text(modelName.isEmpty ? store.unnamedModel : modelName).font(.subheadline.weight(.medium)).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+                if !tightChips { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)) }
             }
-            .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
+            .foregroundStyle(Theme.inkSecondary).padding(.horizontal, tightChips ? 10 : 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
         }.buttonStyle(.plain).pointer(Capsule()).accessibilityLabel("Model: \(modelName.isEmpty ? (store.modelsKnown ? "none chosen" : "loading") : modelName)").accessibilityHint("Opens the model list")
         // At its button only over a conversation, where the whole page is above it: in the middle of the start page it would be squeezed.
         .popover(isPresented: Binding(get: { modelPicker && docked }, set: { if !$0, docked { modelPicker = false } }), arrowEdge: .bottom) {

@@ -386,11 +386,14 @@ struct NewCodeSessionPage: View {
 /// server has it). A chat has no plan to approve, so it offers four.
 struct PermissionModeChip: View {
     let store: AppStore
+    /// On a phone, beside two other chips: only the sign of the mode.
+    var tight = false
     @State private var system: CodeSystemSettings
     @State private var changing = false
 
-    init(store: AppStore) {
+    init(store: AppStore, tight: Bool = false) {
         self.store = store
+        self.tight = tight
         _system = State(initialValue: CodeSystemSettings(store: store))
     }
 
@@ -412,11 +415,13 @@ struct PermissionModeChip: View {
             } label: {
                 HStack(spacing: 6) {
                     if changing { ProgressView().controlSize(.mini) } else { Image(systemName: current.symbol).font(.system(size: 12, weight: .medium)) }
-                    Text(current.short).font(.subheadline.weight(.medium)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+                    if !tight {
+                        Text(current.short).font(.subheadline.weight(.medium)).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+                    }
                 }
                 .foregroundStyle(current == .bypass ? Theme.danger : current.isPlan ? Theme.clay : Theme.ink)
-                .padding(.horizontal, 12).frame(minHeight: 34)
+                .padding(.horizontal, tight ? 0 : 12).frame(minWidth: 36, minHeight: tight ? 36 : 34)
                 .background(Theme.fill, in: Capsule())
             }
             .pointer(Capsule())

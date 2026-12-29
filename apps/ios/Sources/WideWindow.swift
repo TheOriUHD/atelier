@@ -48,3 +48,19 @@ extension View {
     func popoverOnAPad<Panel: View>(isPresented: Binding<Bool>, size: CGSize, @ViewBuilder _ panel: @escaping () -> Panel) -> some View { modifier(PopoverAtButton(shown: isPresented, size: size, panel: panel)) }
     func sheetOnAPhone<Panel: View>(isPresented: Binding<Bool>, @ViewBuilder _ panel: @escaping () -> Panel) -> some View { modifier(SheetOnAPhone(shown: isPresented, panel: panel)) }
 }
+
+/// On a phone the search field floats at the foot of a list. The rows run out before it: through the glass, a title and the field's
+/// own words were one unreadable line.
+struct UnderTheSearchField: View {
+    let ground: Color
+    @Environment(\.wideWindow) private var wide
+    var body: some View {
+        GeometryReader { place in
+            let foot = place.safeAreaInsets.bottom
+            if !wide, foot > 40 {
+                LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.94), location: 0.35), .init(color: ground, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: foot + 24).frame(maxHeight: .infinity, alignment: .bottom).offset(y: foot)
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}

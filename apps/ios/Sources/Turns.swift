@@ -131,6 +131,55 @@ struct Turn: Identifiable, Equatable {
         if case .work(_, let steps) = block, case .work(let first, let before)? = blocks.last { blocks[blocks.count - 1] = .work(first, before + steps) } else { blocks.append(block) }
     }
 
+    /// What a card is about: the address (without its query) and the name of each thing on it.
+    private static func cardThings(_ input: JSON) -> Set<String> {
+        var things: Set<String> = []
+        for item in input["items"].array {
+            let url = item["url"].string.lowercased().prefix { $0 != "?" && $0 != "#" }
+            if !url.isEmpty { things.insert(String(url)) }
+            let name = item["name"].string.trimmingCharacters(in: .whitespaces).lowercased()
+            if !name.isEmpty { things.insert(name) }
+        }
+        return things
+    }
+    /// The cards of one reply that a later card of the same kind shows again (the model looked further, or a check sent it
+    /// back to work). Only the last stays in view, with the answer; the earlier ones are steps of the work.
+    static func replacedCards(_ messages: [JSON], results: [String: JSON]) -> Set<String> {
+        var replaced: Set<String> = []
+        var cards: [(id: String, kind: String, things: Set<String>)] = []
+        func close() {
+            for (at, card) in cards.enumerated() where cards[(at + 1)...].contains(where: { $0.kind == card.kind && !$0.things.isDisjoint(with: card.things) }) { replaced.insert(card.id) }
+            cards = []
+        }
+        for message in messages {
+            // What the person says ends the reply; notes and tool results carry it on.
+            if message["role"].string == "user", !onlyContext(message), message["parts"].array.contains(where: { $0["type"].string != "tool_result" }) { close() }
+            guard message["role"].string == "assistant" else { continue }
+            for part in message["parts"].array where part["type"].string == "tool_call" && part["name"].string == "Show" && !ToolStep(call: part, result: results[part["id"].string]).failed {
+                cards.append((part["id"].string, part["input"]["kind"].string, cardThings(part["input"])))
+            }
+        }
+        close()
+        return replaced
+    }
+    /// Takes the report that ended the turn out of view, for the step of the check that sent the model on. A card in the
+    /// middle of it that is shown again later is a step by now; the words before it belong to the report too.
+    private mutating func foldReport() -> [String] {
+        var report: [String] = []
+        var cards: [WorkStep] = []
+        while let end = blocks.last {
+            if case .text(_, let text) = end { report.insert(text, at: 0); blocks.removeLast(); continue }
+            guard case .work(_, let steps) = end, blocks.count > 1, case .text(let lead, _) = blocks[blocks.count - 2],
+                  steps.allSatisfy({ if case .tool(let key, let step) = $0 { step.name == "Show" && Self.sameMessage(key, lead) } else { false } }) else { break }
+            cards = steps + cards
+            blocks.removeLast()
+        }
+        if let first = cards.first { Self.add(.work(first.id, cards), to: &blocks) }
+        return report
+    }
+    /// Two parts of one message: their keys are its id and their place in it.
+    private static func sameMessage(_ a: String, _ b: String) -> Bool { a.lastIndex(of: "-").map { a[..<$0] } == b.lastIndex(of: "-").map { b[..<$0] } }
+
     /// Once the conversation went on, an error is a step of the run it broke off, not a red block in the middle of it.
     private mutating func foldErrors() {
         guard blocks.contains(where: { if case .failure = $0 { true } else { false } }) else { return }
@@ -144,6 +193,7 @@ struct Turn: Identifiable, Equatable {
         for message in messages { for part in message["parts"].array where part["type"].string == "tool_result" { results[part["callId"].string] = part } }
         var turns: [Turn] = []
         // An error nothing has come after yet.
+        let replaced = replacedCards(messages, results: results)
         var broken = false
         // From the first new message on, until something of it shows.
         var startsNew = false, before = 0
@@ -168,7 +218,7 @@ struct Turn: Identifiable, Equatable {
                     if var last = turns.last, last.role == .assistant {
                         var report: [String] = []
                         // The reply that had ended the turn is folded into the check's step: only the last report stays in view.
-                        if notice["kind"].string == "continued" { while case .text(_, let text)? = last.blocks.last { report.insert(text, at: 0); last.blocks.removeLast() } }
+                        if notice["kind"].string == "continued" { report = last.foldReport() }
                         add(.work("\(id)-notice", [.notice("\(id)-notice", notice, report: report.joined(separator: "\n\n"))]), to: &last.blocks)
                         last.messageIDs.append(id)
                         turns[turns.count - 1] = last
@@ -227,7 +277,7 @@ struct Turn: Identifiable, Equatable {
                         case "Widget" where part["input"]["action"].string == "offer": break
                         case "inline_visual": blocks.append(.visual(key, step))
                         // A card that didn't work out, and looking at the list, are steps like any other.
-                        case "Show" where !step.failed: blocks.append(.shown(key, step))
+                        case "Show" where !step.failed && !replaced.contains(part["id"].string): blocks.append(.shown(key, step))
                         case "Schedule" where !step.failed && part["input"]["action"].string == "create": blocks.append(.scheduled(key, step))
                         case "GenerateImage", "GenerateVideo", "GenerateAudio": blocks.append(.media(key, step))
                         default: add(.work(key, [.tool(key, step)]), to: &blocks)

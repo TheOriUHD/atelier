@@ -159,7 +159,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests
-        excludes: [SmokeUITests.swift, SendingUITests.swift, LiveTaskUITests.swift, DockUITests.swift, PadUITests.swift, PadWalkUITests.swift, integration-server.mjs]
+        excludes: [SmokeUITests.swift, SendingUITests.swift, LiveTaskUITests.swift, DockUITests.swift, PadUITests.swift, PadWalkUITests.swift, PhoneWalkUITests.swift, integration-server.mjs]
       # Extensions can't be loaded into a test: what one does is compiled in here.
       - path: Share/ShareModel.swift
     dependencies:
@@ -171,7 +171,7 @@ targets:
   AtelierUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift, Tests/LiveTaskUITests.swift, Tests/DockUITests.swift, Tests/PadUITests.swift, Tests/PadWalkUITests.swift]
+    sources: [Tests/SmokeUITests.swift, Tests/SendingUITests.swift, Tests/LiveTaskUITests.swift, Tests/DockUITests.swift, Tests/PadUITests.swift, Tests/PadWalkUITests.swift, Tests/PhoneWalkUITests.swift]
     dependencies:
       - target: Atelier
     settings:

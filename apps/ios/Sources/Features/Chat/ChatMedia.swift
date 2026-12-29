@@ -691,6 +691,7 @@ struct GalleryPage: View {
         }
         .background(Theme.background)
         .navigationTitle("Images").navigationBarTitleDisplayMode(.inline)
+        .overlay { UnderTheSearchField(ground: Theme.background) }
         .searchable(text: $model.query, prompt: "Search by prompt")
         .onSubmit(of: .search) { Task { await model.load(store: store) } }
         .toolbar {

@@ -317,6 +317,7 @@ struct ArtifactsPage: View {
         .task { if let id = Launch.value("--artifact") { open(["id": .string(id)]) } }
         #endif
         .navigationTitle("Artifacts").navigationBarTitleDisplayMode(.inline)
+        .overlay { UnderTheSearchField(ground: Theme.sunken) }
         .searchable(text: $query, prompt: "Search artifacts")
         .safeAreaInset(edge: .top, spacing: 0) { types }
         .onChange(of: model.type) { _, _ in Task { await model.load(store: store) } }

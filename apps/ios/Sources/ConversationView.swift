@@ -446,7 +446,9 @@ struct ConversationView: View {
                 proxy.scrollTo(spot.turn, anchor: .center)
                 Task { withAnimation(.snappy) { proxy.scrollTo(turns.first { $0.id == spot.turn }?.role == .user ? spot.turn : ChatFind.anchor(spot.block, spot.line), anchor: .center) } }
             }
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: .top) { UnderTheTitle() }
+            .overlay(alignment: .bottomTrailing) {
+                // At the side: in the middle it stood on the words one was reading.
                 // Only when the page is really away from the end: touching or pulling it at the end does not call for it.
                 if !follow, !nearBottom {
                     Button { follow = true } label: {
@@ -459,7 +461,7 @@ struct ConversationView: View {
                     }
                     .buttonStyle(.plain).pointer(Circle())
                     .called(running ? "Scroll to the end, still working" : "Scroll to the end")
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 12).padding(.trailing, 16)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
@@ -1170,5 +1172,17 @@ private struct PutAside: ViewModifier {
     private struct Cut: Shape {
         let on: Bool
         func path(in rect: CGRect) -> Path { Path(on ? rect : rect.insetBy(dx: -4000, dy: -4000)) }
+    }
+}
+
+/// The page's own ground behind the title: with the system's blur alone, a line of the chat stood right through the title and the
+/// model's name. The text runs out under it, as it does behind the message box.
+private struct UnderTheTitle: View {
+    var body: some View {
+        GeometryReader { place in
+            let top = place.safeAreaInsets.top
+            LinearGradient(stops: [.init(color: Theme.background, location: 0), .init(color: Theme.background.opacity(0.94), location: 0.72), .init(color: Theme.background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: top + 14).offset(y: -top)
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }

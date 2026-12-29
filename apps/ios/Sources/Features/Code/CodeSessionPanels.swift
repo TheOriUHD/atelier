@@ -254,12 +254,10 @@ struct CodeTasksPanel: View {
                     Text(task.title).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(2)
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let now = Int(context.date.timeIntervalSince1970 * 1000)
-                        HStack(spacing: 5) {
-                            Text(task.kindLabel)
-                            if task.background { Text("· Background") }
-                            Text(task.running ? "· \(task.duration(now: now))" : "· \(task.outcome) · \(task.duration(now: now))")
-                                .foregroundStyle(task.status == "failed" ? Theme.danger : Theme.inkMuted)
-                        }.font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                        // One text: as three beside each other, the middle one broke into two lines on a phone.
+                        let time = task.running ? task.duration(now: now) : "\(task.outcome) · \(task.duration(now: now))"
+                        Text("\(task.kindLabel)\(task.background ? " · Background" : "") · \(Text(time).foregroundStyle(task.status == "failed" ? Theme.danger : Theme.inkMuted))")
+                            .font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit()
                     }
                     if task.kind == "loop" {
                         TimelineView(.periodic(from: .now, by: 1)) { context in

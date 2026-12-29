@@ -101,9 +101,11 @@ struct ChatSidebar: View {
         .contentMargins(.bottom, isPad ? 64 : 0, for: .scrollContent)
         // The rows run out before the round buttons: a word between two of them reads as part of the bar.
         .overlay(alignment: .bottom) {
-            if isPad { LinearGradient(stops: [.init(color: Theme.sidebar.opacity(0), location: 0), .init(color: Theme.sidebar, location: 0.45)], startPoint: .top, endPoint: .bottom).frame(height: 96).ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false) }
+            if isPad { LinearGradient(stops: [.init(color: Theme.sidebar.opacity(0), location: 0), .init(color: Theme.sidebar, location: 0.45)], startPoint: .top, endPoint: .bottom).frame(height: 96).ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false) } else { UnderTheSearchField(ground: Theme.background) }
         }
         .overlay { overlay }
+        // What a search finds lies over the list, and runs out before the field too.
+        .overlay { if !isPad, searching { UnderTheSearchField(ground: Theme.background) } }
         .task(id: "\(store.connected)\(mode.rawValue)") {
             guard store.connected, mode == .code else { return }
             let all = (try? await store.rpc.call("account.devices"))?.array ?? []
