@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **An answer in a chat stays.** Atelier checks whether a model stopped too early. In a chat it took a finished answer for unfinished, because it saw only the start of each web page, and sent the model back several times; each time the answer disappeared. An answer that only took looking things up or a calculation is no longer checked, and the check knows when it sees only part of a result.
+- **A model that searches in circles is stopped.** Nearly the same search over and over, with only its end reworded, now gets a note and ends after 25 times. Before, only exact repeats counted.
 - **Long Code sessions say how it goes.** After 25 steps without a word, the model is reminded to tell you what works and what comes next, so hours of work are no longer one closed list. Smaller models are asked for it from the start, too.
 - **Code sessions no longer get reminders meant for chats.** After every few commands the model was told how to answer a shopping question, which filled long sessions with text it didn't need.
 - **The “New” line goes once you have seen it.** A chat you opened and left again without scrolling to its end showed it every time.

@@ -116,6 +116,9 @@ const validatorFor = createValidatorCache();
 /** The same call with the same result this many times in the recent steps: the model is told, then the turn is stopped. */
 export const REPEAT_NUDGE = 6;
 export const REPEAT_STOP = 15;
+/** Nearly the same long command with the same outcome: the end of it is reworded each time (a filter that grows and finds nothing new). */
+const NEAR_CHARS = 200;
+export const NEAR_STOP = 25;
 /** How many recent calls repeats are counted over. */
 const REPEAT_WINDOW = 60;
 /** Waiting on something else changes nothing by design: polling a background command is not a loop. */
@@ -127,12 +130,23 @@ function signature(call: Extract<Part, { type: 'tool_call' }>, result: ToolResul
   return `${call.name}\u0000${JSON.stringify(bareStepInput(call) ?? null)}\u0000${result.isError ? 'E' : 'O'}\u0000${text}`;
 }
 
+/** The same for a search or a command that differs only far down its text; null for a call too short to say so. */
+function nearSignature(call: Extract<Part, { type: 'tool_call' }>, result: ToolResultPart): string | null {
+  if (call.name !== 'Bash' && call.name !== 'Grep') return null;
+  const input = JSON.stringify(bareStepInput(call) ?? null);
+  if (input.length <= NEAR_CHARS) return null;
+  // Small edits to one file look alike and say nothing back: only commands that search or read count.
+  if (call.name === 'Bash' && (!/\b(grep|rg|find|ls)\b/.test(input) || /<<|sed -i|\b(tee|python3?|node|perl|git (add|commit|apply|push)|rm|mv|cp|Set-Content)\b|[^2&]>\s*[\w./~]/.test(input))) return null;
+  return `${call.name}\u0000${input.slice(0, NEAR_CHARS)}\u0000${result.content.map((c) => (c.type === 'text' ? c.text : '[image]')).join('\n').slice(0, 400)}`;
+}
+
 export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   const maxSteps = opts.maxSteps ?? Infinity;
   let lastAssistantId: string | null = null;
   let continued = false;
   let emptyRetried = false;
   const recent: string[] = [];
+  const near: string[] = [];
   for (let step = 0; step < maxSteps; step++) {
     if (opts.signal.aborted) return { stopReason: 'aborted', error: null, lastAssistantId };
     const admission = (await opts.admit?.()) ?? { release: () => {} };
@@ -177,6 +191,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     const results = await executeToolCalls(calls, opts, result.message.id);
     // The same call with the same result again and again is a loop, not progress: say so, and in the end stop.
     let repeated = 0;
+    let alike = 0;
     calls.forEach((call, i) => {
       if (POLLING.has(call.name)) return;
       const sig = signature(call, results[i]!);
@@ -189,7 +204,19 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
           ...results[i]!.content,
           { type: 'text', text: `Note: this is the ${REPEAT_NUDGE}th time this exact call was made with the same result. Repeating it won't change anything: take a different approach, or tell the person what is blocking you.` },
         ];
+        return;
       }
+      const like = nearSignature(call, results[i]!);
+      near.push(like ?? '');
+      if (near.length > REPEAT_WINDOW) near.shift();
+      if (!like) return;
+      const same = near.filter((s) => s === like).length;
+      alike = Math.max(alike, same);
+      if (same % REPEAT_NUDGE === 0 && seen < REPEAT_NUDGE)
+        results[i]!.content = [
+          ...results[i]!.content,
+          { type: 'text', text: `Note: this is the ${same}th time nearly this same command gave the same result. Rewording its end won't find anything new: take what you have as the answer and go on with the work, or tell the person what is in the way.` },
+        ];
     });
     const toolMessage = await opts.repo.insertMessage({
       id: newId(),
@@ -209,6 +236,13 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       return {
         stopReason: 'error',
         error: { code: 'repeating', message: `Stopped: the same action ran ${REPEAT_STOP} times with the same result. Send a message to continue, ideally saying what to do differently.`, retryable: false },
+        lastAssistantId,
+      };
+    }
+    if (alike >= NEAR_STOP) {
+      return {
+        stopReason: 'error',
+        error: { code: 'repeating', message: `Stopped: nearly the same command ran ${NEAR_STOP} times with the same result. Send a message to continue, ideally saying what to do differently.`, retryable: false },
         lastAssistantId,
       };
     }

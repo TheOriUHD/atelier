@@ -14,8 +14,8 @@ import { ProjectRepo } from '../projects/project-repo.ts';
 import type { ChatRequest, ProviderAdapter, StreamEvent } from '../providers/types.ts';
 import type { Tool } from '../tools/types.ts';
 import { requestChars, requestSize } from './context.ts';
-import { REPEAT_NUDGE, REPEAT_STOP } from './loop.ts';
-import { answerDanglingToolCalls, ChatService, collectText, endsOnLeadIn, sanitizeSuggestion, MAX_BACKGROUND_AGENTS, MAX_WAKES, ModelUnavailableError, sanitizeTitle, stepCap, withAreas, withQuotes, type ChatServiceDeps, type ExtensionCatalog, type ModelResolver } from './chat-service.ts';
+import { NEAR_STOP, REPEAT_NUDGE, REPEAT_STOP } from './loop.ts';
+import { answerDanglingToolCalls, ChatService, collectText, cutResult, endsOnLeadIn, onlyLooks, sanitizeSuggestion, MAX_BACKGROUND_AGENTS, MAX_WAKES, ModelUnavailableError, sanitizeTitle, stepCap, withAreas, withQuotes, type ChatServiceDeps, type ExtensionCatalog, type ModelResolver } from './chat-service.ts';
 import { HANDOFF_HEADING } from './compaction.ts';
 
 const quietPrefs = () => { const prefs = defaultUserPrefs(); return { ...prefs, code: { ...prefs.code, suggestions: false } }; };
@@ -1237,6 +1237,19 @@ describe('a goal (/goal)', () => {
     expect(asked3.filter(isFinish)).toHaveLength(0);
   });
 
+  it('leaves an answer in a chat alone when all it did was look things up and work out a number', async () => {
+    const bash = (command: string) => ({ name: 'Bash', input: { command } });
+    for (const call of [bash("python3 -c 'n,r=divmod(900000,83);print(n,r,n*154.16+r)'"), bash('echo $((900000 / 83))'), { name: 'Browser', input: { action: 'open', url: 'https://example.com' } }, { name: 'Browser', input: { action: 'find', query: '154.16' } }, { name: 'WebSearch', input: {} }])
+      expect(onlyLooks(call, true), JSON.stringify(call)).toBe(true);
+    for (const call of [bash('npm test'), bash("python3 -c 'open(\"a.txt\",\"w\").write(\"x\")'"), bash('echo hi > a.txt'), { name: 'Browser', input: { action: 'click' } }, { name: 'Browser', input: { action: 'batch' } }, { name: 'Write', input: {} }])
+      expect(onlyLooks(call, true), JSON.stringify(call)).toBe(false);
+    // In Code a command is work.
+    expect(onlyLooks(bash("python3 -c 'print(1)'"), false)).toBe(false);
+    // The check is told where it can't see the rest, or it calls a figure from there made up.
+    expect(cutResult('x'.repeat(1300), 1200)).toMatch(/^x{1200} … \[cut here for this check; the assistant read all 1300 characters\]$/);
+    expect(cutResult('short', 1200)).toBe('short');
+  });
+
   it('judges an answer ("yeah, do it") with the reply it answers', async () => {
     const seen: ChatRequest[] = [];
     const inner = scripted(['I can build a dashboard that records your runs. Shall I?', 'call', 'It is built.'], []);
@@ -2075,6 +2088,35 @@ describe('effort and Ultracode', () => {
         expect(text(REPEAT_NUDGE - 2)).not.toContain('exact call');
         expect(text(REPEAT_NUDGE - 1)).toContain(`the ${REPEAT_NUDGE}th time this exact call`);
       }
+    }, 60_000);
+
+    it('stops a search whose end is reworded each time and finds the same, but not small edits that look alike', async () => {
+      const start = `cd /repo && grep -rn "${'word|'.repeat(50)}" src`;
+      const run = async (command: (n: number) => string, steps: number) => {
+        let n = 0;
+        const adapter: ProviderAdapter = {
+          ...echoAdapter([]),
+          async *stream(req): AsyncIterable<StreamEvent> {
+            if (isTitle(req)) return yield { type: 'finish', reason: 'end' };
+            if (++n > steps) return yield* [{ type: 'text', delta: 'Done.' }, { type: 'finish', reason: 'end' }] as StreamEvent[];
+            yield { type: 'tool_call_start', id: `c${n}`, name: 'Bash' };
+            yield { type: 'tool_call_end', id: `c${n}`, input: { command: command(n) } };
+            yield { type: 'finish', reason: 'tool_use' };
+          },
+        };
+        const chat = service({ resolve: async () => ({ adapter, info: leveled }) }, undefined, { mcpTools: async () => [{ ...noop, name: 'Bash' }] });
+        const s = await repo.create({ mode: 'code' });
+        await chat.send(s.id, [{ type: 'text', text: 'Go' }]);
+        await chat.settle(s.id);
+        return { n, error: await lastError(s.id), results: (await repo.branch(s.id)).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result').map((p) => JSON.stringify(p)) };
+      };
+      const loop = await run((n) => `${start} | grep -v "${'x'.repeat(n)}"`, 60);
+      expect(loop.n).toBe(NEAR_STOP);
+      expect(loop.error).toMatch(/^Stopped: nearly the same command ran 25 times/);
+      expect(loop.results[REPEAT_NUDGE - 1]).toContain('nearly this same command');
+      const edits = await run((n) => `cd /repo && python3 - <<'E'\n# ${'grep '.repeat(50)}\nedit(${n})\nE`, 40);
+      expect(edits.n).toBe(41);
+      expect(edits.error).toBeUndefined();
     }, 60_000);
 
     it('lets a turn that keeps making progress take as many steps as it needs', async () => {
