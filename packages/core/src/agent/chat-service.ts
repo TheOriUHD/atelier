@@ -119,7 +119,7 @@ import { Loops, type LoopTick } from './loops.ts';
 import { approvedMode, createExitPlanModeTool } from '../tools/exit-plan-mode.ts';
 import { createAddConnectorTool, type AddedConnector, type NewConnector } from '../tools/add-connector.ts';
 import { createComputerTools, type ComputerCall } from '../tools/computer.ts';
-import { browserConnected, createBrowserTool, type BrowserChoices, type BrowserSessionCall, type BrowserTool } from '../tools/browser.ts';
+import { BROWSER_LOOKS, browserConnected, createBrowserTool, type BrowserChoices, type BrowserSessionCall, type BrowserTool } from '../tools/browser.ts';
 import { keepRecentGenerated, keepRecentScreenshots } from './screenshots.ts';
 import { credentialPath } from '../permissions/sensitive.ts';
 import { flavorOfSep } from '../paths.ts';
@@ -1897,7 +1897,7 @@ export class ChatService {
       for (let round = 0; result.stopReason === 'end' && !signal.aborted && !session.parentSessionId && round < MAX_GOAL_ROUNDS; round++) {
         const now = await this.requireSession(sessionId);
         const goal = typeof now.overrides.goal === 'string' && now.overrides.goal ? now.overrides.goal : null;
-        if (!goal && (round >= MAX_FINISH_ROUNDS || !(await this.finishChecked(now)))) break;
+        if (!goal && (round >= (now.mode === 'chat' ? MAX_CHAT_FINISH_ROUNDS : MAX_FINISH_ROUNDS) || !(await this.finishChecked(now)))) break;
         const verdict = await this.checkGoal(now, resolved, goal, signal);
         if (signal.aborted || !verdict) break;
         if (verdict.met) {
@@ -2911,7 +2911,7 @@ export class ChatService {
     // Only a turn that acted (ran something, changed files, used a browser or the computer, started agents) can stop
     // short of its work. One that looked things up or made something to look at (an artifact, a visual, an image) is
     // done when it says so: checking it sent the model back to test a page by rewriting it, or to rewrite an answer at length.
-    return history.slice(from + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && !LOOKS_AND_SHOWS.has(p.name)));
+    return history.slice(from + 1).some((m) => m.parts.some((p) => p.type === 'tool_call' && !onlyLooks(p, session.mode === 'chat')));
   }
 
   /**
@@ -2927,7 +2927,7 @@ export class ChatService {
       for (const p of m.parts) {
         if (p.type === 'text' && p.text) lines.push(`[${m.role === 'assistant' ? 'assistant' : 'person'}]\n${p.text}`);
         else if (p.type === 'tool_call') lines.push(`[assistant called ${p.name}] ${JSON.stringify(withoutStepField(p.input) ?? {}).slice(0, 300)}`);
-        else if (p.type === 'tool_result') lines.push(`[result${p.isError ? ' (error)' : ''}] ${p.content.map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join(' ').slice(0, 1200)}`);
+        else if (p.type === 'tool_result') lines.push(`[result${p.isError ? ' (error)' : ''}] ${cutResult(p.content.map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join(' '), 1200)}`);
       }
     }
     const end = lines.join('\n\n').slice(-GOAL_CHECK_CHARS);
@@ -4546,6 +4546,21 @@ const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'Read', 'Glob', 'Grep', 'LS', 'Panes',
   'artifact', 'ArtifactState', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
+/** What Bash is asked in a chat to work out a number or a date: nothing is made or changed. */
+const CALCULATES = /^\s*(python3?\s+-c|node\s+-[ep]|bc|awk|expr|echo|printf|date|cal)\b/;
+const MAKES_SOMETHING = />\s*[\w./~$"']|\b(open|write\w*|savefig|to_csv|to_excel|subprocess|shutil|requests|urllib|socket|require|fetch|curl|wget|rm|mv|cp|tee|mkdir)\b/;
+/** Whether a call only looked something up, made something to look at or, in a chat, worked something out. */
+export function onlyLooks(call: { name: string; input: unknown }, chat: boolean): boolean {
+  if (LOOKS_AND_SHOWS.has(call.name)) return true;
+  const input = (call.input ?? {}) as { action?: unknown; command?: unknown };
+  if (call.name === 'Browser') return typeof input.action === 'string' && (BROWSER_LOOKS.has(input.action) || ['open', 'navigate', 'back', 'scroll', 'close'].includes(input.action));
+  if (call.name !== 'Bash' || !chat || typeof input.command !== 'string') return false;
+  return CALCULATES.test(input.command) && !MAKES_SOMETHING.test(input.command);
+}
+/** A long result as the check gets it: it must not take what it can't see for something the assistant didn't see. */
+export function cutResult(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)} … [cut here for this check; the assistant read all ${text.length} characters]` : text;
+}
 /**
  * What the check of an ended turn judges it by: what the person wrote last and the message before it, which often holds
  * the task itself, with the reply they answered in between ("yeah, do it" says nothing without the proposal). And what
@@ -4576,6 +4591,8 @@ export const MAX_GOAL_ROUNDS = 25;
  * few; a round that uses no tool ends it sooner (two in a row), and so does a check that finds only the person can go on.
  */
 const MAX_FINISH_ROUNDS = 8;
+/** In a chat someone is reading: each round replaces the answer in front of them. */
+const MAX_CHAT_FINISH_ROUNDS = 2;
 
 /**
  * A reply whose last line announces something that should follow, outside a code block: "…here:", or a sentence that
