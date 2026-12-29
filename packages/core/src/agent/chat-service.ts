@@ -1817,7 +1817,8 @@ export class ChatService {
       }
       const offered = new Set(run.tools.map((t) => t.name));
       // Look-ups this turn, for the reminder of how an answer is shaped (answerShapeNote).
-      const looked: LookUps = { count: 0, changed: false, tools: [...offered] };
+      const looked: LookUps = { count: 0, changed: false, code: session.mode === 'code', tools: [...offered] };
+      const quiet = { steps: 0 };
       const turn = () => runTurn({
         sessionId,
         ...(actor.shared && actor.participant ? { author: actor.participant.id } : {}),
@@ -1847,8 +1848,9 @@ export class ChatService {
         afterTool: (call, output) => this.afterTool(session, hooks ?? null, call, output, signal, looked),
         // On the person's side, not on the tool's result: models are taught (by us too) not to take orders from tool output,
         // and GPT Astra left out the length rule there but kept to it here.
-        afterStep: async () => {
-          const text = looked.note;
+        afterStep: async ({ said }) => {
+          const silence = session.mode === 'code' && !session.parentSessionId ? progressNote(quiet, said, this.deps.promptOverrides()) : null;
+          const text = [looked.note, silence].filter(Boolean).join('\n\n');
           looked.note = null;
           if (text) await this.addContextMessage(sessionId, { type: 'context', text, notice: { kind: 'nudge' } });
         },
@@ -4746,6 +4748,20 @@ export async function collectText(
   return text;
 }
 
+/** Steps of a Code turn without a word to the person before the model is reminded, and between two reminders. */
+export const QUIET_STEPS = 25;
+
+/**
+ * A reminder to say how the work goes (prompts/notes/progress.md). The prompt asks for it, but far into a long turn a model
+ * can forget it and work for hours in silence, and the transcript is then one closed run of hundreds of steps.
+ */
+export function progressNote(quiet: { steps: number }, said: boolean, overrides: Partial<Record<string, string>>): string | null {
+  quiet.steps = said ? 0 : quiet.steps + 1;
+  if (quiet.steps < QUIET_STEPS) return null;
+  quiet.steps = 0;
+  return renderNote('notes/progress', {}, overrides);
+}
+
 /** Calls that only look something up; after a few, the answer that follows is easily a report. */
 const LOOK_UPS = new Set(['WebSearch', 'WebFetch', 'Read', 'Grep', 'Glob', 'Bash', 'ChatSearch', 'ChatRead', 'MemorySearch', 'MemoryView', 'ToolSearch']);
 /** Calls that change something: such a turn reports work, and its own rules apply. */
@@ -4756,6 +4772,8 @@ const SHAPE_FIRST = 3;
 export interface LookUps {
   count: number;
   changed: boolean;
+  /** In a Code session: work is reported there, and most commands read, so the turn would never count as changing something. */
+  code?: boolean;
   /** The names of the tools the model has: the reminder names one only when it is there. */
   tools?: readonly string[];
   /** What to say once the step's results are in (afterStep). */
@@ -4772,7 +4790,7 @@ export function answerShapeNote(looked: LookUps, tool: string, overrides: Partia
   if (CHANGES.has(tool)) looked.changed = true;
   if (looked.changed) return null;
   if (tool === 'inline_visual') return renderNote('notes/visual-shown', {}, overrides, looked.tools ?? []);
-  if (!LOOK_UPS.has(tool)) return null;
+  if (looked.code || !LOOK_UPS.has(tool)) return null;
   looked.count++;
   // On every look-up from the third on: the answer follows the last one, and a note further back (before a long page) is ignored.
   return looked.count >= SHAPE_FIRST ? renderNote('notes/answer-shape', {}, overrides, looked.tools ?? []) : null;

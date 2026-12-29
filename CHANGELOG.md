@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Long Code sessions say how it goes.** After 25 steps without a word, the model is reminded to tell you what works and what comes next, so hours of work are no longer one closed list. Smaller models are asked for it from the start, too.
+- **Code sessions no longer get reminders meant for chats.** After every few commands the model was told how to answer a shopping question, which filled long sessions with text it didn't need.
 - **The “New” line goes once you have seen it.** A chat you opened and left again without scrolling to its end showed it every time.
 - **Large files upload on slow connections.** An upload that took longer than about a minute was cut off and failed every time.
 - **A model whose server takes no tools works.** Servers such as vLLM without tool calling refused every message; Atelier now describes the tools in words instead.

@@ -47,8 +47,8 @@ export interface TurnOptions {
   authorize?(call: ToolCallPart, tool: DescribedTool, messageId: string): Promise<{ allow: true; input?: unknown } | { allow: false; message: string }>;
   /** Sees each result before the model does (PostToolUse hooks, context notes) and may add to it. */
   afterTool?(call: ToolCallPart, output: ToolOutput): Promise<ToolOutput>;
-  /** All results of a step are stored and the model is asked again: a note of Atelier's own goes in here, not into a result. */
-  afterStep?(): Promise<void>;
+  /** All results of a step are stored and the model is asked again: a note of Atelier's own goes in here, not into a result. `said`: the reply had words for the person beside its calls. */
+  afterStep?(step: { said: boolean }): Promise<void>;
   /** A reply hit the output limit: add the note that asks the model to carry on (once per turn). */
   onOutputCut?(): Promise<void>;
   /**
@@ -212,7 +212,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
         lastAssistantId,
       };
     }
-    if (!opts.signal.aborted) await opts.afterStep?.();
+    if (!opts.signal.aborted) await opts.afterStep?.({ said: result.message.parts.some((p) => p.type === 'text' && p.text.trim() !== '') });
   }
   return {
     stopReason: 'error',
