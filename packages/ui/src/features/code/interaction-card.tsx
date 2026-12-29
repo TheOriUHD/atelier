@@ -608,7 +608,7 @@ function PermissionPrompt({ sessionId, interactionId, request, sending, respond 
       {reason && <p className="line-clamp-3 text-body break-words text-fg-secondary">{reason}</p>}
       <CallPreview request={request} />
       {/* "Bash needs your approval." says nothing the card doesn't: only a reason with something in it is shown. */}
-      {request.reason && !/needs your approval\.?$/.test(request.reason) && <p className="text-footnote text-fg-muted">{request.reason}</p>}
+      {request.reason && !/^\S+ needs your approval\.?$/.test(request.reason) && <p className="text-footnote text-fg-muted">{request.reason}</p>}
       {!wholeFile && actions}
       {wholeFile && change && (
         <ChangeView source={{ sessionId, interactionId }} title={title} reason={reason} language={languageOf(change.path)} change={change.rows} onClose={() => setWholeFile(false)}>

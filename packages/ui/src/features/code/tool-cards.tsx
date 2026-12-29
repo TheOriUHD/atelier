@@ -50,7 +50,7 @@ import { WithViewedImages } from '../chat/images.tsx';
 import { CommandCode } from './command-code.tsx';
 import { navigatorNotes } from '../coop/coop.ts';
 import { MEMORY_TOOLS, MemoryStep } from '../chat/memory-steps.tsx';
-import {
+import { autoBlockReason,
   activitySummary,
   asRecord,
   backgroundId,
@@ -360,7 +360,10 @@ function ActivityRow({ step, purpose }: { step: ActivityStepView; purpose: strin
           </pre>
         );
     }
-    if (failed && !status) status = <span className="shrink-0 text-danger-text">Failed</span>;
+    // Not a failure: Auto mode didn't let it run, and says why.
+    const why = failed && text ? autoBlockReason(text) : null;
+    if (why) status = <span className="min-w-0 max-w-[60%] shrink truncate text-warning-text" title={why}>{`Blocked: ${why}`}</span>;
+    else if (failed && !status) status = <span className="shrink-0 text-danger-text">Failed</span>;
   } else if (step.kind === 'error') {
     title = 'An error occurred';
     body = <PastErrorText error={step.error} />;

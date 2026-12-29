@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Auto mode no longer blocks ordinary commands as "repeated".** The command it was judging was in its list of what had already run, so once someone had written "stop looping", nearly every command looked like a repeat and was blocked, and after enough of those each one asked for an OK.
+- **You see why.** A question from Auto mode always says its reason, also when it paused after several blocks, and a step it held back says "Blocked" with the reason instead of "Failed".
 - **An answer in a chat stays.** Atelier checks whether a model stopped too early. In a chat it took a finished answer for unfinished, because it saw only the start of each web page, and sent the model back several times; each time the answer disappeared. An answer that only took looking things up or a calculation is no longer checked, and the check knows when it sees only part of a result.
 - **A model that searches in circles is stopped.** Nearly the same search over and over, with only its end reworded, now gets a note and ends after 25 times. Before, only exact repeats counted.
 - **Long Code sessions say how it goes.** After 25 steps without a word, the model is reminded to tell you what works and what comes next, so hours of work are no longer one closed list. Smaller models are asked for it from the start, too.
