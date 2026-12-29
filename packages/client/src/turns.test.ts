@@ -107,6 +107,31 @@ describe('a turn a check sent back to work', () => {
     const note = steps.find((s) => s.part.type === 'context')!;
     expect('report' in note && note.report).toBe('Long report one');
   });
+
+  const show = (id: string, kind: string, ...items: { name: string; url?: string }[]) => ({ type: 'tool_call' as const, id, name: 'Show', input: { kind, items } });
+  const seen = (id: string) => message(`r${id}`, 'tool', [{ type: 'tool_result', callId: id, content: [{ type: 'text', text: 'ok' }] }]);
+  const pro = { name: 'Pro', url: 'https://shop.example/pro' };
+
+  it('keeps only the last card of the same things, and folds the words around an earlier one', () => {
+    const items = turnItems([
+      message('a1', 'assistant', [{ type: 'text', text: 'Take the Pro.' }, show('s1', 'products', pro, { name: 'Plus' })]),
+      seen('s1'),
+      report('a2', 'It arrives today.'),
+      checked('n1'),
+      message('a3', 'assistant', [{ type: 'text', text: 'Still the Pro.' }, show('s2', 'products', { name: 'Pro 13', url: 'https://shop.example/pro?th=1' })]),
+      seen('s2'),
+      report('a4', 'Checked on its page.'),
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(['activity', 'text', 'shown', 'text']);
+    const steps = (items[0] as Extract<(typeof items)[number], { kind: 'activity' }>).steps;
+    expect(steps.map((s) => s.part.type)).toEqual(['tool_call', 'context']);
+    expect('report' in steps[1]! && steps[1].report).toBe('Take the Pro.\n\nIt arrives today.');
+  });
+
+  it('keeps cards of different things and of another kind', () => {
+    const items = turnItems([message('a1', 'assistant', [show('s1', 'places', { name: 'Museum' }), show('s2', 'places', { name: 'Harbour' }), show('s3', 'products', pro), show('s4', 'pictures', { name: 'Pro' })])]);
+    expect(items.map((i) => i.kind)).toEqual(['shown', 'shown', 'shown', 'shown']);
+  });
 });
 
 describe('a note that sent the model on within the same reply', () => {

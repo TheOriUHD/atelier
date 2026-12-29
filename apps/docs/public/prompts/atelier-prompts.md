@@ -1155,7 +1155,7 @@ Files read recently, whose text is no longer in view: {{files}}. The summary kee
 File: packages/core/prompts/notes/answer-shape.md
 
 ````text
-<!-- if:Show -->If you are about to recommend things to buy, places to go or how something looks, call `Show` with them before you write the answer, whatever tone of voice the person wants: what to buy is always a `products` card with the two to five you would pick, never only text. Then a few sentences that don't repeat the card. <!-- endif -->Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, under 300 words in all. No headings, no tables and no estimates nobody asked for; offer the details in one line instead. Ignore this if they asked for a full write-up or you are changing files.
+<!-- if:Show -->If you are about to recommend things to buy, places to go or how something looks, show them with `Show`, whatever tone of voice the person wants: what to buy is always a `products` card with the two to five you would pick, never only text. The card is part of the final answer: finish looking things up first, then write your verdict in a sentence or two, call `Show` in that same message, and close with what the card can't say. Never a card between look-ups, and never a list of the same things again beside it. <!-- endif -->Before you answer: if the person asked a question (whether something is feasible, how to do it, which to pick, why) rather than for a document, open with the verdict, then only the few points that decide it, in a few short paragraphs or up to five bullets, under 300 words in all. No headings, no tables and no estimates nobody asked for; offer the details in one line instead. Ignore this if they asked for a full write-up or you are changing files.
 ````
 
 ---
@@ -3853,7 +3853,7 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
 - `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
 - `markup`: arrows, circles or boxes on a `picture` you have seen (the button to press, the part to loosen): each item a `shape` `at` its place, with its `size`, in percent, and a short `name`.
 - `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
-- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- The card goes in your final answer, not between look-ups: say something before it, and after it only what it can’t.
 ````
 
 ````json

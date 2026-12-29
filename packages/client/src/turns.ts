@@ -167,6 +167,29 @@ const OWN_ITEM: Record<string, 'artifact' | 'visual' | 'shown' | 'scheduled' | '
   GenerateAudio: 'audio',
 };
 
+/** What a card is about: the address (without its query) and the name of each thing on it. */
+function cardThings(input: unknown): Set<string> {
+  const items = (input as { items?: unknown } | null)?.items;
+  const things = new Set<string>();
+  if (!Array.isArray(items)) return things;
+  for (const item of items as ({ url?: unknown; name?: unknown } | null)[]) {
+    if (typeof item?.url === 'string' && item.url) things.add(item.url.replace(/[?#].*$/, '').toLowerCase());
+    if (typeof item?.name === 'string' && item.name) things.add(item.name.trim().toLowerCase());
+  }
+  return things;
+}
+
+/**
+ * The cards of one reply that a later card of the same kind shows again (the model looked further, or a check sent it
+ * back to work). Only the last stays in view, with the answer; the earlier ones are steps of the work.
+ */
+function replacedCards(messages: readonly Message[], failed: { has(id: string): boolean }): Set<string> {
+  const cards = messages.flatMap((m) =>
+    m.role === 'assistant' ? m.parts.flatMap((p) => (p.type === 'tool_call' && p.name === 'Show' && !failed.has(p.id) ? [{ id: p.id, kind: (p.input as { kind?: unknown } | null)?.kind, things: cardThings(p.input) }] : [])) : [],
+  );
+  return new Set(cards.filter((card, i) => cards.slice(i + 1).some((later) => later.kind === card.kind && [...card.things].some((t) => later.things.has(t)))).map((c) => c.id));
+}
+
 /**
  * Whether a thought says anything: not empty (an encrypted one has no text), and more than a lone heading such as
  * "**Preparing backup access**", which some providers send as the whole summary of a step. Rows of those only filled
@@ -197,16 +220,32 @@ export function turnItems(messages: readonly Message[], past = false): TurnItem[
     run = [];
   };
   const last = messages.at(-1);
+  const replaced = replacedCards(messages, failed);
   for (const [at, message] of messages.entries()) {
     // The reply that ended the turn before a check sent the model back is folded into the check's step: only the last
     // report stays in view.
     const again = continuedNote(message);
     if (again) {
       const folded: string[] = [];
-      while (items.at(-1)?.kind === 'text') folded.unshift((items.pop() as Extract<TurnItem, { kind: 'text' }>).ref.part.text);
+      let cards: ActivityStep[] = [];
+      for (;;) {
+        const end = items.at(-1);
+        if (end?.kind === 'text') {
+          folded.unshift(end.ref.part.text);
+          items.pop();
+          continue;
+        }
+        // A card in the middle of that report, shown again later: the words before it belong to the report too.
+        const shownAgain = end?.kind === 'activity' && end.steps.every((s) => s.part.type === 'tool_call' && replaced.has(s.part.id)) ? end.steps : null;
+        const lead = items.at(-2);
+        if (!shownAgain || lead?.kind !== 'text' || lead.ref.message !== shownAgain[0]!.message) break;
+        items.pop();
+        cards = [...shownAgain, ...cards];
+      }
       // With the report gone, the work before it and after it read as one run.
       const before = items.at(-1);
-      if (!run.length && before?.kind === 'activity') run = (items.pop() as Extract<TurnItem, { kind: 'activity' }>).steps;
+      if (!run.length && before?.kind === 'activity') run = [...(items.pop() as Extract<TurnItem, { kind: 'activity' }>).steps, ...cards];
+      else run = [...cards, ...run];
       const index = message.parts.indexOf(again);
       const report = folded.join('\n\n').trim();
       run.push({ key: `${message.id}:${index}`, message, index, part: again, ...(report ? { report } : {}) });
@@ -236,6 +275,7 @@ export function turnItems(messages: readonly Message[], past = false): TurnItem[
         part.type === 'tool_call' &&
         Object.hasOwn(OWN_ITEM, part.name) &&
         !((part.name === 'artifact' || part.name === 'Show' || part.name === 'Schedule') && failed.has(part.id)) &&
+        !replaced.has(part.id) &&
         // Looking at, changing and deleting what is scheduled are steps like any other.
         !(part.name === 'Schedule' && (part.input as { action?: unknown } | null)?.action !== 'create')
           ? OWN_ITEM[part.name]

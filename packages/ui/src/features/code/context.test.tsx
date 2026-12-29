@@ -637,11 +637,15 @@ describe('Transcript', () => {
     show('s-saved', snap, <Transcript sessionId="s-saved" live={live} />);
     await settle();
     const line = screen.getByRole('button', { name: 'Compacted session · saved 666.2k tokens' });
-    expect(line.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText(/The build was fixed/)).toBeNull();
     fireEvent.click(line);
-    expect(screen.getByText(/The build was fixed/)).toBeTruthy();
-    expect(line.getAttribute('aria-expanded')).toBe('true');
+    // In a window of its own: unfolded in the conversation, a long summary pushed the reader's place away.
+    await settle();
+    const opened = screen.getByRole('dialog', { name: 'Summary of the earlier conversation' });
+    expect(within(opened).getByText(/The build was fixed/)).toBeTruthy();
+    fireEvent.click(within(opened).getByRole('button', { name: 'Close' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('says the conversation is being compacted, in Chat and Cowork too', async () => {

@@ -1589,7 +1589,7 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
 - `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
 - `markup`: arrows, circles or boxes on a `picture` you have seen (the button to press, the part to loosen): each item a `shape` `at` its place, with its `size`, in percent, and a short `name`.
 - `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
-- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- The card goes in your final answer, not between look-ups: say something before it, and after it only what it can’t.
 ````
 
 <details>
@@ -1614,7 +1614,7 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
 - `video`: YouTube videos you found, each by its `url`, opened where it matters: say in `note` what to look for, and give `seconds` only when you read them on the page.
 - `listen`: for "read it to me" or something to hear on the way: two to eight chapters, each with a `name` and its `text`, written to be heard: no lists, links or symbols.
 - `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
-- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- The card goes in your final answer, not between look-ups: say something before it, and after it only what it can’t.
 - For anything else to see or try, use inline_visual.
 ````
 
@@ -1626,7 +1626,7 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
 - `sounds`: sound files to compare at the same moment, each by its path in the folder or its `aud_…` id in `sound`. `blind` hides which is which until the person picks.
 - `markup`: arrows, circles or boxes on a `picture` you have seen (the button to press, the part to loosen): each item a `shape` `at` its place, with its `size`, in percent, and a short `name`.
 - `picture` is an `img_…` id of this conversation (a page you fetched gives you its picture’s) or the path of an image file in the folder.
-- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- The card goes in your final answer, not between look-ups: say something before it, and after it only what it can’t.
 ````
 
 **Chat, full tier**
@@ -1641,7 +1641,7 @@ Shows a card in the conversation where seeing, hearing or trying says it better 
 - `recipe`: cooking along, one large step at a time: `servings`, the ingredients as `items` with `amount` and `unit`, and `steps`, with `seconds` on those that wait.
 - `listen`: for "read it to me" or something to hear on the way: two to eight chapters, each with a `name` and its `text`, written to be heard: no lists, links or symbols.
 - `picture` is an `img_…` id of this conversation or the path of an image file in the folder.
-- The card stands where you call it. Don’t repeat it in your reply: add what it can’t say, such as your pick and why.
+- The card goes in your final answer, not between look-ups: say something before it, and after it only what it can’t.
 - For anything else to see or try, use inline_visual.
 ````
 
