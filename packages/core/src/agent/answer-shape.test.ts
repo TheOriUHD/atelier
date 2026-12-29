@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerShapeNote, type LookUps } from './chat-service.ts';
+import { answerShapeNote, progressNote, QUIET_STEPS, type LookUps } from './chat-service.ts';
 
 const run = (tools: string[]) => {
   const looked: LookUps = { count: 0, changed: false };
@@ -24,7 +24,21 @@ describe('answerShapeNote', () => {
     expect(after).toMatch(/verdict/);
     expect(run(['Write', 'inline_visual']).every((n) => n === null)).toBe(true);
   });
+  it('stays out of Code, where commands are the work', () => {
+    const looked: LookUps = { count: 0, changed: false, code: true };
+    expect(Array.from({ length: 40 }, () => answerShapeNote(looked, 'Bash', {})).every((n) => n === null)).toBe(true);
+  });
   it('ignores tools that are not look-ups', () => {
     expect(run(['TodoWrite', 'Time', 'Skill', 'TodoWrite', 'Read']).every((n) => n === null)).toBe(true);
+  });
+});
+
+describe('progressNote', () => {
+  it('comes once per so many silent steps, and starts over when the model says something', () => {
+    const quiet = { steps: 0 };
+    const at = (said: (step: number) => boolean, steps: number) => Array.from({ length: steps }, (_, i) => (progressNote(quiet, said(i + 1), {}) ? i + 1 : 0)).filter(Boolean);
+    expect(at(() => false, 80)).toEqual([QUIET_STEPS, 2 * QUIET_STEPS, 3 * QUIET_STEPS]);
+    quiet.steps = 0;
+    expect(at((step) => step % 20 === 0, 100)).toEqual([]);
   });
 });

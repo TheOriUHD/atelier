@@ -22,7 +22,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | Note | When it is sent |
 |---|---|
 | [`after-compaction`](#after-compaction) | On every compaction summary: the announced state restated, the approved plan, recently loaded skills and the files read most recently. |
-| [`answer-shape`](#answer-shape) | The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step. |
+| [`answer-shape`](#answer-shape) | In a chat, not in Code: the third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step. |
 | [`artifact-state`](#artifact-state) | An artifact’s page reported what the person picked or entered in it (it does so on every change): before the next request, once per changed state. |
 | [`audio-models`](#audio-models) | A session with GenerateAudio: the first turn, and when the sound models it can use, their voices or the person’s choices change. |
 | [`background-agent`](#background-agent) | Code, and a chat working as a task: a sub-agent started with run_in_background ended. Carries its task, how it ended and its result. |
@@ -57,6 +57,7 @@ Every note Atelier can send is below, verbatim. `{{name}}` is filled in when the
 | [`plan-off`](#plan-off) | Code: the picker ended plan mode. |
 | [`plan-on`](#plan-on) | Code: plan mode started. |
 | [`plan-still-on`](#plan-still-on) | Code: every turn while plan mode continues. |
+| [`progress`](#progress) | Code: 25 steps in a row without a word to the person, and every 25 after that. Follows the results of that step. |
 | [`refresher`](#refresher) | Right after a compaction, once per compaction cycle past 60% of the window, and every 30 person turns in Chat; repeats style guidance and lists open tasks. |
 | [`research`](#research) | Every message while Research is on and web search is enabled. |
 | [`restart-continue`](#restart-continue) | Atelier restarted while a reply was being written and the person asked it to continue. |
@@ -151,7 +152,7 @@ Atelier restarted while you were working, which cut off your last reply. What yo
 
 ### `answer-shape`
 
-The third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step.
+In a chat, not in Code: the third look-up of a turn (a search, a page, a file read, a command) and every one after it, until the turn changes something. Follows the results of that step.
 
 Source: [`packages/core/prompts/notes/answer-shape.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/answer-shape.md)
 
@@ -235,6 +236,16 @@ Source: [`packages/core/prompts/notes/message-while-working.md`](https://github.
 
 ````text wrap
 The person sent this while you were working. Take it into account now and carry on with the task, changing course only where it says so.
+````
+
+### `progress`
+
+Code: 25 steps in a row without a word to the person, and every 25 after that. Follows the results of that step.
+
+Source: [`packages/core/prompts/notes/progress.md`](https://github.com/TheOriUHD/atelier/blob/main/packages/core/prompts/notes/progress.md)
+
+````text wrap
+You have worked for a while without a word to the person: all they see is one long list of steps. Together with your next tool call, write one or two short sentences: what works now or what you found, and what you do next. Then carry on with the work; don't end your turn for this and don't mention this note. From here on, do the same by yourself whenever something works, you find a cause or you change direction, not for every step. Ignore this if the person asked for no updates.
 ````
 
 ### `todo-nudge`

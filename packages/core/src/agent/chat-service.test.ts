@@ -194,6 +194,46 @@ describe('ChatService', () => {
     expect(events.some((e) => e.event.type === 'pending' && e.event.pending?.kind === 'permission')).toBe(false);
   });
 
+  it('asks for a word to the person once a Code turn has long been silent, and leaves the shape of an answer to chats', async () => {
+    const lookUp: Tool = {
+      name: 'MemorySearch',
+      description: 'Looks something up.',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
+      readOnly: true,
+      run: async () => ({ content: [{ type: 'text', text: 'Nothing found.' }] }),
+    };
+    const asked = async (mode: 'chat' | 'code', silent: number, wordsAt = 0) => {
+      let step = 0;
+      const adapter: ProviderAdapter = {
+        ...echoAdapter([]),
+        async *stream(req): AsyncIterable<StreamEvent> {
+          if (!req.tools?.length || step >= silent) {
+            yield { type: 'text', delta: 'Done.' };
+            yield { type: 'finish', reason: 'end' };
+            return;
+          }
+          step++;
+          if (step === wordsAt) yield { type: 'text', delta: 'The toggle works, now the tests.' };
+          yield { type: 'tool_call_start', id: `s-${mode}-${step}`, name: lookUp.name };
+          yield { type: 'tool_call_end', id: `s-${mode}-${step}`, input: { query: `question ${step}` } };
+          yield { type: 'finish', reason: 'tool_use' };
+        },
+      };
+      const chat = service(undefined, adapter, { mcpTools: async () => [lookUp] });
+      const s = await repo.create({ mode });
+      await chat.send(s.id, [{ type: 'text', text: 'Do the whole thing.' }]);
+      await chat.settle(s.id);
+      return (await repo.history(s.id)).flatMap((m) => m.parts).filter((p) => p.type === 'context' && p.notice?.kind === 'nudge').map((p) => (p as { text: string }).text);
+    };
+    const code = await asked('code', 26);
+    expect(code).toHaveLength(1);
+    expect(code[0]).toMatch(/without a word to the person/);
+    expect(await asked('code', 26, 10)).toEqual([]);
+    const chat = await asked('chat', 26);
+    expect(chat.some((t) => /without a word to the person/.test(t))).toBe(false);
+    expect(chat.some((t) => /open with the verdict/.test(t))).toBe(true);
+  });
+
   it('collects the revised final text for helper requests', async () => {
     const adapter: ProviderAdapter = {
       ...echoAdapter([]),
