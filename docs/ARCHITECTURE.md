@@ -1334,8 +1334,10 @@ admin chose.
     call). A language the Mac doesn't know, or the Mac failing to start, falls back to the backend.
   - `use-dictation.ts` runs one dictation: the microphone first, then the service; one shared stop; the model being
     fetched (`dictation.prepare`, `dictation.changed`) shows as a notice with its progress.
-  - The composer keeps where the caret was, draws what is heard in italics there (a mirror over the transparent,
-    read-only box), and puts the final words in on stop: Enter stops and sends, Escape drops them, typing ends it.
+  - The box stays editable meanwhile (`packages/client/src/spoken-text.ts`, twin of the iPhone app's `SpokenText.swift`):
+    the newest words are live, drawn grey by a mirror under the transparent box. After an edit the next new words settle
+    all that stands there and only they are live; the settled part is found again in each update by its letters, as the
+    service may still reword it. Enter stops and sends, Escape drops the live words, keys pressed during a stop wait.
   - The button, the box's last control, records while held with "Hold to record" (prefs `dictation.holdToRecord`), else
     a press toggles; the `dictate` shortcut (⇧⌘Space) does the same; a right-click opens the microphone, language and
     Hold to record menu. Language: prefs `dictation.language` (`auto` or ISO 639-1). A stop never waits more than 5 s

@@ -79,6 +79,13 @@ describe('steps the model described, in Code', () => {
     expect(rows(group)).toEqual(['Finding where prices are roundedSearched for round(1 line', 'Read src/cart.ts', 'Fixing the rounding everywhereEdited src/cart.ts', 'Checking that the tests passnpm test']);
   });
 
+  it('are the finished line of a run of one step, which "Ran a command" would say less well; a changed file is named', () => {
+    show([step('Bash', { command: 'make', description: 'Watched the start of a run' })]);
+    expect(screen.getByRole('button', { name: 'Watched the start of a run' })).toBeTruthy();
+    show([step('Edit', { file_path: '/repo/src/tax.ts', old_string: 'a', new_string: 'b' }, 'Fixing the tax')]);
+    expect(screen.getByRole('button', { name: /^Edited tax\.ts/ })).toBeTruthy();
+  });
+
   it('stand above each card in the verbose view, a command’s only as its title', () => {
     show(run(), 'verbose');
     expect(screen.getAllByText('Finding where prices are rounded')).toHaveLength(1);

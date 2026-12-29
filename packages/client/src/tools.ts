@@ -255,6 +255,17 @@ export function stepPurposes(steps: readonly ({ kind: 'tool'; key: string; call:
 }
 
 /**
+ * The finished line of a run that was one step: what that step was for, in the model's words, which says more than "Ran a
+ * command". A changed file is named instead, and a step that failed keeps the standard line. Null for anything else.
+ */
+export function onlyPurpose(steps: readonly ({ kind: 'tool'; call: Call; result?: ToolResultPart | undefined } | { kind: string })[]): string | null {
+  const said = steps.filter((s) => s.kind !== 'thinking');
+  const [only] = said;
+  if (said.length !== 1 || !only || !('call' in only) || only.result?.isError || ['Edit', 'MultiEdit', 'Write'].includes(only.call.name)) return null;
+  return stepLine(only.call);
+}
+
+/**
  * Phrases as one sentence, at most `max` of them and then how many more: "Searched the web, read 4 pages, looked at
  * memories and 2 more". The first letter is capitalized.
  */

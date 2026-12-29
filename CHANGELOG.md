@@ -4,13 +4,16 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Change what you dictate while you dictate.** Click into the text and fix, add or delete something, also in the grey words you just said. Speak on and everything there is kept as you left it; only the new words are grey, with the cursor behind them. The microphone keeps listening. Before, the first key ended the dictation, and on the iPhone and iPad nothing could be changed and the keyboard went away.
+- **Steps take less room.** A run of one step says what it was for instead of "Ran a command". Opened, it is a plain list with one short line per step instead of a framed table with two. In Code, finished thoughts between two messages no longer leave a "Thought process" line; the Thinking view still shows them.
+- **iPad: the light on a button no longer stays on the screen** on top of the window the button opened, when you use a trackpad or mouse.
 - **Cards come with the final answer.** Products, places and other cards were shown before a word was said, and again each time Atelier went on looking. Now a sentence comes first, then the card, and when an answer is worked over, only its last card stays in view; the earlier ones are among the steps.
 - **The summary of a compacted conversation opens in a window of its own.** Unfolded in the chat, it was so long that you lost your place.
 - **Auto mode no longer blocks ordinary commands as "repeated".** The command it was judging was in its list of what had already run, so once someone had written "stop looping", nearly every command looked like a repeat and was blocked, and after enough of those each one asked for an OK.
 - **You see why.** A question from Auto mode always says its reason, also when it paused after several blocks, and a step it held back says "Blocked" with the reason instead of "Failed".
 - **An answer in a chat stays.** Atelier checks whether a model stopped too early. In a chat it took a finished answer for unfinished, because it saw only the start of each web page, and sent the model back several times; each time the answer disappeared. An answer that only took looking things up or a calculation is no longer checked, and the check knows when it sees only part of a result.
 - **A model that searches in circles is stopped.** Nearly the same search over and over, with only its end reworded, now gets a note and ends after 25 times. Before, only exact repeats counted.
-- **Long Code sessions say how it goes.** After 25 steps without a word, the model is reminded to tell you what works and what comes next, so hours of work are no longer one closed list. Smaller models are asked for it from the start, too.
+- **Long Code sessions say how it goes.** After 12 steps without a word, the model is reminded to tell you what works and what comes next, so hours of work are no longer one closed list. Smaller models are asked for it from the start, too.
 - **Code sessions no longer get reminders meant for chats.** After every few commands the model was told how to answer a shopping question, which filled long sessions with text it didn't need.
 - **The “New” line goes once you have seen it.** A chat you opened and left again without scrolling to its end showed it every time.
 - **Large files upload on slow connections.** An upload that took longer than about a minute was cut off and failed every time.

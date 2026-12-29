@@ -25,7 +25,7 @@ test('desktop: the microphone dictates into the message box live, the words stay
     await page.getByRole('button', { name: 'Dictate', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Stop dictation' })).toBeVisible();
     await expect(page.getByRole('img', { name: 'Listening' })).toBeVisible();
-    await expect(page.locator('[data-dictation] .italic')).toHaveText('Testing dictation in Atelier.', { timeout: 20_000 });
+    await expect(page.locator('[data-dictation] [data-live]')).toHaveText('Testing dictation in Atelier.', { timeout: 20_000 });
     await expect(box).toHaveValue(/^Note: Testing dictation in Atelier\./);
     await shot(page, 'dictation-listening');
 
@@ -56,7 +56,7 @@ test('desktop: the microphone dictates into the message box live, the words stay
     // Dictated again, Enter sends the message with the words.
     await box.fill('');
     await page.getByRole('button', { name: 'Dictate', exact: true }).click();
-    await expect(page.locator('[data-dictation] .italic')).toHaveText('Testing dictation in Atelier.', { timeout: 20_000 });
+    await expect(page.locator('[data-dictation] [data-live]')).toHaveText('Testing dictation in Atelier.', { timeout: 20_000 });
     // The language picked in the menu goes with it.
     expect((await fakeAudioRequests()).at(-1)).toMatchObject({ route: 'transcription', language: 'de' });
     await box.press('Enter');

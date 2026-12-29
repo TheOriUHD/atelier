@@ -225,10 +225,10 @@ describe('ChatService', () => {
       await chat.settle(s.id);
       return (await repo.history(s.id)).flatMap((m) => m.parts).filter((p) => p.type === 'context' && p.notice?.kind === 'nudge').map((p) => (p as { text: string }).text);
     };
-    const code = await asked('code', 26);
+    const code = await asked('code', 14);
     expect(code).toHaveLength(1);
     expect(code[0]).toMatch(/without a word to the person/);
-    expect(await asked('code', 26, 10)).toEqual([]);
+    expect(await asked('code', 14, 6)).toEqual([]);
     const chat = await asked('chat', 26);
     expect(chat.some((t) => /without a word to the person/.test(t))).toBe(false);
     expect(chat.some((t) => /open with the verdict/.test(t))).toBe(true);

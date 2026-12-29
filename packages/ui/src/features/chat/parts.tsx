@@ -10,7 +10,7 @@ import { blobUrl } from '../../lib/platform.ts';
 import type { ActivityStepView } from './turns.ts';
 import { WithViewedImages, ZoomableImage } from './images.tsx';
 import { MEMORY_TOOLS, MemoryStep, MemoryStepRow, memoryStepLabel, splitMemorySteps } from './memory-steps.tsx';
-import { activityPhrases, bareCall, joinPhrases, stepPurposes } from '@atelier/client/tools.ts';
+import { activityPhrases, bareCall, joinPhrases, onlyPurpose, stepPurposes } from '@atelier/client/tools.ts';
 import { activityLabel, errorPhrase, withErrors, withStreamedPurpose } from '@atelier/client/activity.ts';
 import { usePhaseText } from './run-phase.tsx';
 
@@ -156,19 +156,21 @@ export function ToolActivity({ steps, live = false, line, turnSince }: { steps: 
 /** Tool-call input still streaming in, by the call's part key: what has arrived of it (a plan being written). */
 export const StreamingInputs = createContext<Record<string, string>>({});
 
-/** A row's words: what the step is for with what it did under it, or only what it did. */
+/** A row's words on one line: what the step is for and, paler, what it did; or only what it did. */
 export function StepText({ purpose, children }: { purpose: string | undefined; children: ReactNode }) {
   if (!purpose) return <span className="min-w-0 flex-1 truncate">{children}</span>;
   return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-fg">{purpose}</span>
-      <span className="truncate text-footnote text-fg-muted">{children}</span>
+    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className="max-w-full shrink-0 truncate text-fg-secondary">{purpose}</span>
+      <span className="min-w-0 truncate text-footnote text-fg-muted">{children}</span>
     </span>
   );
 }
 
-/** A row's height: one line, or two with a description. */
-export const rowHeight = (purpose: string | undefined) => (purpose ? 'min-h-9 py-1.5' : 'h-9');
+/** An opened run: its steps as a plain list under its line, close together, without a frame. */
+export const STEP_LIST = 'mt-1 ml-1.5 border-l border-line pl-2';
+/** One of them. */
+export const STEP_ROW = 'flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-body outline-none focus-ring hover:bg-fill-ghost-hover';
 
 /** What a running step says, in the model's words when it gave some: "Searching the web", "Looking at memories", or the thinking's last line. */
 function runningLabel(step: ActivityStepView): string {
@@ -190,7 +192,7 @@ function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]
   const failed = tools.filter((s) => s.result?.isError).length;
   const said = useContext(NoticePhrases)(steps);
   const errors = errorPhrase(steps);
-  const finished = withErrors(joinPhrases([...activityPhrases(tools.map((s) => s.call), null), ...said]) || (errors ? '' : 'Thought'), errors);
+  const finished = onlyPurpose(steps) ?? withErrors(joinPhrases([...activityPhrases(tools.map((s) => s.call), null), ...said]) || (errors ? '' : 'Thought'), errors);
   const purposes = stepPurposes(steps);
 
   return (
@@ -212,7 +214,7 @@ function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]
         </Summary>
       </WithViewedImages>
       {open && (
-        <ul className="mt-2 overflow-hidden rounded-2xl inset-ring inset-ring-line">
+        <ul className={STEP_LIST}>
           {splitMemorySteps(steps).flatMap((segment) =>
             segment.kind === 'memory'
               ? [<MemoryStepRow key={segment.steps[0]!.key} steps={segment.steps} />]
@@ -227,25 +229,25 @@ function GenericActivity({ steps, line, turnSince }: { steps: ActivityStepView[]
 function StepRow({ step, purpose, now }: { step: ActivityStepView; purpose: string | undefined; now: number }) {
   const [open, setOpen] = useState(useContext(TranscriptDetail) === 'verbose');
   const notice = useContext(NoticeRows);
-  if (step.kind === 'notice') return <li className="border-t border-line px-3 py-1.5 first:border-t-0">{notice(step)}</li>;
+  if (step.kind === 'notice') return <li className="px-2">{notice(step)}</li>;
   // A sentence, as everywhere else: "Searched the web for Sony FX5", "Opened sony.de", not the tool's name and its input.
   const said = step.kind === 'tool' ? summarize(bareCall(step.call), step.result ? resultText(step.result) : null, null) : null;
   return (
-    <li className="border-t border-line first:border-t-0">
+    <li>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={cn('flex w-full items-center gap-2 px-3 text-left text-body text-fg-muted outline-none focus-ring hover:bg-fill-ghost-hover', rowHeight(purpose))}
+        className={cn(STEP_ROW, 'text-fg-muted')}
       >
         <StepText purpose={purpose}>
           {step.kind === 'thinking' ? (
             lastLine(step.text) || 'Thought process'
           ) : step.kind === 'error' ? (
-            <span className="text-fg">An error occurred</span>
+            <span className="text-fg-secondary">An error occurred</span>
           ) : (
             <>
-              <span className={purpose ? undefined : 'text-fg'}>{said!.verb}</span>
+              <span className={purpose ? undefined : 'text-fg-secondary'}>{said!.verb}</span>
               {said!.target && ` ${said!.target}`}
               {said!.meta && <span className="text-fg-muted"> · {said!.meta}</span>}
             </>
@@ -258,9 +260,9 @@ function StepRow({ step, purpose, now }: { step: ActivityStepView; purpose: stri
       </button>
       {open &&
         (step.kind === 'thinking' ? (
-          <ThinkingText text={step.text} className="mx-3 mb-3" />
+          <ThinkingText text={step.text} className="mx-2 my-2" />
         ) : step.kind === 'error' ? (
-          <div className="px-3 pb-3">
+          <div className="px-2 pt-1 pb-2">
             <PastErrorText error={step.error} />
           </div>
         ) : (
@@ -277,7 +279,7 @@ function ToolDetail({ call, result }: { call: ToolCallPart; result: ToolResultPa
   const text = result?.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
   const images = (result?.content ?? []).flatMap((c) => (c.type === 'image' ? [{ src: blobUrl(c.blob), alt: 'Tool result' }] : []));
   return (
-    <div className="flex flex-col gap-2 px-3 pb-3">
+    <div className="flex flex-col gap-2 px-2 pt-1 pb-2">
       <pre className={cn(detailClass, 'text-fg')}>{JSON.stringify(withoutStepField(call.input), null, 2)}</pre>
       {text && <pre className={cn(detailClass, result?.isError ? 'text-danger-text' : 'text-fg')}>{text}</pre>}
       {images.length > 0 && (

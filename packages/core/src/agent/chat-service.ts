@@ -4768,7 +4768,7 @@ export async function collectText(
 }
 
 /** Steps of a Code turn without a word to the person before the model is reminded, and between two reminders. */
-export const QUIET_STEPS = 25;
+export const QUIET_STEPS = 12;
 
 /**
  * A reminder to say how the work goes (prompts/notes/progress.md). The prompt asks for it, but far into a long turn a model

@@ -125,6 +125,8 @@ export interface DictationOptions {
    * undefined while it isn't known yet whether this Mac can: the start waits for main's answer.
    */
   mac?: boolean | undefined;
+  /** Everything heard so far, each time it changes. */
+  onHeard?(heard: string): void;
   /** The dictation ended by itself (the service failed, the microphone went away, time ran out): its words so far. */
   onEnded?(heard: string): void;
 }
@@ -240,6 +242,7 @@ export function useDictation(options: DictationOptions): Dictation {
       if (update.text !== undefined) {
         r.heard = update.text;
         setHeard(update.text);
+        opts.current.onHeard?.(update.text);
       }
       if (update.error) endWith(r, { message: update.error, help: null });
     },
