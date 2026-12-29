@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activitySummary } from './tools.ts';
+import { activitySummary, autoBlockReason } from './tools.ts';
 
 describe('sentences for connectors and the rarer tools', () => {
   const call = (name: string, input: Record<string, unknown> = {}) => ({ name, input });
@@ -12,5 +12,13 @@ describe('sentences for connectors and the rarer tools', () => {
     expect(activitySummary([call('Skill', { skill: 'pdf' })], null)).toBe('Used the pdf skill');
     expect(activitySummary([call('GenerateVideo'), call('GenerateAudio'), call('ExitPlanMode')], null)).toBe('Made a video, made a sound, presented a plan');
     expect(activitySummary([call('Browser', { action: 'read' }), call('WebFetch'), call('WebSearch')], null)).toBe('Read 2 pages, searched the web');
+  });
+});
+
+describe('a call Auto mode held back', () => {
+  it('says why, without the kind the agent gets and what it is told to do', () => {
+    expect(autoBlockReason("Auto mode blocked this action: [Force push]: rewrites main on the remote. Don't reach the same result another way. Take a safer approach.")).toBe('rewrites main on the remote.');
+    expect(autoBlockReason('Auto mode suggests a less intrusive way: read the page with curl. Reach the same result that way. This call didn’t run.')).toBe('read the page with curl.');
+    expect(autoBlockReason('Error: Exit code 1.')).toBeNull();
   });
 });

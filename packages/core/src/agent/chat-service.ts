@@ -686,7 +686,7 @@ export class ChatService {
   /** What the person allowed on a permission card, per top-level session, newest last: Auto mode's reviewer goes by it. */
   private allowedByPerson = new Map<string, string[]>();
   /** Auto mode's blocks per top-level session: in a row and in all (permissions/auto-mode.ts). */
-  private autoBlocks = new Map<string, { row: number; total: number }>();
+  private autoBlocks = new Map<string, { row: number; total: number; last?: string }>();
   /**
    * Auto mode's redirects in the acting session's current turn, by `redirectKey`: the less intrusive way it named and the
    * reply that made the call. The same call in a later reply of the turn goes to the person, who decides.
@@ -2310,7 +2310,7 @@ export class ChatService {
     const prior = way !== null ? this.redirects.get(session.id)?.get(way) : undefined;
     const insisted = prior && prior.messageId !== messageId ? prior : undefined;
     if (insisted) {
-      reason = `Auto mode suggested another way${insisted.way ? `: ${insisted.way}` : '.'} The assistant asks to do it this way instead. ${verdict.reason}`;
+      reason = `Auto mode suggested another way${insisted.way ? `: ${insisted.way}` : '.'} The assistant asks to do it this way instead.${detail(verdict.reason)}`;
     } else if (verdict.behavior === 'review' && pre?.permission !== 'ask') {
       const review = await this.autoReview(current, asker, final, verdict, ctx.cwd, signal, guest ? await this.guestReview(session, actor) : null);
       if (review.behavior === 'allow') {
@@ -2439,7 +2439,7 @@ export class ChatService {
   ): Promise<{ behavior: 'allow' } | { behavior: 'deny'; message: string } | { behavior: 'ask'; reason: string } | { behavior: 'redirect'; way: string }> {
     const blocks = this.autoBlocks.get(asker) ?? { row: 0, total: 0 };
     if (blocks.row >= BLOCKS_IN_A_ROW || blocks.total >= BLOCKS_TOTAL) {
-      return { behavior: 'ask', reason: `Auto mode paused after ${blocks.row >= BLOCKS_IN_A_ROW ? `${blocks.row} blocked actions in a row` : `${blocks.total} blocked actions`}. ${decision.reason}` };
+      return { behavior: 'ask', reason: `Auto mode paused after ${blocks.row >= BLOCKS_IN_A_ROW ? `${blocks.row} blocked actions in a row` : `${blocks.total} blocked actions`}, so you decide until you allow one.${blocks.last ? ` The last one was blocked because: ${sentence(blocks.last)}` : ''}${detail(decision.reason)}` };
     }
     // The decision model's quick check (ARCHITECTURE §28): on a host's turn only; a guest's action always goes to the reviewer.
     const quick = guest ? null : await this.quickCheck(session, asker, call, decision, cwd, signal);
@@ -2454,7 +2454,7 @@ export class ChatService {
       const ref = session.model ?? top.model ?? (await this.modelRef(top));
       if (!ref) throw new Error('no model');
       // A guest's action is checked by the host's own model: never one that runs on a guest's computer.
-      if (guest && parsePeerModelRef(ref)) return { behavior: 'ask', reason: `Auto mode checks guests’ actions with the host’s own model, and this session’s is a guest’s. ${decision.reason}` };
+      if (guest && parsePeerModelRef(ref)) return { behavior: 'ask', reason: `Auto mode checks guests’ actions with the host’s own model, and this session’s is a guest’s.${detail(decision.reason)}` };
       const model = await this.deps.models.resolve(ref, session.userId);
       const conversation = (await this.deps.repo.branch(asker)).messages;
       const agent = session.id === asker ? undefined : (await this.deps.repo.branch(session.id)).messages;
@@ -2472,10 +2472,10 @@ export class ChatService {
       });
     } catch (error) {
       if (signal.aborted) return { behavior: 'deny', message: 'The response was stopped.' };
-      return { behavior: 'ask', reason: `Auto mode couldn't check this action (${error instanceof Error ? error.message : String(error)}). ${decision.reason}` };
+      return { behavior: 'ask', reason: `Auto mode couldn't check this action (${error instanceof Error ? error.message : String(error)}).${detail(decision.reason)}` };
     }
     const verdict = parseVerdict(reply);
-    if (!verdict) return { behavior: 'ask', reason: `Auto mode couldn't read its reviewer's answer. ${decision.reason}` };
+    if (!verdict) return { behavior: 'ask', reason: `Auto mode couldn't read its reviewer's answer.${detail(decision.reason)}` };
     // How the quick check did against the reviewer: the numbers an admin decides by whether it may approve on its own.
     if (quick)
       void quick.result.then((result) => {
@@ -2486,10 +2486,10 @@ export class ChatService {
       return { behavior: 'allow' };
     }
     // Probably wanted but not settled by the person's messages: they decide, and it isn't held against the agent.
-    if (verdict.decision === 'ask') return { behavior: 'ask', reason: `Auto mode wants your OK${verdict.reason ? `: ${verdict.reason}` : '.'} ${decision.reason}` };
+    if (verdict.decision === 'ask') return { behavior: 'ask', reason: `Auto mode wants your OK${verdict.reason ? `: ${verdict.reason}` : '.'}${detail(decision.reason)}` };
     // Fine for the task but needlessly intrusive: the agent is pointed to the other way, and it isn't held against it either.
     if (verdict.decision === 'redirect') return { behavior: 'redirect', way: sentence(verdict.reason) };
-    this.autoBlocks.set(asker, { row: blocks.row + 1, total: blocks.total + 1 });
+    this.autoBlocks.set(asker, { row: blocks.row + 1, total: blocks.total + 1, last: verdict.reason });
     return {
       behavior: 'deny',
       // A block mustn't quietly shrink the task: when the work needs this, the person is asked now, not told at the end.
@@ -4546,6 +4546,8 @@ const LOOKS_AND_SHOWS: ReadonlySet<string> = new Set([
   'Read', 'Glob', 'Grep', 'LS', 'Panes',
   'artifact', 'ArtifactState', 'inline_visual', 'Show', 'GenerateImage', 'SaveImage', 'GenerateVideo', 'SaveVideo', 'GenerateAudio', 'SaveAudio', 'Usage',
 ]);
+/** A rule's own reason after another one: left out when it only says that the tool needs an OK, which the card does already. */
+const detail = (reason: string): string => (/^\S+ needs your approval\.?$/.test(reason) ? '' : ` ${reason}`);
 /** What Bash is asked in a chat to work out a number or a date: nothing is made or changed. */
 const CALCULATES = /^\s*(python3?\s+-c|node\s+-[ep]|bc|awk|expr|echo|printf|date|cal)\b/;
 const MAKES_SOMETHING = />\s*[\w./~$"']|\b(open|write\w*|savefig|to_csv|to_excel|subprocess|shutil|requests|urllib|socket|require|fetch|curl|wget|rm|mv|cp|tee|mkdir)\b/;

@@ -32,6 +32,20 @@ describe('auto mode review', () => {
     expect(input).not.toContain('The person asked for this');
   });
 
+  it('lists only what ran: the call it judges is stored already, and would look like a second try of itself', () => {
+    const ran = { type: 'tool_call' as const, id: 'c1', name: 'Bash', input: { command: 'grep -n first src' } };
+    const now = { type: 'tool_call' as const, id: 'c2', name: 'Bash', input: { command: 'grep -n second src' } };
+    const input = reviewInput({
+      conversation: [message('assistant', [ran]), message('tool', [{ type: 'tool_result', callId: 'c1', content: [] }]), message('assistant', [now])],
+      call: now,
+      reason: 'Bash needs your approval.',
+      cwd: '/work/app',
+    });
+    const earlier = /<earlier_actions>([\s\S]*)<\/earlier_actions>/.exec(input)![1]!;
+    expect(earlier).toContain('grep -n first');
+    expect(earlier).not.toContain('grep -n second');
+  });
+
   it('keeps the arguments of tools whose `reason` is part of the call', () => {
     const input = reviewInput({ conversation: [], call: { name: 'mcp__tickets__close', input: { id: 7, reason: 'duplicate' } }, reason: 'A connector.', cwd: null });
     expect(input).toContain('"reason": "duplicate"');

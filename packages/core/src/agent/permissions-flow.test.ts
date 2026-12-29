@@ -1322,7 +1322,7 @@ describe('auto mode', () => {
     await until(() => lastPending() !== null);
     expect(runs).toBe(0);
     expect((await results(s.id))[0]).toMatch(/^Auto mode blocked this action: \[Test\]: not asked for/);
-    expect(lastPending()!.payload).toMatchObject({ toolName: 'Bash', reason: expect.stringMatching(/^Auto mode paused after 3 blocked actions in a row/) });
+    expect(lastPending()!.payload).toMatchObject({ toolName: 'Bash', reason: 'Auto mode paused after 3 blocked actions in a row, so you decide until you allow one. The last one was blocked because: No reason given.' });
     chat.respond(s.id, lastPending()!.id, { behavior: 'allow' });
     await chat.settle(s.id);
     expect(runs).toBe(1);

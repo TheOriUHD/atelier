@@ -533,3 +533,11 @@ function browserStep(input: Record<string, unknown>): { verb: string; target: st
       return { verb: 'Used the browser', target: '' };
   }
 }
+
+/** Why Auto mode didn't let a call run, from its result; null for any other result. The words are the core's (chat-service.ts). */
+export function autoBlockReason(text: string): string | null {
+  const blocked = /^Auto mode blocked this action: ([\s\S]*?) Don't reach the same result another way\./.exec(text)?.[1];
+  const way = /^Auto mode suggests a less intrusive way: ([\s\S]*?) Reach the same result that way\./.exec(text)?.[1];
+  // The kind in front ("[Force push]:") is for the agent.
+  return (blocked ?? way)?.replace(/^\[[^\]]*\]:\s*/, '').trim() || null;
+}

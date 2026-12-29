@@ -105,9 +105,11 @@ export function reviewInput({ conversation, agent, call, reason, cwd, authors, a
   };
   const requests = personsWords(conversation, authors ? from : null).slice(-REQUESTS);
   const task = agent?.find((m) => m.role === 'user');
+  // Only what ran: the pending call is stored by now, and would look like one that is made a second time.
+  const ran = new Set((agent ?? conversation).flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool_result' ? [p.callId] : []))));
   const actions = (agent ?? conversation)
     .flatMap((m) => (m.role === 'assistant' ? m.parts : []))
-    .flatMap((p) => (p.type === 'tool_call' && !LOOKUPS.has(p.name) ? [`- ${p.name} ${clip(JSON.stringify(withoutPlea(p.name, p.input)), 400)}`] : []))
+    .flatMap((p) => (p.type === 'tool_call' && ran.has(p.id) && !LOOKUPS.has(p.name) ? [`- ${p.name} ${clip(JSON.stringify(withoutPlea(p.name, p.input)), 400)}`] : []))
     .slice(-ACTIONS);
   return [
     `<project>${escapeTags(cwd ?? 'none')}</project>`,
