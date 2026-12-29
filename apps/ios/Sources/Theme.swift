@@ -257,9 +257,24 @@ struct CardBackground: ViewModifier {
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
     }
 }
+/// See `pointer(_:on:)`.
+private struct PointerLight<S: Shape>: ViewModifier {
+    let shape: S
+    let on: Bool
+    @State private var under = false
+    func body(content: Content) -> some View {
+        content
+            .overlay { if under && on { shape.fill(Theme.ink.opacity(0.09)).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity) } }
+            .onHover { inside in withAnimation(.smooth(duration: 0.14)) { under = inside } }
+            .hoverEffectDisabled()
+    }
+}
+
 extension View {
-    /// Lights up under a trackpad's pointer in the shape it is drawn in; without one the system draws a box around it.
-    func pointer<S: Shape>(_ shape: S, on: Bool = true) -> some View { contentShape(.hoverEffect, shape).hoverEffect(.highlight, isEnabled: on) }
+    /// Lights up under a trackpad's pointer in the shape it is drawn in. The light is drawn by the button itself and not with
+    /// the system's `hoverEffect`: that one lies above the whole screen, and stayed there, on top of the window the button had
+    /// just opened, for as long as the pointer rested.
+    func pointer<S: Shape>(_ shape: S, on: Bool = true) -> some View { modifier(PointerLight(shape: shape, on: on)) }
 
     /// The name of a button that shows only a symbol: read aloud, and shown when the pointer rests on it.
     func called(_ words: String, hint: String = "") -> some View {

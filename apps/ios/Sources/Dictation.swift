@@ -11,6 +11,10 @@ import SwiftUI
     private(set) var phase: Phase = .idle
     /// Everything the server has heard so far (its last words may still change).
     private(set) var heard = ""
+    /// The box while someone dictates into it: they can change it meanwhile, also the words just heard.
+    private(set) var box: SpokenText?
+    /// The text field the words go to.
+    let field = DictatedField()
     /// How loud it has been: the waveform.
     let track = VoiceTrack()
     /// The dictation ended by itself (too long, no speech service, the microphone went away): its words so far, and why.
@@ -28,6 +32,44 @@ import SwiftUI
     /// Let go (or stopped) before the microphone was ready: finishes as soon as it is.
     @ObservationIgnored private var starts: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var interruption: NSObjectProtocol?
+
+    /// The words go into this text, where its cursor is; without a cursor, at its end.
+    func begin(in text: String) {
+        box = SpokenText(text, at: field.cursor(in: text))
+        field.show(box)
+    }
+    /// The box changed. What the dictation put there itself is no change.
+    func changed(to text: String) {
+        guard box != nil else { return }
+        box?.edit(text)
+        field.show(box)
+        if let words = waiting, !field.composing { waiting = nil; take(words) }
+    }
+    /// The box with the final words in it; the dictation then leaves it alone.
+    func settle(_ words: String) -> String? {
+        if !words.isEmpty { box?.hear(words) }
+        defer { letGo() }
+        return box?.text
+    }
+    /// The box without the words that were still grey.
+    func drop() -> String? {
+        defer { letGo() }
+        return box?.dropped
+    }
+    private func letGo() { box = nil; waiting = nil; field.show(nil) }
+
+    /// Words that came while a character was being composed (Japanese, an accent): they wait until it is there.
+    @ObservationIgnored private var waiting: String?
+    private func take(_ words: String) {
+        guard let old = box else { heard = words; return }
+        if field.composing { waiting = words; return }
+        var now = old
+        let grew = now.hear(words)
+        if now.text != old.text { field.place(grew ? nil : (old, now)) }
+        box = now
+        field.show(now)
+        heard = words
+    }
 
     /// Asks for the microphone, tells the server, and starts sending what the microphone hears.
     func start(rpc: Connection, hub: ChatHub, language: String = "auto") async throws {
@@ -140,7 +182,7 @@ import SwiftUI
             cancel()
             onEnded?(words, error)
         } else if phase == .listening || phase == .finishing {
-            heard = update["text"].string
+            take(update["text"].string)
         }
     }
 
@@ -150,10 +192,16 @@ import SwiftUI
     }
 
     #if DEBUG
+    /// Speaks on by itself: each of these is all that was heard after so many seconds.
+    func demo(saying: [(after: Double, words: String)]) {
+        demo(words: "")
+        Task { for (after, words) in saying { try? await Task.sleep(for: .seconds(after)); guard active else { return }; take(words) } }
+    }
     /// A listening state with words and a waveform, for looking at the screen without speaking.
     func demo(words: String) {
         phase = .listening
-        heard = words
+        if box == nil { begin(in: "") }
+        take(words)
         track.reset()
         for index in 0..<VoiceTrack.kept {
             let wave = abs(sin(Double(index) * 0.35)) * abs(cos(Double(index) * 0.11))
@@ -339,21 +387,119 @@ struct VoiceWave: View {
     }
 }
 
-/// What was heard so far, over the message field while someone speaks: a field without the cursor in it stays at its first
-/// lines, however much is added. This stays at the newest words, and can be scrolled back to the earlier ones.
-struct DictatedWords: ViewModifier {
-    /// Nil when nobody dictates.
-    let words: String?
-    func body(content: Content) -> some View {
-        let shown = words.map { !$0.isEmpty } ?? false
-        content.opacity(shown ? 0 : 1).accessibilityHidden(shown)
-            .overlay(alignment: .topLeading) {
-                if shown, let words {
-                    ScrollView { Text(words).font(.system(.body)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading) }
-                        .defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .sizeChanges)
-                        .scrollBounceBehavior(.basedOnSize).scrollIndicators(.automatic)
-                        .accessibilityIdentifier("dictated")
-                }
-            }
+/// The text field under a dictation. SwiftUI's own can neither draw a part of its text in another color nor say where its
+/// cursor is, so this speaks to the text view it is made of. The keyboard stays as it is, and everything can be edited.
+@MainActor final class DictatedField: NSObject, NSTextStorageDelegate {
+    fileprivate weak var probe: UIView?
+    private weak var found: UITextView?
+    private var words: SpokenText?
+    /// Where the cursor goes once the new text is in: after the new words (`end`), or where it was.
+    private var selection: NSRange?
+    private var end = false
+
+    private var view: UITextView? {
+        if let found, found.window != nil { return found }
+        var place = probe?.superview
+        while let here = place {
+            if let view = Self.textView(in: here) { found = view; return view }
+            place = here.superview
+        }
+        return nil
     }
+    private static func textView(in view: UIView) -> UITextView? {
+        if let view = view as? UITextView { return view }
+        for child in view.subviews { if let hit = textView(in: child) { return hit } }
+        return nil
+    }
+
+    /// A character is being composed: the text must not change under it.
+    var composing: Bool { view?.markedTextRange != nil }
+
+    /// The selection, in characters, while the field has the cursor.
+    func cursor(in text: String) -> Range<Int>? {
+        guard let view, view.isFirstResponder, view.text == text, let range = Range(view.selectedRange, in: text) else { return nil }
+        return text.distance(from: text.startIndex, to: range.lowerBound)..<text.distance(from: text.startIndex, to: range.upperBound)
+    }
+
+    /// New words take the cursor with them (nil). A word that is only corrected leaves it where the person put it.
+    func place(_ change: (old: SpokenText, new: SpokenText)?) {
+        guard let change, let now = view?.selectedRange else { end = true; selection = nil; return }
+        end = false
+        let edge = NSMaxRange(change.old.liveRange), all = change.new.text.utf16.count, grown = all - change.old.text.utf16.count
+        let moved = { (at: Int) in min(max(0, at > edge ? at + grown : at), all) }
+        let from = moved(now.location)
+        selection = NSRange(location: from, length: max(0, moved(NSMaxRange(now)) - from))
+    }
+
+    /// Draws the live words grey, now and whenever the text changes, until there are none.
+    func show(_ words: SpokenText?) {
+        let was = self.words
+        self.words = words
+        guard let view else { return }
+        if words != nil, view.textStorage.delegate == nil { view.textStorage.delegate = self }
+        if words != nil || was != nil { color(view.textStorage) }
+        if words == nil, view.textStorage.delegate === self { view.textStorage.delegate = nil }
+        // The field gets its new text with the next update of the page.
+        if end || selection != nil { DispatchQueue.main.async { [weak self] in self?.putCursor() } }
+    }
+
+    private func putCursor() {
+        guard let view, let words, view.text == words.text, view.markedTextRange == nil else { return }
+        let range = end ? NSRange(location: NSMaxRange(words.liveRange), length: 0) : selection
+        let follow = end
+        end = false; selection = nil
+        guard let range else { return }
+        if view.selectedRange != range { view.selectedRange = range }
+        if follow { view.layoutIfNeeded(); view.scrollRangeToVisible(range) }
+    }
+
+    fileprivate func colorNow() { if words != nil, let view { color(view.textStorage) } }
+
+    private func color(_ storage: NSTextStorage) {
+        let all = NSRange(location: 0, length: storage.length)
+        guard all.length > 0 else { return }
+        let live = words.flatMap { storage.string == $0.text ? $0.liveRange : nil }
+        // Typed just now: colored when the box has heard of it.
+        if words != nil, live == nil { return }
+        storage.beginEditing()
+        storage.addAttribute(.foregroundColor, value: UIColor(Theme.ink), range: all)
+        if let live, live.length > 0, NSMaxRange(live) <= all.length { storage.addAttribute(.foregroundColor, value: UIColor(Theme.inkMuted), range: live) }
+        storage.endEditing()
+    }
+
+    nonisolated func textStorage(_ storage: NSTextStorage, willProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
+        guard mask.contains(.editedCharacters) else { return }
+        // A text view's storage changes on the main thread only.
+        nonisolated(unsafe) let storage = storage
+        MainActor.assumeIsolated {
+            guard let words, storage.string == words.text else { return }
+            let all = NSRange(location: 0, length: storage.length), live = words.liveRange
+            storage.addAttribute(.foregroundColor, value: UIColor(Theme.ink), range: all)
+            if live.length > 0, NSMaxRange(live) <= all.length { storage.addAttribute(.foregroundColor, value: UIColor(Theme.inkMuted), range: live) }
+        }
+    }
+}
+
+private struct DictatedFieldProbe: UIViewRepresentable {
+    let field: DictatedField
+    /// Only so that this is updated together with the text field.
+    let words: SpokenText?
+    final class Probe: UIView {
+        var laidOut: () -> Void = {}
+        override func layoutSubviews() { super.layoutSubviews(); laidOut() }
+    }
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.isUserInteractionEnabled = false
+        view.laidOut = { [weak field] in field?.colorNow() }
+        field.probe = view
+        return view
+    }
+    /// The layout comes after every view has its new text, and before anything of it is on the screen.
+    func updateUIView(_ view: Probe, context: Context) { field.probe = view; view.setNeedsLayout() }
+}
+
+extension View {
+    /// The text field a dictation writes into.
+    func dictated(_ dictation: Dictation) -> some View { background(DictatedFieldProbe(field: dictation.field, words: dictation.box).accessibilityHidden(true)) }
 }

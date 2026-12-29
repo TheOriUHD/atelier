@@ -247,23 +247,6 @@ import XCTest
         XCTAssertEqual(texts(words), 0)
     }
 
-    /// Someone who speaks for a while sees the newest words, and can look back at the first ones.
-    func testDictatingMoreThanFits() {
-        app.launchArguments = ["--demo", "conversation", "--open", "conversation/voice-long"]
-        app.launch()
-        let words = app.scrollViews["dictated"].firstMatch
-        XCTAssertTrue(words.waitForExistence(timeout: 15))
-        sleep(1)
-        shot("60 dictating")
-        let text = words.staticTexts.firstMatch
-        XCTAssertGreaterThan(text.frame.height, words.frame.height + 50)
-        XCTAssertEqual(text.frame.maxY, words.frame.maxY, accuracy: 6)
-        words.swipeDown(velocity: .fast); words.swipeDown(velocity: .fast)
-        sleep(1)
-        shot("61 looked back")
-        XCTAssertEqual(text.frame.minY, words.frame.minY, accuracy: 6)
-    }
-
     /// A tapped notification opens its chat, whatever was open before: with a connection that broke meanwhile, too, and when it
     /// could not be unsealed.
     func testANotificationOpensItsChat() async throws {

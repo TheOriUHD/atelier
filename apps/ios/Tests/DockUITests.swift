@@ -46,6 +46,58 @@ import XCTest
         XCTAssertFalse(app.buttons["Add files and more"].firstMatch.isHittable, "the file list is open")
     }
 
+    /// A long Code session reads as sentences with one quiet line between them, each a single line high.
+    func testALongRun() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "long-run"]
+        app.launch(); sleep(4)
+        func shot(_ name: String) { let picture = XCTAttachment(screenshot: app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture) }
+        shot("83 long run")
+        let one = app.buttons["Close the test, commit, look up what speech needs"].firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 5), "the only step's own words")
+        XCTAssertLessThan(one.frame.height, 42)
+        XCTAssertFalse(app.buttons["Thought process"].exists, "a finished thought is no line of its own")
+        let four = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Read report.js'")).firstMatch
+        XCTAssertLessThan(four.frame.height, 42)
+        four.tap(); sleep(1)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Finding who calls it'")).firstMatch
+        XCTAssertTrue(row.exists); XCTAssertLessThan(row.frame.height, 42)
+        shot("84 long run open")
+    }
+
+    /// The box can be changed while someone dictates into it; what they say next goes on behind it.
+    func testEditingWhileDictating() {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        func shot(_ name: String) { let picture = XCTAttachment(screenshot: app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture) }
+        app.launchArguments = ["--demo", "conversation", "--open", "conversation/voice-edit"]
+        app.launch()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 15))
+        let heard = NSPredicate(format: "value == 'I like green tee'")
+        wait(for: [expectation(for: heard, evaluatedWith: box)], timeout: 10)
+        shot("85 heard")
+        // Wherever the tap puts the cursor.
+        box.tap(); box.typeText("x")
+        shot("86 changed")
+        let mine = box.value as? String ?? ""
+        XCTAssertEqual(mine.count, "I like green tee".count + 1, mine)
+        XCTAssertTrue(app.buttons["Stop dictation and keep the words"].firstMatch.exists, "it still listens")
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", mine + ", and coffee too"), evaluatedWith: box)], timeout: 40)
+        shot("87 went on")
+        // The cursor went along: what is typed now stands behind the new words.
+        box.typeText("!")
+        XCTAssertEqual(box.value as? String, mine + ", and coffee too!")
+        shot("87 typed on")
+        app.buttons["Cancel dictation"].firstMatch.tap(); sleep(1)
+        XCTAssertEqual(box.value as? String, mine, "only the grey words go")
+        app.terminate()
+        app.launchArguments = ["--demo", "conversation", "--open", "conversation/voice-long"]
+        app.launch(); sleep(4)
+        shot("88 long words")
+    }
+
     /// Steps say what they are for, and an error the chat went on from is one of them.
     func testStepsAndAPastError() {
         continueAfterFailure = true

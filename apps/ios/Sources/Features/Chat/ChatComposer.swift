@@ -291,8 +291,6 @@ struct ChatComposer: View {
     @State private var photos: [PhotosPickerItem] = []
     @State private var photoPicker = false
     @State private var dictation = Dictation()
-    /// What was in the box when dictation began: the words heard are added after it.
-    @State private var voiceBase = ""
     /// The box the words belong to.
     @State private var voiceBox = ""
     /// The microphone is being held: where it is, since when, and whether that has started a recording.
@@ -384,7 +382,7 @@ struct ChatComposer: View {
     private var listeningBox: some View {
         composerBox
         // Another chat is open: what was heard is in the box it was said for, and no more of it comes.
-        .onChange(of: store.box) { _, _ in dictation.cancel() }
+        .onChange(of: store.box) { _, _ in dictation.cancel(); _ = dictation.settle("") }
         .task(id: hub.focusWanted) {
             guard let wanted = hub.focusWanted, wanted == .any || docked else { return }
             // Not before the box is really there.
@@ -401,8 +399,7 @@ struct ChatComposer: View {
             attachmentRow
             TextField(dictation.active ? "Listening…" : placeholder, text: $store.draft, axis: .vertical)
                 .lineLimit(1...8).focused($focused).font(.system(.body))
-                .allowsHitTesting(!dictation.active)
-                .modifier(DictatedWords(words: dictation.active ? store.draft : nil))
+                .dictated(dictation)
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
                     // A hardware keyboard: Return sends, Shift+Return and Option+Return start a new line. It never stops a reply:
@@ -412,6 +409,7 @@ struct ChatComposer: View {
                     case .nothing: return .handled
                     case .send:
                         if nothingMeant { return .handled }
+                        if dictation.active { finishDictation(send: true); return .handled }
                         if let command = commandForReturn { pick(command) } else if !stopping, !waiting { go() }
                         return .handled
                     }
@@ -426,8 +424,9 @@ struct ChatComposer: View {
                     }
                     return .handled
                 }
+                .onKeyPress(.escape) { if dictation.active { cancelDictation(); return .handled }; return .ignored }
                 .onChange(of: slashQuery) { _, _ in marked = nil }
-                .onChange(of: store.draft) { _, _ in store.saveDraft() }
+                .onChange(of: store.draft) { _, text in store.saveDraft(); if dictation.box != nil, voiceBox == store.box { dictation.changed(to: text) } }
                 .accessibilityLabel("Message")
             if dictation.active { voiceControls.transition(.opacity) } else { controls.transition(.opacity) }
         }
@@ -455,16 +454,17 @@ struct ChatComposer: View {
         .photosPicker(isPresented: $photoPicker, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { _, items in loadPhotos(items) }
         .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
-        .onChange(of: dictation.heard) { _, words in if dictation.active, voiceBox == store.box { store.draft = Self.join(voiceBase, words) } }
+        .onChange(of: dictation.heard) { _, _ in if let box = dictation.box, voiceBox == store.box, store.draft != box.text { store.draft = box.text } }
         .onAppear {
             // The server ended it by itself: the words so far stay in the box.
             dictation.onEnded = { words, message in keep(words); store.error = message }
             #if DEBUG
             switch Launch.route("conversation") {
             case "add", "add-large", "add-plugins": panels.add = true
-            case "voice": voiceBase = ""; voiceBox = store.box; dictation.demo(words: "Hello, this is an example voice")
-            case "listening": voiceBase = ""; voiceBox = store.box; dictation.demo(words: "")
-            case "voice-long": voiceBase = ""; voiceBox = store.box; dictation.demo(words: (1...60).map { "sentence \($0) goes on." }.joined(separator: " ") + " These are the newest words.")
+            case "voice": voiceBox = store.box; dictation.demo(words: "Hello, this is an example voice")
+            case "voice-edit": voiceBox = store.box; dictation.demo(saying: [(2, "I like green tee"), (22, "I like green tee, and coffee"), (3, "I like green tee, and coffee too")])
+            case "listening": voiceBox = store.box; dictation.demo(words: "")
+            case "voice-long": voiceBox = store.box; dictation.demo(words: (1...60).map { "sentence \($0) goes on." }.joined(separator: " ") + " These are the newest words.")
             case "effort": Task { try? await Task.sleep(for: .seconds(1)); effortOpen = true }
             case "uploading":
                 let picture = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 160)).image { context in
@@ -675,19 +675,19 @@ struct ChatComposer: View {
     }
 
     private func startDictation() {
+        // The keyboard stays as it is: the box can be edited while it listens.
         refocus = focused
-        focused = false
-        voiceBase = store.draft
         voiceBox = store.box
+        dictation.begin(in: store.draft)
         Task {
-            do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError { return } catch { store.error = ChatError.text(error); takeFocusBack() }
+            do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError { return } catch { _ = dictation.drop(); store.error = ChatError.text(error); takeFocusBack() }
         }
     }
 
     private func cancelDictation() {
         guard dictation.active else { return }
         dictation.cancel()
-        store.draft = voiceBase
+        if let text = dictation.drop() { store.draft = text }
         takeFocusBack()
     }
 
@@ -699,7 +699,10 @@ struct ChatComposer: View {
         keep(words)
     }
     /// Puts what was heard into the box it was said for.
-    private func keep(_ words: String) { store.changeBox(voiceBox) { DraftSync.Content(text: Self.join(voiceBase, words), attachments: $0.attachments) } }
+    private func keep(_ words: String) {
+        guard let text = dictation.settle(words) else { return }
+        store.changeBox(voiceBox) { DraftSync.Content(text: text, attachments: $0.attachments) }
+    }
 
     private func finishDictation(send: Bool) {
         guard dictation.active else { return }
@@ -710,17 +713,18 @@ struct ChatComposer: View {
                 if send, voiceBox == store.box { refocus = false; go() } else { takeFocusBack() }
             } catch is CancellationError { return } catch {
                 // What was heard stays in the box.
+                _ = dictation.settle("")
                 store.error = ChatError.text(error)
             }
         }
     }
 
-    /// The words after what was already typed, with one space between.
+    /// A dropped link after what was already typed, with one space between.
     static func join(_ base: String, _ words: String) -> String {
-        let spoken = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !spoken.isEmpty else { return base }
-        guard let last = base.last else { return spoken }
-        return last.isWhitespace ? base + spoken : base + " " + spoken
+        let new = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty else { return base }
+        guard let last = base.last else { return new }
+        return last.isWhitespace ? base + new : base + " " + new
     }
 
     // MARK: attachments

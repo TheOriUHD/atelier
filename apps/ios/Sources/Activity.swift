@@ -33,7 +33,7 @@ struct WorkRunView: View {
     var body: some View {
         let shown = shown, kept = kept, own = Set(kept.map(\.id))
         let folded = shown.filter { !own.contains($0.id) }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if detail == .verbose { list(shown) }
             else if !folded.isEmpty {
                 if folded.count == 1, case .thinking(_, let text) = folded[0] { ThinkingView(text: text, active: live && telling, since: since) }
@@ -58,22 +58,24 @@ struct WorkRunView: View {
         return Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
             HStack(spacing: 8) {
                 if working { Working(size: 5).padding(.vertical, -6) }
-                Text(working ? running(steps) : finished(steps, tools)).font(.subheadline).lineLimit(working ? 1 : 2).multilineTextAlignment(.leading)
+                Text(working ? running(steps) : finished(steps, tools)).font(.subheadline).lineLimit(1)
                 if working { ElapsedText(since: since) }
                 else if code { changes(tools) }
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Theme.inkMuted)
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityHint(open ? "Hides the steps" : "Shows the steps")
+        }.buttonStyle(.plain).padding(.vertical, -6).accessibilityHint(open ? "Hides the steps" : "Shows the steps")
     }
 
     private func finished(_ steps: [WorkStep], _ tools: [ToolStep]) -> String {
         let phrases = ToolWords.phrases(tools.map(\.shownCall), root: root) + ToolWords.noticePhrases(steps.compactMap(\.notice))
         let failed = tools.count(where: \.failed)
-        let line = ToolWords.sentence(phrases, max: code ? .max - 1 : 3)
+        // What the only step was for says more than "Ran a command"; a changed file is named instead.
+        if tools.count == 1, failed == 0, steps.allSatisfy({ if case .thinking = $0 { true } else { $0.tool != nil } }), !["Edit", "MultiEdit", "Write"].contains(tools[0].name), let purpose = StepLine.of(tools[0].call) { return purpose }
+        let line = ToolWords.sentence(phrases)
         let errors = steps.count { if case .error = $0 { true } else { false } }
         let broke = errors == 0 ? "" : errors == 1 ? "an error occurred" : "\(errors) errors occurred"
         if line.isEmpty, errors > 0 { return ToolWords.capitalized(broke) }
@@ -126,8 +128,7 @@ struct WorkRunView: View {
     private func list(_ steps: [WorkStep]) -> some View {
         let purposes = StepLine.rows(steps.compactMap { $0.tool?.call })
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+            ForEach(steps) { step in
                 Group {
                     switch step {
                     case .tool(_, let tool):
@@ -137,11 +138,12 @@ struct WorkRunView: View {
                     case .notice(_, let notice, let report): NoticeLine(store: store, notice: notice, report: report)
                     case .error(_, let error): PastErrorRow(error: error)
                     }
-                }.padding(.horizontal, 12).padding(.vertical, 4)
+                }.padding(.leading, 12)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+        // A plain list under its line, close together: a frame and two lines for each step took half the screen.
+        .overlay(alignment: .leading) { Capsule().fill(Theme.hairline).frame(width: 1.5).padding(.vertical, 6) }
     }
 }
 
@@ -294,12 +296,9 @@ struct ToolStepRow: View {
                     .frame(width: 18)
                     .foregroundStyle(step.failed ? Theme.danger : Theme.inkMuted)
                     if let purpose {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(purpose).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
-                            Text(info.target.isEmpty ? info.verb : "\(info.verb) \(info.target)").font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle)
-                        }
+                        Text(purpose).font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                     } else {
-                        Text(info.verb).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
+                        Text(info.verb).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                         if !info.target.isEmpty { Text(info.target).font(.subheadline).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
                     }
                     Spacer(minLength: 0)
@@ -312,6 +311,7 @@ struct ToolStepRow: View {
                 .accessibilityLabel("\(purpose.map { "\($0). " } ?? "")\(info.verb) \(info.target)\(step.failed ? ", failed" : running ? ", running" : "")")
                 .accessibilityHint(open ? "Hides the details" : "Shows the details")
             if !open, let held { Text(held).font(.footnote).foregroundStyle(Theme.warning).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.leading, 28).padding(.bottom, 4) }
+            if open, purpose != nil, !info.target.isEmpty, step.name != "Bash" { Text("\(info.verb) \(info.target)").font(.footnote).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true).padding(.leading, 28) }
             if open { ToolDetail(step: step, output: output, onViewEdit: onViewEdit).transition(.opacity.combined(with: .move(edge: .top))) }
             else if running, !output.isEmpty { ToolDetail.mono(String(output.suffix(600)), muted: true).padding(.leading, 28) }
         }

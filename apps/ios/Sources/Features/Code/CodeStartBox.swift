@@ -15,7 +15,6 @@ import UniformTypeIdentifiers
     private(set) var uploading: [ChatUpload] = []
     /// How many files did not make it, so a message that waited for them stays in the box.
     private(set) var failures = 0
-    @ObservationIgnored private var base = ""
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty }
 
@@ -72,11 +71,6 @@ import UniformTypeIdentifiers
             }
         }
     }
-
-    /// Dictation: the words heard follow what was there.
-    func beginDictation() { base = text }
-    func heard(_ words: String) { text = ChatComposer.join(base, words) }
-    func dropDictation() { text = base }
 }
 
 struct CodeStartBox<Chips: View>: View {
@@ -130,18 +124,18 @@ struct CodeStartBox<Chips: View>: View {
             attachmentRow
             TextField(dictation.active ? "Listening…" : "Describe a task or ask a question…", text: $draft.text, axis: .vertical)
                 .onAppear { if draft.text.isEmpty { draft.text = store.text(ofDraft: "new:code") } }
-                .onChange(of: draft.text) { _, text in store.saveDraft(text, key: "new:code") }
+                .onChange(of: draft.text) { _, text in store.saveDraft(text, key: "new:code"); dictation.changed(to: text) }
                 .onReceive(NotificationCenter.default.publisher(for: .atelierDraftChanged)) { if $0.object as? String == "new:code", !dictation.active { draft.text = store.text(ofDraft: "new:code") } }
                 .lineLimit(1...8).focused($typing).font(.body)
-                .allowsHitTesting(!dictation.active)
-                .modifier(DictatedWords(words: dictation.active ? draft.text : nil))
+                .dictated(dictation)
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
                     switch ReturnKey.meaning(press) {
                     case .text: return .ignored
                     case .nothing: return .handled
-                    case .send: if !waiting { go() }; return .handled
+                    case .send: if dictation.active { finishDictation(start: true) } else if !waiting { go() }; return .handled
                     }
                 }
+                .onKeyPress(.escape) { if dictation.active { cancelDictation(); return .handled }; return .ignored }
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
                 .accessibilityLabel("What the session should do")
             if dictation.active { voiceControls.transition(.opacity) } else { controls.transition(.opacity) }
@@ -161,7 +155,7 @@ struct CodeStartBox<Chips: View>: View {
         .onChange(of: focused) { _, value in if typing != value { typing = value } }
         .onChange(of: typing) { _, value in if focused != value { focused = value } }
         .onChange(of: phase) { _, value in if value == .background { keepDictation() } }
-        .onChange(of: dictation.heard) { _, words in if dictation.active { draft.heard(words) } }
+        .onChange(of: dictation.heard) { _, _ in if let box = dictation.box, draft.text != box.text { draft.text = box.text } }
         .onChange(of: draft.uploading.isEmpty && store.connected) { _, now in
             guard now, waiting else { return }
             waiting = false
@@ -169,7 +163,7 @@ struct CodeStartBox<Chips: View>: View {
         }
         .onAppear {
             typing = focused
-            dictation.onEnded = { words, message in draft.heard(words); store.error = message }
+            dictation.onEnded = { words, message in keep(words); store.error = message }
         }
         .onDisappear { keepDictation() }
     }
@@ -242,24 +236,30 @@ struct CodeStartBox<Chips: View>: View {
     }
 
     private func startDictation() {
-        typing = false
-        draft.beginDictation()
-        Task { do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError {} catch { store.error = ChatError.text(error) } }
+        dictation.begin(in: draft.text)
+        Task { do { try await dictation.start(rpc: store.rpc, hub: hub, language: hub.prefs["dictation"]["language"].stringOrNil ?? "auto") } catch is CancellationError {} catch { _ = dictation.drop(); store.error = ChatError.text(error) } }
     }
     private func cancelDictation() {
         guard dictation.active else { return }
         dictation.cancel()
-        draft.dropDictation()
+        if let text = dictation.drop() { draft.text = text }
     }
     /// The app went away while someone was speaking: what was heard so far stays.
     private func keepDictation() {
         guard dictation.active else { return }
         let words = dictation.heard
         dictation.cancel()
-        draft.heard(words)
+        keep(words)
     }
-    private func finishDictation() {
-        Task { do { draft.heard(try await dictation.finish()) } catch is CancellationError {} catch { store.error = ChatError.text(error) } }
+    private func keep(_ words: String) { if let text = dictation.settle(words), draft.text != text { draft.text = text } }
+    private func finishDictation(start: Bool = false) {
+        guard dictation.active else { return }
+        Task {
+            do {
+                keep(try await dictation.finish())
+                if start { go() }
+            } catch is CancellationError {} catch { _ = dictation.settle(""); store.error = ChatError.text(error) }
+        }
     }
 }
 

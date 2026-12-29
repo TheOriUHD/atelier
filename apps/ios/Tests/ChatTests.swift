@@ -586,12 +586,6 @@ import SwiftUI
 
     // MARK: voice and the effort menu
 
-    func testDictatedWordsJoinWhatWasTypedWithOneSpace() {
-        XCTAssertEqual(ChatComposer.join("", "hello there"), "hello there")
-        XCTAssertEqual(ChatComposer.join("Please", " add tests "), "Please add tests")
-        XCTAssertEqual(ChatComposer.join("Line one\n", "line two"), "Line one\nline two")
-        XCTAssertEqual(ChatComposer.join("Keep this", "  "), "Keep this")
-    }
 
     func testTheSliderThumbIsHeldOnAStopThenEasesOutToTheFinger() {
         let inset: CGFloat = 23, width: CGFloat = 300   // five stops, 63.5 points apart
@@ -706,5 +700,12 @@ import SwiftUI
         // A page that starts in the middle of a conversation stays whole.
         let later = [message("x", "gone", "user"), message("y", "x", "assistant"), message("z", "lost", "user")]
         XCTAssertEqual(Branching.resolve(messages: later, siblings: .object([:])).messages.count, 3)
+    }
+
+    func testDroppedLinksJoinWhatWasTypedWithOneSpace() {
+        XCTAssertEqual(ChatComposer.join("", "hello there"), "hello there")
+        XCTAssertEqual(ChatComposer.join("Please", " add tests "), "Please add tests")
+        XCTAssertEqual(ChatComposer.join("Line one\n", "line two"), "Line one\nline two")
+        XCTAssertEqual(ChatComposer.join("Keep this", "  "), "Keep this")
     }
 }

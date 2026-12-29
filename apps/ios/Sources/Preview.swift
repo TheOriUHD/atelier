@@ -127,11 +127,27 @@ enum Demo {
         var before: String?
         func follows(_ id: String) -> String { defer { before = id }; return before.map { "\"\($0)\"" } ?? "null" }
         var json = messages.map { id, role, parts in #"{"id":"\#(id)","parentId":\#(follows(id)),"role":"\#(role)","kind":"normal","parts":\#(parts),"error":null}"# }
+        // A long Code session: a sentence, what was done for it, the next sentence.
+        if screen == "long-run" {
+            let run: [(String, [(String, String)])] = [
+                ("The test's answers are right, so it's something about the run itself. I'll watch one closely.", [("Bash", #""command":"node watch.js","description":"Watched the start of a run step by step""#)]),
+                ("The port is fine. The run starts before the helper is ready, and my script had missed that. So only the start needs fixing.", [("Edit", #""file_path":"/repo/src/start.js","old_string":"a","new_string":"b\nc\nd""#), ("Edit", #""file_path":"/repo/test/run.js","old_string":"a","new_string":"b""#)]),
+                ("A full run with four goals works. Last pieces: the shop, the daily report, and a long day through to its end.", [("Bash", #""command":"npm run shop","description":"Run the shop""#), ("Bash", #""command":"npm run day","description":"Run a whole day""#)]),
+                ("The shop is done and the new day adds up.", [("Read", #""step_purpose":"Checking what the report needs","file_path":"/repo/src/report.js""#), ("Grep", #""step_purpose":"Finding who calls it","pattern":"report""#), ("Bash", #""command":"npm test","description":"Run all tests""#), ("Write", #""file_path":"/repo/src/report.js","content":"a\nb""#)]),
+                ("The building blocks are written. Next I'll try them with a voice file standing in for the microphone.", [("Bash", #""command":"git commit -am x","description":"Close the test, commit, look up what speech needs""#)]),
+            ]
+            for (n, (said, calls)) in run.enumerated() {
+                let made = calls.enumerated().map { i, call in #"{"type":"tool_call","id":"r\#(n)-\#(i)","name":"\#(call.0)","input":{\#(call.1)}}"# }.joined(separator: ",")
+                let got = calls.indices.map { #"{"type":"tool_result","callId":"r\#(n)-\#($0)","content":[{"type":"text","text":"ok"}]}"# }.joined(separator: ",")
+                json.append(#"{"id":"ra\#(n)","parentId":\#(follows("ra\(n)")),"role":"assistant","kind":"normal","parts":[{"type":"thinking","text":"The next thing to look at is how this part behaves when the machine is slow."},{"type":"text","text":"\#(said)"},\#(made)],"error":null}"#)
+                json.append(#"{"id":"rt\#(n)","parentId":\#(follows("rt\(n)")),"role":"tool","kind":"normal","parts":[\#(got)],"error":null}"#)
+            }
+        }
         if screen == "past-error" { json.append(#"{"id":"e1","parentId":\#(follows("e1")),"role":"assistant","kind":"normal","parts":[],"stopReason":"error","error":{"code":"provider_error","message":"The model provider is overloaded. Try again in a moment.","retryable":true}}"#) }
-        let final = Demo.escape(screen == "past-error" || screen == "steps" ? "The test now waits for the port before it sends anything, and passes every time." : text)
+        let final = Demo.escape(["past-error", "steps", "long-run"].contains(screen) ? "The test now waits for the port before it sends anything, and passes every time." : text)
         json.append(#"{"id":"a3","parentId":\#(follows("a3")),"role":"assistant","kind":"normal","parts":[{"type":"text","text":"\#(running ? "The test is flaky because it starts the server and sends the request in the same tick. On a slow machine" : final)"}],"error":null}"#)
         let todos = #"[{"content":"Reproduce the failure","status":"completed","activeForm":"Reproducing the failure"},{"content":"Find the race in the test helper","status":"completed","activeForm":"Finding the race"},{"content":"Wait for the port before the first request","status":"in_progress","activeForm":"Waiting for the port in the helper"},{"content":"Run the whole suite","status":"pending","activeForm":"Running the whole suite"}]"#
-        return Demo.json(#"{"session":{"id":"s2","status":"\#(running ? "running" : screen == "permission" || screen == "question" ? "waiting" : "idle")","title":"Fix the flaky e2e test","model":"anthropic/opus"},"seq":9,"messages":[\#(json.joined(separator: ","))],"pending":\#(pending),"todos":\#(running || screen == "permission" ? todos : "[]"),"context":{"used":152000,"limit":200000,"threshold":170000,"categories":{"systemPrompt":9000,"systemTools":14000,"mcpTools":6000,"skills":3000,"messages":120000}}}"#)
+        return Demo.json(#"{"session":{"id":"s2",\#(screen == "long-run" ? "\"mode\":\"code\"," : "")"status":"\#(running ? "running" : screen == "permission" || screen == "question" ? "waiting" : "idle")","title":"Fix the flaky e2e test","model":"anthropic/opus"},"seq":9,"messages":[\#(json.joined(separator: ","))],"pending":\#(pending),"todos":\#(running || screen == "permission" ? todos : "[]"),"context":{"used":152000,"limit":200000,"threshold":170000,"categories":{"systemPrompt":9000,"systemTools":14000,"mcpTools":6000,"skills":3000,"messages":120000}}}"#)
     }
 
     static func escape(_ text: String) -> String {

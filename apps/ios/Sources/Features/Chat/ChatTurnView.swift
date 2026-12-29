@@ -18,6 +18,7 @@ struct TurnView: View, Equatable {
     /// The person changes this message, right where it stands (`ChatEditBox`).
     var editing = false
     @Environment(\.chatFind) private var find
+    @Environment(\.transcriptDetail) private var detail
     @State private var reacting = false
     @State private var areaItem: JSON?
     private var hub: ChatHub { ChatHub.of(store) }
@@ -153,8 +154,9 @@ struct TurnView: View, Equatable {
     private var assistant: some View {
         VStack(alignment: .leading, spacing: 14) {
             if shared, let name = answeredFor { Text("for \(name)").font(.caption).foregroundStyle(Theme.inkMuted) }
-            ForEach(Array(turn.blocks.enumerated()), id: \.element.id) { index, block in
-                blockView(block, last: running && isLast && index == turn.blocks.count - 1)
+            let blocks = shownBlocks
+            ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                blockView(block, last: running && isLast && index == blocks.count - 1)
             }
             if !running { ReplyFileCards(store: store, messageIDs: turn.messageIDs, messages: snapshot["messages"].array) }
             ChatReactionPills(store: store, messageID: turn.lastMessageID, before: snapshot["reactions"][turn.lastMessageID], align: .leading)
@@ -164,6 +166,18 @@ struct TurnView: View, Equatable {
         .contextMenu { Reading { assistantMenu } }
         .fullScreenCover(item: Binding(get: { areaItem.map { AreaBox(item: $0) } }, set: { if $0 == nil { areaItem = nil } })) { ChatAreaEditor(store: store, item: $0.item).environment(\.chatServer, store.address) }
         .accessibilityElement(children: .contain)
+    }
+
+    /// In Code a finished thought between two messages was a line that said nothing; the Thinking view shows them.
+    private var shownBlocks: [TurnBlock] {
+        guard detail == .normal, snapshot["session"]["mode"].string == "code" else { return turn.blocks }
+        func thought(_ block: TurnBlock) -> Bool {
+            guard case .work(_, let steps) = block else { return false }
+            return steps.allSatisfy { if case .thinking = $0 { true } else { false } }
+        }
+        guard turn.blocks.contains(where: { !thought($0) }) else { return turn.blocks }
+        let newest = running && isLast ? turn.blocks.last?.id : nil
+        return turn.blocks.filter { $0.id == newest || !thought($0) }
     }
 
     private struct AreaBox: Identifiable { let item: JSON; var id: String { item["blob"].string } }

@@ -60,6 +60,23 @@ import XCTest
         }
     }
 
+    /// A trackpad's pointer: the light on a button must not stay behind on top of the window the button opened.
+    func testPointerLeavesNoLight() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["--demo", "home"]
+        app.launch(); sleep(3)
+        for (name, close) in [("Add files and more", "Close"), ("Effort", "")] {
+            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            guard button.waitForExistence(timeout: 5) else { XCTFail("\(name) is there"); continue }
+            button.hover(); sleep(1)
+            shot("94 \(name.prefix(6)) lit")
+            button.click(); usleep(400_000)
+            shot("94 \(name.prefix(6)) at once"); sleep(2)
+            shot("94 \(name.prefix(6)) open")
+            if !close.isEmpty { app.typeKey(.escape, modifierFlags: []); sleep(2) }
+        }
+    }
+
     /// An iPad on its Magic Keyboard: typing goes into the box at once, the page stays where it is, and the shortcuts do what they say.
     func testHardwareKeyboard() throws {
         app.launchArguments = ["--demo", "home"]
