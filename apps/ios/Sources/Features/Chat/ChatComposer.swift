@@ -464,7 +464,7 @@ struct ChatComposer: View {
             case "voice": voiceBox = store.box; dictation.demo(words: "Hello, this is an example voice")
             case "voice-edit": voiceBox = store.box; dictation.demo(saying: [(2, "I like green tee"), (22, "I like green tee, and coffee"), (3, "I like green tee, and coffee too")])
             case "listening": voiceBox = store.box; dictation.demo(words: "")
-            case "voice-long": voiceBox = store.box; dictation.demo(words: (1...60).map { "sentence \($0) goes on." }.joined(separator: " ") + " These are the newest words.")
+            case "voice-long": voiceBox = store.box; dictation.demo(saying: [(1, (1...60).map { "sentence \($0) goes on." }.joined(separator: " ") + " These are the newest words.")])
             case "effort": Task { try? await Task.sleep(for: .seconds(1)); effortOpen = true }
             case "uploading":
                 let picture = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 160)).image { context in

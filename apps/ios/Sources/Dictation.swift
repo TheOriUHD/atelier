@@ -465,6 +465,8 @@ struct VoiceWave: View {
         storage.addAttribute(.foregroundColor, value: UIColor(Theme.ink), range: all)
         if let live, live.length > 0, NSMaxRange(live) <= all.length { storage.addAttribute(.foregroundColor, value: UIColor(Theme.inkMuted), range: live) }
         storage.endEditing()
+        // Without the cursor the field keeps the picture it has drawn until its layout is made again.
+        if let layout = view?.textLayoutManager { layout.invalidateLayout(for: layout.documentRange); view?.setNeedsLayout(); view?.setNeedsDisplay() }
     }
 
     nonisolated func textStorage(_ storage: NSTextStorage, willProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
@@ -491,7 +493,11 @@ private struct DictatedFieldProbe: UIViewRepresentable {
     func makeUIView(context: Context) -> Probe {
         let view = Probe()
         view.isUserInteractionEnabled = false
-        view.laidOut = { [weak field] in field?.colorNow() }
+        view.laidOut = { [weak field] in
+            field?.colorNow()
+            // With accessibility on, the field sets its text a second time.
+            DispatchQueue.main.async { field?.colorNow() }
+        }
         field.probe = view
         return view
     }
@@ -501,5 +507,9 @@ private struct DictatedFieldProbe: UIViewRepresentable {
 
 extension View {
     /// The text field a dictation writes into.
-    func dictated(_ dictation: Dictation) -> some View { background(DictatedFieldProbe(field: dictation.field, words: dictation.box).accessibilityHidden(true)) }
+    func dictated(_ dictation: Dictation) -> some View {
+        // While everything in the box is live, that is the field's own color, whoever sets its text again.
+        let live = dictation.box.map { !$0.live.isEmpty && $0.live == $0.text } ?? false
+        return foregroundStyle(live ? Theme.inkMuted : Theme.ink).background(DictatedFieldProbe(field: dictation.field, words: dictation.box).accessibilityHidden(true))
+    }
 }
