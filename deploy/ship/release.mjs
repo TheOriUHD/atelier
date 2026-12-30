@@ -571,6 +571,8 @@ function prepare({ version, tag, trailer }) {
 async function makeTree({ tag, tree, work, log }) {
   await exec('git', ['archive', '--format=tar.gz', '-o', join(work, 'src.tar.gz'), tag], { log });
   if (!existsSync(tree)) await exec('git', ['worktree', 'add', '--detach', tree, tag], { log });
+  // A fix after a failed build moves the tag: the checkout there is of the old one.
+  else await exec('git', ['-C', tree, 'checkout', '--force', '--detach', tag], { log });
   await exec('pnpm', ['install', '--frozen-lockfile'], { cwd: tree, log });
   // All six runner builds: each package bundles its own OS's two.
   await exec('pnpm', ['runner:build'], { cwd: tree, log, env: { PATH: `${process.env.PATH}:/usr/local/go/bin:/opt/homebrew/bin` } });
