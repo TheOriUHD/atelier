@@ -291,7 +291,7 @@ struct PersonalMemoryEntryPage: View {
         .sheet(isPresented: $editing) {
             if let title { PersonalMemoryEditor(model: model, entry: entry, section: fixed ? section : nil, title: title) }
         }
-        .confirmationDialog(fixed ? "Clear \(title ?? "")?" : "Delete this memory?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .asks(fixed ? "Clear \(title ?? "")?" : "Delete this memory?", isPresented: $confirmDelete) {
             Button(fixed ? "Clear" : "Delete", role: .destructive) {
                 guard let entry else { return }
                 personalAction(store) { try await model.delete(id: entry["id"].string); if !fixed { dismiss() } else { store.notify("Cleared") } }
@@ -346,7 +346,8 @@ struct PersonalMemoryEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
+        .staysWhileChanged([draftTitle, summary, details], busy: saving)
     }
 
     private func save() {
@@ -409,6 +410,7 @@ struct PersonalMemoryImportPage: View {
                 else { Button("Add to memory") { add() }.buttonStyle(ClayButtonStyle(busy: adding)).disabled(adding || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).personalButtonRow() }
             } footer: { Text("Instructions and preferences go into Preferences, identity and career into Profile, interests into Topics, larger endeavours into Areas, people into People, and projects that match one of yours by name into that project's notes.") }
         }
+        .keepsDraft(!finished && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private func add() {
@@ -461,6 +463,7 @@ struct PersonalMemoryBar: View {
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
+        .keepsDraft(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .task(id: text.isEmpty) {
             guard placeholders.count > 1, text.isEmpty else { return }
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(4)); if Task.isCancelled { break }; example += 1 }

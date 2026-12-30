@@ -14,10 +14,12 @@ struct ChatAddSheet: View {
     let mode: String
     var folderSlash: [JSON]?
     let choose: (ChatAddChoice) -> Void
-    let upload: (Data, String, String) async -> Void
+    let upload: DroppedFiles.Take
     @Environment(\.dismiss) private var dismiss
     @State private var picked: [PhotosPickerItem] = []
     @State private var research = false
+    /// Whether there is a picture to paste (asking this shows the person nothing; reading it would).
+    @State private var copied = false
     @State private var connectorsOff: [String] = []
     @State private var detent: PresentationDetent = {
         #if DEBUG
@@ -46,6 +48,14 @@ struct ChatAddSheet: View {
                         Button { choose(.camera); dismiss() } label: { row("camera", "Camera") }
                     }
                     Button { choose(.files); dismiss() } label: { row("doc.badge.arrow.up", "Add files") }
+                    if copied {
+                        HStack {
+                            row("doc.on.clipboard", "Copied picture")
+                            // The system's own button: tapping it is the permission.
+                            PasteButton(supportedContentTypes: [.image]) { providers in DroppedFiles.take(providers, files: upload); dismiss() }
+                                .labelStyle(.titleOnly).buttonBorderShape(.capsule)
+                        }
+                    }
                     if !isCode, !temporary, !store.projects.isEmpty || session?.projectID != nil {
                         NavigationLink { ChatAddProjectPage(store: store) } label: { row("folder", "Add to project", value: projectName) }
                     }
@@ -61,7 +71,7 @@ struct ChatAddSheet: View {
                         NavigationLink { ChatAddConnectorsPage(store: store, hub: hub, off: $connectorsOff, change: setConnectors) } label: { row("powerplug", "Connectors", value: "\(connectorsOn) on") }
                     }
                     if !skills.isEmpty {
-                        NavigationLink { ChatAddSkillsPage(skills: skills) { name in store.draft = "/\(name) "; dismiss() } } label: { row("text.book.closed", "Skills") }
+                        NavigationLink { ChatAddSkillsPage(skills: skills) { name in store.draft = "/\(name) " + store.draft; dismiss() } } label: { row("text.book.closed", "Skills") }
                     }
                     if hub.imageGenerationOn, !isCode, hub.pictureModels.count >= 2 {
                         ImageModelMenu(store: store, hub: hub, current: session?.imageModel ?? hub.newOptions.imageModel) { ref in setImageModel(ref) }
@@ -81,7 +91,7 @@ struct ChatAddSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large], selection: $detent).presentationDragIndicator(.visible)
+        .sheetHeights([.medium, .large], selection: $detent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !picked.isEmpty {
                 // Pictures are picked first and attached with this button, as in the Claude app.
@@ -95,6 +105,7 @@ struct ChatAddSheet: View {
         }
         .animation(.smooth(duration: 0.25), value: picked.isEmpty)
         .onAppear {
+            copied = UIPasteboard.general.hasImages
             research = session?.research ?? hub.newOptions.research
             connectorsOff = session?.connectorsOff ?? hub.newOptions.connectorsOff
             #if DEBUG

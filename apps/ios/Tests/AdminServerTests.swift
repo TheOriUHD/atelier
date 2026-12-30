@@ -274,7 +274,7 @@ import XCTest
 
         let upToDate = AdminServerUpdate(json(#"{"version":"0.11.0","latest":{"version":"0.11.0","checkedAt":1794908959913},"latestError":null,"install":"updater","image":null,"updaterError":null,"job":null}"#))!
         XCTAssertNil(upToDate.newerVersion)
-        XCTAssertTrue(upToDate.versionDetail.hasPrefix("Up to date. Checked "))
+        XCTAssertTrue(upToDate.versionDetail.hasPrefix("Up to date: 0.11.0 is the newest release. Checked "))
         XCTAssertNil(upToDate.updateDetail)
 
         let unknown = AdminServerUpdate(json(#"{"version":"0.11.0","latest":null,"latestError":"Could not reach the feed.","install":"updater","image":null,"updaterError":null,"job":null}"#))!
@@ -950,5 +950,21 @@ import XCTest
         XCTAssertTrue(gone)
         XCTAssertNil(users.person(probe.id))
         try await store.logout()
+    }
+
+    /// Keyboards in many countries have a comma and no dot.
+    func testNumbersWithACommaMeanWhatWasTyped() throws {
+        XCTAssertEqual(AdminLimitAmount.parse(.costUsdPerDay, "2,50"), 2.5)
+        XCTAssertEqual(AdminLimitAmount.parse(.costUsdPerDay, "$0,5"), 0.5)
+        XCTAssertEqual(AdminLimitAmount.parse(.costUsdPerDay, "1,000"), 1000)
+        XCTAssertEqual(AdminLimitAmount.parse(.tokensPerDay, "1,5M"), 1_500_000)
+        XCTAssertEqual(AdminLimitAmount.parse(.tokensPerDay, "500,000"), 500_000)
+        XCTAssertEqual(TypedNumber.parse("0,25"), 0.25)
+        XCTAssertEqual(TypedNumber.parse("\u{0661}\u{066B}\u{0665}"), 1.5)
+        XCTAssertNil(TypedNumber.parse("1.5.2"))
+        XCTAssertNil(TypedNumber.parse("inf"))
+        XCTAssertEqual(JSON.number(1e300).int, 0)
+        var thai = Calendar(identifier: .buddhist); thai.timeZone = .gmt
+        XCTAssertEqual(PersonalUsage.localDay(Date(timeIntervalSince1970: 1_798_416_000), calendar: thai), "2026-12-28")
     }
 }

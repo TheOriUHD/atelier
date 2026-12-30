@@ -4,6 +4,8 @@ import SwiftUI
 /// starts with. A person's pick becomes their model for the next conversations too, as on the desktop. (How hard it thinks has its own menu.)
 struct ModelPicker: View {
     @Bindable var store: AppStore
+    /// For a page that has no conversation yet (a new Code session): the choice lives there instead of in the store.
+    var local: Binding<String>?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var saving = false
@@ -12,17 +14,21 @@ struct ModelPicker: View {
     private var mode: String { session?.mode ?? "chat" }
     private var current: JSON? { store.models.first { $0["ref"].string == store.selectedModel } }
     private var groups: [ChatModelGroup] { ChatModels.groups(store.models, providerNames: hub.providerNames, matching: query) }
+    private var chosen: String { local?.wrappedValue ?? store.selectedModel }
     private var usable: Int { store.models.filter { !$0["hidden"].bool }.count }
 
     var body: some View {
         NavigationStack {
             List {
-                if usable == 0 { noModels }
+                if usable == 0, !store.modelsKnown {
+                    // Not read yet is not the same as none.
+                    Section { HStack(spacing: 10) { ProgressView(); Text(store.connected ? "Loading models" : "Waiting for the connection").foregroundStyle(Theme.inkMuted) } }
+                } else if usable == 0 { Section { NoModelsNote(store: store) { dismiss(); openSettings(.providers) }.padding(.vertical, 8) } }
                 else if groups.isEmpty { Section { Text("No model matches \"\(query)\".").foregroundStyle(Theme.inkMuted) } }
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.models, id: \.self) { model in row(model) }
-                    } header: { Text(group.offline ? "\(group.label), not connected" : group.label) }
+                    } header: { Text(group.offline ? "\(group.label), \(group.models.first?["personal"] == .null ? "can't be reached" : "not connected")" : group.label) }
                 }
                 if store.offers("deviceOnlyModels"), query.isEmpty {
                     let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
@@ -40,28 +46,11 @@ struct ModelPicker: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-    }
-
-    @ViewBuilder private var noModels: some View {
-        Section {
-            if store.isAdmin {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("No models yet").font(.system(.title3, design: .serif, weight: .medium))
-                    Text("Connect a provider to start. Atelier works with Ollama, llama.cpp, Anthropic, OpenAI and compatible endpoints.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                    Button("Add a provider") { dismiss(); openSettings(.providers) }.buttonStyle(ClayButtonStyle())
-                }.padding(.vertical, 8)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No models available").font(.system(.title3, design: .serif, weight: .medium))
-                    Text("Ask an admin of this server to connect a provider.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                }.padding(.vertical, 8)
-            }
-        }
+        .sheetHeights([.medium, .large])
     }
 
     private func row(_ model: JSON) -> some View {
-        let selected = model["ref"].string == store.selectedModel
+        let selected = model["ref"].string == chosen
         let unavailable = model["available"] == .bool(false)
         return Button { choose(model) } label: {
             HStack(spacing: 12) {
@@ -73,12 +62,20 @@ struct ModelPicker: View {
                 if selected { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.clay) }
             }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(unavailable && !selected)
+        .buttonStyle(.plain).pointer(.rect(cornerRadius: 10), on: !unavailable).disabled(unavailable && !selected)
         .accessibilityLabel("\(model["displayName"].string), \(ChatModels.subtitle(model))").accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func choose(_ model: JSON) {
         let ref = model["ref"].string
+        if let local {
+            if local.wrappedValue != ref { UIImpactFeedbackGenerator(style: .light).impactOccurred(); local.wrappedValue = ref }
+            dismiss()
+            return
+        }
+        // The choice is made: the list goes, as on the page of a new Code session.
+        dismiss()
+        if store.selected == nil { store.modelPicked = true }
         guard ref != store.selectedModel else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         store.selectedModel = ref
@@ -94,20 +91,47 @@ struct ModelPicker: View {
     }
 }
 
+/// What to do where the server has no model: an admin connects a provider, anyone else asks one.
+struct NoModelsNote: View {
+    let store: AppStore
+    let connect: () -> Void
+    var body: some View {
+        if store.isAdmin {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("No models yet").font(.system(.title3, weight: .medium))
+                Text("Connect a provider to start. Atelier works with Ollama, llama.cpp, Anthropic, OpenAI and compatible endpoints.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                Button("Add a provider", action: connect).buttonStyle(ClayButtonStyle())
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No models available").font(.system(.title3, weight: .medium))
+                Text("Ask an admin of this server to connect a provider.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            }
+        }
+    }
+}
+
+extension AppStore {
+    /// What a model's button says without one: until the models are read, nobody has anything to choose.
+    var unnamedModel: String { modelsKnown ? "Choose a model" : connected ? "Loading models…" : "Model" }
+}
+
 /// The effort chip: it opens the effort panel, which takes the message box's place until the person taps elsewhere.
 struct EffortChip: View {
     let label: String
+    /// Three chips share a phone's row: without the arrows all of them can be seen.
+    var tight = false
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 5) {
                 Text(label).font(.subheadline)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+                if !tight { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)) }
             }
-            .foregroundStyle(Theme.inkSecondary).padding(.horizontal, 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
+            .foregroundStyle(Theme.inkSecondary).padding(.horizontal, tight ? 10 : 12).frame(minHeight: 36).background(Theme.fill, in: Capsule())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
+        .buttonStyle(.plain).pointer(Capsule())
         .accessibilityLabel("Effort: \(label)").accessibilityHint("Choose how hard it thinks")
     }
 }
@@ -139,11 +163,11 @@ struct EffortPanel: View {
         let warning = ChatEffort.warning(level, model: model)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Text(ChatEffort.name(level, model: model)).font(.system(.title2, design: .serif, weight: .medium)).foregroundStyle(level == "ultracode" ? UltracodeLook.violet : Theme.ink)
+                Text(ChatEffort.name(level, model: model)).font(.system(.title2, weight: .medium)).foregroundStyle(level == "ultracode" ? UltracodeLook.violet : Theme.ink)
                     .animation(.smooth(duration: 0.25), value: level)
                 Spacer(minLength: 8)
                 if let warning {
-                    Label(warning, systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(Color(hex: 0xB77800))
+                    Label(warning, systemImage: "exclamationmark.triangle").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(Theme.warning)
                         .multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.85)
                 } else if level == recommended {
                     Text("Recommended").font(.caption.weight(.semibold)).foregroundStyle(Theme.clay).padding(.horizontal, 8).padding(.vertical, 3).background(Theme.clay.opacity(0.12), in: Capsule())

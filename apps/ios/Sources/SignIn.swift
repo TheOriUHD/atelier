@@ -20,7 +20,10 @@ struct SignInView: View {
     private enum Field: Hashable { case server, name, username, password, token, invite, current, next, confirm }
 
     private var hub: ChatHub { ChatHub.of(store) }
-    private var typing: Bool { field != nil && model.screen != .approval }
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// A phone's keyboard needs the room of the header. On an iPad there is enough, and with keys attached none comes: the form
+    /// would only slide away from the pointer.
+    private var typing: Bool { field != nil && model.screen != .approval && sizeClass != .regular }
     private var mustChangePassword: Bool { store.signedIn && store.authStatus["user"]["mustChangePassword"].bool }
 
     /// The server says it has no account yet: the first one is made here, whichever screen was showing.
@@ -39,7 +42,7 @@ struct SignInView: View {
                 header
                 if let message = hub.signedOutMessage, screen == .signIn { notice(message, symbol: "person.crop.circle.badge.exclamationmark") }
                 content
-                Text("No account with us: you sign in to your server. Files and prompts go to it and to the model providers it uses.")
+                Text("You don't need an account with us. You sign in to your own server, and your files and prompts go only to it and to the model providers it uses.")
                     .font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center).padding(.horizontal, 12)
             }
             .frame(maxWidth: 460).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
@@ -48,8 +51,9 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .paperBehind()
         .tint(Theme.clay)
-        .fullScreenCover(isPresented: $scanning) { QRScanSheet { link in pair(link) } }
-        .task { if store.address.isEmpty, discovery.state == .idle { await discovery.scan() } }
+        .fullScreenCover(isPresented: $scanning) { QRScanSheet(onAddress: { store.address = $0; field = .username }) { link in pair(link) } }
+        // The first look makes iOS ask for the local network. On a fresh install that waits for the person's tap, so the question has a reason.
+        .task { if store.address.isEmpty, discovery.state == .idle, NetworkDiscovery.mayLook { await discovery.scan() } }
         .onAppear {
             if store.address.isEmpty == false, model.probe == .idle { model.schedule(store.address) }
             #if DEBUG
@@ -153,6 +157,14 @@ struct SignInView: View {
                 }
             }
 
+            if store.address.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No server yet? Install Atelier on your computer, free, and turn on Settings, Connection, Share on your network. This app then finds it.")
+                        .font(.footnote).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Link("How to set it up", destination: URL(string: "https://docs.atelierhq.dev/mobile/")!).font(.footnote.weight(.semibold)).foregroundStyle(Theme.clay)
+                }.padding(.top, 6)
+            }
+
             if model.invitesOffered {
                 HStack(spacing: 22) {
                     Button("I have an invite code") { model.error = nil; model.screen = .invite }
@@ -167,7 +179,7 @@ struct SignInView: View {
         if discovery.state == .scanning || !discovery.found.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text("Found on your network").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                    Text(discovery.found.isEmpty ? "Looking for servers on your network" : "Found on your network").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
                     if discovery.state == .scanning { ProgressView().controlSize(.mini) }
                     Spacer()
                     if discovery.state == .finished { Button("Look again") { Task { await discovery.scan() } }.font(.footnote.weight(.medium)) }
@@ -181,7 +193,7 @@ struct SignInView: View {
                                     Image(systemName: "desktopcomputer").foregroundStyle(Theme.clay).frame(width: 24)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(server.name).foregroundStyle(Theme.ink).lineLimit(1)
-                                        Text(server.compatible ? foundLine(server) : "Too old for the app. Update it first.").font(.footnote).foregroundStyle(server.compatible ? Theme.inkMuted : Theme.waiting).lineLimit(1)
+                                        Text(server.compatible ? foundLine(server) : "Too old for the app. Update it first.").font(.footnote).foregroundStyle(server.compatible ? Theme.inkMuted : Theme.warning).lineLimit(1)
                                     }
                                     Spacer(minLength: 8)
                                     if !server.secure { Image(systemName: "lock.open").font(.footnote).foregroundStyle(Theme.inkMuted).accessibilityLabel("Not encrypted") }
@@ -192,9 +204,12 @@ struct SignInView: View {
                     }.card(radius: 18)
                 }
             }
-        } else if discovery.state == .finished, store.address.isEmpty {
-            Button { Task { await discovery.scan() } } label: { Label("Look for servers on this network", systemImage: "dot.radiowaves.left.and.right").font(.subheadline) }
-                .foregroundStyle(Theme.clay).frame(maxWidth: .infinity)
+        } else if store.address.isEmpty {
+            if discovery.state == .finished {
+                Text("No server found on this network. If you only just allowed the search, look again.").font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            Button { Task { await discovery.scan() } } label: { Label(discovery.state == .finished ? "Look again" : "Look for servers on this network", systemImage: "dot.radiowaves.left.and.right").font(.subheadline) }
+                .foregroundStyle(Theme.clay).pointer(Capsule()).frame(maxWidth: .infinity)
         }
     }
 
@@ -237,7 +252,7 @@ struct SignInView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     statusLine("Atelier server at \(URL(string: ChatSignIn.normalized(store.address))?.host ?? store.address)", symbol: "checkmark.circle", tone: Theme.success)
                     if ChatSignIn.normalized(store.address).lowercased().hasPrefix("http://") {
-                        statusLine("Not encrypted. Only sign in like this on your own network.", symbol: "exclamationmark.shield", tone: Theme.waiting)
+                        statusLine("Not encrypted. Only sign in like this on your own network.", symbol: "exclamationmark.shield", tone: Theme.warning)
                     }
                 }
             case .unreachable(let text):
@@ -246,7 +261,7 @@ struct SignInView: View {
                     Button("Try again") { Task { await model.check(store.address) } }.font(.footnote.weight(.semibold))
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case .certificate(let text): statusLine(text, symbol: "lock.trianglebadge.exclamationmark", tone: Theme.danger)
-            case .tooOld(let text): statusLine(text, symbol: "arrow.down.circle", tone: Theme.waiting)
+            case .tooOld(let text): statusLine(text, symbol: "arrow.down.circle", tone: Theme.warning)
             case .notAtelier(let text): statusLine(text, symbol: "questionmark.circle", tone: Theme.danger)
             }
         }
@@ -258,7 +273,7 @@ struct SignInView: View {
     }
 
     private func notice(_ text: String, symbol: String) -> some View {
-        Label { Text(text).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).foregroundStyle(Theme.waiting) }
+        Label { Text(text).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).foregroundStyle(Theme.warning) }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.waiting.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -373,16 +388,21 @@ struct SignInView: View {
                 Divider().overlay(Theme.hairline).padding(.leading, 48)
                 row("lock") { SecureField("New password", text: $next).textContentType(.newPassword).focused($field, equals: .next).submitLabel(.next).onSubmit { field = .confirm } }
                 Divider().overlay(Theme.hairline).padding(.leading, 48)
-                row("lock.rotation") { SecureField("Confirm new password", text: $confirm).textContentType(.newPassword).focused($field, equals: .confirm).submitLabel(.go) }
+                row("lock.rotation") { SecureField("Confirm new password", text: $confirm).textContentType(.newPassword).focused($field, equals: .confirm).submitLabel(.go).onSubmit { savePassword() } }
             }.card(radius: 18)
             VStack(alignment: .leading, spacing: 4) {
                 if !next.isEmpty, !long { hint("The new password needs at least 8 characters.", bad: true) }
                 if !confirm.isEmpty, !same { hint("The two passwords don't match.", bad: true) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4) }
-            Button("Save and continue") { Task { await model.changePassword(current: current, next: next, store: store); if model.error == nil { current = ""; next = ""; confirm = "" } } }
+            Button("Save and continue") { savePassword() }
                 .buttonStyle(ClayButtonStyle(busy: model.busy)).disabled(model.busy || current.isEmpty || !long || !same)
         }
+    }
+
+    private func savePassword() {
+        guard !model.busy, !current.isEmpty, next.count >= 8, next == confirm else { return }
+        Task { await model.changePassword(current: current, next: next, store: store); if model.error == nil { current = ""; next = ""; confirm = "" } }
     }
 
     // MARK: pieces
@@ -396,6 +416,11 @@ struct SignInView: View {
 
     private func connect() {
         guard loginReady, !model.busy else { return }
+        guard Self.validUsername(username) else {
+            model.error = username.contains("@") ? "Use the username of your account on this server, not your email address." : "A username has 2 to 32 letters, digits, dots, dashes or underscores."
+            field = .username
+            return
+        }
         Task {
             await model.login(address: store.address, username: username, password: password, store: store)
             if model.error != nil { password = ""; field = .password } else { password = "" }

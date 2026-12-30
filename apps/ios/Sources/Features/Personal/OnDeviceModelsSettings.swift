@@ -34,7 +34,7 @@ struct OnDeviceModelsSettings: View {
         }
         .navigationTitle("On-device models")
         .task { await hub.sync(store) }
-        .confirmationDialog("Delete \(asking?.name ?? "this model")?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+        .asks("Delete \(asking?.name ?? "this model")?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
             Button("Delete from this \(device)", role: .destructive) { if let asking { models.delete(asking) }; asking = nil }
         } message: { Text("Conversations that used it stay on your server and can go on with any other model.") }
     }
@@ -90,7 +90,7 @@ struct OnDeviceModelsSettings: View {
     @ViewBuilder private func action(_ spec: LocalModelSpec, _ state: LocalModelStore.State) -> some View {
         switch state {
         case .installed:
-            Button(role: .destructive) { asking = spec } label: { Image(systemName: "trash") }.buttonStyle(.borderless).accessibilityLabel("Delete \(spec.name)")
+            Button(role: .destructive) { asking = spec } label: { Image(systemName: "trash") }.buttonStyle(.borderless).called("Delete \(spec.name)")
         case .downloading, .reconnecting, .waitingForWiFi:
             HStack(spacing: 8) {
                 Button("Pause") { models.pause(spec) }.buttonStyle(.bordered).controlSize(.small)

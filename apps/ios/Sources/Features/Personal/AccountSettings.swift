@@ -17,6 +17,7 @@ enum PersonalClientName {
         switch kind {
         case "desktop": app = "Atelier Desktop"
         case "cli": app = "Atelier CLI"
+        case "extension": app = userAgent.contains("Firefox/") ? "Atelier for Firefox" : "Atelier for Chrome"
         case "mobile": return "Atelier for iPhone and iPad"
         default: app = first(userAgent, browsers) ?? "Browser"
         }
@@ -27,12 +28,14 @@ enum PersonalClientName {
         switch kind {
         case "desktop": "desktopcomputer"
         case "cli": "terminal"
+        case "extension": "puzzlepiece.extension"
         case "mobile": "iphone"
         default: userAgent.contains("iPhone") ? "iphone" : userAgent.contains("iPad") ? "ipad" : "globe"
         }
     }
 
-    static func platform(_ id: String) -> String { ["darwin": "macOS", "win32": "Windows", "linux": "Linux"][id] ?? id }
+    static func platform(_ id: String) -> String { ["darwin": "macOS", "win32": "Windows", "linux": "Linux", "chrome-extension": "Atelier for Chrome", "firefox-extension": "Atelier for Firefox"][id] ?? id }
+    static func platformSymbol(_ id: String) -> String { id.hasSuffix("-extension") ? "globe" : "desktopcomputer" }
 }
 
 @MainActor @Observable final class PersonalAccountModel {
@@ -103,7 +106,7 @@ enum PersonalClientName {
 }
 
 private enum AccountRoute: String, Hashable { case password, approve, personality }
-private enum AccountSheet: String, Identifiable { case instructions, atelierMd; var id: String { rawValue } }
+private enum AccountSheet: String, Identifiable { case instructions, atelierMd, pair; var id: String { rawValue } }
 
 struct AccountSettings: View {
     let store: AppStore
@@ -156,6 +159,7 @@ struct AccountSettings: View {
         .navigationDestination(item: $route) { destination($0) }
         .sheet(item: $sheet) { sheet in
             switch sheet {
+            case .pair: PairPhoneSheet(store: store)
             case .instructions:
                 PersonalTextEditorSheet(title: "Instructions", text: prefs.string(["personalization", "instructions"]), max: 20_000,
                                         placeholder: "For example: I work in TypeScript and prefer short answers with code first.",
@@ -170,26 +174,26 @@ struct AccountSettings: View {
                 }
             }
         }
-        .confirmationDialog("Log out of this device?", isPresented: $confirmLogout, titleVisibility: .visible) {
+        .asks("Log out of this device?", isPresented: $confirmLogout) {
             Button("Log out", role: .destructive) { personalAction(store) { try await store.logout() } }
         } message: { Text("You can sign in again any time. Unsent drafts on this device are removed.") }
-        .confirmationDialog("Log out of all devices?", isPresented: $confirmEverywhere, titleVisibility: .visible) {
+        .asks("Log out of all devices?", isPresented: $confirmEverywhere) {
             Button("Log out everywhere", role: .destructive) { logoutEverywhere() }
         } message: { Text("Every browser and app signed in to your account is signed out, including this one.") }
-        .confirmationDialog(sessionToRevoke.map { "Sign out \(PersonalClientName.name(kind: $0["clientKind"].string, userAgent: $0["userAgent"].string))?" } ?? "Sign out?",
-                            isPresented: Binding(get: { sessionToRevoke != nil }, set: { if !$0 { sessionToRevoke = nil } }), titleVisibility: .visible, presenting: sessionToRevoke) { session in
+        .asks(sessionToRevoke.map { "Sign out \(PersonalClientName.name(kind: $0["clientKind"].string, userAgent: $0["userAgent"].string))?" } ?? "Sign out?",
+                            isPresented: Binding(get: { sessionToRevoke != nil }, set: { if !$0 { sessionToRevoke = nil } }), presenting: sessionToRevoke) { session in
             Button("Sign out", role: .destructive) { personalAction(store) { try await model.revokeSession(session["id"].string); store.notify("Signed out") } }
         } message: { _ in Text("That browser or app is signed out of your account.") }
-        .confirmationDialog(deviceToRemove.map { "Remove \($0["name"].string)?" } ?? "Remove device?",
-                            isPresented: Binding(get: { deviceToRemove != nil }, set: { if !$0 { deviceToRemove = nil } }), titleVisibility: .visible, presenting: deviceToRemove) { device in
+        .asks(deviceToRemove.map { "Remove \($0["name"].string)?" } ?? "Remove device?",
+                            isPresented: Binding(get: { deviceToRemove != nil }, set: { if !$0 { deviceToRemove = nil } }), presenting: deviceToRemove) { device in
             Button("Remove", role: .destructive) { personalAction(store) { try await model.removeDevice(device["id"].string); store.notify("Device removed") } }
         } message: { _ in Text("It stops lending its files and tools to your sessions until you sign in there again.") }
-        .confirmationDialog(passkeyToRemove.map { "Remove “\($0["name"].string)”?" } ?? "Remove passkey?",
-                            isPresented: Binding(get: { passkeyToRemove != nil }, set: { if !$0 { passkeyToRemove = nil } }), titleVisibility: .visible, presenting: passkeyToRemove) { passkey in
+        .asks(passkeyToRemove.map { "Remove “\($0["name"].string)”?" } ?? "Remove passkey?",
+                            isPresented: Binding(get: { passkeyToRemove != nil }, set: { if !$0 { passkeyToRemove = nil } }), presenting: passkeyToRemove) { passkey in
             Button("Remove", role: .destructive) { personalAction(store) { try await model.removePasskey(passkey["id"].string); store.notify("Passkey removed") } }
         } message: { _ in Text("It no longer signs you in here. Delete it from your device or password manager too.") }
-        .confirmationDialog(identityToRemove.map { "Disconnect \($0["provider"].string)?" } ?? "Disconnect?",
-                            isPresented: Binding(get: { identityToRemove != nil }, set: { if !$0 { identityToRemove = nil } }), titleVisibility: .visible, presenting: identityToRemove) { identity in
+        .asks(identityToRemove.map { "Disconnect \($0["provider"].string)?" } ?? "Disconnect?",
+                            isPresented: Binding(get: { identityToRemove != nil }, set: { if !$0 { identityToRemove = nil } }), presenting: identityToRemove) { identity in
             Button("Disconnect", role: .destructive) { personalAction(store) { try await model.removeIdentity(identity["id"].string); store.notify("Disconnected") } }
         } message: { _ in Text("It no longer signs you in to this account.") }
     }
@@ -286,6 +290,7 @@ struct AccountSettings: View {
                 NavRow(symbol: "key", title: account["hasPassword"].bool ? "Change password" : "Set a password", subtitle: account["hasPassword"].bool ? "Changing it signs you out on your other devices." : nil)
             }
             if store.offers("terminalSignIn") {
+                Button { sheet = .pair } label: { NavRow(symbol: "qrcode", title: "Pair mobile app", subtitle: "Shows a QR code that signs in your other phone or iPad.") }.buttonStyle(.plain)
                 NavigationLink { destination(.approve) } label: {
                     NavRow(symbol: "checkmark.shield", title: "Approve a sign-in", subtitle: "A terminal or another app asks you for a code.")
                 }
@@ -386,11 +391,11 @@ struct AccountSettings: View {
 
     private var devicesSection: some View {
         Section {
-            PersonalSectionRows(resource: model.devices, emptyText: "No devices yet. The Atelier desktop app adds the computer it runs on when you sign in there.") { devices in
+            PersonalSectionRows(resource: model.devices, emptyText: "No devices yet. The Atelier desktop app adds the computer it runs on when you sign in there, and Atelier for Chrome or Firefox adds its browser when you sign in to this server from it.") { devices in
                 ForEach(devices, id: \.self) { device in
                     Button { deviceToRemove = device } label: {
                         HStack(spacing: 12) {
-                            IconTile(symbol: "desktopcomputer", tint: device["online"].bool ? Theme.success : Theme.inkSecondary)
+                            IconTile(symbol: PersonalClientName.platformSymbol(device["platform"].string), tint: device["online"].bool ? Theme.success : Theme.inkSecondary)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     Text(device["name"].string).foregroundStyle(Theme.ink).lineLimit(2)
@@ -408,7 +413,7 @@ struct AccountSettings: View {
                     .accessibilityHint("Removes this device")
                 }
             }
-        } header: { Text("Devices") } footer: { Text("Computers running the Atelier app for your account. They lend their files and tools to your sessions.") }
+        } header: { Text("Devices") } footer: { Text("Computers running the Atelier app for your account, and browsers with Atelier for Chrome or Firefox. They lend their files and tools to your sessions.") }
     }
 
     // MARK: Actions
@@ -435,7 +440,7 @@ struct AccountSettings: View {
     private func logoutEverywhere() {
         personalAction(store) {
             _ = try await store.rpc.call("account.logoutEverywhere")
-            CredentialStore.remove(store.address); store.clearDrafts()
+            store.signOutHere()
         }
     }
 }
@@ -486,6 +491,8 @@ struct PersonalDraftField: View {
         .onAppear { text = value }
         .onChange(of: value) { _, new in if !focused { text = new } }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }
+        // Another page chosen in the list takes the field away before it can lose the keyboard.
+        .onDisappear { Task { await save() } }
     }
 
     private func save() async {

@@ -184,6 +184,7 @@ enum ChatArrange {
         case .state:
             let states: [(String, String, (Conversation) -> Bool)] = [
                 ("waiting", "Needs your attention", { $0.dot == .waiting }),
+                ("failed", "Stopped by an error", { $0.dot == .failed }),
                 ("running", "Running", { $0.dot == .running }),
                 ("unread", "Finished", { $0.dot == .finished }),
                 ("idle", "Idle", { _ in true }),
@@ -225,6 +226,44 @@ enum ChatArrange {
     }
 }
 
+/// What the list of chats holds and in which order, worked out in one place: the list draws it, and ⌥⌘↑ and ⌥⌘↓ go through it
+/// also while the list is hidden.
+@MainActor struct ChatListLook {
+    let store: AppStore
+    let hub: ChatHub
+    let mode: HomeMode
+    /// How chats are arranged is this device's choice; for Code sessions it is the account's.
+    var chatGrouping = UserDefaults.standard.string(forKey: "chat.grouping") ?? ""
+    var chatSorting = UserDefaults.standard.string(forKey: "chat.sorting") ?? ""
+
+    var visible: [Conversation] {
+        guard mode == .code else { return store.listed(mode) }
+        let status = hub.sidebarStatus
+        let list = (status == "archived" ? [] : store.listed(mode)) + (status == "active" ? [] : hub.archivedCode)
+        return list.filter { ChatEnvironment.shows($0, workspaces: hub.workspaces, shown: hub.sidebarEnvironments) }
+    }
+    var grouping: ChatGrouping {
+        if mode == .code { return hub.sidebarGrouping }
+        let value = ChatGrouping(rawValue: chatGrouping) ?? .date
+        return [.date, .custom, .state, .none].contains(value) ? value : .date
+    }
+    var sorting: ChatSorting { mode == .code ? hub.sidebarSorting : (ChatSorting(rawValue: chatSorting) ?? .activity) }
+    var arranged: (pinned: [Conversation], groups: [ChatListGroup]) {
+        ChatArrange.arrange(visible, grouping: grouping, sorting: sorting, groups: hub.groups, workspaces: hub.workspaces, showEmptyGroups: hub.showEmptyGroups)
+    }
+    /// The rows from top to bottom. What a folded group holds isn't on the screen and is left out.
+    var order: [String] {
+        let all = arranged
+        return (all.pinned + all.groups.filter { !$0.collapsed }.flatMap(\.sessions)).map(\.id)
+    }
+
+    /// The row above or below; nil at either end. From a page that is no chat, down begins at the top and up at the bottom.
+    nonisolated static func step(_ by: Int, from current: String?, in order: [String]) -> String? {
+        guard let current, let at = order.firstIndex(of: current) else { return by > 0 ? order.first : order.last }
+        return order.indices.contains(at + by) ? order[at + by] : nil
+    }
+}
+
 /// How a folder is named in lists.
 enum ChatFolders {
     /// The last part of a folder's path, whether it is written with / or with \ (the Windows paths a computer reports), and
@@ -256,17 +295,24 @@ enum Branching {
         var result: [JSON] = []
         var groups: [String: [String]] = [:]
         for (key, value) in siblings.entries { groups[key] = value.array.map(\.string) }
+        // This runs whenever a reply grows: a long conversation is gone through once, not once for each message.
+        var present = Set<String>()
         for message in messages {
             let id = message["id"].string
             let parent = message["parentId"].string
-            if let existing = result.firstIndex(where: { $0["id"].string == id }) { result[existing] = message; continue }
-            guard !parent.isEmpty, let parentIndex = result.firstIndex(where: { $0["id"].string == parent }) else { result.append(message); continue }
+            if !present.insert(id).inserted, let existing = result.firstIndex(where: { $0["id"].string == id }) { result[existing] = message; continue }
+            // The very first message has no parent: another one without is a new version of it, and all that followed goes.
+            let parentIndex: Int
+            if parent.isEmpty, result.first.map({ $0["parentId"].string.isEmpty }) == true { parentIndex = -1 }
+            else if present.contains(parent), let index = result.lastIndex(where: { $0["id"].string == parent }) { parentIndex = index }
+            else { result.append(message); continue }
             let next = parentIndex + 1
             if next < result.count, result[next]["parentId"].string == parent, result[next]["kind"].string != "compaction_summary", message["kind"].string != "compaction_summary" {
                 let replaced = result[next]["id"].string
                 let group = (groups[replaced] ?? [replaced]).filter { $0 != id } + [id]
                 for member in group { groups[member] = group }
-                result = Array(result[...parentIndex]) + [message]
+                result = Array(result[..<next]) + [message]
+                present = Set(result.map { $0["id"].string })
             } else {
                 result.append(message)
             }
@@ -414,9 +460,15 @@ struct ChatModelGroup: Identifiable {
 }
 
 enum ChatModels {
-    /// "200K context · vision · reasoning"; a personal model whose computer is away says so.
+    /// Why a model can't be used right now: its computer is away, or the server can't reach its provider.
+    static func awayReason(_ model: JSON) -> String {
+        guard model["personal"] != .null else { return "Its provider can't be reached right now" }
+        return "\(model["personal"]["deviceName"].stringOrNil ?? "Its computer") isn't connected"
+    }
+
+    /// "200K context · vision · reasoning"; a model that is away says why.
     static func subtitle(_ model: JSON) -> String {
-        if model["available"] == .bool(false) { return "\(model["personal"]["deviceName"].stringOrNil ?? "Its computer") isn't connected" }
+        if model["available"] == .bool(false) { return awayReason(model) }
         var parts = ["\(ChatText.tokens(model["contextLength"].int)) context"]
         let capabilities = model["capabilities"]
         if capabilities["vision"].bool { parts.append("vision") }
@@ -424,6 +476,12 @@ enum ChatModels {
         if capabilities["tools"].string == "prompted" { parts.append("prompted tools") } else if capabilities["tools"].string == "none" { parts.append("no tools") }
         if model["free"].bool { parts.append("free") }
         return parts.joined(separator: " · ")
+    }
+
+    /// The model a new conversation starts with when nothing else was chosen: the first one that is offered and can answer.
+    static func starting(_ models: [JSON]) -> String {
+        let offered = models.filter { !$0["hidden"].bool }
+        return (offered.first { $0["available"] != .bool(false) } ?? offered.first ?? models.first)?["ref"].string ?? ""
     }
 
     static func name(_ ref: String, in models: [JSON]) -> String {
@@ -474,6 +532,8 @@ struct ChatSlashCommand: Identifiable, Equatable {
         case (_, "model"): "cpu"
         case (_, "btw"): "bubble.left.and.text.bubble.right"
         case (_, "loop"): "repeat"
+        case (_, "goal"): "target"
+        case (_, "rewind"): "clock.arrow.circlepath"
         case (.skill, _): "text.book.closed"
         default: "slash.circle"
         }

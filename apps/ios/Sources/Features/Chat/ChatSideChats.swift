@@ -8,7 +8,9 @@ struct ChatSideChatsSheet: View {
     @State private var state: ChatGalleryModel.LoadState = .idle
     @State private var question = ""
     @State private var busy = false
+    @FocusState private var asking: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.wideWindow) private var wide
     private var hub: ChatHub { ChatHub.of(store) }
     private var parent: String { store.selected ?? "" }
 
@@ -17,8 +19,15 @@ struct ChatSideChatsSheet: View {
             List {
                 Section {
                     HStack(alignment: .bottom, spacing: 8) {
-                        TextField("Ask a side question", text: $question, axis: .vertical).lineLimit(1...5)
-                        Button { start() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(Theme.clay) }.buttonStyle(.plain).disabled(busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityLabel("Ask")
+                        TextField("Ask a side question", text: $question, axis: .vertical).lineLimit(1...5).focused($asking)
+                            .onKeyPress(.return, phases: [.down, .repeat]) { press in
+                                switch ReturnKey.meaning(press) {
+                                case .text: return .ignored
+                                case .nothing: return .handled
+                                case .send: start(); return .handled
+                                }
+                            }
+                        Button { start() } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(Theme.clay) }.buttonStyle(.plain).pointer(Circle(), on: !busy && !blank).disabled(busy || blank).called("Ask")
                     }
                 } footer: { Text("A side chat sees this conversation and only reads. It doesn't join it or wait for it.") }
                 Section {
@@ -39,7 +48,12 @@ struct ChatSideChatsSheet: View {
                                     if chat["status"].string == "running" { ProgressView().controlSize(.small) }
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                            .swipeActions { Button(role: .destructive) { close(chat) } label: { Label("Close", systemImage: "xmark.bin") } }
+                            .swipeActions { Button { close(chat) } label: { Label("Delete", systemImage: "trash") }.tint(Theme.dangerFill) }
+                            .contextMenu {
+                                Button("Open", systemImage: "bubble.left") { go(chat["id"].string) }
+                                Divider()
+                                Button("Delete", systemImage: "trash", role: .destructive) { close(chat) }
+                            }
                         }
                     }
                 } header: { Text("Side chats") }
@@ -48,15 +62,20 @@ struct ChatSideChatsSheet: View {
             .navigationTitle("Side chats").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
+            // On a phone the keyboard would cover the list; an iPad's panel stands clear of it. Not before the panel is there.
+            .task { if wide { try? await Task.sleep(for: .milliseconds(350)); if !Task.isCancelled { asking = true } } }
             .onChange(of: hub.sideChatTick[parent]) { _, _ in Task { await load() } }
-        }.tint(Theme.clay).presentationDetents([.medium, .large])
+        }.tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     private func load() async {
         do { chats = try await ChatActions.sideChats(store, of: parent); state = .loaded } catch is CancellationError { return } catch { state = chats.isEmpty ? .failed(ChatError.text(error)) : .loaded }
     }
 
+    private var blank: Bool { question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     private func start() {
+        guard !busy, !blank else { return }
         busy = true
         let text = question
         Task {
@@ -71,8 +90,8 @@ struct ChatSideChatsSheet: View {
     }
 
     private func close(_ chat: JSON) {
-        Task {
-            do { try await ChatActions.delete(store, chat["id"].string); chats.removeAll { $0["id"] == chat["id"] } } catch { store.error = ChatError.text(error) }
+        Notices.ask("Delete this side chat?", "Its messages are deleted. This can't be undone.", action: "Delete") {
+            Task { do { try await ChatActions.delete(store, chat["id"].string); chats.removeAll { $0["id"] == chat["id"] } } catch { store.error = ChatError.text(error) } }
         }
     }
 }

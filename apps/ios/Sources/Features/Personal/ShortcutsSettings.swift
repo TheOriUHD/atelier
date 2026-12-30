@@ -13,7 +13,13 @@ enum PersonalShortcuts {
     /// The keys the iPad app answers to with a hardware keyboard, as the app implements them (AtelierApp's menu and the message box).
     static let thisApp: [Entry] = [
         Entry(id: "new", title: "New conversation", keys: ["⌘", "N"]),
-        Entry(id: "settings", title: "Settings", keys: ["⌘", ","]),
+        Entry(id: "new-temporary-chat", title: "New temporary chat", keys: ["⇧", "⌘", "N"]),
+        Entry(id: "next-session", title: "Go to the next chat that needs you", keys: ["⌘", "J"]),
+        Entry(id: "previous-chat", title: "Previous chat in the list", keys: ["⌥", "⌘", "↑"]),
+        Entry(id: "next-chat", title: "Next chat in the list", keys: ["⌥", "⌘", "↓"]),
+        Entry(id: "search", title: "Search", keys: ["⌘", "K"]),
+        Entry(id: "find", title: "Find in this chat", keys: ["⌘", "F"]),
+        Entry(id: "stop", title: "Stop while it works", keys: ["⌘", "."]),
         Entry(id: "send", title: "Send the message", keys: ["Return"]),
         Entry(id: "newline", title: "New line in the message", keys: ["⇧", "Return"]),
     ]
@@ -23,8 +29,11 @@ enum PersonalShortcuts {
         ("new-chat", "New chat, task or session", "Mod+N"),
         ("new-temporary-chat", "New temporary chat", "Mod+Shift+N"),
         ("search", "Search", "Mod+K"),
+        ("next-session", "Go to the next chat that needs you", "Mod+J"),
+        ("find", "Find in this chat", "Mod+F"),
         ("settings", "Settings", "Mod+,"),
         ("toggle-sidebar", "Show or hide the sidebar", "Mod+B"),
+        ("quick", "Quick question, from any app", "Alt+Shift+Space"),
         ("report-issue", "Report an issue, with a screenshot", "F1"),
     ]
     static let desktopMessageBox: [(id: String, title: String, binding: String)] = [

@@ -52,7 +52,7 @@ import SwiftUI
     func testScheduledItems() {
         XCTAssertEqual(ScheduledHub.id(in: "Scheduled: abc-1 · reminder \"Dentist\" · once"), "abc-1")
         XCTAssertNil(ScheduledHub.id(in: "Nothing is scheduled."))
-        XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"weekly","days":[1,2,3,4,5],"time":"07:00"}}"#)), "Weekdays at 07:00")
+        XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"weekly","days":[1,2,3,4,5],"time":"07:00"}}"#)), "Weekdays at \(ScheduledText.date(nil, "07:00")!.formatted(date: .omitted, time: .shortened))")
         XCTAssertEqual(ScheduledHub.when(json(#"{"when":{"type":"interval","minutes":120}}"#)), "Every 2 hours")
         let now = Date(timeIntervalSince1970: 1000)
         let items = [#"{"id":"a","kind":"reminder","status":"active","notify":true,"nextAt":3000000}"#, #"{"id":"b","kind":"reminder","status":"active","notify":true,"nextAt":2000000}"#, #"{"id":"past","kind":"reminder","status":"active","notify":true,"nextAt":900000}"#, #"{"id":"task","kind":"task","status":"active","notify":true,"nextAt":3000000}"#, #"{"id":"off","kind":"reminder","status":"paused","notify":true,"nextAt":3000000}"#].map(json)
@@ -144,6 +144,17 @@ import SwiftUI
         XCTAssertTrue(ChatArrange.arrange(list, grouping: .custom, sorting: .name, groups: groups, workspaces: [], showEmptyGroups: true).groups[1].collapsed)
     }
 
+    func testTheKeysGoThroughTheListAndStopAtItsEnds() {
+        let order = ["pin", "a", "b"]
+        XCTAssertEqual(ChatListLook.step(1, from: "pin", in: order), "a")
+        XCTAssertEqual(ChatListLook.step(-1, from: "b", in: order), "a")
+        XCTAssertNil(ChatListLook.step(1, from: "b", in: order), "the last one stays open")
+        XCTAssertNil(ChatListLook.step(-1, from: "pin", in: order))
+        XCTAssertEqual(ChatListLook.step(1, from: nil, in: order), "pin", "from a page that is no chat")
+        XCTAssertEqual(ChatListLook.step(-1, from: "elsewhere", in: order), "b")
+        XCTAssertNil(ChatListLook.step(1, from: nil, in: []))
+    }
+
     /// The same cases as packages/protocol/src/session-state.test.ts.
     func testADotSaysTheSameAsInTheOtherApps() {
         func dot(_ raw: [String: JSON]) -> StatusDot.Kind? { Conversation(raw: .object(raw)).dot }
@@ -155,6 +166,11 @@ import SwiftUI
         XCTAssertEqual(dot(["status": "waiting", "coop": ["role": "editor", "waitingOnYou": false]]), .running)
         XCTAssertEqual(dot(["status": "waiting", "coop": ["role": "editor", "waitingOnYou": true]]), .waiting)
         XCTAssertEqual(dot(["status": "running", "coop": ["role": "host", "knocking": [["id": "p", "name": "Ben"]]]]), .waiting)
+        XCTAssertEqual(dot(["status": "error", "finishedUnseen": true]), .failed)
+        XCTAssertNil(dot(["status": "error"]))
+        XCTAssertEqual(dot(["status": "error", "finishedUnseen": true, "finishedAsking": true]), .waiting)
+        XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 5, status: "error", unseen: true), session("c", ago: 1, unseen: true)]), .failed)
+        XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 2 * 86400, status: "error", unseen: true)]), .running)
         XCTAssertNil(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1)]))
         XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 1, unseen: true)]), .finished)
         XCTAssertEqual(StatusDot.Kind.mostUrgent(in: [session("a", ago: 1, status: "running"), session("b", ago: 2 * 86400, unseen: true)]), .running)
@@ -325,8 +341,8 @@ import SwiftUI
         let turns = Turn.build(messages)
         XCTAssertEqual(turns.count, 3)
         XCTAssertEqual(turns[0].quotes, ["quoted"])
-        guard case .media = turns[1].blocks[0], case .artifact = turns[1].blocks[1], case .tools = turns[1].blocks[2], case .text = turns[1].blocks[3] else { return XCTFail("block kinds: \(turns[1].blocks.map(\.id))") }
-        guard case .refusal = turns[1].blocks[4], case .notice = turns[1].blocks[5] else { return XCTFail("a refusal and the agent's word end the turn") }
+        guard case .media = turns[1].blocks[0], case .artifact = turns[1].blocks[1], case .work = turns[1].blocks[2], case .text = turns[1].blocks[3] else { return XCTFail("block kinds: \(turns[1].blocks.map(\.id))") }
+        guard case .refusal = turns[1].blocks[4], case .work = turns[1].blocks[5] else { return XCTFail("a refusal and the agent's word end the turn") }
         XCTAssertEqual(turns[2].plainText, "/compact")
         XCTAssertEqual(turns[2].notice?["kind"].string, "command")
     }
@@ -344,14 +360,13 @@ import SwiftUI
         XCTAssertNil(inside(nil)); XCTAssertNil(above(nil))
     }
 
-    func testAHooksNoteIsShownMutedAndACompactionSummaryDivides() {
+    func testAHooksNoteStaysHiddenAndACompactionSummaryDivides() {
         let turns = Turn.build([
             json(#"{"id":"c","role":"user","kind":"context","parts":[{"type":"context","text":"Hook feedback"}]}"#),
             json(#"{"id":"s","role":"user","kind":"compaction_summary","parts":[{"type":"context","text":"","notice":{"kind":"compaction","saved":1200}},{"type":"text","text":"Summary"}]}"#),
         ])
-        XCTAssertEqual(turns.map(\.role), [.note, .note])
-        XCTAssertEqual(turns[0].mutedLine, "Hook feedback")
-        XCTAssertEqual(turns[1].notice?["saved"].int, 1200)
+        XCTAssertEqual(turns.map(\.role), [.note])
+        XCTAssertEqual(turns[0].notice?["saved"].int, 1200)
     }
 
     func testThoughtsThatSayNothingAreLeftOut() {
@@ -425,7 +440,7 @@ import SwiftUI
         XCTAssertEqual(title(#"{"toolName":"Bash","input":{"description":"Run the tests"},"agent":"Check"}"#), "Allow sub-agent \"Check\" to run this command?")
         XCTAssertEqual(title(#"{"toolName":"Edit","input":{"file_path":"/repo/a.swift"}}"#), "Allow Atelier to edit a.swift?")
         XCTAssertEqual(title(#"{"toolName":"GenerateImage","input":{"count":3}}"#), "Allow Atelier to make 3 images?")
-        XCTAssertEqual(title(#"{"toolName":"mcp__github__create_issue","input":{}}"#), "Allow Atelier to use Create Issue?")
+        XCTAssertEqual(title(#"{"toolName":"mcp__github__create_issue","input":{}}"#), "Allow Atelier to use GitHub (create issue)?")
     }
 
     // MARK: projects, files, artifacts
@@ -477,6 +492,7 @@ import SwiftUI
         store.rpc.event?("session.event", ["sessionId": "s", "seq": 2, "event": ["type": "delta", "messageId": "m", "index": 1, "kind": "tool_input", "text": "{\"title\":\"Hi"]])
         store.rpc.event?("session.event", ["sessionId": "s", "seq": 3, "event": ["type": "delta", "messageId": "m", "index": 1, "kind": "tool_input", "text": "!\"}"]])
         XCTAssertEqual(hub.toolInputs["m:1"], "{\"title\":\"Hi!\"}")
+        store.showArrived()
         XCTAssertEqual(store.transcript.seq, 3, "applied in order, no reload")
         store.rpc.event?("session.event", ["sessionId": "s", "seq": 4, "event": ["type": "reaction", "messageId": "m", "participantId": "account:a", "emoji": "🎉", "on": true]])
         XCTAssertEqual(hub.reactions["s"]?["m"]?.first?["participants"].array.count, 1)
@@ -484,6 +500,7 @@ import SwiftUI
         XCTAssertEqual(hub.stopReasons["m"], "refusal")
         store.rpc.event?("session.event", ["sessionId": "s", "seq": 6, "event": ["type": "host_away", "away": true]])
         XCTAssertEqual(hub.hostAway["s"], true)
+        store.showArrived()
         XCTAssertEqual(store.transcript.seq, 6, "the away notice is not a reason to load again")
         store.rpc.event?("auth.signedOut", .null)
         XCTAssertFalse(store.signedIn)
@@ -511,6 +528,39 @@ import SwiftUI
         hub.prefs = ["models": ["chat": "a/x"]]
         XCTAssertEqual(hub.defaultModel(mode: "chat", models: models), "a/x")
         XCTAssertEqual(hub.defaultModel(mode: "code", models: []), "")
+        XCTAssertEqual(hub.defaultModel(mode: "code", models: models), "a/z", "Code follows the default for chats until it has its own")
+    }
+
+    func testAfterSigningInThePageForANewConversationShowsTheDefault() async throws {
+        let store = AppStore()
+        store.rpc.stub = { method, _ in
+            switch method {
+            case "models.list": return [["ref": "a/first"], ["ref": "a/mine"]]
+            case "prefs.get": return ["models": ["chat": "a/mine"]]
+            case "settings.get": return ["effective": ["models": ["defaults": ["chat": "a/first"]]]]
+            default: return []
+            }
+        }
+        try await store.refresh()
+        XCTAssertEqual(store.selectedModel, "a/mine")
+    }
+
+    func testANewConversationTakesTheDefaultAndNotTheModelOfTheLastOne() {
+        let store = AppStore(), hub = ChatHub.of(store)
+        store.models = [.obj(["ref": "a/first"]), .obj(["ref": "a/mine"]), .obj(["ref": "a/other"])]
+        hub.prefs = ["models": ["chat": "a/mine"]]
+        store.selected = "c"; store.selectedModel = "a/other"; store.selectedEffort = "high"
+        hub.startWithDefault()
+        XCTAssertEqual(store.selectedModel, "a/other", "an open conversation keeps its model")
+        store.selected = nil
+        store.newConversation()
+        XCTAssertEqual(store.selectedModel, "a/mine")
+        XCTAssertEqual(store.selectedEffort, "")
+        store.selectedModel = "a/first"; store.modelPicked = true
+        hub.startWithDefault()
+        XCTAssertEqual(store.selectedModel, "a/first", "what the person chose on the page stands")
+        store.newConversation()
+        XCTAssertEqual(store.selectedModel, "a/mine")
     }
 
     func testTheAreaMaskIsBlackWithWhiteWhereThePersonPainted() throws {
@@ -536,12 +586,6 @@ import SwiftUI
 
     // MARK: voice and the effort menu
 
-    func testDictatedWordsJoinWhatWasTypedWithOneSpace() {
-        XCTAssertEqual(ChatComposer.join("", "hello there"), "hello there")
-        XCTAssertEqual(ChatComposer.join("Please", " add tests "), "Please add tests")
-        XCTAssertEqual(ChatComposer.join("Line one\n", "line two"), "Line one\nline two")
-        XCTAssertEqual(ChatComposer.join("Keep this", "  "), "Keep this")
-    }
 
     func testTheSliderThumbIsHeldOnAStopThenEasesOutToTheFinger() {
         let inset: CGFloat = 23, width: CGFloat = 300   // five stops, 63.5 points apart
@@ -634,5 +678,34 @@ import SwiftUI
         XCTAssertEqual(EffortSlider.nearest(278, width: 300, inset: 22, count: 5), 4)
         XCTAssertEqual(EffortSlider.nearest(900, width: 300, inset: 22, count: 5), 4)
         XCTAssertEqual(EffortSlider.nearest(150, width: 300, inset: 22, count: 1), 0)
+    }
+
+    func testAnEditedMessageKeepsWhatCameWithIt() {
+        let source: JSON = ["parts": [["type": "image", "blob": "b"], ["type": "context", "notice": ["kind": "quote"], "text": "q"], ["type": "context", "text": "hidden"], ["type": "text", "text": "old"]]]
+        let turn = Turn(id: "m", role: .user, blocks: [], source: source, lastMessageID: "m")
+        XCTAssertEqual(ChatEditBox.said(turn), "old")
+        let parts = ChatEditBox.parts(turn, text: "  new \n")
+        XCTAssertEqual(parts.map { $0["type"].string }, ["image", "context", "text"])
+        XCTAssertEqual(parts.last?["text"].string, "new")
+    }
+
+    /// Editing the first message of a chat replaces it, as editing any other does.
+    func testTheFirstMessageHasVersionsToo() {
+        func message(_ id: String, _ parent: JSON, _ role: String) -> JSON { ["id": .string(id), "parentId": parent, "role": .string(role), "kind": "normal"] }
+        let first = [message("a", .null, "user"), message("b", "a", "assistant")]
+        let branch = Branching.resolve(messages: first + [message("c", .null, "user"), message("d", "c", "assistant")], siblings: .object([:]))
+        XCTAssertEqual(branch.messages.map { $0["id"].string }, ["c", "d"])
+        XCTAssertEqual(branch.siblings["c"], ["a", "c"])
+        XCTAssertEqual(Branching.resolve(messages: first, siblings: .object([:])).messages.count, 2)
+        // A page that starts in the middle of a conversation stays whole.
+        let later = [message("x", "gone", "user"), message("y", "x", "assistant"), message("z", "lost", "user")]
+        XCTAssertEqual(Branching.resolve(messages: later, siblings: .object([:])).messages.count, 3)
+    }
+
+    func testDroppedLinksJoinWhatWasTypedWithOneSpace() {
+        XCTAssertEqual(ChatComposer.join("", "hello there"), "hello there")
+        XCTAssertEqual(ChatComposer.join("Please", " add tests "), "Please add tests")
+        XCTAssertEqual(ChatComposer.join("Line one\n", "line two"), "Line one\nline two")
+        XCTAssertEqual(ChatComposer.join("Keep this", "  "), "Keep this")
     }
 }

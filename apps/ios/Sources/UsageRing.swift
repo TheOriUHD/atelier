@@ -20,7 +20,7 @@ struct UsageRing: View {
         Button(action: open) {
             ZStack {
                 Circle().stroke(Theme.fillStrong, lineWidth: 2.5)
-                Circle().trim(from: 0, to: min(1, max(0, used))).stroke(used >= 0.9 ? Theme.danger : used >= 0.75 ? Theme.waiting : Theme.clay, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                Circle().trim(from: 0, to: min(1, max(0, used))).stroke(used >= 0.9 ? Theme.dangerFill : used >= 0.75 ? Theme.waiting : Theme.clay, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
             }.frame(width: 18, height: 18).frame(width: 36, height: 36)
         }
         .accessibilityLabel("Context: \(Int(min(1, used) * 100)) percent used")
@@ -31,7 +31,7 @@ struct UsageRing: View {
                 Button { choose(window["key"].string) } label: { Label(window["name"].string, systemImage: selected == window["key"].string ? "checkmark" : "circle") }
             }
         }
-        .task(id: provider + ":" + store.transcript.status) {
+        .task(id: provider + ":" + store.head.status) {
             selected = UserDefaults.standard.string(forKey: key) ?? "context"
             windows = await ChatPlanUsage.windows(store)
         }

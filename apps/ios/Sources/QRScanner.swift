@@ -23,6 +23,9 @@ struct QRScanner: UIViewControllerRepresentable {
         var controls = ScannerControls()
         private let capture = CaptureSession()
         private var preview: AVCaptureVideoPreviewLayer?
+        /// Knows how the device is held: without it the picture lies on its side on an iPad held sideways.
+        private var rotation: AVCaptureDevice.RotationCoordinator?
+        private var turning: NSKeyValueObservation?
         private var delivered = false
         /// The back cameras this phone has, by id, and the one in use.
         private var cameras: [String: AVCaptureDevice] = [:]
@@ -59,11 +62,29 @@ struct QRScanner: UIViewControllerRepresentable {
             layer.videoGravity = .resizeAspectFill
             view.layer.addSublayer(layer)
             preview = layer
+            follow(device)
+        }
+
+        /// Keeps the picture upright, also while the device is turned.
+        private func follow(_ device: AVCaptureDevice) {
+            guard let preview else { return }
+            let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
+            rotation = coordinator
+            turning = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.turn() }
+            }
+            turn()
+        }
+
+        private func turn() {
+            guard let angle = rotation?.videoRotationAngleForHorizonLevelPreview, let connection = preview?.connection, connection.isVideoRotationAngleSupported(angle) else { return }
+            connection.videoRotationAngle = angle
         }
 
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
             preview?.frame = view.bounds
+            turn()
         }
 
         override func viewWillAppear(_ animated: Bool) {
@@ -85,7 +106,11 @@ struct QRScanner: UIViewControllerRepresentable {
             setTorch(on: false)
             current = device
             controls.selected = lens.id
-            capture.use(device)
+            // The new camera comes with a new connection, which starts out unturned.
+            capture.use(device) { [weak self] in
+                guard let self, let current = self.current else { return }
+                self.follow(current)
+            }
             controls.torchAvailable = device.hasTorch && device.isTorchAvailable
             if wasOn { setTorch(on: true) }
         }
@@ -119,7 +144,7 @@ private final class CaptureSession: @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "app.atelier.qr-scanner")
     /// Puts another camera in the place of the one in use.
-    func use(_ device: AVCaptureDevice) {
+    func use(_ device: AVCaptureDevice, then: @escaping @MainActor @Sendable () -> Void) {
         nonisolated(unsafe) let device = device
         queue.async { [session] in
             guard let input = try? AVCaptureDeviceInput(device: device) else { return }
@@ -127,6 +152,7 @@ private final class CaptureSession: @unchecked Sendable {
             for old in session.inputs { session.removeInput(old) }
             if session.canAddInput(input) { session.addInput(input) }
             session.commitConfiguration()
+            Task { @MainActor in then() }
         }
     }
     func start() { queue.async { [session] in if !session.isRunning { session.startRunning() } } }
@@ -135,6 +161,8 @@ private final class CaptureSession: @unchecked Sendable {
 
 /// Asks the camera for a QR code from the person's computer (Settings › Account, the QR icon next to Profile).
 struct QRScanSheet: View {
+    /// A code that holds only a server's address, as the server's setup shows at its end.
+    var onAddress: ((String) -> Void)?
     let onLink: (PairingLink) -> Void
     @Environment(\.dismiss) private var dismiss
     /// Why the camera can't be used, and what to tell about a code that was read but isn't Atelier's.
@@ -218,6 +246,7 @@ struct QRScanSheet: View {
 
     private func handle(_ text: String) {
         guard let link = PairingLink.parse(text) else {
+            if let onAddress, let url = try? serverURL(text) { dismiss(); onAddress(url.absoluteString); return }
             hint = "That isn't a code from Atelier. On your computer, open Settings, Account and click the QR icon next to Profile."
             attempt += 1
             return

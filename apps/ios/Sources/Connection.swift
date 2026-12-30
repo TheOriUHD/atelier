@@ -7,6 +7,8 @@ import Security
     var event: ((String, JSON) -> Void)?
     var disconnected: (() -> Void)?
     private var generation = UUID()
+    /// Said when there is no connection to begin with: nothing was sent.
+    nonisolated static let notConnected = "Not connected. Your draft is kept; reconnect before sending."
     func connect(_ url: URL, token: String?) {
         close()
         let generation = generation
@@ -31,7 +33,8 @@ import Security
                     guard let self, self.generation == generation else { return }
                     let data: Data
                     switch message { case .data(let d): data = d; case .string(let s): data = Data(s.utf8); @unknown default: continue }
-                    let value = try JSONDecoder().decode(JSON.self, from: data)
+                    let value = try await Self.read(data)
+                    guard self.generation == generation else { return }
                     let id = value["id"].string
                     if let continuation = self.pending.removeValue(forKey: id) {
                         if value["error"] != .null {
@@ -71,7 +74,7 @@ import Security
         #if DEBUG
         if let stub, let result = try stub(method, params) { return result }
         #endif
-        guard let socket else { throw MobileError.message("Not connected. Your draft is kept; reconnect before sending.") }
+        guard let socket else { throw MobileError.message(Self.notConnected) }
         let id = UUID().uuidString
         let data = try JSONEncoder().encode(JSON.object(["jsonrpc": .string("2.0"), "id": .string(id), "method": .string(method), "params": .object(params)]))
         return try await withCheckedThrowingContinuation { continuation in
@@ -86,6 +89,8 @@ import Security
             }
         }
     }
+    /// Away from the main thread, which draws the page meanwhile; one message after the other, so they stay in order.
+    @concurrent private nonisolated static func read(_ data: Data) async throws -> JSON { try JSONDecoder().decode(JSON.self, from: data) }
     func close() {
         generation = UUID(); socket?.cancel(with: .goingAway, reason: nil); socket = nil; failPending()
     }
@@ -122,6 +127,11 @@ enum CredentialStore {
     static func current() -> (server: String, token: String)? {
         guard let server = read(currentServer), let token = read(server) else { return nil }
         return (server, token)
+    }
+    /// Certain that nobody is signed in: a locked phone keeps its answer to itself, which isn't that.
+    static var nobody: Bool {
+        var query = base(currentServer); query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecItemNotFound
     }
     static func setCurrent(_ server: String?) { if let server { try? save(server, server: currentServer) } else { remove(currentServer) } }
     private static let currentServer = "current server"

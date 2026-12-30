@@ -181,7 +181,8 @@ enum AdminAudit {
 
     /// The file an export is saved as: `atelier-activity-2026-11-17.json`.
     static func exportFileName(now: Date = .now, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: now)
+        var common = Calendar(identifier: .gregorian); common.timeZone = calendar.timeZone
+        let c = common.dateComponents([.year, .month, .day], from: now)
         return String(format: "atelier-activity-%04d-%02d-%02d.json", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 }
@@ -208,6 +209,7 @@ enum AdminAuditText {
         "settings.changed": "Setting changed", "settings.reset": "Setting reset", "settings.instructions": "Instructions changed",
         "provider.added": "Provider added", "provider.changed": "Provider changed", "provider.removed": "Provider removed",
         "provider.connected": "Provider connected", "provider.disconnected": "Provider disconnected",
+        "provider.shared": "Provider shared", "provider.share_ended": "Provider share ended",
         "secret.created": "Secret added", "secret.rotated": "Secret replaced", "secret.deleted": "Secret deleted",
         "connector.added": "Connector added", "connector.changed": "Connector changed", "connector.removed": "Connector removed",
         "connector.signed_in": "Connector signed in", "connector.signed_out": "Connector signed out",

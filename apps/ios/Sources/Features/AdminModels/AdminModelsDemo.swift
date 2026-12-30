@@ -74,7 +74,7 @@ enum AMDemoData {
         "openrouter.connect", "openrouter.status", "openrouter.cancel",
         "search.status", "search.test", "dictation.status", "dictation.prepare",
     ]
-    static func handles(_ method: String) -> Bool { methods.contains(method) || AMDemoMedia.handles(method) }
+    static func handles(_ method: String) -> Bool { methods.contains(method) || AMDemoMedia.handles(method) || AMDemoMore.methods.contains(method) }
 
     static func now(_ secondsAgo: Double = 0) -> JSON { .number((Date.now.timeIntervalSince1970 - secondsAgo) * 1000) }
 
@@ -136,6 +136,7 @@ enum AMDemoData {
             "imageModels": ["overrides": empty ? [:] : ["comfyui/sdxl-turbo": ["favorite": true], "openai-images/gpt-image-1": ["description": "Posters and anything with text in it."]]],
             "imageGeneration": ["enabled": true, "maxImagesPerTurn": 8, "videoEnabled": true, "maxVideosPerTurn": 2, "maxImagesPerUserPerDay": 40, "audioEnabled": true, "maxAudioPerTurn": 6],
             "dictation": ["enabled": true],
+            "decisions": AMDemoMore.settings, "developer": ["inspector": true],
             "prompts": ["organizationInstructions": .string(long ? String(repeating: "We are Acme Gardens, a nursery in Leeds. Answer in British English and give prices in pounds. ", count: 12) : empty ? "" : "We are Acme Gardens, a nursery in Leeds. Answer in British English and give prices in pounds.")],
             "safeguards": ["enabled": false, "categories": ["sexual": true, "hate": true, "harassment": false, "selfHarm": false], "profile": "adult", "crisisResources": ""],
             "memory": ["manualEditing": false],
@@ -184,6 +185,7 @@ enum AMDemoData {
         // Overrides the page changed show in the list, as the server applies them.
         return list.map { json in
             var model = json
+            if world.state == "away", json["providerId"].string == "ollama" { model = model.setting("available", false) }
             for (key, value) in overrides[json["ref"].string].entries {
                 switch key {
                 case "displayName": model = model.setting("displayName", value)
@@ -206,6 +208,7 @@ enum AMDemoData {
 
     static func respond(_ world: AMDemoWorld, _ method: String, _ params: [String: JSON]) throws -> JSON? {
         if let media = try AMDemoMedia.respond(world, method, params) { return media }
+        if let more = try AMDemoMore.respond(world, method, params) { return more }
         switch method {
         case "settings.get": return world.settings
         case "settings.set":

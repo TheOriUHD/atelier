@@ -15,6 +15,7 @@ import { ARTIFACT_STATE_MAX, ARTIFACT_STATE_MESSAGE, type ArtifactType } from '@
 import { Icon, cn } from '../../components/ui/index.ts';
 import { reducedMotionClass } from '../../components/ui/styles.ts';
 import { artifactRuntimeUrl } from '../../lib/platform.ts';
+import { describeError } from '../../lib/rpc.ts';
 import type { ImageIndex } from '../images/session-images.tsx';
 import { useInlinedImages } from './use-inlined-images.ts';
 
@@ -31,6 +32,7 @@ export function ArtifactFrame({
   theme,
   images = NO_IMAGES,
   onState,
+  onAsk,
 }: {
   type: ArtifactType;
   content: string;
@@ -42,6 +44,8 @@ export function ArtifactFrame({
    * defaults, which it reports on every opening).
    */
   onState?: (state: string, initial: boolean) => void;
+  /** A widget's preview asks for a page or the model (artifact-runtime/widget.tsx); without it, it is told there is none. */
+  onAsk?: (kind: string, payload: unknown) => Promise<unknown>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   // Whether the person has used the page yet. Until then what it reports are its defaults, which must not replace what
@@ -67,6 +71,13 @@ export function ArtifactFrame({
     }
     if (json !== undefined && json.length <= ARTIFACT_STATE_MAX) onState(json, !used());
   });
+  const answer = useEffectEvent((id: number, kind: string, payload: unknown) => {
+    const target = frame.current?.contentWindow;
+    (onAsk ? onAsk(kind, payload) : Promise.reject(new Error('Open the widget to see its data.'))).then(
+      (value) => target?.postMessage({ type: 'widget-answer', id, ok: true, value }, '*'),
+      (e: unknown) => target?.postMessage({ type: 'widget-answer', id, ok: false, value: describeError(e).message }, '*'),
+    );
+  });
   const [state, setState] = useState<FrameState>({ status: 'loading' });
   const inlined = useInlinedImages(content, images);
   // The frame says it is ready once; the pictures may still be coming. It is sent what it asked for when both are true.
@@ -84,8 +95,9 @@ export function ArtifactFrame({
     const onMessage = (event: MessageEvent) => {
       const target = frame.current?.contentWindow;
       if (!target || event.source !== target) return;
-      const data = event.data as { type?: unknown; message?: unknown; state?: unknown } | null;
+      const data = event.data as { type?: unknown; message?: unknown; state?: unknown; id?: unknown; kind?: unknown; payload?: unknown } | null;
       if (data?.type === ARTIFACT_STATE_MESSAGE) report(data.state);
+      else if (data?.type === 'widget-asks' && typeof data.id === 'number') answer(data.id, String(data.kind), data.payload);
       else if (data?.type === 'ready') {
         ready.current = true;
         sent.current = false;

@@ -469,7 +469,7 @@ export const artifacts = sqliteTable(
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
     identifier: text('identifier').notNull(),
-    type: text('type', { enum: ['html', 'react', 'svg', 'mermaid', 'markdown', 'code'] }).notNull(),
+    type: text('type', { enum: ['html', 'react', 'svg', 'mermaid', 'markdown', 'code', 'widget'] }).notNull(),
     title: text('title').notNull(),
     language: text('language'),
     createdAt: integer('created_at').notNull(),
@@ -490,6 +490,34 @@ export const artifactVersions = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.artifactId, t.version] })],
+);
+
+/** What a widget (an artifact of type `widget`) keeps for all of its person's devices: what they set in it and what the assistant put in. */
+export const widgetStates = sqliteTable('widget_states', {
+  artifactId: text('artifact_id')
+    .primaryKey()
+    .references(() => artifacts.id, { onDelete: 'cascade' }),
+  state: text('state'),
+  stateAt: integer('state_at').notNull().default(0),
+  feed: text('feed'),
+  feedAt: integer('feed_at').notNull().default(0),
+  /** The day (UTC) the widget last asked a model, and how often it did that day. */
+  askedOn: text('asked_on'),
+  asked: integer('asked').notNull().default(0),
+});
+
+/** When the assistant offered to make a widget of a chat, so that it stays rare (packages/core/src/widgets/service.ts). */
+export const widgetOffers = sqliteTable(
+  'widget_offers',
+  {
+    /** The chat; it may be gone while the offer still counts. */
+    sessionId: text('session_id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    at: integer('at').notNull(),
+  },
+  (t) => [index('widget_offers_user').on(t.userId, t.at)],
 );
 
 export const usageEvents = sqliteTable(

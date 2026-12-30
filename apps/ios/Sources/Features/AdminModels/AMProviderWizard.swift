@@ -9,6 +9,8 @@ enum AMWizardRoute: Hashable {
     case form(String)
     case preset(String)
     case signIn(String)
+    case claudePlan
+    case redeem
 }
 
 /// What opens the wizard.
@@ -29,6 +31,8 @@ struct AMProviderWizard: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [AMWizardRoute] = []
     @State private var chatgptAvailable = false
+    @State private var claudePlanAvailable = false
+    @State private var sharesAvailable = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -41,6 +45,8 @@ struct AMProviderWizard: View {
                         if let preset = AMTextPreset.all.first(where: { $0.id == id }) { AMProviderFormView(store: store, form: .preset(preset, taken: taken), existing: nil, taken: taken, secrets: secrets, onSaved: finish) }
                     case .signIn(let kind):
                         AMSignInView(store: store, kind: kind == "chatgpt" ? .chatgpt : .copilot, onAdded: { finish("Added \(kind == "chatgpt" ? "ChatGPT Plan" : "GitHub Copilot")") })
+                    case .claudePlan: ClaudePlanSignInView(store: store, onAdded: finish)
+                    case .redeem: AMRedeemShareView(store: store, onAdded: finish)
                     }
                 }
         }
@@ -48,6 +54,7 @@ struct AMProviderWizard: View {
         .toasts(store)
         .presentationDragIndicator(.visible)
         .presentationSizing(.page)
+        .holdsDrafts()
         .task { await probeSignIns() }
         .task { openLaunchRoute() }
     }
@@ -59,7 +66,7 @@ struct AMProviderWizard: View {
         switch pieces[0] {
         case "form": if let type = AMProviderType(rawValue: pieces[1]) { open(type) }
         case "preset": if let preset = AMTextPreset.all.first(where: { $0.id == pieces[1] }) { open(preset) }
-        case "signin": path.append(.signIn(pieces[1]))
+        case "signin": path.append(pieces[1] == "claude" ? .claudePlan : pieces[1] == "shared" ? .redeem : .signIn(pieces[1]))
         default: break
         }
     }
@@ -99,6 +106,16 @@ struct AMProviderWizard: View {
                     }
                 }
             }
+            if claudePlanAvailable && !has(.claudeCode) {
+                SettingsSection {
+                    choice(AMProviderType.claudeCode.label, AMProviderType.claudeCode.summary, symbol: "person.badge.key") { path.append(.claudePlan) }
+                }
+            }
+            if sharesAvailable {
+                SettingsSection {
+                    choice("Redeem a share code", AMProviderType.shared.summary, symbol: "ticket") { path.append(.redeem) }
+                }
+            }
             SettingsSection(title: "Hosted by name") {
                 ForEach(AMTextPreset.all) { preset in
                     choice(preset.name, preset.summary, symbol: "cloud") { open(preset) }
@@ -130,7 +147,12 @@ struct AMProviderWizard: View {
     /// ChatGPT's sign-in is offered where the server can do it; asking is quiet, and an older server just doesn't list it.
     private func probeSignIns() async {
         guard case .choose = request.start else { return }
-        if let status = await AMAPI(store: store).optional("chatgpt.status") { chatgptAvailable = status["available"].bool }
+        let api = AMAPI(store: store)
+        async let claude = api.optional("claudeCode.status")
+        async let shares = api.optional("shares.list")
+        if let status = await api.optional("chatgpt.status") { chatgptAvailable = status["available"].bool }
+        claudePlanAvailable = await claude != nil
+        sharesAvailable = await shares != nil
     }
 }
 
@@ -209,6 +231,7 @@ struct AMProviderFormView: View {
             actionSection
         }
         .scrollDismissesKeyboard(.interactively)
+        .keepsDraft(of: form)
         .toolbar { if let onCancel { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } } }
         .onChange(of: focus) { old, _ in if let old { touch(old) } }
         .task {

@@ -634,7 +634,7 @@ export function projectFilesInPrompt<F extends Pick<FileRef, 'tokens'>>(files: r
   return included;
 }
 
-export const ArtifactType = z.enum(['html', 'react', 'svg', 'mermaid', 'markdown', 'code']);
+export const ArtifactType = z.enum(['html', 'react', 'svg', 'mermaid', 'markdown', 'code', 'widget']);
 export type ArtifactType = z.infer<typeof ArtifactType>;
 
 /**

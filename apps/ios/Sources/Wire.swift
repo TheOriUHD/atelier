@@ -26,7 +26,9 @@ indirect enum JSON: Codable, Sendable, Equatable {
     var string: String { if case .string(let s) = self { s } else { "" } }
     var stringOrNil: String? { if case .string(let s) = self { s } else { nil } }
     var array: [JSON] { if case .array(let a) = self { a } else { [] } }
-    var int: Int { if case .number(let n) = self { Int(n) } else { 0 } }
+    var int: Int { if case .number(let n) = self { Int(exactly: n.rounded(.towardZero)) ?? 0 } else { 0 } }
+    var doubleOrNil: Double? { if case .number(let n) = self { n } else { nil } }
+    var double: Double { if case .number(let n) = self { n } else { 0 } }
     var bool: Bool { self == .bool(true) }
     var pretty: String { (try? String(data: JSONEncoder.pretty.encode(self), encoding: .utf8)) ?? "" }
     func setting(_ key: String, _ value: JSON) -> JSON {
@@ -63,6 +65,25 @@ struct Conversation: Identifiable, Sendable, Equatable {
     var model: String { raw["model"].string }
     var pinned: Bool { raw["pinnedAt"] != .null }
     var mode: String { raw["mode"].string }
+}
+
+/// What most of the screen goes by. It changes when a run starts or ends or a message is added, not with every word, so what
+/// reads this and not the transcript stands still while a reply is written.
+struct TranscriptHead: Equatable, Sendable {
+    var session: JSON = .null
+    var lastMessage = ""
+    /// Nothing was said yet, and nothing waits.
+    var blank = true
+    var id: String { session["id"].string }
+    var status: String { session["status"].string }
+
+    init() {}
+    init(_ transcript: Transcript) {
+        session = transcript.snapshot["session"]
+        let messages = transcript.messages
+        lastMessage = messages.last?["id"].string ?? ""
+        blank = messages.isEmpty && transcript.pending == .null && transcript.snapshot["outbox"].array.isEmpty
+    }
 }
 
 struct Transcript: Sendable {
@@ -146,6 +167,18 @@ enum MobileError: LocalizedError {
     var isUnsupported: Bool { rpcCode == -32601 }
 }
 
+/// A number as a person types it: with the comma many keyboards have instead of a dot, and in the digits of their language.
+enum TypedNumber {
+    static func plain(_ text: String) -> String {
+        String(text.trimmingCharacters(in: .whitespaces).map { c in
+            if c == "\u{066B}" || c == "," { return "." }
+            guard !c.isASCII, let digit = c.wholeNumberValue, (0...9).contains(digit) else { return c }
+            return Character(String(digit))
+        })
+    }
+    static func parse(_ text: String) -> Double? { Double(plain(text)).flatMap { $0.isFinite ? $0 : nil } }
+}
+
 /// Which addresses are "your own network": the only places the app talks to without HTTPS, because a desktop that shares
 /// itself on the network serves plain HTTP there (`http://192.168.1.20:7340`). Anything on the internet needs HTTPS.
 enum LocalAddress {
@@ -154,14 +187,16 @@ enum LocalAddress {
         return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) || (octets[0] == 192 && octets[1] == 168)
     }
 
-    /// A private or loopback IPv4 address, `localhost`, or a `.local` name.
+    /// A private or loopback IPv4 address (Tailscale's range is one's own network, too), `localhost`, a `.local` name, or a name
+    /// without a dot (`nas`), which only a network at home knows. The desktop app has the same rule (packages/core/src/device/connection.ts).
     static func isPrivateHost(_ host: String) -> Bool {
         let name = host.lowercased()
         if name == "localhost" || name.hasSuffix(".local") { return true }
+        if !name.isEmpty, !name.contains("."), !name.contains(":"), name.contains(where: \.isLetter) { return true }
         let parts = name.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
         guard parts.count == 4, !parts.contains(nil) else { return false }
         let octets = parts.compactMap { $0 }
-        return octets[0] == 127 || isPrivateIPv4(octets)
+        return octets[0] == 127 || isPrivateIPv4(octets) || (octets[0] == 100 && (64...127).contains(octets[1]))
     }
 
     /// Whether the app may talk to this server address: HTTPS anywhere, HTTP only on the person's own network.

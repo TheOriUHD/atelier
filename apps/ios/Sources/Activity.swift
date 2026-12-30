@@ -1,55 +1,293 @@
 import SwiftUI
 
-/// The assistant's tool use, folded the way the desktop folds it: one quiet line ("Read 4 files, ran 2 commands") that
-/// opens into the steps, each of which opens into its command, diff or output.
-struct ToolGroupView: View {
-    let steps: [ToolStep]
-    /// The last group of a reply that is still being written stays open, so you can watch it work.
+/// A run of work in a reply, folded the way the desktop folds it: one quiet line, what it did ("Read 4 files, ran 2
+/// commands") or what it is doing now, that opens into its steps, each of which opens into its command, diff or output.
+struct WorkRunView: View {
+    let store: AppStore
+    let steps: [WorkStep]
+    /// The newest part of a reply that is still being written.
     let live: Bool
-    /// What running commands have printed so far, by call id.
+    /// Whether this line says that work goes on: only the lowest such line on the page does.
+    var telling = true
+    /// When the turn began: the line counts the whole turn, not the step it is in.
+    var since: Date?
     var output: [String: String] = [:]
-    /// Opens the whole file an Edit changed.
     var onViewEdit: ((ToolStep) -> Void)?
-    @State private var open = Theme.expandedForDemo
-    private var showing: Bool { open || (live && steps.count <= 4) }
+    @State private var open = Theme.expandedForDemo || Launch.value("--expand-runs") != nil
+    @Environment(\.transcriptDetail) private var detail
+
+    private var code: Bool { store.head.session["mode"].string == "code" }
+    private var root: String { store.head.session["root"].string }
+    /// A chat doesn't show the end-of-turn check that sent the model on (Code does): the reply reads as one.
+    private var shown: [WorkStep] { code ? steps : steps.filter { $0.notice?["kind"].string != "continued" } }
+    /// In Code a plan, a sub-agent, memory and a command left running in the background keep rows of their own.
+    private var kept: [WorkStep] {
+        guard code else { return [] }
+        return shown.filter { step in
+            if case .thinking = step { return detail != .normal }
+            guard let tool = step.tool else { return false }
+            return ["ExitPlanMode", "Agent", "Task"].contains(tool.name) || ToolWords.memoryTools.contains(tool.name) || (tool.name == "Bash" && tool.call["input"]["run_in_background"].bool)
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if steps.count > 1 {
-                Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
-                    HStack(spacing: 8) {
-                        if live { ProgressView().controlSize(.mini) } else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(showing ? 90 : 0)) }
-                        Text(ToolInfo.summary(steps)).font(.subheadline)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(Theme.inkMuted)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityHint(showing ? "Hides the steps" : "Shows the steps")
-            }
-            if showing || steps.count == 1 {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(steps) { step in ToolStepRow(step: step, running: live && step.result == nil, output: output[step.id] ?? "", onViewEdit: onViewEdit) }
+        let shown = shown, kept = kept, own = Set(kept.map(\.id))
+        let folded = shown.filter { !own.contains($0.id) }
+        VStack(alignment: .leading, spacing: 10) {
+            if detail == .verbose { list(shown) }
+            else if !folded.isEmpty {
+                if folded.count == 1, case .thinking(_, let text) = folded[0] { ThinkingView(text: text, active: live && telling, since: since) }
+                else if folded.count == 1, case .notice(_, let notice, let report) = folded[0] { NoticeLine(store: store, notice: notice, report: report) }
+                else if folded.count == 1, case .error(_, let error) = folded[0] { PastErrorRow(error: error) }
+                else if let memory = onlyMemory(folded), !live { MemoryStepView(store: store, steps: memory) }
+                else {
+                    line(folded)
+                    if open { list(folded).transition(.opacity) }
                 }
-                .padding(.leading, steps.count > 1 ? 14 : 0)
-                .overlay(alignment: .leading) { if steps.count > 1 { Rectangle().fill(Theme.hairline).frame(width: 1) } }
-                .transition(.opacity)
             }
+            if detail != .verbose, !kept.isEmpty { list(kept) }
+        }
+        .onAppear { if detail == .verbose { open = true } }
+    }
+
+    // MARK: the line
+
+    private func line(_ steps: [WorkStep]) -> some View {
+        let tools = steps.compactMap(\.tool)
+        let working = live && telling
+        return Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+            HStack(spacing: 8) {
+                if working { Working(size: 5).padding(.vertical, -6) }
+                Text(working ? running(steps) : finished(steps, tools)).font(.subheadline).lineLimit(1)
+                if working { ElapsedText(since: since) }
+                else if code { changes(tools) }
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Theme.inkMuted)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).padding(.vertical, -6).accessibilityHint(open ? "Hides the steps" : "Shows the steps")
+    }
+
+    private func finished(_ steps: [WorkStep], _ tools: [ToolStep]) -> String {
+        let phrases = ToolWords.phrases(tools.map(\.shownCall), root: root) + ToolWords.noticePhrases(steps.compactMap(\.notice))
+        let failed = tools.count(where: \.failed)
+        // What the only step was for says more than "Ran a command"; a changed file is named instead.
+        if tools.count == 1, failed == 0, steps.allSatisfy({ if case .thinking = $0 { true } else { $0.tool != nil } }), !["Edit", "MultiEdit", "Write"].contains(tools[0].name), let purpose = StepLine.of(tools[0].call) { return purpose }
+        let line = ToolWords.sentence(phrases)
+        let errors = steps.count { if case .error = $0 { true } else { false } }
+        let broke = errors == 0 ? "" : errors == 1 ? "an error occurred" : "\(errors) errors occurred"
+        if line.isEmpty, errors > 0 { return ToolWords.capitalized(broke) }
+        if errors > 0 { return line + (code && failed > 0 ? " (\(failed) failed)" : "") + ", " + broke }
+        if code { return (line.isEmpty ? "Thought it over" : line) + (failed > 0 ? " (\(failed) failed)" : "") }
+        // One thing that failed on the way to a good answer is no news in a chat.
+        return (line.isEmpty ? "Thought" : line) + (failed > 0 && failed == tools.count ? " · failed" : "")
+    }
+
+    /// The step still running, else the latest one.
+    private func running(_ steps: [WorkStep]) -> String {
+        let step = steps.last { $0.tool.map { !$0.finished } ?? false } ?? steps.last
+        switch step {
+        case .tool(_, let tool):
+            let pending = store.transcript.pending
+            return ToolWords.running(tool.call, root: root, asking: pending["kind"].string == "permission" && pending["payload"]["callId"].string == tool.id)
+        case .thinking(_, let text): return code ? "Thinking" : ThinkingView.lastLine(text)
+        case .notice(_, let notice, _):
+            switch notice["kind"].string {
+            case "continued": return "Not finished yet, carrying on"
+            case "terminal": return "Reading the terminal"
+            case "agent": return "A background agent finished"
+            default: return "Reading a message from \(ToolWords.sender(notice["from"]["relation"].string))"
+            }
+        // The next thing is thought about.
+        case .error: return "Thinking"
+        case nil: return "Working"
+        }
+    }
+
+    @ViewBuilder private func changes(_ tools: [ToolStep]) -> some View {
+        let sum = tools.filter { !$0.failed }.map { ToolWords.changed($0.call) }.reduce((added: 0, removed: 0)) { ($0.added + $1.added, $0.removed + $1.removed) }
+        if sum.added > 0 || sum.removed > 0 {
+            HStack(spacing: 5) {
+                if sum.added > 0 { Text("+\(sum.added)").foregroundStyle(Theme.success) }
+                if sum.removed > 0 { Text("−\(sum.removed)").foregroundStyle(Theme.danger) }
+            }.font(.footnote.monospacedDigit()).accessibilityLabel("\(sum.added) lines added, \(sum.removed) removed")
+        }
+    }
+
+    // MARK: the steps
+
+    private func onlyMemory(_ steps: [WorkStep]) -> [ToolStep]? {
+        let tools = steps.compactMap(\.tool)
+        guard tools.count == steps.count, let first = tools.first, ToolWords.memoryTools.contains(first.name) else { return nil }
+        let look = { (step: ToolStep) in ["MemorySearch", "MemoryView"].contains(step.name) }
+        return tools.count == 1 || tools.allSatisfy(look) ? tools : nil
+    }
+
+    private func list(_ steps: [WorkStep]) -> some View {
+        let purposes = StepLine.rows(steps.compactMap { $0.tool?.call })
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(steps) { step in
+                Group {
+                    switch step {
+                    case .tool(_, let tool):
+                        if ToolWords.memoryTools.contains(tool.name), tool.finished { MemoryStepView(store: store, steps: [tool]) }
+                        else { ToolStepRow(step: tool, purpose: purposes[tool.id], root: root, running: live && !tool.finished, output: output[tool.id] ?? "", startsOpen: detail == .verbose, onViewEdit: onViewEdit) }
+                    case .thinking(_, let text): ThinkingView(text: text, startsOpen: detail != .normal)
+                    case .notice(_, let notice, let report): NoticeLine(store: store, notice: notice, report: report)
+                    case .error(_, let error): PastErrorRow(error: error)
+                    }
+                }.padding(.leading, 12)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // A plain list under its line, close together: a frame and two lines for each step took half the screen.
+        .overlay(alignment: .leading) { Capsule().fill(Theme.hairline).frame(width: 1.5).padding(.vertical, 6) }
+    }
+}
+
+/// "12s", "3m 4s", counting.
+struct ElapsedText: View {
+    let since: Date?
+    var body: some View {
+        if let since {
+            TimelineView(.periodic(from: since, by: 1)) { context in
+                Text(ChatText.elapsed(context.date.timeIntervalSince(since) * 1000)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.inkMuted)
+            }
+        }
+    }
+}
+
+/// Memory and past chats a reply looked at or changed: one line that opens to the memories or chats themselves.
+struct MemoryStepView: View {
+    let store: AppStore
+    let steps: [ToolStep]
+    @State private var open = false
+
+    struct Hit: Equatable { let id: String; let title: String; let detail: String; var chat = false }
+
+    /// The memories or chats a result names (packages/protocol/src/memory.ts writes these lines).
+    static func hits(_ step: ToolStep) -> [Hit] {
+        guard step.result?["isError"].bool == false || step.result?["isError"] == .null else { return [] }
+        let lines = step.resultText.components(separatedBy: "\n")
+        func below(_ index: Int) -> String { index + 1 < lines.count && lines[index + 1].hasPrefix("  ") ? lines[index + 1].trimmingCharacters(in: .whitespaces) : "" }
+        switch step.name {
+        case "MemorySearch", "MemoryView":
+            return lines.enumerated().compactMap { index, line in
+                guard line.hasPrefix("- id: ") else { return nil }
+                let parts = line.dropFirst(6).components(separatedBy: " | ")
+                return parts.count >= 3 ? Hit(id: parts[0], title: parts[2...].joined(separator: " | "), detail: below(index)) : nil
+            }
+        case "ChatSearch":
+            return lines.enumerated().compactMap { index, line in
+                guard line.hasPrefix("- session: ") else { return nil }
+                let parts = line.dropFirst(11).components(separatedBy: " | ")
+                return parts.count >= 5 ? Hit(id: parts[0], title: parts[4...].joined(separator: " | "), detail: below(index), chat: true) : nil
+            }
+        case "MemoryUpdate":
+            guard let m = step.resultText.firstMatch(of: #/the memory "(.*)" \(id: (\S+)\)/#) else { return [] }
+            return [Hit(id: String(m.2), title: String(m.1), detail: "")]
+        case "ChatRead":
+            guard let m = step.resultText.firstMatch(of: #/^Chat "(.*)" \(session: (\S+), /#) else { return [] }
+            return [Hit(id: String(m.2), title: String(m.1), detail: "Open this chat", chat: true)]
+        default: return []
+        }
+    }
+
+    private var hits: [Hit] {
+        var seen = Set<String>()
+        return steps.flatMap(Self.hits).filter { seen.insert($0.id).inserted }
+    }
+    private var failed: Bool { steps.allSatisfy(\.failed) }
+    private var nothing: String {
+        guard let first = steps.first else { return "" }
+        switch first.name {
+        case "MemorySearch", "MemoryView": return failed ? "It couldn't look at memory." : "No memories matched."
+        case "ChatSearch": return "No past chats matched."
+        default: return first.resultText
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: ToolWords.icon(steps.first?.name ?? "")).font(.system(size: 13)).frame(width: 18)
+                    Text(ToolWords.sentence(ToolWords.phrases(steps.map(\.call)))).font(.subheadline)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                    Spacer(minLength: 0)
+                }.foregroundStyle(Theme.inkMuted).padding(.vertical, 5).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint(open ? "Hides the details" : "Shows the details")
+            if open {
+                VStack(alignment: .leading, spacing: 0) {
+                    let hits = hits
+                    if hits.isEmpty { Text(nothing).font(.subheadline).foregroundStyle(failed ? Theme.danger : Theme.inkMuted).padding(.vertical, 6) }
+                    ForEach(hits, id: \.id) { hit in
+                        if hit.chat { Button { Task { await ChatNav.open(store, hit.id) } } label: { row(hit, arrow: true) }.buttonStyle(.plain) } else { row(hit, arrow: false) }
+                    }
+                }.padding(.leading, 26)
+            }
+        }
+    }
+
+    private func row(_ hit: Hit, arrow: Bool) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(hit.title).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
+                if !hit.detail.isEmpty { Text(hit.detail).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(2) }
+            }.multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if arrow { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
+        }.padding(.vertical, 7).contentShape(Rectangle())
+    }
+}
+
+/// An error the conversation went on from: one quiet line that opens to its message.
+struct PastErrorRow: View {
+    let error: JSON
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.circle").font(.system(size: 13)).frame(width: 18)
+                    Text("An error occurred").font(.subheadline)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                    Spacer(minLength: 0)
+                }.foregroundStyle(Theme.inkMuted).padding(.vertical, 5).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint(open ? "Hides the message" : "Shows the message")
+            if open { ChatMessageError(error: error).transition(.opacity) }
         }
     }
 }
 
 struct ToolStepRow: View {
     let step: ToolStep
+    /// What the model says the step is for.
+    var purpose: String?
+    var root = ""
     let running: Bool
     var output = ""
+    var startsOpen = false
     var onViewEdit: ((ToolStep) -> Void)?
-    @State private var open = Theme.expandedForDemo
-    private var info: ToolInfo { ToolInfo(step.call) }
+    @State private var toggled: Bool?
+    private var open: Bool { toggled ?? (startsOpen || Theme.expandedForDemo) }
+    private var info: ToolInfo { ToolInfo(purpose == nil ? step.shownCall : StepLine.bare(step.shownCall), result: step.finished && !step.failed ? step.resultText : nil, root: root) }
+    /// Auto mode didn't let it run, and says why.
+    private var held: String? { step.failed ? ToolWords.autoBlockReason(step.resultText) : nil }
+    /// How a command that didn't end well ended.
+    private var outcome: String? {
+        guard step.failed else { return nil }
+        if held != nil { return "Blocked" }
+        guard step.name == "Bash" else { return "Failed" }
+        let end = ToolWords.ending(step.resultText)
+        return end.note ?? end.code.map { "Exit code \($0)" } ?? "Failed"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+            Button { withAnimation(.snappy(duration: 0.25)) { toggled = !open } } label: {
                 HStack(spacing: 10) {
                     Group {
                         if running { ProgressView().controlSize(.mini) }
@@ -57,16 +295,23 @@ struct ToolStepRow: View {
                     }
                     .frame(width: 18)
                     .foregroundStyle(step.failed ? Theme.danger : Theme.inkMuted)
-                    Text(info.verb).font(.subheadline.weight(.medium)).foregroundStyle(Theme.inkSecondary)
-                    if !info.target.isEmpty { Text(info.target).font(.subheadline).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
+                    if let purpose {
+                        Text(purpose).font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                    } else {
+                        Text(info.verb).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                        if !info.target.isEmpty { Text(info.target).font(.subheadline).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
+                    }
                     Spacer(minLength: 0)
-                    if step.failed { Text("Failed").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger) }
+                    if let outcome { Text(outcome).font(.caption.weight(.semibold)).foregroundStyle(Theme.danger).lineLimit(1) }
+                    else if !info.meta.isEmpty { Text(info.meta).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1) }
                 }
                 .padding(.vertical, 5)
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
-                .accessibilityLabel("\(info.verb) \(info.target)\(step.failed ? ", failed" : running ? ", running" : "")")
+                .accessibilityLabel("\(purpose.map { "\($0). " } ?? "")\(info.verb) \(info.target)\(step.failed ? ", failed" : running ? ", running" : "")")
                 .accessibilityHint(open ? "Hides the details" : "Shows the details")
+            if !open, let held { Text(held).font(.footnote).foregroundStyle(Theme.warning).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.leading, 28).padding(.bottom, 4) }
+            if open, purpose != nil, !info.target.isEmpty, step.name != "Bash" { Text("\(info.verb) \(info.target)").font(.footnote).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true).padding(.leading, 28) }
             if open { ToolDetail(step: step, output: output, onViewEdit: onViewEdit).transition(.opacity.combined(with: .move(edge: .top))) }
             else if running, !output.isEmpty { ToolDetail.mono(String(output.suffix(600)), muted: true).padding(.leading, 28) }
         }
@@ -77,7 +322,7 @@ private struct ToolDetail: View {
     let step: ToolStep
     let output: String
     var onViewEdit: ((ToolStep) -> Void)?
-    private var input: JSON { step.call["input"] }
+    private var input: JSON { StepLine.bare(step.call)["input"] }
     private var name: String { step.name }
 
     var body: some View {
@@ -98,7 +343,7 @@ private struct ToolDetail: View {
             default:
                 if input != .null, input != .object([:]) { Self.mono(input.pretty) }
             }
-            let text = step.resultText.isEmpty ? output : step.resultText
+            let text = step.resultText.isEmpty ? output : name == "Bash" ? ToolWords.ending(step.resultText).output : step.resultText
             if !text.isEmpty, name != "Write", name != "Edit", name != "MultiEdit", name != "TodoWrite", name != "WebSearch" {
                 Self.mono(String(text.prefix(2400)) + (text.count > 2400 ? "\n…" : ""), muted: true)
             }
@@ -205,23 +450,29 @@ struct ThinkingView: View {
     let text: String
     /// Still being written: the newest line shows as the summary.
     var active = false
-    @State private var open = Theme.expandedForDemo
-    private var summary: String {
-        guard active else { return "Thought process" }
+    var since: Date?
+    var startsOpen = false
+    @State private var toggled: Bool?
+    private var open: Bool { toggled ?? (startsOpen || Theme.expandedForDemo) }
+
+    static func lastLine(_ text: String) -> String {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
         let plain = line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: CharacterSet(charactersIn: " #>*-"))
         return plain.isEmpty ? "Thinking" : plain
     }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
-                HStack(spacing: 6) {
-                    if active { ProgressView().controlSize(.mini) } else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)) }
-                    Text(summary).font(.subheadline).lineLimit(1)
-                }.foregroundStyle(Theme.inkMuted).padding(.vertical, 4).contentShape(Rectangle())
+            Button { withAnimation(.snappy(duration: 0.25)) { toggled = !open } } label: {
+                HStack(spacing: 8) {
+                    if active { Working(size: 5).padding(.vertical, -6) }
+                    Text(active ? Self.lastLine(text) : "Thought process").font(.subheadline).lineLimit(1)
+                    if active { ElapsedText(since: since) }
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                }.foregroundStyle(Theme.inkMuted).padding(.vertical, 6).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint(open ? "Hides the thinking" : "Shows the thinking")
             if open {
-                Text(text).font(.reading(.subheadline)).italic().foregroundStyle(Theme.inkSecondary).lineSpacing(4).textSelection(.enabled)
+                Text(MarkdownInline.attributed(text)).font(.reading(.subheadline)).foregroundStyle(Theme.inkSecondary).lineSpacing(4).textSelection(.enabled)
                     .padding(.leading, 14)
                     .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline).frame(width: 1) }
             }
@@ -229,25 +480,90 @@ struct ThinkingView: View {
     }
 }
 
-/// A line among the steps: another agent's word, or a background agent that ended.
+/// A line among the steps: another agent's word, a background agent or a terminal's command that ended, or a check that
+/// sent the model back to work.
 struct NoticeLine: View {
+    let store: AppStore
+    let notice: JSON
+    var report = ""
+    @State private var open = false
+
+    private var kind: String { notice["kind"].string }
+    /// A message opens to what it says, a check to what it found.
+    private var opens: Bool { kind == "message" || (kind == "continued" && (!notice["reason"].string.isEmpty || !report.isEmpty)) }
+
+    static func line(_ notice: JSON) -> String {
+        switch notice["kind"].string {
+        case "agent": return "Background agent \(["done": "finished", "failed": "failed"][notice["status"].string] ?? "stopped") · \(notice["title"].string)"
+        case "terminal":
+            let news = ["finished": "finished", "password": "asks for a password", "closed": "was closed"][notice["state"].string] ?? "is still running"
+            return "\(notice["title"].string) \(news) · \(notice["command"].string)"
+        case "continued": return notice["goal"].bool ? "Goal not reached yet, carried on" : "Not finished yet, carried on"
+        default: return "Received a message from \(ToolWords.sender(notice["from"]["relation"].string))"
+        }
+    }
+    private var symbol: String {
+        switch kind {
+        case "agent": notice["status"].string == "failed" ? "exclamationmark.triangle" : "person.2"
+        case "terminal": "terminal"
+        case "continued": "arrow.clockwise"
+        default: "bubble.left"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: symbol).font(.system(size: 12)).frame(width: 18)
+                        Text(Self.line(notice)).font(.footnote).lineLimit(2).multilineTextAlignment(.leading)
+                        if opens { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)) }
+                    }.foregroundStyle(Theme.inkMuted).padding(.vertical, 5).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(!opens)
+                Spacer(minLength: 0)
+                if kind == "agent" { link("View") { CodePanel.tasks.present(store: store) } }
+                if kind == "terminal", notice["state"].string != "closed" { link("Show") { CodePanel.terminal.present(store: store) } }
+            }
+            if open {
+                VStack(alignment: .leading, spacing: 8) {
+                    if kind == "continued" {
+                        Text(notice["reason"].string).font(.footnote).foregroundStyle(Theme.inkSecondary)
+                        if !report.isEmpty {
+                            Text("The reply it replaced").font(.caption).foregroundStyle(Theme.inkMuted)
+                            MarkdownView(text: report)
+                        }
+                    } else {
+                        let from = notice["from"]
+                        HStack(spacing: 6) {
+                            Text("From \(from["title"].string.isEmpty ? "Untitled" : from["title"].string)").font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                            if from["relation"].string == "sub-agent" { link("View") { CodePanel.tasks.present(store: store) } }
+                            else { link("Open session") { Task { await ChatNav.open(store, from["sessionId"].string) } } }
+                        }
+                        Text(notice["text"].string).font(.subheadline).foregroundStyle(Theme.ink).textSelection(.enabled)
+                    }
+                }.padding(.leading, 26).padding(.bottom, 4)
+            }
+        }
+    }
+
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action).font(.footnote.weight(.medium)).tint(Theme.clay).buttonStyle(.borderless)
+    }
+}
+
+/// A reminder the person asked for, come due.
+struct ReminderLine: View {
     let notice: JSON
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Theme.inkMuted)
-            Text(line).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(3)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "bell").font(.system(size: 14)).foregroundStyle(Theme.inkSecondary).accessibilityLabel("Reminder")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(notice["title"].string).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                if !notice["text"].string.isEmpty { Text(notice["text"].string).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
+            }
             Spacer(minLength: 0)
-        }.accessibilityElement(children: .combine)
-    }
-    private var symbol: String { notice["kind"].string == "agent" ? (notice["status"].string == "failed" ? "exclamationmark.triangle" : "person.2") : "paperplane" }
-    private var line: String {
-        if notice["kind"].string == "agent" {
-            let status = notice["status"].string
-            return "Agent \"\(notice["title"].string)\" \(status == "done" ? "finished" : status == "failed" ? "failed" : "was stopped")"
-        }
-        let from = notice["from"]
-        let who = from["relation"].string == "parent" ? "the main session" : from["relation"].string == "sub-agent" ? "an agent" : from["title"].string
-        return "Message from \(who): \(notice["text"].string)"
+        }.padding(14).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
     }
 }
 

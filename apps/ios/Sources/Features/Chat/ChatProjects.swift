@@ -45,6 +45,8 @@ struct ChatProjectsPage: View {
     @State private var query = ""
     @State private var sort = "updated"
     @State private var creating = false
+    /// The project whose name and description are being changed.
+    @State private var editing: JSON?
     @State private var name = ""
     @State private var description = ""
     @State private var didStart = false
@@ -78,23 +80,80 @@ struct ChatProjectsPage: View {
                             Text(ChatProjectMeta.line(project)).font(.footnote).foregroundStyle(Theme.inkMuted)
                         }.padding(.vertical, 4)
                     }
+                    .contextMenu { ChatProjectActions(store: store, project: project, edit: { editing = project }) { startIn(project["id"].string) } }
                 }
             }
+            .overlay { UnderTheSearchField(ground: Theme.sunken) }
             .searchable(text: $query, prompt: "Search projects")
             .navigationTitle("Projects").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu { Picker("Sort", selection: $sort) { Text("Recently updated").tag("updated"); Text("Name").tag("name") } } label: { Image(systemName: "arrow.up.arrow.down") }.accessibilityLabel("Sort")
+                    Menu { Picker("Sort", selection: $sort) { Text("Recently updated").tag("updated"); Text("Name").tag("name") } } label: { Image(systemName: "arrow.up.arrow.down") }.called("Sort")
                 }
-                ToolbarItem(placement: .topBarTrailing) { Button { name = ""; description = ""; creating = true } label: { Image(systemName: "plus") }.accessibilityLabel("New project") }
+                ToolbarItem(placement: .topBarTrailing) { Button { name = ""; description = ""; creating = true } label: { Image(systemName: "plus") }.called("New project") }
             }
             .navigationDestination(for: String.self) { id in
                 ChatProjectView(store: store, id: id, open: open, startIn: startIn) { Task { await resource.reload() } }
             }
             .sheet(isPresented: $creating) { ChatProjectDetailsSheet(store: store, project: nil) { project in Task { await resource.reload(); path.append(project["id"].string) } } }
+            .modifier(ChatProjectEditor(store: store, project: $editing))
             .task { if !didStart, let initial { didStart = true; path = [initial] } }
-            .onReceive(NotificationCenter.default.publisher(for: .atelierProjectsChanged)) { _ in Task { await resource.reload() } }
+            .onReceive(NotificationCenter.default.publisher(for: .atelierProjectsChanged)) { _ in
+                Task {
+                    await resource.reload()
+                    // Deleted from the list beside it while it was open here.
+                    if let known = resource.value.map({ Set($0.map { $0["id"].string }) }) { path.removeAll { !known.contains($0) } }
+                }
+            }
         }
+    }
+}
+
+/// What can be done to a project wherever it is listed, in the order a chat's menu has.
+struct ChatProjectActions: View {
+    let store: AppStore
+    let project: JSON
+    let edit: () -> Void
+    let startIn: () -> Void
+    private var id: String { project["id"].string }
+    private var pinned: Bool { project["pinnedAt"] != .null }
+
+    var body: some View {
+        Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") { run { _ = try await ChatActions.updateProject(store, id: id, patch: ["pinned": .bool(!pinned)]) } }
+        Button("Edit details", systemImage: "pencil", action: edit)
+        Button("New chat in this project", systemImage: "square.and.pencil", action: startIn)
+        Divider()
+        Button("Delete project", systemImage: "trash", role: .destructive) {
+            Notices.ask("Delete \"\(project["name"].string)\"?", "Its instructions and files will be deleted. Its chats are kept, outside any project. This can't be undone.", action: "Delete project") {
+                run { try await ChatActions.deleteProject(store, id: id) }
+            }
+        }
+    }
+
+    private func run(_ operation: @escaping @MainActor () async throws -> Void) {
+        Task {
+            do { try await operation() } catch { store.error = ChatError.text(error); return }
+            await ChatProjectEditor.tell(store)
+        }
+    }
+}
+
+/// The window for a project's name and description, for a page that lists projects.
+struct ChatProjectEditor: ViewModifier {
+    let store: AppStore
+    @Binding var project: JSON?
+    private struct Edited: Identifiable { let project: JSON; var id: String { project["id"].string } }
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { project.map(Edited.init) }, set: { if $0 == nil { project = nil } })) { edited in
+            ChatProjectDetailsSheet(store: store, project: edited.project) { _ in Task { await Self.tell(store) } }
+        }
+    }
+
+    /// Every list of projects reads them again.
+    static func tell(_ store: AppStore) async {
+        await ChatHub.of(store).reloadProjects()
+        NotificationCenter.default.post(name: .atelierProjectsChanged, object: nil)
     }
 }
 
@@ -130,7 +189,7 @@ struct ChatProjectDetailsSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(project == nil ? "Create" : "Save") { save() }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-        }.tint(Theme.clay).presentationDetents([.medium, .large])
+        }.tint(Theme.clay).sheetHeights([.medium, .large])
     }
 
     private func save() {
@@ -191,7 +250,10 @@ struct ChatProjectView: View {
     @State private var filePicker = false
     @State private var photoPicker = false
     @State private var photos: [PhotosPickerItem] = []
+    @State private var prompt = ChatSessionPrompt()
     @Environment(\.dismiss) private var dismiss
+    /// This project's chats as the app knows them now: when one comes, goes or is put away, the page reads them again.
+    private var listed: [String] { store.sessions.filter { $0.projectID == id && !$0.archived }.map(\.id).sorted() }
 
     var body: some View {
         Group {
@@ -206,9 +268,13 @@ struct ChatProjectView: View {
         .toolbar { if model.project != .null { ToolbarItem(placement: .topBarTrailing) { menu } } }
         .task { await model.load(store, id: id) }
         .refreshable { await model.load(store, id: id) }
+        .onChange(of: listed) { _, _ in Task { await model.load(store, id: id) } }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierProjectsChanged)) { _ in Task { await model.load(store, id: id) } }
+        .chatSessionPrompts(store: store, prompt: prompt) { _ in Task { await model.load(store, id: id) } }
         .sheet(isPresented: $editing) { ChatProjectDetailsSheet(store: store, project: model.project) { _ in changed(); Task { await model.load(store, id: id) } } }
         .sheet(isPresented: $instructions) { ChatInstructionsSheet(store: store, project: model.project) { changed(); Task { await model.load(store, id: id) } } }
-        .confirmationDialog("Delete \"\(model.project["name"].string)\"?", isPresented: $deleting, titleVisibility: .visible) {
+        .alert("Delete \"\(model.project["name"].string)\"?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
             Button("Delete project", role: .destructive) { Task { do { try await ChatActions.deleteProject(store, id: id); changed(); dismiss() } catch { store.error = ChatError.text(error) } } }
         } message: { Text("Its instructions and files will be deleted. Its chats are kept, outside any project. This can't be undone.") }
         .fileImporter(isPresented: $filePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -230,7 +296,7 @@ struct ChatProjectView: View {
             Button("Edit details", systemImage: "pencil") { editing = true }
             Divider()
             Button("Delete project", systemImage: "trash", role: .destructive) { deleting = true }
-        } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Project actions")
+        } label: { Image(systemName: "ellipsis") }.called("Project actions")
     }
 
     private var list: some View {
@@ -254,6 +320,8 @@ struct ChatProjectView: View {
             chatsSection
         }
         .scrollContentBackground(.hidden)
+        .readableColumn()
+        .acceptsDroppedFiles({ data, name, mime in await model.add(store, id: id, data: data, name: name, mime: mime) })
     }
 
     @ViewBuilder private var filesSection: some View {
@@ -266,8 +334,8 @@ struct ChatProjectView: View {
             if !files.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack { Text("Prompt budget").font(.caption).foregroundStyle(Theme.inkMuted); Spacer(); Text("\(ChatText.tokens(budget.total)) / \(ChatText.tokens(ChatProjectMeta.budget)) tokens").font(.caption.monospacedDigit()).foregroundStyle(Theme.inkMuted) }
-                    ProgressView(value: min(1, Double(budget.total) / Double(ChatProjectMeta.budget))).tint(budget.over.isEmpty ? Theme.clay : Color(hex: 0xB77800))
-                    if !budget.over.isEmpty { Label("\(budget.over.count == 1 ? "1 file doesn't fit the budget and is" : "\(budget.over.count) files don't fit the budget and are") left out of new chats.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color(hex: 0xB77800)) }
+                    ProgressView(value: min(1, Double(budget.total) / Double(ChatProjectMeta.budget))).tint(budget.over.isEmpty ? Theme.clay : Theme.warning)
+                    if !budget.over.isEmpty { Label("\(budget.over.count == 1 ? "1 file doesn't fit the budget and is" : "\(budget.over.count) files don't fit the budget and are") left out of new chats.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning) }
                 }
             }
             ForEach(files, id: \.self) { file in
@@ -278,8 +346,8 @@ struct ChatProjectView: View {
                         Text([ChatProjectMeta.fileType(file), ChatText.bytes(file["size"].int), file["tokens"] == .null ? "No readable text" : "\(ChatText.tokens(file["tokens"].int)) tokens", budget.over.contains(file["id"].string) ? "Over budget" : nil].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1)
                     }
                 }
-                .swipeActions { Button(role: .destructive) { remove(file) } label: { Label("Remove", systemImage: "trash") } }
-                .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { remove(file) } }
+                .swipeActions { Button { ask(file) } label: { Label("Remove", systemImage: "trash") }.tint(Theme.dangerFill) }
+                .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { ask(file) } }
             }
             ForEach(model.uploading, id: \.self) { name in HStack(spacing: 12) { ProgressView(); Text(name).foregroundStyle(Theme.inkSecondary).lineLimit(1) } }
         } header: {
@@ -297,15 +365,21 @@ struct ChatProjectView: View {
                 Text("Chats you start here use this project's instructions and files.").font(.footnote).foregroundStyle(Theme.inkMuted)
             }
             ForEach(model.chats, id: \.self) { chat in
-                Button { open(chat["id"].string) } label: {
+                // A new name or a pin is known to the app before this page has read its chats again.
+                let session = store.sessions.first { $0.id == chat["id"].string } ?? Conversation(raw: chat)
+                Button { open(session.id) } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(chat["title"].string.isEmpty ? "New conversation" : chat["title"].string).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text("Last activity \(Date(timeIntervalSince1970: chat["updatedAt"].double / 1000).relative)").font(.footnote).foregroundStyle(Theme.inkMuted)
-                    }.padding(.vertical, 2)
-                }.buttonStyle(.plain)
+                        Text(session.displayTitle).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text("Last activity \(session.updated.relative)").font(.footnote).foregroundStyle(Theme.inkMuted)
+                    }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).pointer(.rect(cornerRadius: 10))
+                .chatRowActions(store: store, session: session, prompt: prompt, open: open)
             }
         } header: { Text("Chats") }
     }
+
+    private func ask(_ file: JSON) { Notices.ask("Remove “\(file["name"].string)”?", "The chats of this project can't read it any more.", action: "Remove") { remove(file) } }
 
     private func remove(_ file: JSON) {
         Task { do { try await ChatActions.removeProjectFile(store, projectId: id, fileId: file["id"].string); await model.load(store, id: id) } catch { store.error = ChatError.text(error) } }
@@ -341,7 +415,7 @@ struct ChatInstructionsSheet: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(busy) }
                 }
-        }.tint(Theme.clay).presentationDetents([.large])
+        }.tint(Theme.clay).sheetHeights([.large])
     }
 
     private func save() {

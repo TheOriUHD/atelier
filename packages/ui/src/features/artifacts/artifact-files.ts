@@ -1,7 +1,7 @@
 import type { ArtifactSummary, ArtifactType } from '@atelier/protocol';
 
 /** Types the sandboxed runtime can render; `code` only has a source view. */
-export const PREVIEWABLE: ReadonlySet<ArtifactType> = new Set(['html', 'react', 'svg', 'mermaid', 'markdown']);
+export const PREVIEWABLE: ReadonlySet<ArtifactType> = new Set(['html', 'react', 'svg', 'mermaid', 'markdown', 'widget']);
 
 const TYPE_EXTENSIONS: Record<Exclude<ArtifactType, 'code'>, string> = {
   html: 'html',
@@ -9,6 +9,7 @@ const TYPE_EXTENSIONS: Record<Exclude<ArtifactType, 'code'>, string> = {
   svg: 'svg',
   mermaid: 'mmd',
   markdown: 'md',
+  widget: 'widget.js',
 };
 
 const LANGUAGE_EXTENSIONS: Record<string, string> = {
@@ -50,7 +51,7 @@ export function artifactFilename(artifact: Pick<ArtifactSummary, 'identifier' | 
 
 /** Shiki language for the source view. A kind this build doesn't know (kept by a newer server) reads as code. */
 export function sourceLanguage(type: ArtifactType, language: string | null): string {
-  const known: Partial<Record<ArtifactType, string>> = { html: 'html', react: 'tsx', svg: 'xml', mermaid: 'mermaid', markdown: 'markdown' };
+  const known: Partial<Record<ArtifactType, string>> = { html: 'html', react: 'tsx', svg: 'xml', mermaid: 'mermaid', markdown: 'markdown', widget: 'javascript' };
   return known[type] ?? language ?? '';
 }
 

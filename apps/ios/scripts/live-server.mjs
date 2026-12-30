@@ -50,11 +50,34 @@ const backend = spawn(process.execPath, [`${repo}/apps/server/dist/server.mjs`],
 backend.stdout.on('data', () => {}); backend.stderr.on('data', () => {});
 
 const REPLY = ['Here is a short plan for the **week**.\n\n', '## Monday\n\n', '- Review the open pull requests\n- Reply to `Anna` about the offsite\n\n', '1. Ship the settings change\n2. Run the full suite\n\n', '```swift\nlet plan = ["review", "ship"]\n```\n\n', '> Small steps, done in order.\n\n', 'Want a checklist?'];
+// "Make a water widget" makes one, the way a model does: it writes the script in pieces. "Make it green" (or another colour)
+// changes it.
+const WIDGET = readFileSync(join(repo, 'packages/core/prompts/strings/widget-guide.md'), 'utf8').split('## Example')[1].match(/```js\n([\s\S]*?)```/)[1];
+async function widgetTurn({ messages, tools }, response) {
+  if (!tools?.some((tool) => tool.function.name === 'artifact')) return false;
+  const send = (delta, finish = null) => response.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+  const at = messages.findLastIndex((message) => message.role === 'user');
+  const words = JSON.stringify(messages[at]?.content ?? '').toLowerCase();
+  const colour = words.match(/green|orange|purple|pink|teal|red/)?.[0];
+  if (!/make a water widget/.test(words) && !colour) return false;
+  const end = (finish) => { send({}, finish); response.end('data: [DONE]\n\n'); return true; };
+  if (messages.slice(at).some((message) => message.role === 'tool')) {
+    for (const word of (colour ? `It is ${colour} now.` : 'Here is your **water widget**: tap plus for each glass, and it starts again every day.').split(/(?<=\s)/)) { send({ content: word }); await new Promise((r) => setTimeout(r, 40)); }
+    return end('stop');
+  }
+  await new Promise((r) => setTimeout(r, 1200));
+  const input = colour ? { command: 'rewrite', identifier: 'water', content: WIDGET.replaceAll('"blue"', `"${colour}"`) } : { command: 'create', identifier: 'water', type: 'widget', title: 'Water', content: WIDGET };
+  const text = JSON.stringify(input);
+  send({ role: 'assistant', tool_calls: [{ index: 0, id: `call_${Date.now()}`, type: 'function', function: { name: 'artifact', arguments: '' } }] });
+  for (let i = 0; i < text.length; i += 24) { send({ tool_calls: [{ index: 0, function: { arguments: text.slice(i, i + 24) } }] }); await new Promise((r) => setTimeout(r, 25)); }
+  return end('tool_calls');
+}
 const model = http.createServer(async (request, response) => {
   if (request.url === '/v1/models') { response.setHeader('content-type', 'application/json'); response.end(JSON.stringify({ data: [{ id: 'demo-model', object: 'model', owned_by: 'demo' }] })); return; }
   if (request.url === '/v1/chat/completions') {
-    for await (const chunk of request) void chunk;
+    let body = ''; for await (const chunk of request) body += chunk;
     response.setHeader('content-type', 'text/event-stream');
+    if (await widgetTurn(JSON.parse(body), response)) return;
     // THINK=1: a first pause and some reasoning before the answer, as a thinking model does.
     if (process.env.THINK) {
       await new Promise((r) => setTimeout(r, 1500));

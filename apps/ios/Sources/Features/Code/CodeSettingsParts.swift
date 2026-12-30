@@ -42,7 +42,7 @@ struct CodeRulesSection: View {
                     Button("Remove", role: .destructive) { removing = index }
                 }
                 .contextMenu {
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = rule }
+                    Button("Copy", systemImage: "doc.on.doc") { Notices.copy(rule) }
                     Button("Remove", systemImage: "trash", role: .destructive) { removing = index }
                 }
                 .accessibilityAction(named: "Remove") { removing = index }
@@ -66,7 +66,7 @@ struct CodeRulesSection: View {
             }
             .id("rules-" + title.lowercased().replacingOccurrences(of: " ", with: "-"))
         }
-        .confirmationDialog(removing.flatMap { rules.indices.contains($0) ? rules[$0] : nil } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+        .asks(removing.flatMap { rules.indices.contains($0) ? rules[$0] : nil } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove rule", role: .destructive) {
                 guard let index = removing, rules.indices.contains(index) else { return }
                 var next = rules; next.remove(at: index)
@@ -207,6 +207,7 @@ struct CodeTextPage: View {
             }
         }
         .background(Theme.sunken)
+        .keepsDraft(dirty)
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .confirmationAction) {

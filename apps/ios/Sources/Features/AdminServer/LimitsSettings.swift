@@ -53,7 +53,6 @@ struct LimitsSettings: View {
             people(snapshot)
         }
         .navigationTitle("Limits").navigationBarTitleDisplayMode(.inline)
-        .adminToast(store)
         .onChange(of: model.resource.value) { old, new in
             guard old == nil, new != nil else { return }
             pushedLimit = AdminDebug.parts(after: "limit")?.first.flatMap(AdminLimitKey.init(rawValue:))
@@ -155,7 +154,7 @@ struct AdminMeterBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.fillStrong)
-                Capsule().fill(reached ? Theme.danger : (near ? Theme.waiting : Theme.clay))
+                Capsule().fill(reached ? Theme.dangerFill : (near ? Theme.waiting : Theme.clay))
                     .frame(width: fraction <= 0 ? 0 : max(8, proxy.size.width * min(1, fraction)))
             }
         }
@@ -225,7 +224,7 @@ struct AdminEditLimitView: View {
             if current != nil {
                 Section {
                     ActionRow(title: "Remove this limit", symbol: "minus.circle", destructive: true) { confirmRemove = true }
-                        .confirmationDialog("Remove the \(key.title.lowercased()) limit?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                        .asks("Remove the \(key.title.lowercased()) limit?", isPresented: $confirmRemove) {
                             Button("Remove limit", role: .destructive) { text = ""; save() }
                         } message: { Text("People are no longer stopped by it.") }
                 } footer: { Text("Everyone can use as much as they like again, unless a person has a limit of their own.") }
@@ -233,7 +232,7 @@ struct AdminEditLimitView: View {
         }
         .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Theme.sunken).tint(Theme.clay)
         .navigationTitle(key.title).navigationBarTitleDisplayMode(.inline)
-        .adminToast(store)
+        .keepsDraft(seeded && changed)
         .onAppear { if !seeded { text = current.map(AdminLimitAmount.text) ?? ""; seeded = true } }
     }
 
@@ -286,7 +285,7 @@ struct AdminPersonLimitsEditor: View {
             }
         }
         .adminAlert($failure)
-        .adminToast(store)
+        .keepsDraft(seeded && draft != initial)
         .onChange(of: resource.value) { _, snapshot in
             guard !seeded, let snapshot, let person = snapshot.people.first(where: { $0.id == personID }) else { return }
             draft = AdminLimitDraft(own: person.own); initial = draft; seeded = true

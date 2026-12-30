@@ -210,16 +210,16 @@ enum CodeJSONPath {
     var summary: Conversation? { store.sessions.first { $0.id == store.selected } }
     var isCode: Bool { summary?.mode == "code" }
     var title: String { summary?.title ?? "Session" }
-    var running: Bool { store.transcript.status == "running" }
+    var running: Bool { store.head.status == "running" }
     var workspaceId: String? {
-        summary?.raw["workspaceId"].stringOrNil ?? store.transcript.snapshot["session"]["workspaceId"].stringOrNil
+        summary?.raw["workspaceId"].stringOrNil ?? store.head.session["workspaceId"].stringOrNil
     }
     /// The session's own mode; nil follows the system default.
-    var permissionMode: CodeMode? { (summary?.raw["permissionMode"].stringOrNil ?? store.transcript.snapshot["session"]["permissionMode"].stringOrNil).flatMap(CodeMode.init(rawValue:)) }
+    var permissionMode: CodeMode? { (summary?.raw["permissionMode"].stringOrNil ?? store.head.session["permissionMode"].stringOrNil).flatMap(CodeMode.init(rawValue:)) }
     var tasks: [CodeTask] {
         #if DEBUG
         // Canned screens (`--demo`): the demo conversation carries no background tasks of its own.
-        if Demo.requested != nil, store.transcript.snapshot["tasks"].array.isEmpty { return CodeDemo.tasks.map { CodeTask(raw: $0) } }
+        if Demo.requested != nil, !ChatStreamDemo.on, store.transcript.snapshot["tasks"].array.isEmpty { return CodeDemo.tasks.map { CodeTask(raw: $0) } }
         #endif
         return store.transcript.snapshot["tasks"].array.map { CodeTask(raw: $0) }
     }

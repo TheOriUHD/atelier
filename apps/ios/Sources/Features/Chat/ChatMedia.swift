@@ -141,7 +141,7 @@ struct GeneratedMediaView: View {
             HStack(spacing: 8) {
                 Text(MediaNaming.caption(pictures)).font(.caption).foregroundStyle(Theme.inkMuted)
                 Spacer(minLength: 0)
-                Button { details = pictures[0] } label: { Image(systemName: "info.circle") }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted).accessibilityLabel("Details")
+                Button { details = pictures[0] } label: { Image(systemName: "info.circle") }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted).called("Details")
             }
         }
     }
@@ -243,8 +243,10 @@ struct SavePhotoButton: View {
         if ChatPhotos.available {
             Button("Save to Photos", systemImage: "photo.badge.arrow.down") {
                 Task {
-                    do { try await ChatPhotos.save(blob: item["blob"].string, mime: item["mime"].string, server: server); UINotificationFeedbackGenerator().notificationOccurred(.success) }
-                    catch { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+                    do {
+                        try await ChatPhotos.save(blob: item["blob"].string, mime: item["mime"].string, server: server)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success); Notices.say("Saved to Photos")
+                    } catch { UINotificationFeedbackGenerator().notificationOccurred(.error); Notices.fail(ChatError.text(error)) }
                 }
             }
         }
@@ -259,12 +261,18 @@ struct ShareFileButton: View {
     let mime: String
     let name: String
     @Environment(\.chatServer) private var server
-    @State private var url: URL?
+    @State private var loading = false
     var body: some View {
-        Group {
-            if let url { ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") } }
-            else { Button { Task { url = try? await ChatBlobs.shared.file(sha: blob, mime: mime, name: name, server: server) } } label: { Label("Share", systemImage: "square.and.arrow.up") } }
-        }
+        Button {
+            guard !loading else { return }
+            loading = true
+            // Only a file that takes a moment is worth a word.
+            let slow = Task { try await Task.sleep(for: .milliseconds(700)); Notices.say("Getting the file…") }
+            Task {
+                defer { loading = false; slow.cancel() }
+                do { Notices.share(try await ChatBlobs.shared.file(sha: blob, mime: mime, name: name, server: server)) } catch { Notices.fail(ChatError.text(error)) }
+            }
+        } label: { Label("Share", systemImage: "square.and.arrow.up") }
     }
 }
 
@@ -302,6 +310,14 @@ struct MediaViewer: View {
             .offset(y: pull).scaleEffect(1 - min(abs(pull) / 1600, 0.18))
             if chrome { controls.transition(.opacity).opacity(pull == 0 ? 1 : 0) }
         }
+        // For a keyboard; behind the picture, because the buttons in front of it can be hidden.
+        .background {
+            Group {
+                Button("") { dismiss() }.keyboardShortcut(.escape, modifiers: [])
+                Button("") { turn(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("") { turn(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+            }.opacity(0).accessibilityHidden(true)
+        }
         .statusBarHidden(!chrome)
         .sheet(item: Binding(get: { details.map { DetailsBox(item: $0) } }, set: { if $0 == nil { details = nil } })) { MediaDetails(item: $0.item) }
         .preferredColorScheme(.dark)
@@ -319,11 +335,12 @@ struct MediaViewer: View {
     }
 
     private var current: JSON { items.indices.contains(index) ? items[index] : .null }
+    private func turn(_ by: Int) { if items.indices.contains(index + by) { withAnimation(.snappy) { index += by } } }
 
     private var controls: some View {
         VStack {
             HStack(spacing: 12) {
-                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40) }.buttonStyle(.glass).clipShape(Circle()).accessibilityLabel("Close")
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40) }.buttonStyle(.glass).clipShape(Circle()).called("Close")
                 Spacer()
                 if items.count > 1 { Text("\(index + 1) of \(items.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.8)) }
                 Spacer()
@@ -333,12 +350,12 @@ struct MediaViewer: View {
                     Button("Details", systemImage: "info.circle") { details = current }
                     if let onReference { Button("Use as reference", systemImage: "photo.badge.plus") { onReference(current); dismiss() } }
                     if let onChangeArea { Button("Change an area", systemImage: "paintbrush") { let item = current; dismiss(); onChangeArea(item) } }
-                } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40) }.buttonStyle(.glass).clipShape(Circle()).accessibilityLabel("Picture actions")
+                } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40) }.buttonStyle(.glass).clipShape(Circle()).called("Picture actions")
             }.padding(.horizontal, 16).padding(.top, 8)
             Spacer()
             if !current["prompt"].string.isEmpty {
                 Text(current["prompt"].string).font(.footnote).foregroundStyle(.white.opacity(0.85)).lineLimit(3).multilineTextAlignment(.leading)
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading).glassEffect(.regular, in: .rect(cornerRadius: 18)).padding(.horizontal, 16).padding(.bottom, 8)
+                    .padding(14).frame(maxWidth: 700, alignment: .leading).glassEffect(.regular, in: .rect(cornerRadius: 18)).padding(.horizontal, 16).padding(.bottom, 8)
             }
         }
     }
@@ -479,7 +496,7 @@ struct MediaDetails: View {
             .navigationTitle("Details").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .tint(Theme.clay).sheetHeights([.medium, .large])
     }
 }
 
@@ -644,7 +661,10 @@ struct SoundPlayer: View {
             next = page["next"] == .null ? nil : page["next"].double
             totalBytes = page["totalBytes"].int
             state = .loaded
-        } catch is CancellationError { return } catch { state = .failed(ChatError.text(error)) }
+        } catch is CancellationError { return } catch {
+            // What is on screen stays when only the rest of it didn't come.
+            if append { state = .loaded; Notices.fail(ChatError.text(error)) } else { state = .failed(ChatError.text(error)) }
+        }
     }
 }
 
@@ -655,6 +675,7 @@ struct GalleryPage: View {
     @State private var model = ChatGalleryModel()
     @State private var viewing: Int?
     @State private var playing: JSON?
+    @Environment(\.wideWindow) private var wide
     private var pictures: [JSON] { model.items.filter { $0["kind"].string.isEmpty || $0["kind"].string == "image" } }
 
     var body: some View {
@@ -670,16 +691,18 @@ struct GalleryPage: View {
         }
         .background(Theme.background)
         .navigationTitle("Images").navigationBarTitleDisplayMode(.inline)
+        .overlay { UnderTheSearchField(ground: Theme.background) }
         .searchable(text: $model.query, prompt: "Search by prompt")
         .onSubmit(of: .search) { Task { await model.load(store: store) } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Show", selection: $model.kind) { Text("Everything").tag(""); Text("Pictures").tag("image"); Text("Clips").tag("video"); Text("Sounds").tag("audio") }
-                } label: { Image(systemName: model.kind.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }.accessibilityLabel("Filter")
+                } label: { Image(systemName: model.kind.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }.called("Filter")
             }
         }
         .onChange(of: model.kind) { _, _ in Task { await model.load(store: store) } }
+        .onChange(of: model.query) { old, new in if new.isEmpty, !old.isEmpty { Task { await model.load(store: store) } } }
         .refreshable { await model.load(store: store) }
         .task { if model.state == .idle { await model.load(store: store) } }
         .fullScreenCover(item: Binding(get: { viewing.map { Start(index: $0) } }, set: { if $0 == nil { viewing = nil } })) { MediaViewer(items: pictures, start: $0.index) }
@@ -693,7 +716,7 @@ struct GalleryPage: View {
                     }.padding(16)
                 }.background(Theme.background).navigationTitle(box.item["kind"].string == "video" ? "Clip" : "Sound").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { playing = nil } } }
-            }.tint(Theme.clay).presentationDetents([.medium, .large])
+            }.tint(Theme.clay).sheetHeights([.medium, .large])
         }
     }
 
@@ -702,7 +725,7 @@ struct GalleryPage: View {
 
     private var grid: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 4)], spacing: 4) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 180 : 104), spacing: 4)], spacing: 4) {
                 ForEach(Array(model.items.enumerated()), id: \.offset) { _, item in
                     tile(item).onAppear { if item == model.items.last { Task { await model.load(store: store, more: true) } } }
                 }
@@ -730,8 +753,13 @@ struct GalleryPage: View {
             }
             .aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).pointer(.rect(cornerRadius: 6))
         .accessibilityLabel("\(kind == "video" ? "Clip" : kind == "audio" ? "Sound" : "Picture"): \(item["prompt"].string)")
+        .contextMenu {
+            ShareFileButton(blob: item["blob"].string, mime: item["mime"].string, name: MediaNaming.fileName(item))
+            if kind != "video", kind != "audio" { SavePhotoButton(item: item) }
+            if !item["sessionId"].string.isEmpty { Button("Open the conversation", systemImage: "bubble.left") { open(item["sessionId"].string) } }
+        }
     }
 }
 
@@ -798,12 +826,12 @@ struct ChatAreaEditor: View {
         NavigationStack {
             VStack(spacing: 14) {
                 if let image { canvas(image) } else if failed { Label("This picture could not be loaded", systemImage: "photo.badge.exclamationmark").foregroundStyle(Theme.inkMuted).frame(maxHeight: .infinity) } else { ProgressView().frame(maxHeight: .infinity) }
-                tools
+                tools.frame(maxWidth: 640)
                 HStack(spacing: 10) {
                     TextField("What should it become? For example: a red door", text: $instruction, axis: .vertical).lineLimit(1...3).padding(12).background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Button { send() } label: { Image(systemName: busy ? "hourglass" : "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 42, height: 42).background(Theme.clay.opacity(ready ? 1 : 0.35), in: Circle()) }
                         .buttonStyle(.plain).disabled(!ready).accessibilityLabel("Send")
-                }
+                }.frame(maxWidth: 640)
             }
             .padding(16).background(Theme.background)
             .navigationTitle("Change an area").navigationBarTitleDisplayMode(.inline)
@@ -860,8 +888,8 @@ struct ChatAreaEditor: View {
                 Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(Theme.inkMuted)
                 Slider(value: $size, in: 1...100).accessibilityLabel("Brush size")
                 Image(systemName: "circle.fill").font(.system(size: 18)).foregroundStyle(Theme.inkMuted)
-                Button { _ = strokes.popLast() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(strokes.isEmpty).accessibilityLabel("Undo")
-                Button { strokes = [] } label: { Image(systemName: "trash") }.disabled(strokes.isEmpty).accessibilityLabel("Clear")
+                Button { _ = strokes.popLast() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(strokes.isEmpty).called("Undo")
+                Button { strokes = [] } label: { Image(systemName: "trash") }.disabled(strokes.isEmpty).called("Clear")
             }
         }
     }

@@ -19,6 +19,7 @@ struct SettingsPage<Content: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.clay)
+            .personalLook()
     }
 }
 
@@ -92,7 +93,7 @@ struct ValueRow: View {
             Spacer(minLength: 8)
             Text(value).font(mono ? .mono(.subheadline) : .subheadline).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.trailing).textSelection(.enabled)
         }
-        .contextMenu { if copyable { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = value } } }
+        .contextMenu { if copyable { Button("Copy", systemImage: "doc.on.doc") { Notices.copy(value) } } }
     }
 }
 
@@ -186,7 +187,7 @@ struct StatusBadge: View {
     private var color: Color {
         switch tone {
         case .good: Theme.success
-        case .warn: Color(hex: 0xB77800)
+        case .warn: Theme.warning
         case .bad: Theme.danger
         case .clay: Theme.clay
         case .neutral: Theme.inkMuted
@@ -211,7 +212,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(Theme.inkMuted)
-            Text(title).font(.system(.title3, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+            Text(title).font(.system(.title3, weight: .medium)).multilineTextAlignment(.center)
             if let message { Text(message).font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center) }
             if let actionTitle, let action { Button(actionTitle, action: action).buttonStyle(ClayButtonStyle()).frame(maxWidth: 260).padding(.top, 6) }
         }
@@ -225,7 +226,7 @@ struct InlineError: View {
     var retry: (() -> Void)?
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.waiting)
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.warning)
             Text(message).font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
             if let retry { Button("Try again", action: retry).buttonStyle(QuietButtonStyle()).frame(maxWidth: 200) }
         }
@@ -292,11 +293,29 @@ struct ResourceList<Value, Content: View, Empty: View>: View {
                 if isEmpty(value) { ScrollView { empty.padding(.top, 60) } } else { List { content(value) }.listStyle(.insetGrouped) }
             }
         }
+        .readableColumn()
         .scrollContentBackground(.hidden)
         .background(Theme.sunken)
         .refreshable { await resource.reload() }
         .task { if case .idle = resource.state { await resource.reload() } }
     }
+}
+
+/// On an iPad a list fills the page beside the sidebar, up to 1,400 points: a row's name would be at one end and its button at
+/// the other. Its rows keep to a column in the middle; the whole width still scrolls.
+private struct ReadableColumn: ViewModifier {
+    static let widest: CGFloat = 760
+    @State private var width: CGFloat = 0
+    func body(content: Content) -> some View {
+        let side = (width - Self.widest) / 2
+        // Less than the system's own margin is no margin to set.
+        // As safe area, not as content margins: a grouped list takes those on one side only.
+        content.safeAreaPadding(.horizontal, side > 20 ? side - 20 : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+extension View {
+    func readableColumn() -> some View { modifier(ReadableColumn()) }
 }
 
 // MARK: - Small helpers
@@ -321,7 +340,8 @@ extension JSON {
 
 extension Date {
     /// "3 min ago", "yesterday".
-    var relative: String { formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }
+    /// Never "in 0s": the server's clock may be a moment ahead of this one.
+    var relative: String { min(self, .now).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }
 }
 
 // MARK: - Toasts

@@ -51,7 +51,7 @@ struct CodeSshPromptView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     IconTile(symbol: isHostKey ? "lock.shield" : "key", size: 48)
                     if isHostKey {
-                        Text("Trust \(connection)?").font(.reading(.title2, weight: .semibold))
+                        Text("Trust \(connection)?").font(.system(.title2, weight: .semibold))
                         Text("\(prompt["host"].string) is not in your known hosts yet. Check that this is the key you expect before you go on. Trusting it records it for next time.")
                             .font(.subheadline).foregroundStyle(Theme.inkSecondary)
                         VStack(alignment: .leading, spacing: 4) {
@@ -60,7 +60,7 @@ struct CodeSshPromptView: View {
                         }
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     } else {
-                        Text("Sign in to \(connection)").font(.reading(.title2, weight: .semibold))
+                        Text("Sign in to \(connection)").font(.system(.title2, weight: .semibold))
                         Text(prompt["prompt"].string.isEmpty ? "This connection asks for a password." : prompt["prompt"].string)
                             .font(.subheadline).foregroundStyle(Theme.inkSecondary)
                         if prompt["retry"].bool { Text("That was not accepted. Try again.").font(.footnote).foregroundStyle(Theme.danger) }
@@ -127,6 +127,11 @@ struct CodeSshConnectionSheet: View {
     }
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !host.trimmingCharacters(in: .whitespaces).isEmpty && hostProblem == nil && portProblem == nil }
 
+    private var edited: Bool {
+        let before = connection ?? .null
+        return name != before["name"].string || host != before["host"].string || port != (before["port"].intOrNil.map(String.init) ?? "") || key != before["keyPath"].string || folder != before["folder"].string
+    }
+
     private var input: [String: JSON] {
         func text(_ value: String) -> JSON { value.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(value.trimmingCharacters(in: .whitespaces)) }
         var params: [String: JSON] = ["name": .string(name.trimmingCharacters(in: .whitespaces)), "host": .string(host.trimmingCharacters(in: .whitespaces)), "port": Int(port).map { .number(Double($0)) } ?? .null, "keyPath": text(key), "folder": text(folder)]
@@ -176,6 +181,7 @@ struct CodeSshConnectionSheet: View {
             }
         }
         .tint(Theme.clay)
+        .staysWhileTyped(edited)
     }
 
     private func test() async {
@@ -328,7 +334,7 @@ struct CodeTrustRequest: Identifiable {
 
 extension View {
     func codeTrustDialog(_ request: Binding<CodeTrustRequest?>) -> some View {
-        confirmationDialog("Trust this workspace?", isPresented: Binding(get: { request.wrappedValue != nil }, set: { if !$0 { request.wrappedValue = nil } }), titleVisibility: .visible, presenting: request.wrappedValue) { item in
+        asks("Trust this workspace?", isPresented: Binding(get: { request.wrappedValue != nil }, set: { if !$0 { request.wrappedValue = nil } }), presenting: request.wrappedValue) { item in
             Button("Trust workspace") { item.trust() }
             Button("Cancel", role: .cancel) {}
         } message: { item in

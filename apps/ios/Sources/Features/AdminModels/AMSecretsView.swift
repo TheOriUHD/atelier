@@ -76,7 +76,7 @@ struct SecretsSettings: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add a secret")
+                Button { adding = true } label: { Image(systemName: "plus") }.called("Add a secret")
             }
         }
         .sheet(isPresented: $adding) { AMAddSecretSheet(store: store, model: model) }
@@ -136,7 +136,7 @@ struct AMSecretDetail: View {
             if AMLaunch.has("delete") { confirmDelete = true }
         }
         .sheet(isPresented: $rotating) { if let secret { AMRotateSecretSheet(store: store, model: model, secret: secret) } }
-        .confirmationDialog("Delete \(secret?.label ?? "this secret")?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .asks("Delete \(secret?.label ?? "this secret")?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 Task {
                     deleting = true
@@ -157,7 +157,7 @@ struct AMSecretDetail: View {
                 Text("${secret:\(secret.id)}").font(.mono(.subheadline)).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
                 Text("How settings and connector headers refer to it.").font(.footnote).foregroundStyle(Theme.inkMuted)
             }
-            .contextMenu { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = "${secret:\(secret.id)}" } }
+            .contextMenu { Button("Copy", systemImage: "doc.on.doc") { Notices.copy("${secret:\(secret.id)}") } }
         }
         Section {
             if usedBy.isEmpty { Text("Not used by anything.").foregroundStyle(Theme.inkMuted) }
@@ -240,8 +240,8 @@ struct AMAddSecretSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { value = ""; dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
-        .interactiveDismissDisabled(saving)
+        .sheetHeights([.medium, .large])
+        .staysWhileTyped(!(label + value).isEmpty, busy: saving)
     }
 }
 
@@ -280,7 +280,7 @@ struct AMRotateSecretSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { value = ""; dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium])
-        .interactiveDismissDisabled(saving)
+        .sheetHeights([.medium])
+        .staysWhileTyped(!value.isEmpty, busy: saving)
     }
 }

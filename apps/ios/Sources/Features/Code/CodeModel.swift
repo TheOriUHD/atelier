@@ -282,7 +282,7 @@ enum CodeMode: String, CaseIterable, Identifiable, Sendable {
     }
     var detail: String {
         switch self {
-        case .auto: "A separate review checks each action and blocks risky ones"
+        case .auto: "The model reviews each action in a separate request instead of you and blocks risky ones"
         case .ask: "Ask before editing files or running commands"
         case .acceptEdits: "Edit files without asking; still ask before commands"
         case .plan: "Read and plan only; changes wait until you approve the plan"

@@ -1,3 +1,4 @@
+import CryptoKit
 import UserNotifications
 import XCTest
 @testable import Atelier
@@ -74,6 +75,44 @@ import XCTest
         XCTAssertEqual(try JSONDecoder().decode(LiveTask.ContentState.self, from: Data(#"{"phase":"working","done":0,"total":0,"doing":"run"}"#.utf8)).line, "Running a command")
     }
 
+    func testOnlyThePhonesKeyOpensWhatItIsDoing() throws {
+        let key = Data(repeating: 7, count: 32), words = Data(#"{"step":"Reading loop.ts","task":null}"#.utf8)
+        let sealed = try XCTUnwrap(AES.GCM.seal(words, using: SymmetricKey(data: key)).combined).base64EncodedString()
+        let state = try JSONDecoder().decode(LiveTask.ContentState.self, from: Data(#"{"phase":"working","done":0,"total":0,"doing":"read","sealed":"\#(sealed)"}"#.utf8))
+        XCTAssertEqual(state.words(key: key), .init(step: "Reading loop.ts", task: nil))
+        XCTAssertEqual(state.words(key: Data(repeating: 8, count: 32)), .init())
+        XCTAssertEqual(LiveTask.ContentState(phase: "working", done: 0, total: 0).words(key: key), .init())
+        XCTAssertEqual(LiveTasks.follow("s", token: "ab", key: key, state: .null)["key"]?.string, key.base64EncodedString())
+        XCTAssertNil(LiveTasks.follow("s", token: "ab", key: nil, state: .null)["key"])
+    }
+
+    func testANotificationSaysItsChatAlsoWhenItCouldNotBeOpened() {
+        XCTAssertEqual(Push.chat(["sessionId": "a"], thread: "a"), "a")
+        XCTAssertEqual(Push.chat(["aps": ["alert": "x"], "sealed": "…"], thread: "b"), "b")
+        XCTAssertNil(Push.chat(["aps": ["alert": "x"]], thread: ""))
+        XCTAssertNil(Push.chat([:], thread: "timers"), "one the phone made itself has no chat in its thread")
+    }
+
+    /// What was in front of the person for a moment isn't new the next time, though they didn't go to its end.
+    func testAChatThatWasLookedAtIsReadWhenLeft() async {
+        let store = AppStore()
+        var told: [JSON] = []
+        store.rpc.stub = { method, params in if method == "reading.set" { told.append(params["messageId"] ?? .null) }; return .null }
+        func shown() {
+            store.selected = "s"; store.connected = true; store.newFrom = "b"
+            store.transcript = Transcript(snapshot: ["session": ["id": "s", "status": "idle"], "messages": [["id": "a", "role": "user"], ["id": "b", "role": "assistant"]]])
+        }
+        shown(); store.glanced = store.opened + 1
+        store.newConversation()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(told, [], "it was only passed by")
+        shown(); store.glanced = store.opened
+        store.newConversation()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(told, ["b"])
+        XCTAssertNil(store.newFrom)
+    }
+
     // MARK: the share sheet
 
     private func provider(_ name: String, _ data: Data, _ ending: String) throws -> NSItemProvider {
@@ -98,6 +137,8 @@ import XCTest
             calls.append((method, .object(params)))
             switch method {
             case "files.upload": return ["blob": .string("b-" + params["name"]!.string)]
+            case "prefs.get": return ["models": ["chat": "a/mine"]]
+            case "models.list": return [["ref": "a/first"], ["ref": "a/mine"]]
             case "sessions.create": return ["id": "new"]
             default: if fails { fails = false; throw MobileError.message("Lost") }; return ["ok": true]
             }
@@ -105,9 +146,10 @@ import XCTest
         let first = await model.send(); XCTAssertFalse(first)
         XCTAssertEqual(model.problem, "Lost")
         let second = await model.send(); XCTAssertTrue(second)
-        XCTAssertEqual(calls.map(\.0), ["files.upload", "files.upload", "sessions.create", "chat.send", "chat.send"])
-        XCTAssertEqual(calls[3].1, calls[4].1, "The same message, so the server takes it once")
-        XCTAssertEqual(calls[4].1["parts"], [
+        XCTAssertEqual(calls.map(\.0), ["files.upload", "files.upload", "prefs.get", "models.list", "sessions.create", "chat.send", "chat.send"])
+        XCTAssertEqual(calls[4].1["model"], "a/mine", "The person's default model")
+        XCTAssertEqual(calls[5].1, calls[6].1, "The same message, so the server takes it once")
+        XCTAssertEqual(calls[6].1["parts"], [
             ["type": "document", "blob": "b-Plan.pdf", "mime": "application/pdf", "name": "Plan.pdf"],
             ["type": "image", "blob": "b-Photo.png", "mime": "image/png", "name": "Photo.png"],
             ["type": "text", "text": "Summarise this\n\nhttps://example.com/a"],

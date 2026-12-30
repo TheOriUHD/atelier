@@ -134,7 +134,7 @@ struct AdminSecretCard: View {
     }
 }
 
-/// A short confirmation over a page. The app's own toast sits under the Settings sheet, so every page and sheet here shows it itself.
+/// A short confirmation over a sheet, which covers the one Settings shows. A page of Settings doesn't need it: it would say it twice.
 struct AdminToastModifier: ViewModifier {
     let store: AppStore
     func body(content: Content) -> some View {
@@ -156,11 +156,17 @@ extension View {
     func adminToast(_ store: AppStore) -> some View { modifier(AdminToastModifier(store: store)) }
 }
 
-/// The system share sheet for a file (an export).
-struct AdminShareSheet: UIViewControllerRepresentable {
-    let files: [URL]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: files, applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+/// The system's share sheet for an export, over whatever is open by then. The file names people, so it is deleted once the sheet
+/// is done with it.
+@MainActor func adminShare(_ file: URL) {
+    guard let top = CodePresenter.topController() else { try? FileManager.default.removeItem(at: file); return }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    // Turning back from one app leaves the sheet open for another: the file is still needed then.
+    sheet.completionWithItemsHandler = { activity, completed, _, _ in if completed || activity == nil { try? FileManager.default.removeItem(at: file) } }
+    sheet.popoverPresentationController?.sourceView = top.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+    sheet.popoverPresentationController?.permittedArrowDirections = []
+    top.present(sheet, animated: true)
 }
 
 /// A small capsule button for a row that has two answers (Approve, Reject).

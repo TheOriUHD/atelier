@@ -11,6 +11,15 @@ struct AdminExportFile: Identifiable, Equatable {
     let truncated: Bool
 }
 
+/// An export the question is still open for. The question holds it: once that is gone without a yes (Cancel, or closed together
+/// with Settings), the file is deleted.
+final class AdminUnsharedFile {
+    let url: URL
+    var shared = false
+    init(_ url: URL) { self.url = url }
+    deinit { if !shared { try? FileManager.default.removeItem(at: url) } }
+}
+
 /// The Activity page's data: a filtered list that loads a page at a time, the retention, and the export.
 @MainActor @Observable final class AdminActivityModel {
     enum Phase: Equatable { case idle, loading, loaded, failed(String) }
@@ -107,7 +116,7 @@ struct AdminExportFile: Identifiable, Equatable {
 struct ActivitySettings: View {
     let store: AppStore
     @State private var model: AdminActivityModel
-    @State private var exported: AdminExportFile?
+    @State private var launchedExport = false
     @State private var dateSheet = AdminDebug.is("dates")
     @State private var pendingRetention: Int?
     @State private var loadedFilter: AdminAuditFilter?
@@ -127,7 +136,7 @@ struct ActivitySettings: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     filterMenu
-                    Button { Task { exported = await model.export() } } label: {
+                    Button { Task { await export() } } label: {
                         if model.exporting { ProgressView().accessibilityLabel("Exporting") } else { Label("Export", systemImage: "square.and.arrow.up") }
                     }.disabled(model.exporting || model.phase != .loaded)
                 }
@@ -147,17 +156,22 @@ struct ActivitySettings: View {
             }
             .refreshable { await model.reload() }
             .adminAlert($model.failure)
-            .adminToast(store)
             .navigationDestination(isPresented: Binding(get: { pushedEvent != nil }, set: { if !$0 { pushedEvent = nil } })) {
                 if let event = model.events.first(where: { $0.id == pushedEvent }) { AdminActivityDetail(event: event) }
             }
             .onChange(of: model.phase) { _, phase in
                 guard phase == .loaded else { return }
-                if AdminDebug.is("export"), exported == nil { Task { exported = await model.export() } }
+                if AdminDebug.is("export"), !launchedExport { launchedExport = true; Task { await export() } }
                 if let id = AdminDebug.parts(after: "event")?.first { pushedEvent = id }
             }
-            .sheet(item: $exported) { file in AdminExportSheet(file: file) }
             .sheet(isPresented: $dateSheet) { AdminDateRangeSheet(filter: $model.filter) }
+    }
+
+    private func export() async {
+        guard let file = await model.export() else { return }
+        guard file.truncated else { adminShare(file.url); return }
+        let unasked = AdminUnsharedFile(file.url)
+        Notices.ask("Export the newest \(file.count.formatted()) events?", "More events matched than a file holds. Narrow the filters to get older ones.", action: "Export", destructive: false) { unasked.shared = true; adminShare(file.url) }
     }
 
     @ViewBuilder private var content: some View {
@@ -240,13 +254,13 @@ struct ActivitySettings: View {
             PickRow(title: "Keep activity for", selection: Binding(get: { days }, set: { new in
                 if new < days { pendingRetention = new } else { Task { if await model.setRetention(new) { store.notify("Saved") } } }
             }), options: choices.map { ($0, "\($0) days") })
-            .confirmationDialog("Keep activity for \(pendingRetention ?? 0) days?", isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } }), titleVisibility: .visible, presenting: pendingRetention) { days in
+            .asks("Keep activity for \(pendingRetention ?? 0) days?", isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } }), presenting: pendingRetention) { days in
                 Button("Keep \(days) days", role: .destructive) { Task { if await model.setRetention(days) { store.notify("Saved") } } }
             } message: { _ in Text("Events older than that are deleted once a day, and this cannot be undone.") }
         } header: {
             Text("Keep and export")
         } footer: {
-            Text("Events older than this are deleted once a day. Between 7 and 365 days. Export saves everything the filters above match, as a JSON file.")
+            Text("Events older than this are deleted once a day. Between 7 and 365 days. Export saves everything the filters above match, as a JSON file. It names people and the addresses they signed in from, so keep it private.")
         }
     }
 }
@@ -259,7 +273,7 @@ struct AdminEventRow: View {
     private var tint: Color {
         switch event.tone {
         case .danger: Theme.danger
-        case .warning: Color(hex: 0xB77800)
+        case .warning: Theme.warning
         case .normal: Theme.inkSecondary
         }
     }
@@ -300,7 +314,7 @@ struct AdminActivityDetail: View {
                         case .normal: StatusBadge(text: event.title, tone: .neutral)
                         }
                     }
-                    Text(event.sentence).font(.system(.title3, design: .serif, weight: .medium)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text(event.sentence).font(.system(.title3, weight: .medium)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }.padding(.vertical, 6)
             }
             Section("Details") {
@@ -315,38 +329,6 @@ struct AdminActivityDetail: View {
 }
 
 // MARK: - Sheets
-
-struct AdminExportSheet: View {
-    let file: AdminExportFile
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 22) {
-                VStack(spacing: 10) {
-                    Image(systemName: "doc.text").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.clay).accessibilityHidden(true)
-                    Text("Activity exported").font(.system(.title2, design: .serif, weight: .medium))
-                    Text(file.count == 1 ? "1 event is saved as a JSON file." : "\(file.count.formatted()) events are saved as a JSON file.")
-                        .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
-                    if file.truncated {
-                        Text("More events matched than a file holds, so these are the newest ones. Narrow the filters to get older ones.")
-                            .font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
-                    }
-                }
-                ShareLink(item: file.url) { Label("Share or save the file…", systemImage: "square.and.arrow.up") }.buttonStyle(ClayButtonStyle())
-                Text("The file names people and the addresses they signed in from. Keep it private.").font(.footnote).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: 460).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
-            .background(Theme.background)
-            .navigationTitle("Export").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
-        .onDisappear { try? FileManager.default.removeItem(at: file.url) }
-    }
-}
 
 struct AdminDateRangeSheet: View {
     @Binding var filter: AdminAuditFilter
@@ -378,6 +360,6 @@ struct AdminDateRangeSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 }

@@ -11,6 +11,10 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     case chatgpt
     case copilot, mistral
     case mistralVibe = "mistral-vibe"
+    /// The models of a Claude plan, run by the provider's own program on the server.
+    case claudeCode = "claude-code"
+    /// A provider someone else's Atelier shares with this one.
+    case shared
 
     var id: String { rawValue }
 
@@ -27,6 +31,8 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         case .copilot: "GitHub Copilot"
         case .mistral: "Mistral"
         case .mistralVibe: "Mistral Vibe"
+        case .claudeCode: "Claude Plan"
+        case .shared: "Shared with you"
         }
     }
 
@@ -43,6 +49,8 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         case .copilot: "The models in your GitHub Copilot plan, signed in with GitHub."
         case .mistral: "Mistral's models through its API, priced per token."
         case .mistralVibe: "The models in your Le Chat Pro or Team plan, with your Vibe key."
+        case .claudeCode: "The models in your Claude plan, signed in with Claude. Runs Claude Code."
+        case .shared: "Models someone shared with you from their Atelier, with a share code."
         }
     }
 
@@ -57,13 +65,16 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
         case .chatgpt: "https://chatgpt.com/backend-api/codex"
         case .copilot: "https://api.githubcopilot.com"
         case .mistral, .mistralVibe: "https://api.mistral.ai"
+        // Neither is an address anyone calls: the server runs the program itself, or asks the sharer's Atelier.
+        case .claudeCode: "claude-code://local"
+        case .shared: "atelier-share://relay"
         }
     }
 
     /// Hosted services run elsewhere; the others run on a computer you control.
     var hosted: Bool {
         switch self {
-        case .anthropic, .openai, .chatgpt, .copilot, .mistral, .mistralVibe: true
+        case .anthropic, .openai, .chatgpt, .copilot, .mistral, .mistralVibe, .claudeCode, .shared: true
         case .ollama, .llamacpp, .basalt, .radiance, .openaiCompatible: false
         }
     }
@@ -72,7 +83,20 @@ enum AMProviderType: String, CaseIterable, Identifiable, Sendable {
     var keyRequired: Bool { self == .anthropic || self == .openai || self == .mistral || self == .mistralVibe }
 
     /// Sign-in providers have no form: signing in is the whole setup.
-    var signsIn: Bool { self == .chatgpt || self == .copilot }
+    var signsIn: Bool { self == .chatgpt || self == .copilot || self == .claudeCode }
+
+    /// Whether another Atelier may be given this provider: hosted ones paid per use, and the plans whose sharing the
+    /// sharer accepts the risk of. Never Claude Plan, where each person signs in to their own.
+    var shareable: Bool {
+        switch self {
+        case .anthropic, .openai, .openaiCompatible, .mistral, .chatgpt, .copilot, .mistralVibe: true
+        case .ollama, .llamacpp, .basalt, .radiance, .claudeCode, .shared: false
+        }
+    }
+    /// A subscription: its terms make it its subscriber's, so sharing it needs an explicit yes.
+    var isPlan: Bool { self == .chatgpt || self == .copilot || self == .mistralVibe }
+    /// A plan that says how much of its allowance is used, so a share can stop at a part of it.
+    var reportsPlanUsage: Bool { self == .chatgpt || self == .mistralVibe }
 
     var symbol: String { hosted ? "cloud" : "server.rack" }
 
@@ -141,8 +165,33 @@ struct AMProvider: Identifiable, Equatable, Sendable {
     var typeLabel: String { type?.label ?? typeID }
     var preset: AMTextPreset? { typeID == "openai-compatible" ? AMTextPreset.of(baseURL: baseURL) : nil }
     var symbol: String { type?.symbol ?? "server.rack" }
-    /// Signing in is the setup for these, so there is nothing to edit.
-    var editable: Bool { !(type?.signsIn ?? false) }
+    /// Signing in or redeeming a code is the whole setup for some, so there is nothing to edit; a type this app doesn't know
+    /// must never be saved through a form made for another one.
+    var editable: Bool { type.map { !$0.signsIn && $0 != .shared } ?? false }
+    /// Hosted, and not on a computer in someone's own network.
+    var canShare: Bool { type?.shareable == true && !AMForm.isLocalAddress(baseURL) }
+    /// What stands where Edit would, for a provider with nothing to edit.
+    var fixedNote: String? {
+        if editable { return nil }
+        switch type {
+        case .chatgpt, .copilot: return "Signed in with your account, so there is nothing to edit. Remove it and add it again to sign in as someone else."
+        case .claudeCode: return "Each person signs in to their own plan, so there is nothing to edit here."
+        case .shared: return "The person who shared it decides which models it has and how much they may be used."
+        default: return "This app doesn't know this kind of provider yet. Change it in Atelier on a computer or in a browser."
+        }
+    }
+    /// What the confirmation says before it is removed.
+    var removeWarning: String {
+        let history = "Chats that used it stay in your history."
+        switch type {
+        case .chatgpt: return "You are signed out of ChatGPT and its models leave the model picker. \(history)"
+        case .copilot: return "You are signed out of GitHub Copilot and its models leave the model picker. \(history)"
+        case .claudeCode: return "Its models leave the model picker. \(history)"
+        case .shared: return "Its models leave the model picker. The person who shared it still sees the share until they end it. \(history)"
+        case nil: return "Its models leave the model picker. \(history)"
+        default: return "Its models leave the model picker and its stored API key is deleted. \(history)"
+        }
+    }
 }
 
 struct AMProviderStatus: Equatable, Sendable {
@@ -197,8 +246,8 @@ enum AMHealth: Equatable {
     var color: Color {
         switch self {
         case .disabled, .notChecked: Theme.inkMuted.opacity(0.55)
-        case .unreachable: Theme.danger
-        case .warnings: Color(hex: 0xB77800)
+        case .unreachable: Theme.dangerFill
+        case .warnings: Theme.warning
         case .connected: Theme.success
         }
     }

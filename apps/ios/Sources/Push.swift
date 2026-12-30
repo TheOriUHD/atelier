@@ -1,4 +1,5 @@
 import ActivityKit
+import CryptoKit
 import SwiftUI
 import UserNotifications
 
@@ -43,6 +44,9 @@ import UserNotifications
         // An older server doesn't know the call, and nothing is said about it.
         if (try? await store.rpc.call("phones.register", ["token": .string(token), "key": .string(key.base64EncodedString()), "sandbox": .bool(Self.sandbox)])) != nil { toldServer = now }
     }
+
+    /// The server forgets the phone together with the sign-in: the next one tells it again.
+    func signInEnded() { toldServer = "" }
 
     /// Signed out here: the server that was left stops sending, and what still comes can't be opened.
     func leave(server: String, credential: String?) {
@@ -91,13 +95,15 @@ import UserNotifications
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo, action = response.actionIdentifier
-        let session = info["sessionId"] as? String, permission = info["permission"] as? String
+        // One that couldn't be opened (`NotificationService`) still says which chat it belongs to.
+        let session = Self.chat(info, thread: response.notification.request.content.threadIdentifier), permission = info["permission"] as? String
         nonisolated(unsafe) let done = completionHandler
         Task { @MainActor in
             if let session { await chosen(action, session: session, permission: permission) }
             done()
         }
     }
+    nonisolated static func chat(_ info: [AnyHashable: Any], thread: String) -> String? { [info["sessionId"] as? String ?? "", info["aps"] == nil ? "" : thread].first { !$0.isEmpty } }
     private func chosen(_ action: String, session: String, permission: String?) async {
         if action == UNNotificationDefaultActionIdentifier {
             // Tapped before the app was there: it opens once connected.
@@ -158,7 +164,7 @@ import UserNotifications
             var following = false
             if let token = await token(of: activity) {
                 let shown: JSON = .object(["phase": .string(state.phase), "done": .number(Double(state.done)), "total": .number(Double(state.total)), "doing": .null])
-                following = (try? await store.rpc.call("phones.follow", ["conversation": .string(task.session), "token": .string(token), "sandbox": .bool(Push.sandbox), "state": shown], timeout: 15))?["following"].bool ?? false
+                following = (try? await store.rpc.call("phones.follow", follow(task.session, token: token, key: PhoneKey.make(), state: shown), timeout: 15))?["following"].bool ?? false
             }
             // Nobody would tell it how things go on: better none than one that stands still.
             if !following { await remove(activity) }
@@ -167,7 +173,36 @@ import UserNotifications
         pause = UIApplication.shared.beginBackgroundTask { telling.cancel(); end() }
     }
 
-    static func back() { Task { await remove(nil) } }
+    /// With the key, the server also says in words what it is doing. An older one passes over it.
+    static func follow(_ session: String, token: String, key: Data?, state: JSON) -> [String: JSON] {
+        var call: [String: JSON] = ["conversation": .string(session), "token": .string(token), "sandbox": .bool(Push.sandbox), "state": state]
+        if let key { call["key"] = .string(key.base64EncodedString()) }
+        return call
+    }
+
+    static func back() {
+        #if DEBUG
+        if demo() { return }
+        #endif
+        Task { await remove(nil) }
+    }
+
+    #if DEBUG
+    /// `-liveTaskDemo`: one as a server would keep it, to look at.
+    static func demo() -> Bool {
+        guard ProcessInfo.processInfo.arguments.contains("-liveTaskDemo") else { return false }
+        guard let key = PhoneKey.make(),
+              let words = try? JSONEncoder().encode(LiveTask.ContentState.Words(step: "Finding out why the backup stops at the last card", task: "Building the core engine")),
+              let sealed = try? AES.GCM.seal(words, using: SymmetricKey(data: key)).combined?.base64EncodedString(), Activity<LiveTask>.activities.isEmpty, !shown else { return true }
+        shown = true
+        Task {
+            _ = try? Activity.request(attributes: LiveTask(session: "s", title: "macOS card backup and verification app", started: .now.addingTimeInterval(-272)),
+                                      content: .init(state: .init(phase: "working", done: 1, total: 6, doing: "read", sealed: sealed), staleDate: nil))
+        }
+        return true
+    }
+    private static var shown = false
+    #endif
 
     private nonisolated static func token(of id: String) async -> String? {
         guard let activity = Activity<LiveTask>.activities.first(where: { $0.id == id }) else { return nil }
@@ -193,15 +228,19 @@ struct NotifyOffer: View {
         .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.fill, in: Capsule())
     }
 
+    /// It was really there to be seen.
+    static func noteShown() { UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "notifyOffers") + 1, forKey: "notifyOffers") }
+
     /// Waits until the reply has taken a while; false when there is nothing to offer, or it ended before.
     static func due(_ store: AppStore) async -> Bool {
+        #if DEBUG
+        if ChatStreamDemo.on { return ChatDemo.state == "offer" }
+        #endif
         // Three times unanswered is an answer.
         let offers = UserDefaults.standard.integer(forKey: "notifyOffers")
         guard offers < 3, !store.drafts.unsupported, await PhoneNotices.undecided() else { return false }
         try? await Task.sleep(for: .seconds(10))
-        guard !Task.isCancelled else { return false }
-        UserDefaults.standard.set(offers + 1, forKey: "notifyOffers")
-        return true
+        return !Task.isCancelled
     }
 }
 

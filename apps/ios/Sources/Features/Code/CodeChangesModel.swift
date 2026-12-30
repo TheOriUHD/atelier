@@ -31,6 +31,8 @@ struct CodeChanged: Identifiable, Equatable, Sendable {
     var actionError: String?
     private(set) var acting: String?
     var pullRequestURL: String?
+    /// The commit message being written, the same one under Changes and under Git.
+    var message = ""
 
     init(store: AppStore, workspaceId: String, sessionId: String?) {
         self.store = store

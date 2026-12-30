@@ -23,6 +23,8 @@ struct PersonalChangePasswordPage: View {
     @State private var busy = false
     @State private var failure: String?
     @State private var tried = false
+    @FocusState private var focus: Field?
+    private enum Field { case current, next, confirm }
     @Environment(\.dismiss) private var dismiss
     private var hasPassword: Bool { account["hasPassword"].boolOrNil ?? true }
     private var problem: String? { PersonalPassword.problem(current: current, next: next, confirm: confirm, needsCurrent: hasPassword) }
@@ -30,9 +32,9 @@ struct PersonalChangePasswordPage: View {
     var body: some View {
         PersonalPage(title: hasPassword ? "Change password" : "Set a password") {
             Section {
-                if hasPassword { FieldRow(title: account["mustChangePassword"].bool ? "Temporary password" : "Current password", placeholder: "Current password", text: $current, secure: true).textContentType(.password) }
-                FieldRow(title: "New password", placeholder: "At least 8 characters", text: $next, secure: true).textContentType(.newPassword)
-                FieldRow(title: "New password again", placeholder: "Repeat the new password", text: $confirm, secure: true).textContentType(.newPassword)
+                if hasPassword { FieldRow(title: account["mustChangePassword"].bool ? "Temporary password" : "Current password", placeholder: "Current password", text: $current, secure: true).textContentType(.password).focused($focus, equals: .current).submitLabel(.next).onSubmit { focus = .next } }
+                FieldRow(title: "New password", placeholder: "At least 8 characters", text: $next, secure: true).textContentType(.newPassword).focused($focus, equals: .next).submitLabel(.next).onSubmit { focus = .confirm }
+                FieldRow(title: "New password again", placeholder: "Repeat the new password", text: $confirm, secure: true).textContentType(.newPassword).focused($focus, equals: .confirm).submitLabel(.go).onSubmit { submit() }
                 if tried, let message = failure ?? problem { Text(message).font(.footnote).foregroundStyle(Theme.danger) }
             } footer: {
                 Text(hasPassword ? "You stay signed in here. Everywhere else you are signed out." : "The desktop app signs in with it. You stay signed in here.")
@@ -42,9 +44,11 @@ struct PersonalChangePasswordPage: View {
                     .buttonStyle(ClayButtonStyle(busy: busy)).disabled(busy || (tried && problem != nil)).personalButtonRow()
             }
         }
+        .keepsDraft(!(current + next + confirm).isEmpty)
     }
 
     private func submit() {
+        guard !busy else { return }
         tried = true; failure = nil
         guard problem == nil else { return }
         busy = true
@@ -81,9 +85,41 @@ enum PersonalTerminalCode {
     }
 }
 
+/// What is asking to be signed in, in words: a terminal, a browser with the extension, or this app on another phone or iPad.
+struct PersonalRequester: Equatable {
+    let named: String
+    let thing: String
+    let work: String
+
+    init(platform: String, deviceName: String) {
+        let device = deviceName.trimmingCharacters(in: .whitespaces)
+        switch platform {
+        case "chrome-extension", "firefox-extension":
+            let app = platform == "firefox-extension" ? "Atelier for Firefox" : "Atelier for Chrome"
+            named = device.isEmpty ? app : "\(app) (\(device))"
+            thing = "browser"
+            work = "It will work as you: your chats and models in its side panel, and your sessions on other devices can do web tasks in that browser."
+        case "iOS":
+            named = device.isEmpty ? "Atelier on iPhone or iPad" : device
+            thing = "device"
+            work = "It will work as you: your chats, your models and your settings in the Atelier app there."
+        default:
+            named = device.isEmpty ? "Atelier CLI" : "Atelier CLI on \(device)"
+            thing = "terminal"
+            work = "It will work as you: your sessions, your models and the folders you open in it."
+        }
+    }
+    init(_ request: JSON) { self.init(platform: request["platform"].string, deviceName: request["deviceName"].string) }
+
+    var question: String { "Sign in \(named)?" }
+    var done: String { "Your \(thing) is signed in" }
+    var warning: String { "Only approve a \(thing) you just started signing in yourself, showing this same code. Someone who sends you a code is asking for your account." }
+    var denied: String { "That \(thing) is not signed in. If it was yours, start the sign-in there again." }
+}
+
 struct PersonalApproveSignInPage: View {
     let store: AppStore
-    private enum Step: Equatable { case code, looking, ask(JSON), deciding(JSON, Bool), approved(JSON), denied }
+    private enum Step: Equatable { case code, looking, ask(JSON), deciding(JSON, Bool), approved(JSON), denied(JSON) }
     @State private var step: Step = .code
     @State private var code = ""
     @State private var failure: String?
@@ -96,8 +132,8 @@ struct PersonalApproveSignInPage: View {
             case .code, .looking: codeSection
             case .ask(let request): askSections(request, deciding: nil)
             case .deciding(let request, let approve): askSections(request, deciding: approve)
-            case .approved(let request): resultSection(symbol: "checkmark.circle", tint: Theme.success, title: "\(request["deviceName"].string) is signed in", text: "It is signed in as you. It shows under Account › Active sessions, where you can sign it out.")
-            case .denied: resultSection(symbol: "xmark.circle", tint: Theme.inkSecondary, title: "Sign-in denied", text: "That device is not signed in. If it was yours, start the sign-in there again.")
+            case .approved(let request): resultSection(symbol: "checkmark.circle", tint: Theme.success, title: PersonalRequester(request).done, text: "\(PersonalRequester(request).named) is signed in as you. It shows under Account › Active sessions, where you can sign it out.")
+            case .denied(let request): resultSection(symbol: "xmark.circle", tint: Theme.inkSecondary, title: "Sign-in denied", text: PersonalRequester(request).denied)
             }
         }
         #if DEBUG
@@ -117,7 +153,7 @@ struct PersonalApproveSignInPage: View {
                     if let text = strings.first { code = text; lookUp() }
                 }.labelStyle(.titleAndIcon).tint(Theme.clay)
             } header: { Text("Code") } footer: {
-                Text("Enter the code a terminal shows after `atelier login`, or another Atelier app that asks to be signed in as you.")
+                Text("Enter the code a terminal shows after `atelier login`, or the one Atelier for Chrome or Firefox, or another Atelier app, shows when it asks to be signed in as you.")
             }
             Section {
                 Button("Continue") { lookUp() }.buttonStyle(ClayButtonStyle(busy: step == .looking)).disabled(step == .looking || code.trimmingCharacters(in: .whitespaces).isEmpty).personalButtonRow()
@@ -126,18 +162,23 @@ struct PersonalApproveSignInPage: View {
     }
 
     @ViewBuilder private func askSections(_ request: JSON, deciding: Bool?) -> some View {
+        let who = PersonalRequester(request)
         Section {
-            ValueRow(title: "Code", value: request["code"].string, mono: true)
-            ValueRow(title: "Device", value: [request["deviceName"].string, request["platform"].string].filter { !$0.isEmpty }.joined(separator: " · "))
-            ValueRow(title: "From", value: request["ip"].string.isEmpty ? "Unknown address" : request["ip"].string, mono: true)
-            ValueRow(title: "Asked", value: request["createdAt"].date.map { PersonalTerminalCode.ago($0) } ?? "")
-        } header: { Text("Sign in “\(request["deviceName"].string)”?") } footer: {
-            Text("It will work as you: your sessions, your models and the folders you open in it.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text(who.question).font(.system(.title3, weight: .medium)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(who.work).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+            }.padding(.vertical, 4)
         }
         Section {
-            Label { Text("Only approve a device you just started yourself, showing this same code. Someone who sends you a code is asking for your account.").font(.subheadline).foregroundStyle(Theme.ink) }
-                icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.waiting) }
+            Label { Text(who.warning).font(.subheadline).foregroundStyle(Theme.ink) }
+                icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
         }.listRowBackground(Theme.waiting.opacity(0.14))
+        Section {
+            ValueRow(title: "Code", value: request["code"].string, mono: true)
+            ValueRow(title: "Device", value: [request["deviceName"].string, request["platform"].string.hasSuffix("-extension") ? "" : PersonalClientName.platform(request["platform"].string)].filter { !$0.isEmpty }.joined(separator: " · "))
+            ValueRow(title: "From", value: request["ip"].string.isEmpty ? "Unknown address" : request["ip"].string, mono: true)
+            ValueRow(title: "Asked", value: request["createdAt"].date.map { PersonalTerminalCode.ago($0) } ?? "")
+        }
         if let failure { Section { Text(failure).font(.footnote).foregroundStyle(Theme.danger) } }
         Section {
             Button("Approve") { decide(request, approve: true) }.buttonStyle(ClayButtonStyle(busy: deciding == true)).disabled(deciding != nil).personalButtonRow()
@@ -150,7 +191,7 @@ struct PersonalApproveSignInPage: View {
             Section {
                 VStack(spacing: 14) {
                     Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(tint)
-                    Text(title).font(.system(.title3, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+                    Text(title).font(.system(.title3, weight: .medium)).multilineTextAlignment(.center)
                     Text(text).font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity).padding(.vertical, 12)
             }.personalButtonRow()
@@ -174,7 +215,7 @@ struct PersonalApproveSignInPage: View {
         Task {
             do {
                 _ = try await store.rpc.call("auth.terminalDecide", ["code": request["code"], "approve": .bool(approve)])
-                step = approve ? .approved(request) : .denied
+                step = approve ? .approved(request) : .denied(request)
             } catch is CancellationError { step = .ask(request) } catch { step = .ask(request); failure = PersonalFailure.text(error) }
         }
     }
@@ -228,7 +269,8 @@ struct PersonalTextEditorSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
+        .staysWhileChanged(draft, busy: saving)
     }
 }
 
@@ -303,7 +345,7 @@ struct PersonalPersonalityPage: View {
                 return await prefs.set(["personalization", "personality"], PersonalPersonality.value(selected: "custom:\(saved["id"].string)", modes: modes))
             }
         }
-        .confirmationDialog(removing.map { "Delete “\($0["name"].string)”?" } ?? "Delete mode?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { mode in
+        .asks(removing.map { "Delete “\($0["name"].string)”?" } ?? "Delete mode?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { mode in
             Button("Delete mode", role: .destructive) {
                 let modes = PersonalPersonality.modes(in: value).filter { $0["id"] != mode["id"] }
                 let keep = selected == "custom:\(mode["id"].string)" ? "atelier" : selected
@@ -378,6 +420,7 @@ private struct PersonalModeEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
+        .staysWhileChanged([name, instructions], busy: saving)
     }
 }

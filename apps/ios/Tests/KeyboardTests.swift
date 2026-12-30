@@ -74,4 +74,14 @@ import XCTest
         root.view.addSubview(view)
         XCTAssertFalse(PaperVoid.isOpaqueBlack(view))
     }
+
+    // MARK: Return
+
+    func testReturnSendsOnceAndLeavesTheTextItsOwn() {
+        XCTAssertEqual(ReturnKey.meaning(repeats: false, modifiers: [], composing: false), .send)
+        XCTAssertEqual(ReturnKey.meaning(repeats: true, modifiers: [], composing: false), .nothing)
+        XCTAssertEqual(ReturnKey.meaning(repeats: false, modifiers: .shift, composing: false), .text)
+        XCTAssertEqual(ReturnKey.meaning(repeats: true, modifiers: .option, composing: false), .text)
+        XCTAssertEqual(ReturnKey.meaning(repeats: false, modifiers: [], composing: true), .text, "it ends a word that is being put together")
+    }
 }

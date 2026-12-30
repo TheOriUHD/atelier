@@ -33,7 +33,7 @@ enum PersonalPricing {
 
     /// Whether a typed amount is a plain decimal number; an optional field may be empty.
     static func valid(_ text: String, required: Bool) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let trimmed = TypedNumber.plain(text)
         if trimmed.isEmpty { return !required }
         return trimmed.range(of: #"^(\d+\.?\d*|\.\d+)$"#, options: .regularExpression) != nil
     }
@@ -48,11 +48,11 @@ enum PersonalPricing {
     static func json(input: String, output: String, cacheRead: String, cacheWrite: String, keeping stored: JSON = .null) -> JSON {
         var object: [String: JSON]
         if case .object(let existing) = stored { object = existing } else { object = [:] }
-        object["input"] = .number(Double(input.trimmingCharacters(in: .whitespaces)) ?? 0)
-        object["output"] = .number(Double(output.trimmingCharacters(in: .whitespaces)) ?? 0)
+        object["input"] = .number(TypedNumber.parse(input) ?? 0)
+        object["output"] = .number(TypedNumber.parse(output) ?? 0)
         let read = cacheRead.trimmingCharacters(in: .whitespaces), write = cacheWrite.trimmingCharacters(in: .whitespaces)
-        if read.isEmpty { object.removeValue(forKey: "cacheRead") } else { object["cacheRead"] = .number(Double(read) ?? 0) }
-        if write.isEmpty { object.removeValue(forKey: "cacheWrite") } else { object["cacheWrite"] = .number(Double(write) ?? 0) }
+        if read.isEmpty { object.removeValue(forKey: "cacheRead") } else { object["cacheRead"] = .number(TypedNumber.parse(read) ?? 0) }
+        if write.isEmpty { object.removeValue(forKey: "cacheWrite") } else { object["cacheWrite"] = .number(TypedNumber.parse(write) ?? 0) }
         return .object(object)
     }
 
@@ -92,7 +92,7 @@ struct PersonalPricesPage: View {
                         }
                     }
                 } footer: {
-                    Text("Dollars per million tokens, per model, in place of the provider's list price (Anthropic, OpenAI and Mistral models without one here use it). A price counts for requests made after it is set.")
+                    Text("Dollars per million tokens, per model, in place of the provider's list price (Anthropic, OpenAI and Mistral models without one here use it). A price counts for requests made after it is set, and for earlier ones that had none.")
                 }
                 Section { ActionRow(title: "Add a price", symbol: "plus") { editing = PersonalPriceDraft(entry: nil) } }
             }
@@ -104,7 +104,7 @@ struct PersonalPricesPage: View {
                 try await save(setting: ref, to: price)
             }
         }
-        .confirmationDialog(removing.map { "Remove the price of \(name($0.ref))?" } ?? "Remove?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { entry in
+        .asks(removing.map { "Remove the price of \(name($0.ref))?" } ?? "Remove?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { entry in
             Button("Remove price", role: .destructive) { personalAction(store) { try await save(setting: entry.ref, to: nil); store.notify("Price removed") } }
         } message: { _ in Text("Requests made from now on count their tokens without a cost.") }
     }
@@ -173,10 +173,9 @@ struct PersonalPriceEditor: View {
                     if let entry = draft.entry {
                         ValueRow(title: "Model", value: names[entry.ref] ?? entry.ref)
                     } else {
-                        Picker("Model", selection: $model) {
-                            Text("Choose a model").tag("")
-                            ForEach(choices, id: \.self) { Text($0["displayName"].string).tag($0["ref"].string) }
-                        }.pickerStyle(.menu).tint(Theme.inkSecondary)
+                        NavigationLink { PersonalPriceModelPage(models: choices, selection: $model) } label: {
+                            PersonalChoiceLabel(title: "Model", value: choices.first { $0["ref"].string == model }?["displayName"].string ?? "Choose a model")
+                        }
                     }
                 }
                 Section {
@@ -198,7 +197,8 @@ struct PersonalPriceEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
+        .staysWhileChanged([model, input, output, cacheRead, cacheWrite], busy: saving)
     }
 
     private func amount(_ title: String, _ text: Binding<String>, required: Bool) -> some View {
@@ -223,5 +223,34 @@ struct PersonalPriceEditor: View {
                 dismiss()
             } catch is CancellationError { return } catch { failure = PersonalFailure.text(error) }
         }
+    }
+}
+
+/// The models that have no price yet, to choose one from: there can be hundreds, so they are searched.
+private struct PersonalPriceModelPage: View {
+    let models: [JSON]
+    @Binding var selection: String
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let shown = needle.isEmpty ? models : models.filter { $0["displayName"].string.localizedCaseInsensitiveContains(needle) || $0["ref"].string.localizedCaseInsensitiveContains(needle) }
+        PersonalPage(title: "Model") {
+            if shown.isEmpty { Text(models.isEmpty ? "Every model has a price." : "No model matches \"\(needle)\".").foregroundStyle(Theme.inkMuted) }
+            ForEach(shown, id: \.self) { model in
+                let chosen = model["ref"].string == selection
+                Button { selection = model["ref"].string; dismiss() } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model["displayName"].string).foregroundStyle(Theme.ink)
+                            Text(model["ref"].string).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer(minLength: 8)
+                        if chosen { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Theme.clay).accessibilityHidden(true) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
     }
 }

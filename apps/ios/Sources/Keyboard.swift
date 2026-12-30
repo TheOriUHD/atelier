@@ -195,6 +195,23 @@ extension View {
     }
 }
 
+/// What Return means in a message box, on a keyboard with keys.
+enum ReturnKey: Equatable {
+    /// The text's own: a new line, or the end of a word that is still being put together (Japanese, Chinese).
+    case text
+    case send
+    /// The key is held down: it sent already.
+    case nothing
+
+    static func meaning(repeats: Bool, modifiers: EventModifiers, composing: Bool) -> ReturnKey {
+        if modifiers.contains(.shift) || modifiers.contains(.option) || composing { return .text }
+        return repeats ? .nothing : .send
+    }
+    @MainActor static func meaning(_ press: KeyPress) -> ReturnKey {
+        meaning(repeats: press.phase == .repeat, modifiers: press.modifiers, composing: (UIResponder.atelierFirstResponder as? any UITextInput)?.markedTextRange != nil)
+    }
+}
+
 extension UIResponder {
     @MainActor private static weak var foundFirstResponder: UIResponder?
 

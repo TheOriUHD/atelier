@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where the detail column is: a conversation, or one of the pages the sidebar leads to.
 enum ChatRoute: Hashable {
-    case conversation, projects, artifacts, images, archived, newCode
+    case conversation, projects, artifacts, scheduled, images, archived, newCode
 }
 
 /// What the sidebar asks the screen around it to do.
@@ -19,23 +19,36 @@ struct ChatSidebarActions {
 struct ChatSidebar: View {
     @Bindable var store: AppStore
     @Binding var mode: HomeMode
+    @Binding var searching: Bool
     let actions: ChatSidebarActions
     /// What the detail column shows next to the list. The open conversation is marked in the list only when it is on
     /// screen beside it: on a phone the list is the whole screen, so nothing is "open" there.
     var route: ChatRoute = .conversation
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The list's own size class can say "compact" beside a page, so what depends on the page being there asks the window.
+    @Environment(\.wideWindow) private var wide
     @AppStorage("chat.grouping") private var chatGrouping = ChatGrouping.date.rawValue
     @AppStorage("chat.sorting") private var chatSorting = ChatSorting.activity.rawValue
     @State private var search = ""
-    @State private var searching = false
     @State private var prompt = ChatSessionPrompt()
     @State private var groupPrompt = ChatGroupPrompt()
     @State private var managing = false
     @State private var joining = false
+    @State private var news = false
     @State private var results = ChatSearchModel()
     /// The computers linked to this server (Code mode shows them above the sessions).
     @State private var devices: [JSON] = []
     @State private var showsAway = false
+    @State private var scheduled = ScheduledHub.shared
+    @State private var decide = DecideModel.shared
+    @State private var deciding = false
+    @State private var reporting: PersonalReportKind?
+    /// The pinned project whose name and description are being changed.
+    @State private var project: JSON?
+    /// An artifact found by search: the one being fetched, then the one shown.
+    @State private var fetching: String?
+    @State private var artifact: JSON?
+    @Environment(\.openURL) private var openURL
     /// How far the list is pulled down past its top, and whether that is far enough to open search on letting go.
     @State private var pull: CGFloat = 0
     @State private var pullArmed = false
@@ -43,19 +56,15 @@ struct ChatSidebar: View {
     private let pullThreshold: CGFloat = 54
     private var hub: ChatHub { ChatHub.of(store) }
 
-    private var visible: [Conversation] {
-        store.listed(mode)
-    }
-    private var grouping: ChatGrouping {
-        if mode == .code { return hub.sidebarGrouping }
-        let value = ChatGrouping(rawValue: chatGrouping) ?? .date
-        return [.date, .custom, .state, .none].contains(value) ? value : .date
-    }
-    private var sorting: ChatSorting { mode == .code ? hub.sidebarSorting : (ChatSorting(rawValue: chatSorting) ?? .activity) }
-    private var arranged: (pinned: [Conversation], groups: [ChatListGroup]) {
-        ChatArrange.arrange(visible, grouping: grouping, sorting: sorting, groups: hub.groups, workspaces: hub.workspaces, showEmptyGroups: hub.showEmptyGroups)
-    }
+    private var look: ChatListLook { ChatListLook(store: store, hub: hub, mode: mode, chatGrouping: chatGrouping, chatSorting: chatSorting) }
+    private var visible: [Conversation] { look.visible }
+    private var grouping: ChatGrouping { look.grouping }
+    private var sorting: ChatSorting { look.sorting }
     private var pinnedProjects: [JSON] { mode == .chat ? store.projects.filter { $0["pinnedAt"] != .null } : [] }
+    /// Pinned projects and conversations in one list, the newest pin first.
+    private func pinnedRows(_ sessions: [Conversation]) -> [ChatPinned] {
+        (pinnedProjects.map(ChatPinned.project) + sessions.map(ChatPinned.session)).sorted { $0.at > $1.at }
+    }
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
     /// Put away until later, the next to come back first.
     private var away: [Conversation] { store.sessions.filter { $0.remindAt != nil && ($0.mode == "code") == (mode == .code) }.sorted { ($0.remindAt ?? .now) < ($1.remindAt ?? .now) } }
@@ -65,10 +74,12 @@ struct ChatSidebar: View {
         List {
             if !store.connected {
                 // A server that answered and refused is known at once; otherwise the line waits its turn.
-                if store.connectionNote != nil || hub.linkStage >= 2 {
-                    banner(store.connectionNote ?? (hub.hasConnected ? "Reconnecting. Your draft stays on this device." : "Can't reach your server. Your draft stays on this device."), symbol: "wifi.slash", action: "Retry") { store.perform { try await store.restore() } }
+                if let updating = store.updating {
+                    banner(updating.words, symbol: "arrow.down.circle", action: "Retry", soft: true) { Task { await store.reconnectNow() } }
+                } else if store.connectionNote != nil || hub.linkStage >= 2 {
+                    banner(store.connectionNote ?? (hub.hasConnected ? "Reconnecting. Your draft stays on this device." : "Can't reach your server. Your draft stays on this device."), symbol: "wifi.slash", action: "Retry") { Task { await store.reconnectNow() } }
                 } else if hub.linkStage == 1 {
-                    banner("Still connecting…", symbol: "arrow.triangle.2.circlepath", action: "Retry", soft: true) { store.perform { try await store.restore() } }
+                    banner("Still connecting…", symbol: "arrow.triangle.2.circlepath", action: "Retry", soft: true) { Task { await store.reconnectNow() } }
                 }
             }
             if let error = hub.listError { banner(error, symbol: "exclamationmark.triangle", action: "Try again") { Task { await hub.reloadAll() } } }
@@ -79,6 +90,8 @@ struct ChatSidebar: View {
         .environment(\.defaultMinListRowHeight, 1)
         .scrollContentBackground(.hidden)
         .background(isPad ? Theme.sidebar : Theme.background)
+        // Also where a hardware keyboard's bar of suggestions stands: the system's own ground shone through there.
+        .background { if isPad { Theme.sidebar.ignoresSafeArea(.all) } }
         // On an iPad the list is its own surface, with a fine line where it meets the page.
         .overlay(alignment: .trailing) { if isPad { Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea() } }
         // An iPad's three buttons at the bottom float: no bar behind them, only the soft fade of the rows that run under them,
@@ -86,17 +99,33 @@ struct ChatSidebar: View {
         .toolbarBackgroundVisibility(isPad ? .hidden : .automatic, for: .bottomBar)
         .scrollEdgeEffectStyle(isPad ? .soft : .automatic, for: .bottom)
         .contentMargins(.bottom, isPad ? 64 : 0, for: .scrollContent)
+        // The rows run out before the round buttons: a word between two of them reads as part of the bar.
+        .overlay(alignment: .bottom) {
+            if isPad { LinearGradient(stops: [.init(color: Theme.sidebar.opacity(0), location: 0), .init(color: Theme.sidebar, location: 0.45)], startPoint: .top, endPoint: .bottom).frame(height: 96).ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false) } else { UnderTheSearchField(ground: Theme.background) }
+        }
         .overlay { overlay }
+        // What a search finds lies over the list, and runs out before the field too.
+        .overlay { if !isPad, searching { UnderTheSearchField(ground: Theme.background) } }
         .task(id: "\(store.connected)\(mode.rawValue)") {
             guard store.connected, mode == .code else { return }
             let all = (try? await store.rpc.call("account.devices"))?.array ?? []
             devices = all.filter { !$0["current"].bool && $0["platform"].string != "ios" }
         }
-        .searchable(text: $search, isPresented: $searching, prompt: mode == .code ? "Search sessions" : "Search conversations")
+        .task(id: "\(store.connected) \(mode.rawValue) \(hub.sidebarStatus) \(store.sessions.count)") {
+            guard store.connected, mode == .code, hub.sidebarStatus != "active" else { return }
+            if let list = try? await store.rpc.call("sessions.list", ["mode": "code", "archived": "archived", "limit": 200]) { hub.archivedCode = list.array.map(Conversation.init).filter { $0.remindAt == nil && $0.mode == "code" } }
+        }
+        .task(id: store.connected) {
+            guard store.connected else { return }
+            await decide.load(store)
+            if scheduled.items == nil { await scheduled.load(store) }
+        }
+        .searchable(text: $search, isPresented: $searching, prompt: "Search chats, Code and more")
         .navigationTitle(isPad ? "" : "Atelier")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in max(0, -(geometry.contentOffset.y + geometry.contentInsets.top)) } action: { _, distance in
+            guard !isPad else { return }
             pull = distance
             let armed = distance >= pullThreshold
             if armed != pullArmed {
@@ -114,14 +143,19 @@ struct ChatSidebar: View {
             }
         }
         .overlay(alignment: .top) { pullIndicator }
+        .modifier(PullReloads(on: isPad) { await hub.reloadAll() })
+        .modifier(ChatProjectEditor(store: store, project: $project))
         .chatSessionPrompts(store: store, prompt: prompt) { id in if id == store.selected { ChatNav.newConversation(store) } }
         .modifier(ChatGroupPrompts(store: store, prompt: groupPrompt))
         .sheet(isPresented: $managing) { ChatGroupsSheet(store: store, hub: hub) }
+        .sheet(isPresented: $deciding) { DecideSheet(store: store) }
+        .sheet(item: $reporting) { ChatReportSheet(store: store, kind: $0) }
+        .sheet(isPresented: Binding(get: { artifact != nil }, set: { if !$0 { artifact = nil } })) { ArtifactView(artifact: artifact ?? .null, store: store).presentationSizing(.page) }
+        .sheet(isPresented: $news) { NavigationStack { WhatsNewPage(versions: WhatsNew.versions).navigationTitle("What's new").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { news = false } } } }.tint(Theme.clay) }
         .sheet(isPresented: $joining) { ChatJoinCoopSheet(store: store) { actions.open($0) } }
+        .onReceive(NotificationCenter.default.publisher(for: .atelierCloseSheets)) { _ in managing = false; deciding = false; reporting = nil; project = nil; artifact = nil; joining = false; news = false; prompt.remind = nil }
         .onChange(of: search) { _, value in results.schedule(value, store: store, mode: mode) }
         .onChange(of: mode) { _, _ in if isSearching { results.schedule(search, store: store, mode: mode) } }
-        .onReceive(NotificationCenter.default.publisher(for: .atelierSearch)) { _ in searching = true }
-        .background { Button("") { searching = true }.keyboardShortcut("k", modifiers: .command).opacity(0).accessibilityHidden(true) }
         .onAppear {
             #if DEBUG
             if let route = Launch.route("home") {
@@ -129,6 +163,7 @@ struct ChatSidebar: View {
                 case "search": search = "plan"; searching = true
                 case "recents": searching = true
                 case "groups": managing = true
+                case "decide": ChatExtrasDemo.fillDecide(store); deciding = true
                 default: break
                 }
             }
@@ -168,19 +203,21 @@ struct ChatSidebar: View {
             // The wordmark starts where the rows below it do (their text begins 28 points in; the bar's own margin is 14).
             ToolbarItem(placement: .topBarLeading) { Text("Atelier").font(.system(.title2, design: .serif, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).fixedSize().padding(.leading, 14) }
                 .sharedBackgroundVisibility(.hidden)
+            // A narrow window shows the list or the page, and the page has no room for the choice.
+            if !wide { ToolbarItem(placement: .principal) { ModeSwitch(store: store, mode: $mode, width: 170) } }
             // Three buttons, each on its own round glass bubble of one size, as the sidebar button at the top has: nothing
             // behind them and nothing shared between them (the system's own shape is off, so the bubble is not drawn twice).
             ToolbarItem(placement: .bottomBar) {
-                Button { actions.settings() } label: { Avatar(name: store.userName, size: 30).bubble() }.buttonStyle(.plain).accessibilityLabel("Settings")
+                Button { actions.settings() } label: { Avatar(name: store.userName, size: 30).bubble() }.buttonStyle(.plain).pointer(Circle()).called("Settings")
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) { viewMenu(bubble: true).buttonStyle(.plain) }
+            ToolbarItem(placement: .bottomBar) { viewMenu(bubble: true).buttonStyle(.plain).pointer(Circle()) }
                 .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 Button { actions.compose() } label: { Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .regular)).foregroundStyle(Theme.clay).bubble() }
-                    .buttonStyle(.plain).accessibilityLabel(mode == .code ? "New Code session" : "New conversation")
+                    .buttonStyle(.plain).pointer(Circle()).called(mode == .code ? "New Code session" : "New conversation")
             }
             .sharedBackgroundVisibility(.hidden)
         } else {
@@ -196,7 +233,7 @@ struct ChatSidebar: View {
             if sizeClass != .regular {
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) { Button { actions.compose() } label: { Image(systemName: "square.and.pencil") }.accessibilityLabel(mode == .code ? "New Code session" : "New conversation") }
+                ToolbarItem(placement: .bottomBar) { Button { actions.compose() } label: { Image(systemName: "square.and.pencil") }.called(mode == .code ? "New Code session" : "New conversation") }
             }
         }
     }
@@ -212,15 +249,44 @@ struct ChatSidebar: View {
             if grouping == .custom {
                 Toggle("Show empty groups", isOn: Binding(get: { hub.showEmptyGroups }, set: { value in Task { await hub.setPref(["sidebar", "showEmptyGroups"], .bool(value)) } }))
             }
+            if mode == .code {
+                Picker("Status", selection: Binding(get: { hub.sidebarStatus }, set: { value in Task { await hub.setPref(["sidebar", "status"], .string(value)) } })) {
+                    Text("Active").tag("active"); Text("Archived").tag("archived"); Text("All").tag("all")
+                }.pickerStyle(.menu)
+                environmentMenu
+            }
             Divider()
             Button("Your groups", systemImage: "folder.badge.gearshape") { managing = true }
-            Button("Join a co-op session…", systemImage: "person.2") { joining = true }
             Button("Archived", systemImage: "archivebox") { actions.show(.archived) }
+            Divider()
+            Button("Join a co-op session…", systemImage: "person.2") { joining = true }
+            if decide.offered { Button("Decide", systemImage: "scalemass") { deciding = true } }
+            Menu("More", systemImage: "ellipsis.circle") {
+                Button("Usage", systemImage: "chart.bar") { openSettings(.usage) }
+                Button("What’s new", systemImage: "sparkles") { news = true }
+                Button("Report an issue…", systemImage: "ladybug") { reporting = .issue }
+                Button("Request a feature…", systemImage: "lightbulb") { reporting = .feature }
+            }
         } label: {
             if bubble { Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .regular)).foregroundStyle(Theme.clay).bubble() }
             else { Image(systemName: "line.3.horizontal.decrease") }
         }
-        .accessibilityLabel("View options")
+        .called("View options")
+    }
+
+    private var environmentMenu: some View {
+        let shown = hub.sidebarEnvironments
+        return Menu {
+            Toggle("All environments", isOn: Binding(get: { shown.count == ChatEnvironment.allCases.count }, set: { setEnvironments($0 ? ChatEnvironment.allCases : [.local]) }))
+            ForEach(ChatEnvironment.allCases) { place in
+                Toggle(place.title, isOn: Binding(get: { shown.contains(place) }, set: { on in setEnvironments(on ? shown + [place] : shown.filter { $0 != place }) }))
+            }
+        } label: { Text("Environment"); Text(ChatEnvironment.hint(shown)) }.menuActionDismissBehavior(.disabled)
+    }
+    /// At least one stays: a list that shows nothing helps nobody.
+    private func setEnvironments(_ value: [ChatEnvironment]) {
+        guard !value.isEmpty else { return }
+        Task { await hub.setPref(["sidebar", "environments"], .array(ChatEnvironment.allCases.filter(value.contains).map { .string($0.rawValue) })) }
     }
 
     private func setGrouping(_ value: ChatGrouping) {
@@ -236,19 +302,24 @@ struct ChatSidebar: View {
         // On an iPad the bar at the bottom has the button, so the list starts with what there is to open.
         if sizeClass == .regular, !isPad { newRow }
         if mode == .chat {
-            navRow("folder", "Projects", count: store.projects.count) { actions.show(.projects) }
-            navRow("doc.on.doc", "Artifacts", count: nil) { actions.show(.artifacts) }
-            if store.offers("imageGeneration") { navRow("photo.on.rectangle", "Images", count: nil) { actions.show(.images) } }
+            navRow("folder", "Projects", .projects, count: store.projects.count) { actions.show(.projects) }
+            navRow("doc.on.doc", "Artifacts", .artifacts, count: nil) { actions.show(.artifacts) }
+            if scheduled.items != nil { navRow("calendar.badge.clock", "Scheduled", .scheduled, count: scheduled.coming.count) { actions.show(.scheduled) } }
+            if store.offers("imageGeneration") { navRow("photo.on.rectangle", "Images", .images, count: nil) { actions.show(.images) } }
         }
         if mode == .code, !devices.isEmpty { CodeDevicesStrip(devices: devices) }
         if loading {
             ForEach(Array([190, 150, 230, 170, 210, 140, 200].enumerated()), id: \.offset) { _, width in skeletonRow(width: CGFloat(width)) }
         } else {
-            let arranged = arranged
+            let arranged = look.arranged
             if !arranged.pinned.isEmpty || !pinnedProjects.isEmpty {
                 Section {
-                    ForEach(pinnedProjects, id: \.self) { project in pinnedProject(project) }
-                    ForEach(arranged.pinned) { session in row(session) }
+                    ForEach(pinnedRows(arranged.pinned)) { pin in
+                        switch pin {
+                        case .project(let project): pinnedProject(project)
+                        case .session(let session): row(session)
+                        }
+                    }
                 } header: { header("Pinned") }
             }
             if !away.isEmpty {
@@ -264,10 +335,18 @@ struct ChatSidebar: View {
             }
             ForEach(arranged.groups) { group in
                 Section {
-                    if !group.collapsed { ForEach(group.sessions) { session in row(session) } }
+                    if !group.collapsed {
+                        if group.sessions.isEmpty { note(mode == .code ? "No sessions in this group." : "No conversations in this group.") }
+                        ForEach(group.sessions) { session in row(session) }
+                    }
                 } header: { groupHeader(group) }
             }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Theme.inkMuted).padding(.vertical, 8)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
     }
 
     private func header(_ title: String) -> some View {
@@ -285,7 +364,7 @@ struct ChatSidebar: View {
                 }.foregroundStyle(Theme.inkMuted).padding(.top, 12).padding(.leading, 1.7).contentShape(Rectangle())
             }
             .buttonStyle(.plain).textCase(nil)
-            .accessibilityLabel("\(group.title), \(group.sessions.count) conversations, \(group.collapsed ? "collapsed" : "expanded")")
+            .accessibilityLabel("\(group.title), \(ChatText.plural(group.sessions.count, mode == .code ? "session" : "conversation")), \(group.collapsed ? "collapsed" : "expanded")")
             .contextMenu {
                 Button("Rename", systemImage: "pencil") { groupPrompt.name = group.title; groupPrompt.rename = custom }
                 Button("Delete group", systemImage: "trash", role: .destructive) { groupPrompt.delete = custom }
@@ -324,24 +403,24 @@ struct ChatSidebar: View {
                 Image(systemName: "square.and.pencil").font(.system(size: 15, weight: .medium)).foregroundStyle(.white).frame(width: 32, height: 32).background(Theme.clay, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 Text(mode == .code ? "New Code session" : "New conversation").font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink)
                 Spacer()
-            }.contentShape(Rectangle())
+            }.padding(.vertical, 4).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
     }
 
-    private func navRow(_ symbol: String, _ title: String, count: Int?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func navRow(_ symbol: String, _ title: String, _ page: ChatRoute, count: Int?, action: @escaping () -> Void) -> some View {
+        let open = wide && route == page
+        return Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.clay).frame(width: 32, height: 32).background(Theme.clay.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 Text(title).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink)
                 Spacer()
                 if let count, count > 0 { Text("\(count)").font(.footnote).foregroundStyle(Theme.inkMuted) }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted)
-            }.contentShape(Rectangle())
+                // Beside the list the page changes in place: nothing slides in from there.
+                if !wide { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted) }
+            }.padding(.vertical, 4).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).accessibilityAddTraits(open ? .isSelected : []).chatRowGround(open: open)
     }
 
     private func pinnedProject(_ project: JSON) -> some View {
@@ -350,32 +429,29 @@ struct ChatSidebar: View {
                 Text(project["name"].string).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                 Spacer(minLength: 8)
                 Label("Project", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).labelStyle(.titleAndIcon)
-            }.padding(.vertical, 9).contentShape(Rectangle())
+            }.padding(.vertical, 9).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverEffect(.highlight)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-        .contextMenu { Button("Unpin", systemImage: "pin.slash") { Task { _ = try? await ChatActions.updateProject(store, id: project["id"].string, patch: ["pinned": .bool(false)]); await hub.reloadProjects() } } }
+        .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
+        .contextMenu {
+            ChatProjectActions(store: store, project: project, edit: { self.project = project }) {
+                mode = .chat
+                ChatNav.newConversation(store, project: project["id"].string)
+                actions.show(.conversation)
+                hub.takeCursor()
+            }
+        }
     }
 
     // MARK: rows
 
     private func isOpen(_ session: Conversation) -> Bool {
-        sizeClass == .regular && route == .conversation && store.selected == session.id
+        wide && route == .conversation && store.selected == session.id
     }
 
     private func row(_ session: Conversation) -> some View {
-        ChatSessionRow(store: store, session: session, selected: isOpen(session)) { actions.open(session.id) }
-            .listRowBackground(isOpen(session) ? Theme.fill : Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-            .listRowSeparator(.hidden)
-            .swipeActions(edge: .leading) {
-                Button { Task { do { try await ChatActions.setPinned(store, session.id, !session.pinned) } catch { store.error = ChatError.text(error) } } } label: { Label(session.pinned ? "Unpin" : "Pin", systemImage: session.pinned ? "pin.slash" : "pin") }.tint(Theme.clay)
-            }
-            .swipeActions(edge: .trailing) {
-                Button(role: .destructive) { if session.isGuest && !session.coopEnded { prompt.leave = session } else { prompt.delete = session } } label: { Label(session.isGuest ? "Leave" : "Delete", systemImage: "trash") }
-                Button { Task { do { try await ChatActions.setArchived(store, session.id, true) } catch { store.error = ChatError.text(error) } } } label: { Label("Archive", systemImage: "archivebox") }.tint(.gray)
-            }
-            .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in actions.open(id) } }
+        ChatSessionRow(store: store, session: session, selected: isOpen(session), underFolder: session.mode == "code" && grouping == .folder && !session.pinned, edge: ChatRowGround.words) { actions.open(session.id) }
+            .chatRowGround(open: isOpen(session))
+            .chatRowActions(store: store, session: session, prompt: prompt) { id in actions.open(id) }
     }
 
     // MARK: states
@@ -383,13 +459,15 @@ struct ChatSidebar: View {
     @ViewBuilder private var overlay: some View {
         if isSearching {
             switch results.state {
-            case .loading where results.items.isEmpty: ProgressView().controlSize(.large)
+            case .loading where results.found.isEmpty && matching.isEmpty: ProgressView().controlSize(.large)
             case .failed(let message): InlineError(message: message) { results.schedule(search, store: store, mode: mode) }
-            case .loaded where results.items.isEmpty: ContentUnavailableView.search(text: search)
+            case .loaded where results.found.isEmpty && matching.isEmpty: ContentUnavailableView("Nothing matches “\(search.trimmingCharacters(in: .whitespaces))”.", systemImage: "magnifyingglass")
             default: EmptyView()
             }
         } else if !loading, visible.isEmpty, away.isEmpty, pinnedProjects.isEmpty {
-            if mode == .code { ContentUnavailableView("No Code sessions", systemImage: "chevron.left.forwardslash.chevron.right", description: Text("Start one with the button below.")) }
+            if mode == .code, hub.sidebarStatus == "archived" { ContentUnavailableView("No archived sessions", systemImage: "archivebox") }
+            else if mode == .code, !store.listed(.code).isEmpty { ContentUnavailableView("Nothing matches these view options", systemImage: "line.3.horizontal.decrease") }
+            else if mode == .code { ContentUnavailableView("No Code sessions", systemImage: "chevron.left.forwardslash.chevron.right", description: Text("Start one with the button below.")) }
             else { ContentUnavailableView("No conversations yet", systemImage: "bubble.left", description: Text("Start one with the button below.")) }
         }
     }
@@ -406,20 +484,67 @@ struct ChatSidebar: View {
                             Image(systemName: "folder").font(.system(size: 15)).foregroundStyle(Theme.inkSecondary).frame(width: 22)
                             Text(project["name"].string).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                             Spacer(minLength: 0)
-                        }.padding(.vertical, 9).contentShape(Rectangle())
+                        }.padding(.vertical, 9).padding(.horizontal, ChatRowGround.words).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
+                    .buttonStyle(.plain).pointer(ChatRowGround.shape).chatRowGround()
                 }
             } header: { header("Projects") }
         }
     }
 
     @ViewBuilder private var searchRows: some View {
-        ForEach(results.items) { session in
-            ChatSessionRow(store: store, session: session, selected: isOpen(session), showsArchived: true) { actions.open(session.id) }
-                .listRowBackground(isOpen(session) ? Theme.fill : Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18)).listRowSeparator(.hidden)
+        let found = results.found
+        if mode == .code { sessionResults("Code", found.code); sessionResults("Chats", found.chats) } else { sessionResults("Chats", found.chats); sessionResults("Code", found.code) }
+        if !found.projects.isEmpty {
+            Section { ForEach(found.projects, id: \.self) { project in ChatSearchRow(symbol: "folder", title: project["name"].string) { actions.openProject(project["id"].string) } } } header: { header("Projects") }
         }
+        if !found.artifacts.isEmpty {
+            Section {
+                ForEach(found.artifacts, id: \.self) { item in
+                    ChatSearchRow(symbol: ChatArtifactKind.symbol(item["type"].string), title: item["title"].string.isEmpty ? "Untitled" : item["title"].string, detail: item["sessionTitle"].string, busy: fetching == item["id"].string) { show(item) }
+                }
+            } header: { header("Artifacts") }
+        }
+        if !matching.isEmpty { Section { ForEach(matching) { action in ChatSearchRow(symbol: action.symbol, title: action.title, action: action.run) } } header: { header("Actions") } }
+    }
+
+    @ViewBuilder private func sessionResults(_ title: String, _ sessions: [Conversation]) -> some View {
+        if !sessions.isEmpty {
+            Section {
+                ForEach(sessions) { session in
+                    ChatSessionRow(store: store, session: session, selected: isOpen(session), showsArchived: true, edge: ChatRowGround.words) { actions.open(session.id) }
+                        .chatRowGround(open: isOpen(session))
+                        .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in actions.open(id) } }
+                }
+            } header: { header(title) }
+        }
+    }
+
+    private func show(_ item: JSON) {
+        fetching = item["id"].string
+        Task {
+            defer { fetching = nil }
+            do { artifact = try await store.rpc.call("artifacts.get", ["id": item["id"]]) } catch { store.error = ChatError.text(error) }
+        }
+    }
+
+    /// What the sidebar can do whose name was typed.
+    private var matching: [ChatSearchAction] {
+        var all = [
+            ChatSearchAction(title: "New chat", symbol: "square.and.pencil") { mode = .chat; ChatNav.newConversation(store); actions.show(.conversation) },
+            ChatSearchAction(title: "New temporary chat", symbol: "eye.slash") { mode = .chat; ChatPages.newTemporaryChat(store); actions.show(.conversation) },
+            ChatSearchAction(title: "New Code session", symbol: "chevron.left.forwardslash.chevron.right") { mode = .code; actions.show(.newCode) },
+            ChatSearchAction(title: "Go to the next chat that needs you", symbol: "arrow.forward.circle") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) },
+            ChatSearchAction(title: "Join a co-op session…", symbol: "person.2") { joining = true },
+        ]
+        if scheduled.items != nil { all.append(ChatSearchAction(title: "Scheduled", symbol: "calendar.badge.clock") { actions.show(.scheduled) }) }
+        if decide.offered { all.append(ChatSearchAction(title: "Decide", symbol: "scalemass") { deciding = true }) }
+        all += [
+            ChatSearchAction(title: "Settings", symbol: "gearshape") { actions.settings() },
+            ChatSearchAction(title: "Report an issue…", symbol: "ladybug") { reporting = .issue },
+            ChatSearchAction(title: "Request a feature…", symbol: "lightbulb") { reporting = .feature },
+        ]
+        return all.filter { ChatSearchAction.matches($0.title, search) }
     }
 }
 
@@ -429,6 +554,10 @@ struct ChatSessionRow: View {
     let session: Conversation
     var selected = false
     var showsArchived = false
+    /// Under its folder's heading, which already names the folder.
+    var underFolder = false
+    /// The room beside the words that belongs to the row, where the list itself leaves none.
+    var edge: CGFloat = 0
     let open: () -> Void
 
     /// A Code session's second line: where it works, or that it is waiting for an answer.
@@ -436,8 +565,17 @@ struct ChatSessionRow: View {
         let workspace = session.workspaceID.flatMap { id in ChatHub.of(store).workspaces.first { $0["id"].string == id } }
         // A session without a folder says which model it uses instead.
         let place = workspace == nil || workspace?["scratch"].bool == true ? ChatModels.name(session.model, in: store.models) : ChatFolders.name(workspace)
-        return session.dot == .waiting ? (place.isEmpty ? "Waiting for you" : "Waiting for you · \(place)") : place
+        return [session.dot == .waiting ? "Waiting for you" : "", underFolder && workspace != nil ? "" : place].filter { !$0.isEmpty }.joined(separator: " · ")
     }
+
+    /// What it is and when it last moved, as one text so the dots sit evenly. A reminder's time has its own label.
+    private func facts(_ model: String) -> String {
+        let about = showsArchived && session.archived ? "Archived" : session.mode == "code" ? codeLine : model
+        let host = session.isGuest && !session.coopHost.isEmpty ? ChatCoopLabel.place(session) : ""
+        return [ChatCoopLabel.knocking(session) == nil && session.remindAt == nil ? about : "", host].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var moved: String { min(session.updated, .now.addingTimeInterval(-1)).formatted(.relative(presentation: .numeric, unitsStyle: .narrow)) }
 
     var body: some View {
         let model = ChatModels.name(session.model, in: store.models)
@@ -446,59 +584,30 @@ struct ChatSessionRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(session.displayTitle).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                     HStack(spacing: 6) {
-                        if session.isShared { Image(systemName: "person.2").font(.system(size: 11)).accessibilityLabel(session.isGuest ? "Co-op with \(session.coopHost)" : "Co-op") }
+                        if session.isShared { Image(systemName: "person.2").font(.system(size: 11)).accessibilityLabel(ChatCoopLabel.hint(session) ?? "Co-op") }
                         if session.madeSomething { Image(systemName: "doc.text").font(.system(size: 11)).accessibilityLabel("Made an artifact") }
-                        if let back = session.remindAt { Label("Back \(RemindTime.back(back))", systemImage: "alarm").labelStyle(.titleAndIcon).lineLimit(1) }
-                        else if showsArchived, session.archived { Text("Archived") }
-                        else if session.mode == "code" { Text(codeLine).lineLimit(1) }
-                        else if !model.isEmpty { Text(model).lineLimit(1) }
-                        if session.isGuest, !session.coopHost.isEmpty { Text("· \(session.coopHost)").lineLimit(1) }
+                        if let knock = ChatCoopLabel.knocking(session) { Text("\(knock) wants to join").foregroundStyle(Theme.clay).lineLimit(1) }
+                        else if let back = session.remindAt { Label("Back \(RemindTime.back(back))", systemImage: "alarm").labelStyle(.titleAndIcon).lineLimit(1) }
                         // When it last moved belongs to the second line, so the right edge is left to the dot.
-                        if session.remindAt == nil { Text("· \(min(session.updated, .now.addingTimeInterval(-1)), format: .relative(presentation: .numeric, unitsStyle: .narrow))").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1) }
+                        let facts = facts(model)
+                        HStack(spacing: 0) {
+                            if !facts.isEmpty { Text(facts).lineLimit(1) }
+                            if session.remindAt == nil { Text(facts.isEmpty ? moved : " · \(moved)").monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1) }
+                        }
                     }.font(.footnote).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer(minLength: 8)
-                if let dot = session.dot { StatusDot(kind: dot) }
+                // Opening one that an error stopped doesn't make it go on.
+                if let dot = session.dot ?? (selected && session.status == "error" ? .failed : nil) { StatusDot(kind: dot) }
             }
-            .padding(.vertical, 7).contentShape(Rectangle())
+            .padding(.vertical, 7).padding(.horizontal, edge).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverEffect(.highlight)
+        .pointer(ChatRowGround.shape)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayTitle), \(model), \(session.dot?.label ?? "")")
+        .accessibilityLabel([session.displayTitle, session.mode == "code" ? codeLine : model, ChatCoopLabel.hint(session) ?? "", session.dot?.label ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-}
-
-// MARK: - Search
-
-/// Searches every conversation, by title and by what was said in it (the server does the looking).
-@MainActor @Observable final class ChatSearchModel {
-    var items: [Conversation] = []
-    var state: State = .idle
-    enum State: Equatable { case idle, loading, loaded, failed(String) }
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    func schedule(_ query: String, store: AppStore, mode: HomeMode) {
-        task?.cancel()
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { items = []; state = .idle; return }
-        state = .loading
-        task = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            do {
-                let list = try await store.rpc.call("sessions.list", ["query": .string(text), "archived": .string("all"), "limit": 60])
-                guard !Task.isCancelled else { return }
-                self?.items = list.array.map(Conversation.init).filter { ($0.mode == "code") == (mode == .code) && !$0.isTemporary }.sorted { $0.updated > $1.updated }
-                self?.state = .loaded
-            } catch is CancellationError { return } catch { self?.state = .failed(ChatError.text(error)) }
-        }
-    }
-}
-
-extension Notification.Name {
-    static let atelierSearch = Notification.Name("atelier.search")
 }
 
 // MARK: - Groups
@@ -524,12 +633,13 @@ struct ChatGroupPrompts: ViewModifier {
                     Task { do { try await ChatActions.renameGroup(store, ChatHub.of(store), id: group["id"].string, name: name) } catch { store.error = ChatError.text(error) } }
                 }
             }
-            .confirmationDialog("Delete this group?", isPresented: Binding(get: { prompt.delete != nil }, set: { if !$0 { prompt.delete = nil } }), titleVisibility: .visible) {
+            .alert("Delete this group?", isPresented: Binding(get: { prompt.delete != nil }, set: { if !$0 { prompt.delete = nil } })) {
+                Button("Cancel", role: .cancel) { prompt.delete = nil }
                 Button("Delete group", role: .destructive) {
                     guard let group = prompt.delete else { return }
                     Task { do { try await ChatActions.deleteGroup(store, ChatHub.of(store), id: group["id"].string) } catch { store.error = ChatError.text(error) } }
                 }
-            } message: { Text("Its conversations are kept, and become ungrouped.") }
+            } message: { Text("Its conversations aren’t deleted: they go back to Ungrouped.") }
     }
 }
 
@@ -552,19 +662,20 @@ struct ChatGroupsSheet: View {
                     Section {
                         ForEach(hub.groups, id: \.self) { group in
                             let count = store.sessions.filter { $0.groupID == group["id"].string && !$0.archived }.count
-                            NavRow(symbol: "folder", title: group["name"].string, value: "\(count)")
+                            Button { prompt.name = group["name"].string; prompt.rename = group } label: { NavRow(symbol: "folder", title: group["name"].string, value: "\(count)").contentShape(Rectangle()) }
+                                .buttonStyle(.plain).accessibilityHint("Renames the group")
                                 .swipeActions { Button(role: .destructive) { prompt.delete = group } label: { Label("Delete", systemImage: "trash") }
                                     Button { prompt.name = group["name"].string; prompt.rename = group } label: { Label("Rename", systemImage: "pencil") }.tint(Theme.clay) }
                                 .contextMenu { Button("Rename", systemImage: "pencil") { prompt.name = group["name"].string; prompt.rename = group }; Button("Delete", systemImage: "trash", role: .destructive) { prompt.delete = group } }
                         }
-                    } footer: { Text("Deleting a group keeps its conversations.") }
+                    } footer: { Text("Tap a group to rename it, swipe it to delete it. Its conversations are kept.") }
                 }
             }
             .scrollContentBackground(.hidden).background(Theme.sunken)
             .navigationTitle("Your groups").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button { name = ""; adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("New group") }
+                ToolbarItem(placement: .topBarTrailing) { Button { name = ""; adding = true } label: { Image(systemName: "plus") }.called("New group") }
             }
             .alert("New group", isPresented: $adding) {
                 TextField("Group name", text: $name)
@@ -577,7 +688,7 @@ struct ChatGroupsSheet: View {
             }
             .modifier(ChatGroupPrompts(store: store, prompt: prompt))
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .tint(Theme.clay).sheetHeights([.medium, .large])
     }
 }
 
@@ -644,8 +755,8 @@ struct CodeDevicesStrip: View {
                                 .overlay(alignment: .topTrailing) { Circle().fill(online ? Theme.success : Theme.inkMuted.opacity(0.6)).frame(width: 8, height: 8).offset(x: 4, y: -3) }
                             Text(device["name"].string).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
                         }
-                        .padding(.horizontal, 14).frame(height: 40)
-                        .background(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        // Something to read, not to press.
+                        .padding(.trailing, 14).frame(height: 28)
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("\(device["name"].string), \(online ? "online" : "offline")")
                     }
@@ -654,6 +765,43 @@ struct CodeDevicesStrip: View {
         }
         .padding(.top, 6)
         .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 6, trailing: 0))
+    }
+}
+
+/// The ground of a row in the list: rounded, and the same whether the pointer is on it or its chat is open. The words begin 18
+/// points in, as the headings do, and the whole of the row takes a click.
+enum ChatRowGround {
+    static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    /// From the list's edge to the ground, and from there to the words.
+    static let margin: CGFloat = 8, words: CGFloat = 10
+}
+extension View {
+    func chatRowGround(open: Bool = false) -> some View {
+        listRowBackground(ChatRowGround.shape.fill(open ? Theme.fill : Color.clear).padding(.horizontal, ChatRowGround.margin))
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: ChatRowGround.margin, bottom: 0, trailing: ChatRowGround.margin))
+    }
+
+    /// What a chat's row can do wherever chats are listed: swipes to both sides, and the menu.
+    @MainActor func chatRowActions(store: AppStore, session: Conversation, prompt: ChatSessionPrompt, open: @escaping (String) -> Void) -> some View {
+        swipeActions(edge: .leading) {
+            Button { Task { do { try await ChatActions.setPinned(store, session.id, !session.pinned) } catch { store.error = ChatError.text(error) } } } label: { Label(session.pinned ? "Unpin" : "Pin", systemImage: session.pinned ? "pin.slash" : "pin") }.tint(Theme.clay)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { if session.isGuest && !session.coopEnded { prompt.leave = session } else { prompt.delete = session } } label: { Label(session.isGuest ? "Leave" : "Delete", systemImage: "trash") }
+            Button { Task { do { try await ChatActions.setArchived(store, session.id, true) } catch { store.error = ChatError.text(error) } } } label: { Label("Archive", systemImage: "archivebox") }.tint(.gray)
+        }
+        .contextMenu { ChatSessionActions(store: store, session: session, prompt: prompt) { id in open(id) } }
+    }
+}
+
+/// On an iPad pulling the list down reads it again and does nothing else: a trackpad pulls it past its top all the time.
+private struct PullReloads: ViewModifier {
+    let on: Bool
+    let reload: @MainActor () async -> Void
+    func body(content: Content) -> some View {
+        // In a task of its own: the list is drawn anew while it is read, which would end the system's.
+        if on { content.refreshable { await Task { await reload() }.value } } else { content }
     }
 }
 

@@ -197,6 +197,60 @@ final class CodeTerminalTests: XCTestCase {
         XCTAssertEqual(term.lines.map(TerminalEmulator.text).filter { !$0.isEmpty }, ["a", "b", "c"])
     }
 
+    func testNarrowingAndWideningKeepsTheEndsOfLines() {
+        var term = TerminalEmulator(cols: 12, rows: 3)
+        term.feed("abcdefghijkl\r\nmnopqrstuvwx\r\n123456789012\r\nlast")
+        let before = term.lines.map(TerminalEmulator.text)
+        XCTAssertEqual(before, ["abcdefghijkl", "mnopqrstuvwx", "123456789012", "last"])
+        term.resize(cols: 6, rows: 2)
+        term.resize(cols: 12, rows: 3)
+        XCTAssertEqual(term.lines.map(TerminalEmulator.text).filter { !$0.isEmpty }, before)
+        // Written on while the window is narrow: that line is as wide as the window, and nothing hidden slides into view.
+        term = TerminalEmulator(cols: 12, rows: 3)
+        term.feed("abcdefghijkl\r\nmnopqrstuvwx\r\n123456789012")
+        term.resize(cols: 6, rows: 3)
+        term.feed("\u{1B}[1;1HZ\u{1B}[2;1H\u{1B}[2P")
+        term.resize(cols: 12, rows: 3)
+        XCTAssertEqual(term.screen.map(TerminalEmulator.text), ["Zbcdef", "opqr", "123456789012"])
+        XCTAssertTrue(term.screen.allSatisfy { $0.count == 12 })
+    }
+
+    #if DEBUG
+    @MainActor func testTerminalsOutliveTheirWindowAndEndWithTheirSession() async throws {
+        final class Calls { var opened = 0; var closed: [String] = [] }
+        let calls = Calls()
+        let store = AppStore()
+        store.signedIn = true
+        store.rpc.stub = { method, params in
+            switch method {
+            case "terminals.open": calls.opened += 1; return ["terminalId": .string("t\(calls.opened)")]
+            case "terminals.close": calls.closed.append(params["terminalId"]?.string ?? ""); return ["ok": true]
+            default: return ["ok": true]
+            }
+        }
+        let terminals = CodeTerminals()
+        for _ in 1...3 { terminals.add(in: "s1", workspace: "w1", directory: nil, store: store) }
+        XCTAssertEqual(terminals.tabs("s1").map(\.title), ["Terminal 1", "Terminal 2", "Terminal 3"])
+        for tab in terminals.tabs("s1") { await tab.open(cols: 80, rows: 24) }
+        XCTAssertEqual(terminals.running("s1"), 3)
+        // One closed: only that one ends, and its number is free again.
+        terminals.close(terminals.tabs("s1")[1], in: "s1")
+        terminals.add(in: "s1", workspace: "w1", directory: nil, store: store)
+        XCTAssertEqual(terminals.current("s1")?.title, "Terminal 2")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(calls.closed, ["t2"])
+        CodeEvents.shared.emit("sessions.removed", ["id": "s1"])
+        XCTAssertTrue(terminals.tabs("s1").isEmpty)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(calls.closed.sorted(), ["t1", "t2", "t3"])
+        // Nothing is left for whoever signs in next.
+        terminals.add(in: "s2", workspace: "w1", directory: nil, store: store)
+        store.signedIn = false
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(terminals.tabs("s2").isEmpty)
+    }
+    #endif
+
     func testWideCharactersTakeTwoCells() {
         var term = TerminalEmulator(cols: 6, rows: 2)
         term.feed("a漢b")
@@ -650,10 +704,13 @@ final class CodeTargetTests: XCTestCase {
     func testWhereToStart() {
         let list = [folder("a", used: 1), folder("b", device: "d1", used: 9), folder("d", device: "d2", available: false, used: 20)]
         let targets = CodeTarget.targets(folders: list, devices: devices)
-        XCTAssertEqual(CodeTarget.initial(targets, remembered: nil)?.id, "device:d1", "the latest folder that can be reached decides")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: nil)?.id, "server", "nothing used yet: this server, with no folder")
         XCTAssertEqual(CodeTarget.initial(targets, remembered: "server")?.id, "server", "the place used last, while it can be used")
-        XCTAssertEqual(CodeTarget.initial(targets, remembered: "device:d2")?.id, "device:d1", "an offline place is not started in")
-        XCTAssertEqual(CodeTarget.initial(targets, remembered: "gone")?.id, "device:d1")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: "device:d1")?.id, "device:d1")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: "device:d2")?.id, "server", "an offline place is not started in")
+        XCTAssertEqual(CodeTarget.initial(targets, remembered: "gone")?.id, "server")
+        XCTAssertNil(targets[0].startsIn, "the server starts with no folder, even with one there")
+        XCTAssertEqual(targets[1].startsIn?.id, "b", "a computer starts in its latest folder")
         XCTAssertEqual(CodeTarget.initial(CodeTarget.targets(folders: [], devices: []), remembered: nil)?.id, "server")
     }
 }
@@ -708,5 +765,22 @@ final class UltracodeChargeTests: XCTestCase {
         XCTAssertNil(charge.waveStart, "faded to nothing: nothing of the old pattern")
         _ = charge.level(at: at(3), lit: true)
         XCTAssertEqual(charge.waveStart, at(3))
+    }
+
+    /// Each of these ended the app: a page kept at another size, a cursor below the last line, characters that don't join.
+    func testTheTerminalSurvivesNewSizesAndInvisibleCharacters() {
+        var term = TerminalEmulator(cols: 45, rows: 24)
+        term.feed("one\r\ntwo\u{1B}[?1049h full screen")
+        term.resize(cols: 100, rows: 40)
+        term.feed("\u{1B}[?1049l\u{1B}[90Cx\u{1B}[38;1Hy\u{1B}[J")
+        XCTAssertTrue(term.text.contains("one\ntwo"))
+        term = TerminalEmulator(cols: 80, rows: 24)
+        term.feed((0..<24).map { "line \($0)" }.joined(separator: "\r\n") + "\u{1B}7\u{1B}[s\u{1B}[?1049h")
+        term.resize(cols: 30, rows: 10)
+        term.feed("\u{1B}[?1049l\u{1B}8a\u{1B}[ub")
+        XCTAssertTrue(term.text.contains("line 0"))
+        term = TerminalEmulator(cols: 20, rows: 3)
+        term.feed("a\u{200B}b\u{00AD}c\u{FEFF}d\u{200E}e e\u{0301}\u{1B}[9223372036854775807Cz\u{1B}[99999999999999999999B")
+        XCTAssertTrue(term.text.hasPrefix("abcde e\u{0301}"))
     }
 }

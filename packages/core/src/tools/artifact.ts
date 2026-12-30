@@ -7,7 +7,12 @@ import { ArtifactType, artifactIdForPath } from '@atelier/protocol';
 import type { ArtifactRepo } from '../artifacts/artifact-repo.ts';
 import { escapeTags, unescapeTags } from '../prompts/escape.ts';
 import type { Workspace } from '../workspaces/workspace.ts';
-import { textOutput, type DescribeContext, type Tool } from './types.ts';
+import type { WidgetTrial } from '../widgets/sandbox.ts';
+import { textOutput, type DescribeContext, type Tool, type ToolContext } from './types.ts';
+import { trialReport } from './widget.ts';
+
+/** Runs a widget's script once, for the assistant to hear what is wrong with it (packages/core/src/widgets). */
+export type TryWidget = (code: string, ctx: ToolContext) => Promise<WidgetTrial>;
 
 interface ArtifactInput {
   command: 'create' | 'update' | 'rewrite';
@@ -65,6 +70,7 @@ function describe({ tier, has }: DescribeContext): string {
     '- `update` replaces `old`, which must occur exactly once in the latest version, with `new`. Use it for small, local edits.',
     '- `rewrite` replaces the whole content (and optionally the title). Use it for larger changes.',
     '- Types: `html`, `react`, `svg`, `mermaid`, `markdown`, and `code` with `language`.',
+    ...(has('Widget') ? ['- `widget`: a Home Screen or desktop widget; read the Widget tool\'s `guide` first.'] : []),
     `- ${RUNTIME}`,
     ...(has('GenerateImage') ? [`- ${IMAGES}`] : []),
     ...(has('ArtifactState') ? [`- ${STATE}`] : []),
@@ -94,6 +100,7 @@ function describeFile({ tier, has }: DescribeContext): string {
 
 /** The artifact type and language for a file, from its extension; anything unknown is shown as code. */
 export function typeForPath(path: string): { type: ArtifactType; language: string | null } {
+  if (/\.widget\.js$/i.test(path)) return { type: 'widget', language: null };
   const ext = /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase();
   const type = ext ? EXTENSIONS[ext] : undefined;
   return type ? { type, language: null } : { type: 'code', language: ext ?? null };
@@ -110,17 +117,25 @@ const EXTENSIONS: Record<string, ArtifactType> = {
 };
 
 /** Code's form: shows `file_path` (read through the session's workspace, so outside it is refused like Read). */
-export function createArtifactTool(repo: ArtifactRepo, workspace: Workspace): Tool<FileArtifactInput>;
+export function createArtifactTool(repo: ArtifactRepo, workspace: Workspace, attempt?: TryWidget): Tool<FileArtifactInput>;
 /** Chat's form: content the model writes. */
-export function createArtifactTool(repo: ArtifactRepo, workspace?: null): Tool<ArtifactInput>;
+export function createArtifactTool(repo: ArtifactRepo, workspace?: null, attempt?: TryWidget): Tool<ArtifactInput>;
 export function createArtifactTool(
   repo: ArtifactRepo,
   workspace?: Workspace | null,
+  attempt?: TryWidget,
 ): Tool<ArtifactInput> | Tool<FileArtifactInput> {
-  return workspace ? fileArtifactTool(repo, workspace) : contentArtifactTool(repo);
+  return workspace ? fileArtifactTool(repo, workspace, attempt) : contentArtifactTool(repo, attempt);
 }
 
-function fileArtifactTool(repo: ArtifactRepo, workspace: Workspace): Tool<FileArtifactInput> {
+/** The tool's result, with what trying a widget found. */
+async function told(text: string, type: ArtifactType, content: string, ctx: ToolContext, attempt: TryWidget | undefined) {
+  if (type !== 'widget' || !attempt) return textOutput(text);
+  const trial = await attempt(content, ctx);
+  return textOutput(`${text}\n\n${trialReport(trial)}`, !!trial.broken);
+}
+
+function fileArtifactTool(repo: ArtifactRepo, workspace: Workspace, attempt?: TryWidget): Tool<FileArtifactInput> {
   return {
     name: 'artifact',
     readOnly: false,
@@ -167,7 +182,7 @@ function fileArtifactTool(repo: ArtifactRepo, workspace: Workspace): Tool<FileAr
           messageId: ctx.messageId,
         });
         ctx.emit({ type: 'artifact', artifact: summary });
-        return textOutput(`Showing ${path} beside the conversation (version 1).`);
+        return told(`Showing ${path} beside the conversation (version 1).`, type, content, ctx, attempt);
       }
       if ((await repo.latest(existing.id)).content === content) {
         // Nothing changed: the pane comes back to the front without a new version.
@@ -179,12 +194,14 @@ function fileArtifactTool(repo: ArtifactRepo, workspace: Workspace): Tool<FileAr
       }
       const summary = await repo.addVersion(existing, content, ctx.messageId);
       ctx.emit({ type: 'artifact', artifact: summary });
-      return textOutput(`Showing ${path} beside the conversation (version ${summary.version}).`);
+      return told(`Showing ${path} beside the conversation (version ${summary.version}).`, summary.type, content, ctx, attempt);
     },
   };
 }
 
-function contentArtifactTool(repo: ArtifactRepo): Tool<ArtifactInput> {
+function contentArtifactTool(repo: ArtifactRepo, attempt?: TryWidget): Tool<ArtifactInput> {
+  // A widget needs the Widget tool's guide and its trial: only sessions that have them are offered the type.
+  const types = attempt ? ArtifactType.options : ArtifactType.options.filter((t) => t !== 'widget');
   return {
     name: 'artifact',
     readOnly: false,
@@ -198,7 +215,7 @@ function contentArtifactTool(repo: ArtifactRepo): Tool<ArtifactInput> {
           pattern: '^[a-z0-9][a-z0-9-]{0,63}$',
           description: 'Kebab-case name; a new one for create, the existing one for update and rewrite.',
         },
-        type: { type: 'string', enum: ArtifactType.options },
+        type: { type: 'string', enum: types },
         title: { type: 'string', maxLength: 120, description: 'Shown above the panel.' },
         language: { type: 'string', description: 'The programming language, when type is code.' },
         content: { type: 'string', description: 'The complete content, for create and rewrite.' },
@@ -225,7 +242,7 @@ function contentArtifactTool(repo: ArtifactRepo): Tool<ArtifactInput> {
             .filter(Boolean)
             .join(', ');
           return textOutput(
-            `create needs type, title and content; missing or invalid: ${missing}. \`type\` is one of ${ArtifactType.options.join(', ')}.`,
+            `create needs type, title and content; missing or invalid: ${missing}. \`type\` is one of ${types.join(', ')}.`,
             true,
           );
         }
@@ -246,7 +263,7 @@ function contentArtifactTool(repo: ArtifactRepo): Tool<ArtifactInput> {
           messageId: ctx.messageId,
         });
         ctx.emit({ type: 'artifact', artifact: summary });
-        return textOutput(`Created artifact "${input.identifier}" (version 1).`);
+        return told(`Created artifact "${input.identifier}" (version 1).`, type.data, input.content, ctx, attempt);
       }
       if (!existing) return textOutput(`No artifact "${input.identifier}" exists yet. Use create.`, true);
       let content: string;
@@ -271,7 +288,7 @@ function contentArtifactTool(repo: ArtifactRepo): Tool<ArtifactInput> {
         ...(input.language ? { language: input.language } : {}),
       });
       ctx.emit({ type: 'artifact', artifact: summary });
-      return textOutput(`Updated artifact "${input.identifier}" (version ${summary.version}).`);
+      return told(`Updated artifact "${input.identifier}" (version ${summary.version}).`, summary.type, content, ctx, attempt);
     },
   };
 }

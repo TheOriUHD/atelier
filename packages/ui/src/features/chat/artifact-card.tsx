@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
-import { Atom, FileCode2, FileText, Globe, Image, Workflow, type LucideIcon } from 'lucide-react';
+import { Atom, FileCode2, FileText, Globe, Image, LayoutGrid, Workflow, type LucideIcon } from 'lucide-react';
 import { artifactIdForPath, type ArtifactSummary, type ArtifactType, type ToolCallPart } from '@atelier/protocol';
 import { Icon, ThinkingDots, cn } from '../../components/ui/index.ts';
 import { useUi } from '../../lib/ui-store.ts';
@@ -14,6 +14,7 @@ export const ARTIFACT_TYPES: Record<ArtifactType, { label: string; icon: LucideI
   mermaid: { label: 'Diagram', icon: Workflow },
   markdown: { label: 'Document', icon: FileText },
   code: { label: 'Code', icon: FileCode2 },
+  widget: { label: 'Widget', icon: LayoutGrid },
 };
 
 /** A kind's name and glyph; one this build doesn't know (kept by a newer server) goes as code. */
@@ -135,6 +136,6 @@ export function ArtifactCard({
 /** The version an `artifact` call's result reports ("… (version 3)."), if it reports one. */
 export function artifactVersionOf(result: { content?: ReadonlyArray<{ type: string; text?: string }> } | undefined): number | undefined {
   const text = result?.content?.find((c) => c.type === 'text')?.text;
-  const n = text?.match(/\(version (\d+)\)\.?\s*$/)?.[1];
+  const n = text?.match(/\(version (\d+)\)\.?\s*$/m)?.[1];
   return n ? Number(n) : undefined;
 }

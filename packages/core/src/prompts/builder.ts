@@ -159,6 +159,7 @@ export function buildSystemPrompt(ctx: PromptContext): SystemBlock[] {
   }
   // Chat's guidance on when to make an artifact; Code's core says when to show its work in one instead.
   if (has('artifact') && !ctx.subagent && ctx.mode !== 'code') prefix.push(fill(`fragments/artifacts.${ctx.tier}`));
+  if (has('Widget') && !ctx.subagent && ctx.mode !== 'code') prefix.push(fill('fragments/widgets'));
   if (has('GenerateImage') && !ctx.subagent) prefix.push(fill(`fragments/images.${ctx.tier}`));
   if (has('GenerateVideo') && !ctx.subagent) prefix.push(fill(`fragments/videos.${ctx.tier}`));
   if (has('GenerateAudio') && !ctx.subagent) prefix.push(fill(`fragments/audio.${ctx.tier}`));

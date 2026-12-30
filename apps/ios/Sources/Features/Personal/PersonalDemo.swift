@@ -16,7 +16,7 @@ enum PersonalDemo {
     static func json(_ text: String) -> JSON { Demo.json(text) }
 
     private static let defaultPrefs: JSON = json(#"""
-    {"appearance":{"theme":"system","chatFont":"serif","interfaceFont":"sans","textSize":"m","transcriptWidth":"medium","motion":"system"},
+    {"appearance":{"theme":"system","chatFont":"sans","interfaceFont":"sans","textSize":"m","transcriptWidth":"medium","motion":"system"},
      "code":{"font":"","syntaxTheme":{"light":"atelier-light","dark":"atelier-dark"},"transcriptView":"normal","suggestions":true,"permanentGoalMode":false,"explainChanges":false},
      "sidebar":{"status":"active","environments":["local","cloud","remote","ssh"],"groupBy":"folder","sortBy":"activity","showEmptyGroups":false},
      "remoteControl":true,"thinking":true,"language":"en","defaultMode":"chat","notifications":{"taskFinished":true,"permissionNeeded":true},"callMe":"Phil",
@@ -26,7 +26,7 @@ enum PersonalDemo {
      "shortcuts":{"search":"Mod+Shift+K","report-issue":null},"connectors":[],"dictation":{"language":"de","holdToRecord":true},"plugins":{"enabled":{}}}
     """#)
 
-    private static let blank: JSON = json(#"{"appearance":{"theme":"system","chatFont":"serif","textSize":"m","transcriptWidth":"medium","motion":"system"},"remoteControl":true,"callMe":"","notifications":{"taskFinished":true,"permissionNeeded":true},"personalization":{"instructions":"","responseStyle":"default","personality":{"selected":"atelier","customModes":[]},"atelierMd":""},"models":{},"privacy":{"historyRetentionDays":null,"temporaryChats":"private"},"memory":{"searchChats":true,"generate":true,"sensitive":false},"shortcuts":{},"dictation":{"language":"auto","holdToRecord":true}}"#)
+    private static let blank: JSON = json(#"{"appearance":{"theme":"system","chatFont":"sans","textSize":"m","transcriptWidth":"medium","motion":"system"},"remoteControl":true,"callMe":"","notifications":{"taskFinished":true,"permissionNeeded":true},"personalization":{"instructions":"","responseStyle":"default","personality":{"selected":"atelier","customModes":[]},"atelierMd":""},"models":{},"privacy":{"historyRetentionDays":null,"temporaryChats":"private"},"memory":{"searchChats":true,"generate":true,"sensitive":false},"shortcuts":{},"dictation":{"language":"auto","holdToRecord":true}}"#)
 
     private static func path(_ params: [String: JSON]) -> [String] { params["path"]?.array.map(\.string) ?? [] }
 
@@ -124,7 +124,9 @@ enum PersonalDemo {
         case "auth.terminalRequest":
             let code = params["code"]?.string ?? "K7QF-3MZD"
             if code.uppercased().hasPrefix("ZZZZ") { throw MobileError.message("No terminal is waiting with this code. It may have expired: start the sign-in in the terminal again.") }
-            return .obj(["code": .string(code), "deviceName": "studio-mac", "platform": "darwin", "ip": "192.168.1.24", "createdAt": ago(95), "expiresAt": .number((Date.now.timeIntervalSince1970 + 500) * 1000)])
+            return .obj(["code": .string(code), "deviceName": "studio-mac", "platform": .string(code.uppercased().hasPrefix("CH") ? "chrome-extension" : "darwin"), "ip": "192.168.1.24", "createdAt": ago(95), "expiresAt": .number((Date.now.timeIntervalSince1970 + 500) * 1000)])
+        case "account.pairStart":
+            return .obj(["pollToken": "demo0123456789abcdefDEMO", "addresses": ["https://atelier.example.com", "http://192.168.1.20:7340"], "expiresAt": .number((Date.now.timeIntervalSince1970 + 300) * 1000)])
         case "auth.terminalDecide": return json(#"{"ok":true}"#)
         default: return nil
         }
@@ -136,6 +138,7 @@ enum PersonalDemo {
             .obj(["id": "s2", "clientKind": "web", "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", "ip": "192.168.1.24", "createdAt": ago(9 * 86400), "lastSeenAt": ago(3600), "current": false]),
             .obj(["id": "s3", "clientKind": "desktop", "userAgent": "Atelier/0.10.1 Electron/41 darwin", "ip": "192.168.1.24", "createdAt": ago(30 * 86400), "lastSeenAt": ago(120), "current": false]),
             .obj(["id": "s4", "clientKind": "cli", "userAgent": "atelier-cli/0.6.0 linux", "ip": "10.0.0.7", "createdAt": ago(3 * 86400), "lastSeenAt": ago(86400), "current": false]),
+            .obj(["id": "s5", "clientKind": "extension", "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/142.0 Safari/537.36", "ip": "192.168.1.24", "createdAt": ago(5 * 86400), "lastSeenAt": ago(600), "current": false]),
         ]
         if state == "long" { for i in 0..<8 { list.append(.obj(["id": .string("x\(i)"), "clientKind": "web", "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0 Safari/537.36 Edg/142.0", "ip": .string("203.0.113.\(i)"), "createdAt": ago(Double(i + 4) * 86400), "lastSeenAt": ago(Double(i + 1) * 7200), "current": false])) } }
         return list

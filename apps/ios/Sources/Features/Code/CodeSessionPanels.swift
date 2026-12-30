@@ -20,11 +20,10 @@ import SwiftUI
 
 struct CodePlanPanel: View {
     let store: AppStore
-    @State private var commenting: String?
-    @State private var comment = ""
     @State private var revising = false
     @State private var feedback = ""
     @State private var sending = false
+    @FocusState private var writing: Bool
 
     private var session: CodeSession { CodeSession(store: store) }
     private var latest: (plan: String, status: CodePlan.Status)? { CodePlan.latest(session.messages) }
@@ -56,15 +55,14 @@ struct CodePlanPanel: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if waiting && approval { approvalBar } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if waiting && approval { if revising { reviseBar } else { approvalBar } } }
+            .interactiveDismissDisabled(revising && !feedback.isEmpty)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     if let latest { Button("Copy plan", systemImage: "doc.on.doc") { UIPasteboard.general.string = latest.plan; store.notify("Copied") } }
                 }
             }
         }
-        .sheet(item: Binding(get: { commenting.map { CodeStringItem(value: $0) } }, set: { commenting = $0?.value })) { item in commentSheet(item.value) }
-        .sheet(isPresented: $revising) { reviseSheet }
     }
 
     // MARK: Reading
@@ -79,9 +77,9 @@ struct CodePlanPanel: View {
             if waiting { Text("Tap Comment under a passage to tell the assistant what should change there.").font(.footnote).foregroundStyle(Theme.inkMuted) }
             ForEach(Array(CodePlan.blocks(plan.plan).enumerated()), id: \.offset) { _, block in
                 VStack(alignment: .leading, spacing: 6) {
-                    MarkdownView(text: block, serif: false)
+                    MarkdownView(text: block)
                     if waiting {
-                        Button { comment = ""; commenting = block } label: { Label("Comment", systemImage: "text.bubble").font(.footnote.weight(.medium)) }
+                        Button { comment(on: block) } label: { Label("Comment", systemImage: "text.bubble").font(.footnote.weight(.medium)) }
                             .buttonStyle(.plain).foregroundStyle(Theme.clay).padding(.vertical, 2)
                             .accessibilityLabel("Comment on: \(String(block.prefix(60)))")
                     }
@@ -101,7 +99,7 @@ struct CodePlanPanel: View {
                     }
                     Spacer(minLength: 4)
                     Button { if let id = session.id { CodePlanComments.shared.remove(id, id: item.id) } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }
-                        .buttonStyle(.plain).accessibilityLabel("Remove comment")
+                        .buttonStyle(.plain).pointer(Circle()).called("Remove comment")
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 14)
             }
@@ -132,7 +130,7 @@ struct CodePlanPanel: View {
             if !comments.isEmpty { Text("\(comments.count) comment\(comments.count == 1 ? "" : "s") on the plan will go with your revision.").font(.footnote).foregroundStyle(Theme.inkMuted) }
             HStack(spacing: 8) {
                 Button("Reject") { answer(["behavior": "deny"]) }.buttonStyle(QuietButtonStyle())
-                Button("Revise…") { feedback = ""; revising = true }.buttonStyle(QuietButtonStyle())
+                Button("Revise…") { feedback = ""; withAnimation(.snappy) { revising = true }; writing = true }.buttonStyle(QuietButtonStyle())
                 Menu {
                     Button("Accept and auto mode", systemImage: "checkmark.shield") { answer(["behavior": "allow", "mode": "auto"]) }
                     Button("Accept and auto-accept edits", systemImage: "pencil.line") { answer(["behavior": "allow", "mode": "acceptEdits"]) }
@@ -156,49 +154,30 @@ struct CodePlanPanel: View {
         }
     }
 
-    private var reviseSheet: some View {
-        NavigationStack {
-            Form {
-                Section { TextEditor(text: $feedback).frame(minHeight: 120) } header: { Text("What should change?") } footer: {
-                    Text(comments.isEmpty ? "The assistant presents a new plan." : "Your \(comments.count) comment\(comments.count == 1 ? "" : "s") on the plan go with this.")
+    /// What should change, written right under the plan it is about.
+    private var reviseBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !comments.isEmpty { Text("Your \(comments.count) comment\(comments.count == 1 ? "" : "s") on the plan go with this.").font(.footnote).foregroundStyle(Theme.inkMuted) }
+            TextField("What should change?", text: $feedback, axis: .vertical).lineLimit(1...6).focused($writing)
+                .padding(.horizontal, 16).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            HStack(spacing: 8) {
+                Button("Cancel") { writing = false; withAnimation(.snappy) { revising = false } }.buttonStyle(QuietButtonStyle())
+                Button("Send") {
+                    guard let id = session.id, let message = CodePlanComments.shared.revision(id, feedback: feedback) else { return }
+                    writing = false; revising = false
+                    answer(["behavior": "deny", "message": .string(message)])
                 }
-            }
-            .scrollContentBackground(.hidden).background(Theme.sunken)
-            .navigationTitle("Revise the plan").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { revising = false } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
-                        guard let id = session.id, let message = CodePlanComments.shared.revision(id, feedback: feedback) else { return }
-                        revising = false
-                        answer(["behavior": "deny", "message": .string(message)])
-                    }
-                    .disabled(CodePlanComments.shared.revision(session.id ?? "", feedback: feedback) == nil)
-                }
+                .buttonStyle(ClayButtonStyle()).disabled(CodePlanComments.shared.revision(session.id ?? "", feedback: feedback) == nil)
             }
         }
-        .tint(Theme.clay).presentationDetents([.medium, .large])
+        .padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
     }
 
-    private func commentSheet(_ quote: String) -> some View {
-        NavigationStack {
-            Form {
-                Section { Text(quote.split(whereSeparator: \.isWhitespace).joined(separator: " ")).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(4) } header: { Text("Passage") }
-                Section { TextField("What should change here?", text: $comment, axis: .vertical).lineLimit(3...8) } header: { Text("Your comment") }
-            }
-            .scrollContentBackground(.hidden).background(Theme.sunken)
-            .navigationTitle("Comment").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { commenting = nil } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        if let id = session.id { CodePlanComments.shared.add(id, quote: quote, text: comment.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        commenting = nil
-                    }.disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
+    private func comment(on quote: String) {
+        let passage = quote.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        Notices.prompt("Comment", "“\(passage.count > 120 ? passage.prefix(119) + "…" : passage)”", placeholder: "What should change here?", action: "Add") { text in
+            if let id = session.id { CodePlanComments.shared.add(id, quote: quote, text: text) }
         }
-        .tint(Theme.clay).presentationDetents([.medium])
     }
 }
 
@@ -249,18 +228,18 @@ struct CodeTasksPanel: View {
                             Button("Stop all loops", systemImage: "stop.circle", role: .destructive) { stoppingLoops = true }
                         }
                         Button("Clear finished", systemImage: "trash", role: .destructive) { clearing = true }.disabled(!tasks.contains { !$0.running })
-                    } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Task actions")
+                    } label: { Image(systemName: "ellipsis") }.called("Task actions")
                 }
             }
         }
         .sheet(isPresented: $newLoop) { CodeNewLoopSheet(store: store) }
-        .confirmationDialog("Stop all loops?", isPresented: $stoppingLoops, titleVisibility: .visible) {
+        .asks("Stop all loops?", isPresented: $stoppingLoops) {
             Button("Stop all loops", role: .destructive) { stopLoops() }
         } message: { Text("They stop sending their prompts. Nothing a loop already started is undone.") }
-        .confirmationDialog("Clear finished tasks?", isPresented: $clearing, titleVisibility: .visible) {
+        .asks("Clear finished tasks?", isPresented: $clearing) {
             Button("Clear finished", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "tasks.clear", ["sessionId": .string(session.id ?? "")]) } } }
         } message: { Text("They leave this list, and their output is no longer kept.") }
-        .confirmationDialog(stopping.map { "Stop \($0.title)?" } ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), titleVisibility: .visible, presenting: stopping) { task in
+        .asks(stopping.map { "Stop \($0.title)?" } ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), presenting: stopping) { task in
             Button(task.kind == "loop" ? "Stop loop" : "Stop", role: .destructive) { stop(task) }
         } message: { task in
             Text(task.kind == "command" ? "The command stops where it is. Its output so far stays here." : task.kind == "agent" ? "The sub-agent stops. What it has done so far stays." : "The loop stops sending its prompt.")
@@ -275,12 +254,10 @@ struct CodeTasksPanel: View {
                     Text(task.title).font(.system(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(2)
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let now = Int(context.date.timeIntervalSince1970 * 1000)
-                        HStack(spacing: 5) {
-                            Text(task.kindLabel)
-                            if task.background { Text("· Background") }
-                            Text(task.running ? "· \(task.duration(now: now))" : "· \(task.outcome) · \(task.duration(now: now))")
-                                .foregroundStyle(task.status == "failed" ? Theme.danger : Theme.inkMuted)
-                        }.font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                        // One text: as three beside each other, the middle one broke into two lines on a phone.
+                        let time = task.running ? task.duration(now: now) : "\(task.outcome) · \(task.duration(now: now))"
+                        Text("\(task.kindLabel)\(task.background ? " · Background" : "") · \(Text(time).foregroundStyle(task.status == "failed" ? Theme.danger : Theme.inkMuted))")
+                            .font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit()
                     }
                     if task.kind == "loop" {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -295,7 +272,7 @@ struct CodeTasksPanel: View {
                         Button { stopping = task } label: {
                             RoundedRectangle(cornerRadius: 3).fill(Theme.inkSecondary).frame(width: 10, height: 10).frame(width: 34, height: 34)
                                 .overlay(Circle().stroke(Theme.fillStrong, lineWidth: 1))
-                        }.buttonStyle(.plain).accessibilityLabel("Stop \(task.title)")
+                        }.buttonStyle(.plain).pointer(Circle()).called("Stop \(task.title)")
                     }
                 }
             }
@@ -415,7 +392,7 @@ private struct CodeCommandView: View {
             }
         }
         .task(id: "\(task.id)|\(task.running)") { await output.run(store: store, sessionId: CodeSession(store: store).id ?? "", taskId: task.id) }
-        .confirmationDialog("Stop this command?", isPresented: $stopping, titleVisibility: .visible) {
+        .asks("Stop this command?", isPresented: $stopping) {
             Button("Stop", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "tasks.stop", ["sessionId": .string(CodeSession(store: store).id ?? ""), "taskId": .string(task.id)]) } } }
         } message: { Text("The command stops where it is. Its output so far stays here.") }
     }
@@ -453,6 +430,7 @@ private struct CodeAgentView: View {
     let store: AppStore
     let task: CodeTask
     @State private var model: CodeAgentModel
+    @State private var wholePrompt = false
 
     init(store: AppStore, task: CodeTask) {
         self.store = store
@@ -471,24 +449,24 @@ private struct CodeAgentView: View {
             else if let transcript = model.transcript {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 8) {
-                            if task.running { ProgressView().controlSize(.small) }
-                            Text(task.running ? "Working" : task.outcome).font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
-                            if let modelName { Text("· \(modelName)").font(.footnote).foregroundStyle(Theme.inkMuted) }
-                        }
-                        if let prompt = transcript.messages.first(where: { $0["role"].string == "user" }).map({ $0["parts"].array.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n") }), !prompt.isEmpty {
-                            Text(prompt).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(12).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-                        ForEach(Array(transcript.messages.filter { $0["role"].string == "assistant" }.enumerated()), id: \.offset) { _, message in
-                            ForEach(Array(message["parts"].array.enumerated()), id: \.offset) { _, part in
-                                switch part["type"].string {
-                                case "text": MarkdownView(text: part["text"].string, serif: false)
-                                case "tool_call": CodeToolLine(call: part)
-                                default: EmptyView()
+                        let turns = Turn.build(transcript.messages, streamingMessageID: transcript.snapshot["streamingMessageId"].stringOrNil)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                if task.running { ProgressView().controlSize(.small) }
+                                Text(task.running ? CodeAgentFacts.activity(transcript) : task.outcome).font(.subheadline.weight(.semibold)).foregroundStyle(task.status == "failed" ? Theme.danger : Theme.ink)
+                            }
+                            Text(CodeAgentFacts.line(transcript, model: modelName)).font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                        }.accessibilityElement(children: .combine)
+                        ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
+                            if turn.role == .user { prompt(turn.plainText) }
+                            else {
+                                ForEach(Array(turn.blocks.enumerated()), id: \.element.id) { place, item in
+                                    block(item, live: task.running && index == turns.count - 1 && place == turn.blocks.count - 1, transcript: transcript)
                                 }
                             }
                         }
+                        if transcript.pending != .null { Label("Answer it in the conversation.", systemImage: "hand.raised").font(.footnote).foregroundStyle(Theme.inkSecondary) }
+                        else if turns.allSatisfy({ $0.role == .user }) { Text(task.running ? "Nothing yet." : "It ended without writing anything.").font(.footnote).foregroundStyle(Theme.inkMuted) }
                     }
                     .padding(16).frame(maxWidth: Theme.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
                 }
@@ -496,6 +474,67 @@ private struct CodeAgentView: View {
         }
         .task { await model.load() }
         .onDisappear { model.leave() }
+        .environment(\.chatServer, store.address)
+    }
+
+    @ViewBuilder private func prompt(_ text: String) -> some View {
+        if !text.isEmpty {
+            Button { withAnimation(.snappy) { wholePrompt.toggle() } } label: {
+                Text(text).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(wholePrompt ? nil : 8).multilineTextAlignment(.leading)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }.buttonStyle(.plain).accessibilityHint(wholePrompt ? "Shows less" : "Shows all of it")
+        }
+    }
+
+    /// The same views the conversation uses, without what only the person's own conversation can do (answer, retry, edit).
+    @ViewBuilder private func block(_ block: TurnBlock, live: Bool, transcript: Transcript) -> some View {
+        switch block {
+        case .text(_, let text): MarkdownView(text: text)
+        case .work(_, let steps): work(steps, live: live, transcript: transcript)
+        case .artifact(let id, let step), .visual(let id, let step), .shown(let id, let step), .scheduled(let id, let step), .media(let id, let step): work([.tool(id, step)], live: live, transcript: transcript)
+        case .file(_, let part): AttachmentView(part: part, store: store)
+        case .failure(_, let error): ChatMessageError(error: error)
+        case .refusal: ChatProviderStopped()
+        case .new: EmptyView()
+        }
+    }
+
+    private func work(_ steps: [WorkStep], live: Bool, transcript: Transcript) -> some View {
+        WorkRunView(store: store, steps: steps, live: live, since: ChatRunLine.since(transcript.snapshot), output: transcript.snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string })
+    }
+}
+
+/// What a sub-agent's run looks like now, in words.
+enum CodeAgentFacts {
+    static func toolUses(_ transcript: Transcript) -> Int {
+        transcript.messages.reduce(0) { $0 + $1["parts"].array.filter { $0["type"].string == "tool_call" }.count }
+    }
+    /// "Opus 5.5 · 12k tokens · 3 tool uses"
+    static func line(_ transcript: Transcript, model: String?) -> String {
+        let uses = toolUses(transcript), tokens = Self.tokens(transcript)
+        return [model, tokens > 0 ? "\(ChatText.tokens(tokens)) tokens" : nil, "\(uses) \(uses == 1 ? "tool use" : "tool uses")"].compactMap { $0 }.joined(separator: " · ")
+    }
+    /// What is in its context: as the server counted it, else what its last reply used.
+    static func tokens(_ transcript: Transcript) -> Int {
+        let used = transcript.snapshot["context"]["used"].int
+        if used > 0 { return used }
+        let usage = transcript.messages.last { $0["role"].string == "assistant" && $0["usage"] != .null }?["usage"] ?? .null
+        return usage["input"].int + usage["cacheRead"].int + usage["cacheWrite"].int + usage["output"].int
+    }
+    /// What it is doing now: the call that has no result yet, else thinking or writing.
+    static func activity(_ transcript: Transcript) -> String {
+        if transcript.status == "waiting" || transcript.pending != .null { return "Waiting for your approval" }
+        guard let last = transcript.messages.last(where: { $0["role"].string == "assistant" }) else { return "Starting" }
+        let done = Set(transcript.messages.flatMap { $0["parts"].array.filter { $0["type"].string == "tool_result" }.map { $0["callId"].string } })
+        if let call = last["parts"].array.last(where: { $0["type"].string == "tool_call" && !done.contains($0["id"].string) }) {
+            let info = ToolInfo(call)
+            return [info.verb, info.target].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        switch last["parts"].array.last?["type"].string {
+        case "thinking": return "Thinking"
+        case "text": return "Writing"
+        default: return "Working"
+        }
     }
 }
 
@@ -555,7 +594,7 @@ private struct CodeLoopView: View {
             }
             .padding(16).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .confirmationDialog("Stop this loop?", isPresented: $stopping, titleVisibility: .visible) {
+        .asks("Stop this loop?", isPresented: $stopping) {
             Button("Stop loop", role: .destructive) { Task { await store.attempt { _ = try await codeCall(store, "tasks.stop", ["sessionId": .string(CodeSession(store: store).id ?? ""), "taskId": .string(task.id)]) } } }
         } message: { Text("It stops sending its prompt.") }
     }
@@ -615,7 +654,8 @@ struct CodeNewLoopSheet: View {
                 }
             }
         }
-        .tint(Theme.clay).presentationDetents([.large])
+        .tint(Theme.clay).sheetHeights([.large])
+        .interactiveDismissDisabled(!prompt.isEmpty)
     }
 
     private func start() {
@@ -644,8 +684,10 @@ struct CodeCheckpointsPanel: View {
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(store: AppStore) {
+    /// `initial`: the message "Rewind to here" was chosen on.
+    init(store: AppStore, initial: String? = nil) {
         self.store = store
+        _selected = State(initialValue: initial)
         _folders = State(initialValue: CodeFolders(store: store))
         _points = State(initialValue: Resource { try await codeCall(store, "checkpoints.list", ["sessionId": .string(CodeSession(store: store).id ?? "")]).array })
     }
@@ -692,10 +734,17 @@ struct CodeCheckpointsPanel: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { actions }
         }
-        .task { await folders.load(); await points.reload(); selected = selected ?? rewindPoints(points.value ?? []).first?.message["id"].string }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+        .task { await folders.load(); await points.reload(); choose() }
+        .alert(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+            Button("Cancel", role: .cancel) { confirming = nil }
             Button(confirmButton, role: .destructive) { if let confirming { rewind(files: confirming.files, conversation: confirming.conversation) } }
         } message: { Text(confirmMessage) }
+    }
+
+    /// The message it was opened on, while it can be gone back to; else the newest one.
+    private func choose() {
+        let ids = rewindPoints(points.value ?? []).map { $0.message["id"].string }
+        if selected.map(ids.contains) != true { selected = ids.first }
     }
 
     private var confirmTitle: String {
@@ -740,7 +789,8 @@ struct CodeCheckpointsPanel: View {
                 let count = answer["restored"].array.count
                 let noun = "\(count) \(count == 1 ? "file" : "files")"
                 store.notify(files && conversation ? "Restored \(noun) and the conversation" : files ? "Restored \(noun)" : "Conversation rewound")
-                if conversation { store.draft = words; dismiss() } else { await points.reload() }
+                // Before what is being written there already.
+                if conversation { store.changeBox("session:\(id)") { words.isEmpty ? $0 : $0.joined(after: DraftSync.Content(text: words)) }; dismiss() } else { await points.reload() }
             } catch is CancellationError { return } catch { problem = error.localizedDescription }
         }
     }
@@ -752,7 +802,9 @@ struct CodeFolderPanel: View {
     let store: AppStore
     @State private var folders: CodeFolders
     @State private var confirming: CodeWorkspace?
-    @State private var waiting: CodeWorkspace?
+    /// The folder that was picked, while the question about the files is open.
+    @State private var asking: CodeWorkspace?
+    @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     @State private var busy = false
 
@@ -764,6 +816,7 @@ struct CodeFolderPanel: View {
     private var session: CodeSession { CodeSession(store: store) }
     private var runningTasks: Int { session.tasks.filter(\.running).count }
     private var current: CodeWorkspace? { folders.workspace }
+    private var waiting: CodeWorkspace? { CodeMoves.shared.waiting.flatMap { $0.session == session.id ? $0.to : nil } }
     /// Folders on the same computer, reachable now: a session doesn't move to another computer or into a codespace.
     private var targets: [CodeWorkspace] {
         guard let current, current.kind != .codespace else { return [] }
@@ -796,10 +849,10 @@ struct CodeFolderPanel: View {
                             if current.kind == .codespace {
                                 Text("A codespace is one repository. Start a new session for another one.").font(.subheadline).foregroundStyle(Theme.inkMuted)
                             } else if targets.isEmpty {
-                                Text("No other folders on this computer. Folders you open there show here.").font(.subheadline).foregroundStyle(Theme.inkMuted)
+                                Text("No other folders here. Folders on this computer show here once you open them.").font(.subheadline).foregroundStyle(Theme.inkMuted)
                             }
                             ForEach(targets) { target in
-                                Button { runningTasks > 0 ? (confirming = target) : move(to: target) } label: {
+                                Button { pick(target) } label: {
                                     HStack(spacing: 12) {
                                         IconTile(symbol: "folder", size: 28)
                                         VStack(alignment: .leading, spacing: 1) {
@@ -807,16 +860,16 @@ struct CodeFolderPanel: View {
                                             Text(target.available ? target.location : "Its computer is offline").font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle)
                                         }
                                         Spacer()
-                                        if waiting?.id == target.id { StatusBadge(text: "Moving", tone: .clay) }
+                                        if waiting?.id == target.id { StatusBadge(text: "Moving", tone: .clay).accessibilityLabel("Moving to \(target.label)") }
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain).disabled(!target.available || busy)
                             }
                             if let waiting {
-                                ActionRow(title: "Stay in \(current.label)", symbol: "arrow.uturn.backward") { stay(current) }
+                                ActionRow(title: current.scratch ? "Stay without a folder" : "Stay in \(current.label)", symbol: "arrow.uturn.backward") { stay(current) }
                                     .accessibilityHint("Calls off the move to \(waiting.label)")
                             }
                         } header: { Text("Move this session to") } footer: {
-                            Text(session.running ? "A reply is running, so it moves when the reply ends. The conversation goes on in the new folder; the files, terminal and changes follow." : "The conversation goes on in the new folder; the files, terminal and changes follow. Nothing is copied.")
+                            Text(footer(current))
                         }
                         if let problem { Section { Text(problem).font(.subheadline).foregroundStyle(Theme.danger) } }
                     }
@@ -826,28 +879,52 @@ struct CodeFolderPanel: View {
                 }
             }
         }
-        .task { await folders.load(devices: true) }
-        .confirmationDialog(runningTasks == 1 ? "Move while a background task runs?" : "Move while \(runningTasks) background tasks run?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { target in
-            Button("Move") { move(to: target) }
-        } message: { target in Text("Commands keep running in \(current?.label ?? "the old folder"), and sub-agents finish their work there. The conversation goes on in \(target.label).") }
+        .task {
+            await folders.load(devices: true)
+            #if DEBUG
+            if Launch.value("--code-view") == "ask" { asking = targets.first }
+            #endif
+        }
+        .asks(runningTasks == 1 ? "Move while a background task runs?" : "Move while \(runningTasks) background tasks run?", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { target in
+            Button("Move") { move(to: target, files: false) }
+        } message: { target in Text("Commands keep running in the old folder, and sub-agents finish their work there. The conversation goes on in \(target.label).") }
+        .alert(asking.map { "Move the files to \($0.label) too?" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { target in
+            Button("Move files too") { move(to: target, files: true) }
+            Button("Only the session") { move(to: target, files: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in Text(CodeMoveWords.question(from: current?.label ?? "the folder", to: target.label, tasks: runningTasks)) }
     }
 
-    private func move(to target: CodeWorkspace) {
-        guard let id = session.id else { return }
+    private func footer(_ current: CodeWorkspace) -> String {
+        let files = current.scratch ? "Its files move along." : "You choose whether the files move along."
+        return (session.running ? "A reply is running, so it moves when the reply ends. " : "") + "The conversation goes on in the new folder. " + files
+    }
+
+    /// A session with no folder always takes its files along; from a folder of the person's own they are asked.
+    private func pick(_ target: CodeWorkspace) {
+        guard target.id != waiting?.id, let current else { return }
+        if !current.scratch { asking = target } else if runningTasks > 0 { confirming = target } else { move(to: target, files: false) }
+    }
+
+    private func move(to target: CodeWorkspace, files: Bool) {
+        guard let current else { return }
         busy = true; problem = nil
         Task {
             defer { busy = false }
             do {
-                let result = try await codeCall(store, "sessions.move", ["id": .string(id), "workspaceId": .string(target.id)])
-                if result["pending"].bool { waiting = target; store.notify("Moves when this reply ends") }
-                else { waiting = nil; store.notify("Moved to \(target.label)"); try? await store.refresh() }
-                await folders.load(devices: true)
+                try await CodeMoves.shared.move(store, from: current, to: target, files: files)
+                // Where it went, with Undo, shows over the message box.
+                if waiting == nil { dismiss() } else { store.notify("It moves when this reply ends."); await folders.load(devices: true) }
             } catch is CancellationError { return } catch { problem = error.localizedDescription }
         }
     }
     private func stay(_ current: CodeWorkspace) {
-        guard let id = session.id else { return }
-        waiting = nil
-        Task { await store.attempt { _ = try await codeCall(store, "sessions.move", ["id": .string(id), "workspaceId": .string(current.id)]) } }
+        Task { await store.attempt { try await CodeMoves.shared.stay(store, in: current) } }
+    }
+}
+
+enum CodeMoveWords {
+    static func question(from: String, to: String, tasks: Int) -> String {
+        "Everything in \(from) moves into \(to), so the conversation goes on with its files. Only the session leaves them where they are." + (tasks > 0 ? " Background tasks still running stay in \(from)." : "")
     }
 }

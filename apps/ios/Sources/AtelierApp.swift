@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let demo: Bool
 
     init() {
+        // Before anything is written: a fresh install is told apart from an update by what is stored already.
+        WhatsNewState.shared.launched()
         #if DEBUG || E2E
         // `--set-server <address>`: points the app at that server before it starts (to undo a test that signed in elsewhere).
         if let address = Launch.value("--set-server") { UserDefaults.standard.set(address, forKey: "server") }
@@ -61,6 +63,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
+    /// The pages the menu's commands lead to are there: signed in, and past a temporary password.
+    private var inside: Bool { store.signedIn && !store.authStatus["user"]["mustChangePassword"].bool }
+
     var body: some Scene {
         WindowGroup {
             content
@@ -70,6 +75,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 .onAppear {
                     Self.paintWindows()
                     #if DEBUG
+                    if Launch.value("--ask-notifications") != nil { Task { _ = await PhoneNotices.ask() } }
                     if Launch.value("--dump-views") != nil { Task { try? await Task.sleep(for: .seconds(5)); Self.dumpViews() } }
                     #endif
                 }
@@ -90,7 +96,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     if let chat = AtelierLink.chat(in: url) { store.wanted = chat; return }
                     // The Camera app scanning the QR code from the computer opens Atelier with it.
                     guard let link = PairingLink.parse(url.absoluteString) else { return }
-                    store.perform { try await store.signIn(pairing: link) }
+                    // Anyone can make such a link and put it on a page: whose server it is has to be said first.
+                    let hosts = link.addresses.reduce(into: [String]()) { all, text in if let host = URL(string: text)?.host, !all.contains(host) { all.append(host) } }
+                    Notices.ask("Sign in to \(hosts.joined(separator: " or "))?", (store.signedIn ? "You leave \(URL(string: store.address)?.host ?? "your server"). " : "") + "What you write then goes to that server. Go on only if you just made this code yourself.", action: "Sign in", destructive: false) {
+                        store.perform { try await store.signIn(pairing: link) }
+                    }
                 }
                 .task(id: "\(store.signedIn)|\(store.connected)|\(store.info != .null)") {
                     guard !demo else { return }
@@ -109,28 +119,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     if phase == .active { store.lifecycle(active: true) }
                     else if phase == .background { store.lifecycle(active: false) }
                 }
-                .alert("Atelier", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
-                    Button("OK") { store.error = nil }
-                } message: { Text(store.error ?? "") }
+                .modifier(ErrorNotice(store: store))
+                .modifier(KnowsItsWindow())
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Conversation") { NotificationCenter.default.post(name: .atelierNewConversation, object: nil) }.keyboardShortcut("n", modifiers: .command)
-            }
-            CommandGroup(after: .newItem) {
-                Button("Next Chat That Needs You") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) }.keyboardShortcut("j", modifiers: .command)
-            }
-            CommandGroup(after: .appInfo) {
-                Button("Settings…") { NotificationCenter.default.post(name: .atelierSettings, object: nil) }.keyboardShortcut(",", modifiers: .command)
+                Button("New Conversation") { NotificationCenter.default.post(name: .atelierNewConversation, object: nil) }.keyboardShortcut("n", modifiers: .command).disabled(!inside)
+                Button("New Temporary Chat") { NotificationCenter.default.post(name: .atelierNewTemporaryChat, object: nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!inside)
+                // Here and not in the list, which may be hidden. All in the one group that takes the place of the system's: a second
+                // one next to it didn't come up.
+                Button("Search") { NotificationCenter.default.post(name: .atelierSearch, object: nil) }.keyboardShortcut("k", modifiers: .command).disabled(!inside)
+                Button("Next Chat That Needs You") { NotificationCenter.default.post(name: .atelierNextSession, object: nil) }.keyboardShortcut("j", modifiers: .command).disabled(!inside)
+                Button("Previous Chat") { NotificationCenter.default.post(name: .atelierStepChat, object: nil, userInfo: ["by": -1]) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!inside)
+                Button("Next Chat") { NotificationCenter.default.post(name: .atelierStepChat, object: nil, userInfo: ["by": 1]) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(!inside)
             }
         }
     }
 
     @ViewBuilder private var content: some View {
         #if DEBUG
-        if demo { DemoRoot(store: store) } else { RootView(store: store) }
+        if demo, Launch.value("--state") == "news" { DemoRoot(store: store).whatsNewOnUpdate(store) } else if demo { DemoRoot(store: store) } else { RootView(store: store).whatsNewOnUpdate(store) }
         #else
-        RootView(store: store)
+        RootView(store: store).whatsNewOnUpdate(store)
         #endif
     }
 }

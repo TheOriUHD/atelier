@@ -255,16 +255,23 @@ import Observation
         return id
     }
 
-    /// Adds a ready-made connector (admin only): a pasted token, or the hosted server to sign in to.
+    /// The system of the computer behind this server, where it says so (`process.platform`).
+    var platform: String? { store.info["platform"].stringOrNil }
+
+    /// Adds a ready-made connector, for everyone (admin) or as the person's own: a pasted token, or the hosted server to sign in to.
     @discardableResult
     func addPreset(_ preset: CustomizePreset, name: String, token: String, fields: [String: String], signIn viaOAuth: Bool) async throws -> String {
         let name = name.trimmingCharacters(in: .whitespaces)
-        if viaOAuth { try await writeAdmin(name: name, entry: CustomizePresetEntry.signIn(preset), secrets: []) }
+        var id = name
+        var fields = fields
+        if let platform { fields["platform"] = platform }
+        if !admin { id = try await call("connectors.save", CustomizePresetEntry.personal(preset, name: name, token: token, fields: fields, signIn: viaOAuth))["id"].string }
+        else if viaOAuth { try await writeAdmin(name: name, entry: CustomizePresetEntry.signIn(preset), secrets: []) }
         else { let built = CustomizePresetEntry.token(preset, name: name, token: token, fields: fields); try await writeAdmin(name: name, entry: built.entry, secrets: built.secrets) }
         await load()
         store.notify("Added \(name)")
-        if viaOAuth, let added = connector(name) { Task { await signIn(added) } }
-        return name
+        if viaOAuth, let added = connector(id) { Task { await signIn(added) } }
+        return id
     }
 
     // MARK: Importing from Claude Code

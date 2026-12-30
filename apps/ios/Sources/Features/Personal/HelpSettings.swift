@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Help and feedback: reports, the docs, what's new, versions and diagnostics, licences
 
-private enum HelpRoute: String, Hashable { case issue, feature, diagnostics, licence }
+private enum HelpRoute: String, Hashable { case issue, feature, news, diagnostics, licence }
 
 struct HelpSettings: View {
     let store: AppStore
@@ -29,7 +29,7 @@ struct HelpSettings: View {
             }
             Section("Help") {
                 PersonalLinkRow(title: "Documentation", symbol: "book", url: "https://docs.atelierhq.dev/", subtitle: "docs.atelierhq.dev: guides, settings and what every feature does")
-                PersonalLinkRow(title: "What's new", symbol: "sparkles", url: "https://github.com/TheOriUHD/atelier/releases", subtitle: "Release notes")
+                NavigationLink { destination(.news) } label: { NavRow(symbol: "sparkles", title: "What's new", subtitle: "What changed in the iPhone and iPad app, and the full changelog") }
                 NavigationLink { destination(.diagnostics) } label: { NavRow(symbol: "stethoscope", title: "Diagnostics", subtitle: "Versions and system as plain text. Nothing is sent.") }
             }
             Section("About") {
@@ -48,6 +48,7 @@ struct HelpSettings: View {
         switch route {
         case .issue: PersonalReportPage(store: store, kind: .issue)
         case .feature: PersonalReportPage(store: store, kind: .feature)
+        case .news: WhatsNewPage(versions: WhatsNew.versions).navigationTitle("What's new").navigationBarTitleDisplayMode(.inline)
         case .diagnostics: PersonalDiagnosticsPage(store: store)
         case .licence: PersonalLicencePage()
         }
@@ -106,7 +107,8 @@ struct PersonalLicencePage: View {
                 PersonalLinkRow(title: "The license in plain words", symbol: "book", url: "https://docs.atelierhq.dev/license/")
             }
             Section {
-                Text("Atelier for iPhone and iPad is built only with the frameworks that come with iOS. It includes no third-party code.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                Text("Atelier for iPhone and iPad is built with the frameworks that come with iOS. Artifacts, diagrams and formulas are drawn by open source software that is included in the app.").font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                NavigationLink("Included software") { WebRuntimeLicences() }
             } header: { Text("This app") }
         }
     }
@@ -140,11 +142,14 @@ struct PersonalReportPage: View {
         }
         .task(id: "\(model.kind.rawValue)-\(model.withDiagnostics)-\(model.chosenChat ?? "")") { await model.prepare() }
         .onChange(of: photos) { _, items in loadPhotos(items) }
+        .keepsDraft(typed)
         .sheet(item: $previewing) { preview in PersonalPreviewSheet(preview: preview) }
-        .confirmationDialog("Send this to the Atelier developer?", isPresented: $confirm, titleVisibility: .visible) {
+        .asks("Send this to the Atelier developer?", isPresented: $confirm) {
             Button(model.kind == .issue ? "Send report" : "Send request") { Task { await model.send(theme: theme) } }
         } message: { Text(consentText) }
     }
+
+    private var typed: Bool { model.receipt == nil && (!model.pictures.isEmpty || model.drafts.values.contains { !$0.title.isEmpty || !$0.description.isEmpty }) }
 
     private var consentText: String {
         var items = ["your title and description"]
@@ -165,7 +170,7 @@ struct PersonalReportPage: View {
             }.pickerStyle(.segmented).accessibilityLabel("Kind")
         }
         if let unavailable = model.unavailable {
-            Section { Label { Text(unavailable).font(.subheadline).foregroundStyle(Theme.ink) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.waiting) } }.listRowBackground(Theme.waiting.opacity(0.14))
+            Section { Label { Text(unavailable).font(.subheadline).foregroundStyle(Theme.ink) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) } }.listRowBackground(Theme.waiting.opacity(0.14))
         }
         Section {
             VStack(alignment: .leading, spacing: 4) {
@@ -285,7 +290,7 @@ struct PersonalReportPage: View {
         Section {
             VStack(spacing: 14) {
                 Image(systemName: "checkmark.circle").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.success)
-                Text("\(receipt.kind.sent) It goes straight to the Atelier developer.").font(.system(.title3, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+                Text("\(receipt.kind.sent) It goes straight to the Atelier developer.").font(.system(.title3, weight: .medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 12)
         }.personalPlainRow()
         Section {
@@ -317,6 +322,6 @@ struct PersonalPreviewSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 }

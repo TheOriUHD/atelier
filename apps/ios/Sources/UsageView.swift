@@ -57,12 +57,13 @@ struct UsageView: View {
             .navigationTitle("Context and usage").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
-            .confirmationDialog("Summarize this conversation?", isPresented: $confirm, titleVisibility: .visible) {
+            .alert("Summarize this conversation?", isPresented: $confirm) {
+                Button("Cancel", role: .cancel) {}
                 Button("Summarize") { compact() }
             } message: { Text("Earlier messages are replaced by a summary to free up room. The conversation goes on from there.") }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .sheetHeights([.medium, .large])
     }
 
     @ViewBuilder private var sections: some View {
@@ -79,7 +80,7 @@ struct UsageView: View {
                 let limit = max(1, context["limit"].int)
                 let fraction = Double(context["used"].int) / Double(limit)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 40, weight: .semibold, design: .serif))
+                    Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 40, weight: .semibold))
                     Text("of the window").font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 }
                 let rows = ChatContext.rows(context)
@@ -156,7 +157,7 @@ struct UsageView: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.fillStrong)
-                Capsule().fill(fraction >= 0.9 ? Theme.danger : fraction >= 0.75 ? Theme.waiting : Theme.clay).frame(width: max(8, proxy.size.width * min(1, max(0, fraction))))
+                Capsule().fill(fraction >= 0.9 ? Theme.dangerFill : fraction >= 0.75 ? Theme.waiting : Theme.clay).frame(width: max(8, proxy.size.width * min(1, max(0, fraction))))
             }
         }.frame(height: 8)
     }

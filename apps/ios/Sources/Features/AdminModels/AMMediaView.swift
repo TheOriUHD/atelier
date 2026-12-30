@@ -167,7 +167,7 @@ struct AMMediaProviderRow: View {
                 Text(provider.name).font(.body.weight(.medium)).foregroundStyle(provider.enabled ? Theme.ink : Theme.inkMuted).lineLimit(2)
                 line
                 if provider.enabled, let error = status?.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).lineLimit(4) }
-                else if provider.enabled, let warning = status?.warnings.first { Text(warning).font(.footnote).foregroundStyle(Color(hex: 0xB77800)).lineLimit(4) }
+                else if provider.enabled, let warning = status?.warnings.first { Text(warning).font(.footnote).foregroundStyle(Theme.warning).lineLimit(4) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -209,7 +209,7 @@ struct AMMediaProviderDetail: View {
             }
         }
         .task { if AMLaunch.has("remove") { confirmRemove = true } }
-        .confirmationDialog("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 guard let provider else { return }
                 Task {
@@ -228,7 +228,7 @@ struct AMMediaProviderDetail: View {
             HStack(spacing: 14) {
                 IconTile(symbol: provider.preset.symbol, size: 46)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(provider.name).font(.system(.title3, design: .serif, weight: .medium))
+                    Text(provider.name).font(.system(.title3, weight: .medium))
                     HStack(spacing: 6) {
                         StatusBadge(text: provider.preset.label, tone: .neutral)
                         StatusBadge(text: health.label, tone: health.tone)
@@ -312,7 +312,7 @@ struct AMMediaModelsPage: View {
                         ForEach(shown.filter { $0.providerID == providerID }) { item in
                             NavigationLink { AMMediaModelDetail(store: store, model: model, ref: item.ref) } label: { AMMediaModelRow(item: item, defaults: defaultKinds(item)) }
                                 .swipeActions(edge: .leading) {
-                                    Button { Task { await model.setFlag(item.ref, key: "favorite", on: !item.favorite) } } label: { Label(item.favorite ? "Unfavorite" : "Favorite", systemImage: item.favorite ? "star.slash" : "star") }.tint(Color(hex: 0xB77800))
+                                    Button { Task { await model.setFlag(item.ref, key: "favorite", on: !item.favorite) } } label: { Label(item.favorite ? "Unfavorite" : "Favorite", systemImage: item.favorite ? "star.slash" : "star") }.tint(Theme.warning)
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button { Task { await model.setFlag(item.ref, key: "hidden", on: !item.hidden) } } label: { Label(item.hidden ? "Show" : "Hide", systemImage: item.hidden ? "eye" : "eye.slash") }.tint(Theme.inkMuted)
@@ -322,7 +322,7 @@ struct AMMediaModelsPage: View {
                 }
             }
         }
-        .searchable(text: $search, prompt: "Search models")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
     }
 
     private func providerIDs(_ items: [AMMediaModel]) -> [String] {
@@ -342,7 +342,7 @@ struct AMMediaModelRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(item.displayName).font(.body.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                    if item.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color(hex: 0xB77800)).accessibilityLabel("Favorite") }
+                    if item.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.ink).accessibilityLabel("Favorite") }
                 }
                 if item.displayName != item.modelID { Text(item.modelID).font(.mono(.caption)).foregroundStyle(Theme.inkMuted).lineLimit(1).truncationMode(.middle) }
                 Text(item.summary).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2)
@@ -424,6 +424,7 @@ struct AMMediaModelDetail: View {
             if let item { SettingsPage(title: item.displayName) { content(item) } }
             else { SettingsPage(title: "Model") { EmptyState(title: "This model is gone", symbol: "photo.on.rectangle", message: "Its provider no longer lists it. Go back and pull down to refresh.") } }
         }
+        .keepsDraft(form != loaded)
         .task(id: ref) { reload() }
         .onChange(of: focus) { old, _ in if let old { touched.insert(old) } }
     }
@@ -438,7 +439,7 @@ struct AMMediaModelDetail: View {
     @ViewBuilder private func content(_ item: AMMediaModel) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.displayName).font(.system(.title3, design: .serif, weight: .medium))
+                Text(item.displayName).font(.system(.title3, weight: .medium))
                 if item.displayName != item.modelID { Text(item.modelID).font(.mono(.footnote)).foregroundStyle(Theme.inkMuted).textSelection(.enabled) }
                 Text(model.resource.value?.providerNames[item.providerID] ?? item.providerID).font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 Text("\(item.kindLabel): \(item.summary)").font(.footnote).foregroundStyle(Theme.inkMuted)
@@ -627,7 +628,11 @@ struct AMLimitRow: View {
                 loaded = true
             }
         }
+        // Changed elsewhere, and read again here: leaving the page must not put the old one back.
+        .onChange(of: model.settings.value(path)) { _, new in if !focused { text = new.doubleOrNil.map { AMMediaOverrideForm.number($0) } ?? "" } }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }
+        // Another page chosen in the list takes the field away before it can lose the keyboard.
+        .onDisappear { Task { await save() } }
         .onSubmit { Task { await save() } }
     }
 

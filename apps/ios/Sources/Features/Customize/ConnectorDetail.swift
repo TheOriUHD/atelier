@@ -57,10 +57,10 @@ struct ConnectorDetailView: View {
         .navigationDestination(item: $openedTool) { name in ConnectorToolView(model: model, connectorID: id, toolName: name) }
         .navigationDestination(isPresented: $openedLogs) { ConnectorLogsView(model: model, connector: connector) }
         .navigationDestination(isPresented: $editing) { CustomizeConnectorEditor(model: model, existing: connector) }
-        .confirmationDialog("Remove \(connector.name)?", isPresented: $removing, titleVisibility: .visible) {
+        .asks("Remove \(connector.name)?", isPresented: $removing) {
             Button("Remove", role: .destructive) { Task { if await model.remove(connector) { dismiss() } } }
         } message: { Text(CustomizeConnectorCopy.removal(connector, admin: !connector.personal)) }
-        .confirmationDialog("Sign out of \(connector.name)?", isPresented: $signingOut, titleVisibility: .visible) {
+        .asks("Sign out of \(connector.name)?", isPresented: $signingOut) {
             Button("Sign out", role: .destructive) { Task { await model.signOut(connector) } }
         } message: { Text("Atelier forgets what the sign-in gave it. Its tools stop working in every conversation until an admin signs in again.") }
     }
@@ -74,7 +74,7 @@ struct ConnectorDetailView: View {
                 HStack(spacing: 12) {
                     IconTile(symbol: CustomizePreset.symbol(for: connector.preset), tint: connector.enabled ? Theme.clay : Theme.inkMuted, size: 40)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(CustomizeText.breakable(connector.name)).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(3).textSelection(.enabled)
+                        Text(CustomizeText.breakable(connector.name)).font(.system(.title3, weight: .medium)).lineLimit(3).textSelection(.enabled)
                         HStack(spacing: 6) {
                             StatusBadge(text: connector.type.label)
                             if connector.oauth { StatusBadge(text: "Signs in") }
@@ -99,6 +99,7 @@ struct ConnectorDetailView: View {
                 if friendly != raw {
                     DisclosureGroup("Details") { Text(raw).font(.mono(.footnote)).foregroundStyle(Theme.inkSecondary).textSelection(.enabled) }.font(.subheadline)
                 }
+                if let setup = CustomizePreset.named(connector.preset)?.setup { Label(setup, systemImage: "checklist").font(.subheadline).foregroundStyle(Theme.inkSecondary) }
             } footer: { Text("Atelier tries again by itself. Test connection tries right now.") }
         }
     }
@@ -259,7 +260,7 @@ struct ConnectorLogsView: View {
         .toolbar {
             if phase == .ready && !lines.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { UIPasteboard.general.string = lines.joined(separator: "\n"); model.store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy the log")
+                    Button { UIPasteboard.general.string = lines.joined(separator: "\n"); model.store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.called("Copy the log")
                 }
             }
         }

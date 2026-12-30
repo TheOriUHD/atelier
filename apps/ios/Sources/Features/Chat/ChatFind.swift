@@ -5,6 +5,8 @@ import SwiftUI
     /// One match: in which text of which turn, in which of its lines, and which one there.
     struct Spot: Equatable { let turn: String; let block: String; let line: Int; let nth: Int }
     var open = false
+    /// Counted up each time it is asked for, also when it is open already: the words go into its field again.
+    var asked = 0
     var query = ""
     private(set) var spots: [Spot] = []
     private(set) var index = 0
@@ -19,7 +21,7 @@ import SwiftUI
         lines = turns.flatMap { turn in
             turn.blocks.compactMap { block in
                 guard case .text(let id, let text) = block else { return nil }
-                return (turn.id, id, turn.role == .assistant ? MarkdownBlock.parse(text).flatMap(\.shownLines) : [text])
+                return (turn.id, id, turn.role == .assistant ? MarkdownBlock.known(text).flatMap(\.shownLines) : [text])
             }
         }
         search(keeping: current)
@@ -81,8 +83,8 @@ extension MarkdownBlock {
         case .heading(_, let text), .paragraph(let text), .quote(let text): return [plain(text)]
         case .list(let items): return items.map { plain($0.text) }
         case .code(_, let code): return [code]
-        case .table(let header, let rows): return [([header] + rows).map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")]
-        case .math, .rule: return []
+        case .table(let header, let rows, _): return [([header] + rows).map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")]
+        case .math, .rule, .pictures: return []
         }
     }
 }
@@ -100,15 +102,16 @@ struct ChatFindBar: View {
                 Text(find.spots.isEmpty ? "None" : "\(find.index + 1) of \(find.spots.count)").font(.footnote.monospacedDigit()).foregroundStyle(Theme.inkMuted).fixedSize()
                     .accessibilityLabel(find.spots.isEmpty ? "No matches" : "Match \(find.index + 1) of \(find.spots.count)")
             }
-            Button { find.step(-1) } label: { Image(systemName: "chevron.up").frame(width: 32, height: 36).contentShape(Rectangle()) }.disabled(find.spots.isEmpty).accessibilityLabel("Previous match")
-            Button { find.step(1) } label: { Image(systemName: "chevron.down").frame(width: 32, height: 36).contentShape(Rectangle()) }.disabled(find.spots.isEmpty).accessibilityLabel("Next match")
-            Button { withAnimation(.snappy) { find.close() } } label: { Image(systemName: "xmark").frame(width: 32, height: 36).contentShape(Rectangle()) }.keyboardShortcut(.escape, modifiers: []).accessibilityLabel("Close find")
+            Button { find.step(-1) } label: { Image(systemName: "chevron.up").frame(width: 32, height: 36).contentShape(Rectangle()) }.disabled(find.spots.isEmpty).pointer(.rect(cornerRadius: 10), on: !find.spots.isEmpty).called("Previous match")
+            Button { find.step(1) } label: { Image(systemName: "chevron.down").frame(width: 32, height: 36).contentShape(Rectangle()) }.disabled(find.spots.isEmpty).pointer(.rect(cornerRadius: 10), on: !find.spots.isEmpty).called("Next match")
+            Button { withAnimation(.snappy) { find.close() } } label: { Image(systemName: "xmark").frame(width: 32, height: 36).contentShape(Rectangle()) }.keyboardShortcut(.escape, modifiers: []).pointer(.rect(cornerRadius: 10)).called("Close find")
         }
         .buttonStyle(.plain).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink)
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 4)
         .glassEffect(.regular, in: .capsule)
         .frame(maxWidth: Theme.readingWidth).padding(.horizontal, 14).padding(.vertical, 6)
         .onAppear { focused = true }
+        .onChange(of: find.asked) { _, _ in focused = true }
         .task(id: find.query) {
             try? await Task.sleep(for: .milliseconds(120))
             if !Task.isCancelled { find.search() }

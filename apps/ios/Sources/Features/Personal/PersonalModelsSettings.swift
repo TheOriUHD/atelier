@@ -40,7 +40,7 @@ enum PersonalHealth: Equatable {
     var color: Color {
         switch self {
         case .connected: Theme.success
-        case .unreachable: Theme.danger
+        case .unreachable: Theme.dangerFill
         default: Theme.inkMuted.opacity(0.6)
         }
     }
@@ -123,11 +123,13 @@ struct PersonalModelsSettings: View {
     let store: AppStore
     @State private var model: PersonalProvidersModel
     @State private var route: PersonalProviderRoute?
+    @State private var plan: ClaudePlanFlow
 
     init(store: AppStore) {
         self.store = store
         let imageOffered = store.offers("imageGeneration") && (store.info["deviceLink"]["services"].array.contains(.string("ws")) || store.info["deviceLink"] == .null)
         _model = State(initialValue: PersonalProvidersModel(call: store.personalCall, imageOffered: imageOffered))
+        _plan = State(initialValue: ClaudePlanFlow(store: store))
         #if DEBUG
         if let sub = Launch.value("--sub") { _route = State(initialValue: PersonalProviderRoute(id: sub, image: sub.hasPrefix("u-img"))) }
         #endif
@@ -135,6 +137,7 @@ struct PersonalModelsSettings: View {
 
     var body: some View {
         PersonalPage(title: "Your models") {
+            ClaudePlanPersonalSection(store: store, flow: plan)
             switch (model.providers.state, model.images.state) {
             case (.failed(let message), _):
                 InlineError(message: message) { Task { await model.reload() } }.personalPlainRow()
@@ -156,6 +159,7 @@ struct PersonalModelsSettings: View {
                 } header: { Text("Add a server") }
             }
         }
+        .follows(plan)
         .task { await model.reload() }
         .refreshable { await model.reload() }
         .navigationDestination(item: $route) { route in PersonalProviderPage(store: store, model: model, id: route.id, kind: route.image ? .image : .text) }
@@ -211,7 +215,7 @@ struct PersonalProviderPage: View {
                     HStack(spacing: 12) {
                         IconTile(symbol: kind == .image ? "photo" : "server.rack", size: 40)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(provider["name"].string).font(.system(.title3, design: .serif, weight: .medium)).foregroundStyle(Theme.ink)
+                            Text(provider["name"].string).font(.system(.title3, weight: .medium)).foregroundStyle(Theme.ink)
                             HStack(spacing: 6) { StatusBadge(text: PersonalProviderText.typeLabel(provider, kind: kind)); StatusBadge(text: health.label, tone: health.tone) }
                         }
                     }.padding(.vertical, 4)
@@ -249,7 +253,7 @@ struct PersonalProviderPage: View {
         }
         .task { if model.resource(kind).value == nil { await model.reload() } }
         .sheet(isPresented: $editing) { if let provider { PersonalProviderEditor(store: store, model: model, provider: provider, kind: kind) } }
-        .confirmationDialog(provider.map { "Remove \($0["name"].string)?" } ?? "Remove?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .asks(provider.map { "Remove \($0["name"].string)?" } ?? "Remove?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { personalAction(store) { try await model.remove(id, kind: kind); store.notify("Removed"); dismiss() } }
         } message: {
             Text(kind == .image ? "Its models leave your image model list. Images you made with it stay in your chats."
@@ -324,7 +328,8 @@ struct PersonalProviderEditor: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
+        .staysWhileChanged([name, "\(parallel)", "\(modelsAtOnce)"], busy: saving)
     }
 
     private func stepper(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {

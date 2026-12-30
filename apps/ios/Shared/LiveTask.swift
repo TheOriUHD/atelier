@@ -2,13 +2,26 @@ import ActivityKit
 import Foundation
 
 /// A running chat on the lock screen. Its name stays on this device; what changes comes through Apple and says nothing of the
-/// chat (`LiveProgressState` in packages/protocol/src/personal.ts).
+/// chat (`LiveProgressState` in packages/protocol/src/personal.ts); the words of it are sealed, and opened here.
 struct LiveTask: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var phase: String
         var done: Int
         var total: Int
         var doing: String?
+        /// `Words`, sealed with this phone's key. None from an older server.
+        var sealed: String?
+
+        /// What it does or asks right now, and which item of its list that belongs to.
+        struct Words: Codable, Equatable {
+            var step: String?
+            var task: String?
+        }
+        /// Opened with the phone's key; empty when there is nothing to open, or it can't be.
+        func words(key: Data? = PhoneKey.read()) -> Words {
+            guard let sealed, let key, let words = PhoneKey.open(Words.self, sealed, key: key) else { return Words() }
+            return words
+        }
 
         var isOver: Bool { phase == "done" || phase == "failed" }
         var line: String {
@@ -29,6 +42,21 @@ struct LiveTask: ActivityAttributes {
                 case "draw": "Making a picture or sound"
                 default: "Working"
                 }
+            }
+        }
+        /// The general kind of work, for the smallest places.
+        var doingSymbol: String {
+            switch doing {
+            case "think": "brain"
+            case "write": "text.alignleft"
+            case "run": "terminal"
+            case "read": "doc.text"
+            case "edit": "pencil"
+            case "search": "magnifyingglass"
+            case "web": "globe"
+            case "agent": "person.2"
+            case "draw": "paintbrush"
+            default: "ellipsis"
             }
         }
         /// "3 of 7", when it works through a list.

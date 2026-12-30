@@ -95,7 +95,15 @@ export function ArtifactBody({ data, error, view }: { data: LoadedArtifact | und
 
 /** The sandboxed preview, given the images of the conversation the artifact belongs to, for the pictures it refers to by id. */
 function ArtifactPreview({ data, theme }: { data: LoadedArtifact; theme: 'light' | 'dark' }) {
-  return <ArtifactFrame type={data.type} content={data.content.content} theme={theme} images={useSessionImagesOf(data.sessionId)} onState={(state, initial) => reportArtifactState(data.id, data.content.version, state, initial)} />;
+  return <ArtifactFrame type={data.type} content={data.content.content} theme={theme} images={useSessionImagesOf(data.sessionId)} onState={(state, initial) => reportArtifactState(data.id, data.content.version, state, initial)} {...(data.type === 'widget' ? { onAsk: (kind: string, payload: unknown) => askForWidget(data.id, data.content.version === data.versions, kind, payload) } : {})} />;
+}
+
+/** What a widget's preview may ask for: the server checks the address against the hosts its script names. */
+export function askForWidget(id: string, newest: boolean, kind: string, payload: unknown): Promise<unknown> {
+  const p = payload as { url: string; method: 'GET' | 'POST'; headers: Record<string, string>; body?: string; prompt: string; system?: string; state?: string };
+  // An older version is only looked at: what is tapped in it stays there.
+  if (kind === 'copy') return rpc().call('widgets.sync', { id, ...(p.state !== undefined && newest ? { state: p.state, stateAt: Date.now() } : {}) });
+  return kind === 'fetch' ? rpc().call('widgets.fetch', { id, url: p.url, method: p.method, headers: p.headers, ...(p.body === undefined ? {} : { body: p.body }) }) : rpc().call('widgets.ask', { id, prompt: p.prompt, ...(p.system ? { system: p.system } : {}) });
 }
 
 /** `summary` is the live summary from the session (undefined until known); it drives "follow the latest version". */

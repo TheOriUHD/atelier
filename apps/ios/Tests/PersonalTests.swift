@@ -156,7 +156,7 @@ import XCTest
         XCTAssertNil(entries.first { $0.id == "report-issue" }?.keys, "turned off")
         XCTAssertEqual(entries.first { $0.id == "new-chat" }?.keys, ["⌘", "N"], "the default stays")
         XCTAssertNotNil(PersonalShortcuts.entries(PersonalShortcuts.desktopApp, changes: .null).first { $0.id == "report-issue" }?.keys)
-        XCTAssertEqual(PersonalShortcuts.thisApp.map(\.title), ["New conversation", "Settings", "Send the message", "New line in the message"])
+        XCTAssertEqual(PersonalShortcuts.thisApp.map(\.title), ["New conversation", "New temporary chat", "Go to the next chat that needs you", "Previous chat in the list", "Next chat in the list", "Search", "Find in this chat", "Stop while it works", "Send the message", "New line in the message"])
     }
 
     // MARK: Account
@@ -439,8 +439,8 @@ import XCTest
     }
 
     func testPricesAreTypedAsPlainDecimalsAndKeepWhatThePageDoesNotEdit() {
-        for good in ["3", "0.25", ".5", "3.", " 15 "] { XCTAssertTrue(PersonalPricing.valid(good, required: true), good) }
-        for bad in ["-1", "1e3", "abc", "", "1,5", "$3"] { XCTAssertFalse(PersonalPricing.valid(bad, required: true), bad) }
+        for good in ["3", "0.25", ".5", "3.", " 15 ", "1,5"] { XCTAssertTrue(PersonalPricing.valid(good, required: true), good) }
+        for bad in ["-1", "1e3", "abc", "", "1,5,0", "$3"] { XCTAssertFalse(PersonalPricing.valid(bad, required: true), bad) }
         XCTAssertTrue(PersonalPricing.valid("", required: false), "the cache prices may be empty")
         XCTAssertEqual(PersonalPricing.problem(model: "", input: "1", output: "2", cacheRead: "", cacheWrite: ""), "Choose a model.")
         XCTAssertEqual(PersonalPricing.problem(model: "a/b", input: "", output: "2", cacheRead: "", cacheWrite: ""), PersonalPricing.message)

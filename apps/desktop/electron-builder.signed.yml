@@ -14,3 +14,14 @@ mac:
   # other: about 7 of the 8 minutes it took to sign one architecture.
   signIgnore:
     - '\.pak$'
+    # The widgets are signed by their own build (native/widgets-macos/build.sh), with entitlements of their own: signing
+    # them with the app's would take away the sandbox macOS wants them in.
+    - '/PlugIns/'
+    - '/MacOS/atelier-widgets-reload$'
+  # The app and its widgets share a folder; only the app itself needs to say so, not its helpers.
+  entitlements: resources/entitlements.mac.signed.plist
+  extraFiles:
+    - from: ../../native/bin/AtelierWidgets.appex
+      to: PlugIns/AtelierWidgets.appex
+    - from: ../../native/bin/atelier-widgets-reload
+      to: MacOS/atelier-widgets-reload

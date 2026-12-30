@@ -127,15 +127,20 @@ struct PluginsSettings: View {
     private var marketplace: some View {
         Group {
             Section {
-                FieldRow(placeholder: "owner/repo", text: $repo, keyboard: .URL, mono: true)
+                FieldRow(placeholder: "owner/repo", text: $repo, keyboard: .URL, mono: true).submitLabel(.go).onSubmit { browse() }
                 ForEach(model.known, id: \.self) { known in
                     NavigationLink { PluginMarketplaceView(model: model, repo: known) } label: { NavRow(symbol: "clock.arrow.circlepath", title: known, subtitle: "Added before") }
                 }
             } header: { Text("Add from a marketplace") } footer: {
                 Text("A GitHub repository with a .claude-plugin/marketplace.json, as Claude Code uses: owner/repo or a github.com address.")
             }
-            CustomizeSubmitRow(title: "Browse", enabled: CustomizeMarketplace.looksValid(repo)) { browsing = repo.trimmingCharacters(in: .whitespaces) }
+            CustomizeSubmitRow(title: "Browse", enabled: CustomizeMarketplace.looksValid(repo)) { browse() }
         }
+    }
+
+    private func browse() {
+        guard CustomizeMarketplace.looksValid(repo) else { return }
+        browsing = repo.trimmingCharacters(in: .whitespaces)
     }
 
     private func openLaunchRoute() {
@@ -178,7 +183,7 @@ struct PluginDetailView: View {
             SettingsPage(title: plugin.name) {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(plugin.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(3).truncationMode(.middle)
+                        Text(plugin.name).font(.system(.title3, weight: .medium)).lineLimit(3).truncationMode(.middle)
                         HStack(spacing: 6) {
                             if !plugin.version.isEmpty { StatusBadge(text: plugin.version) }
                             if plugin.fromClaudeCode { StatusBadge(text: "Claude Code") }
@@ -209,7 +214,7 @@ struct PluginDetailView: View {
                     } footer: { Text("Claude Code installed it, so it is removed there. Here it can only be turned on or off.") }
                 }
             }
-            .confirmationDialog("Uninstall \(plugin.name)?", isPresented: $confirming, titleVisibility: .visible) {
+            .asks("Uninstall \(plugin.name)?", isPresented: $confirming) {
                 Button("Uninstall", role: .destructive) { Task { if await model.uninstall(plugin) { dismiss() } } }
             } message: { Text("Its skills, commands and agents leave every conversation, and its files are deleted.") }
         } else {

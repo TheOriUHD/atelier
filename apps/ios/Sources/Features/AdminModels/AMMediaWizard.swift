@@ -40,6 +40,7 @@ struct AMMediaWizard: View {
         .toasts(store)
         .presentationDragIndicator(.visible)
         .presentationSizing(.page)
+        .holdsDrafts()
         .task { openLaunchRoute() }
     }
 
@@ -70,7 +71,7 @@ struct AMMediaWizard: View {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.inkMuted)
                     TextField("Search services", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).accessibilityLabel("Clear search") }
+                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).called("Clear search") }
                 }
             }
             ForEach(AMMediaPreset.Group.allCases, id: \.self) { group in
@@ -169,6 +170,7 @@ struct AMMediaFormView: View {
             actionSection
         }
         .scrollDismissesKeyboard(.interactively)
+        .keepsDraft(of: form)
         .toolbar { if let onCancel { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } } }
         .onChange(of: focus) { old, _ in if let old { touched.insert(old) } }
         .task {

@@ -40,7 +40,6 @@ struct ServerSettings: View {
             AdminProviderSheet(model: model, store: store, redirectBase: model.snapshot?.redirectBase ?? "", provider: target.provider)
         }
         .adminAlert($model.failure)
-        .adminToast(store)
     }
 
     // MARK: Version
@@ -70,6 +69,17 @@ struct ServerSettings: View {
             }
         } header: {
             Text("Version")
+        }
+        if let update = snapshot.update, update.install == .updater, let channel = update.channel {
+            Section {
+                PickRow(title: "Update channel", selection: Binding(get: { channel }, set: { new in Task { await model.setChannel(new) } }), options: [("stable", "Stable"), ("beta", "Beta")] + (["stable", "beta"].contains(channel) ? [] : [(channel, channel.capitalized)]))
+                    .disabled(model.savingChannel)
+                if update.isBeta, update.updaterTooOld {
+                    Text("This server's updater is too old to install betas. Update it once: on the server's host, in the folder with compose.yaml, run").font(.subheadline).foregroundStyle(Theme.ink)
+                    AdminCodeBlock(text: update.updaterUpdate).padding(.vertical, 4)
+                    ActionRow(title: "Copy command", symbol: "doc.on.doc") { adminCopy(update.updaterUpdate, store: store, said: "Command copied") }
+                }
+            } footer: { Text("Stable installs releases. Beta also installs betas, which come before a release and may break things; a release newer than the last beta is installed too.") }
         }
         if let update = snapshot.update, update.install == .updater, let auto = update.auto {
             Section {
@@ -107,7 +117,7 @@ struct ServerSettings: View {
                 if new == .open { confirmOpen = true } else { Task { await model.setSignup(new) } }
             }), options: AdminSignup.allCases.map { ($0, $0.title) })
             .disabled(model.savingSignup)
-            .confirmationDialog("Let anyone ask for an account?", isPresented: $confirmOpen, titleVisibility: .visible) {
+            .asks("Let anyone ask for an account?", isPresented: $confirmOpen) {
                 Button("Open sign-up") { Task { await model.setSignup(.open) } }
             } message: { Text("Anyone who can reach this server can send a request. Each one waits for you to approve it under Users. Keep it on Invite only unless you need otherwise.") }
         } header: {
@@ -170,7 +180,7 @@ struct ServerSettings: View {
             HStack(alignment: .top, spacing: 12) {
                 IconTile(symbol: "desktopcomputer", size: 36)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("A shared computer").font(.system(.headline, design: .serif, weight: .medium))
+                    Text("A shared computer").font(.system(.headline, weight: .medium))
                     Text("You are connected to the Atelier app on someone's computer, shared on its network. It has one person and no accounts to manage here.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -202,9 +212,9 @@ struct AdminUpdateStatus: View {
     private var look: Look {
         if update.isRunning { return Look(symbol: "arrow.triangle.2.circlepath", tint: Theme.clay, title: update.job?.state == .restarting ? "Restarting the server" : "Updating the server") }
         if update.failure != nil { return Look(symbol: "exclamationmark.triangle", tint: Theme.danger, title: "The last update failed") }
-        if let newer = update.newerVersion { return Look(symbol: "arrow.down.circle", tint: Theme.clay, title: "Atelier \(newer) is available") }
+        if let newer = update.newerVersion { return Look(symbol: "arrow.down.circle", tint: Theme.clay, title: "Atelier \(newer) is available\(newer.contains("-") ? " (a beta)" : "")") }
         if update.latestVersion != nil { return Look(symbol: "checkmark.circle", tint: Theme.success, title: update.install == .source ? "Up to date, built from source" : "Up to date") }
-        if update.latestError != nil { return Look(symbol: "wifi.exclamationmark", tint: Color(hex: 0xB77800), title: "Cannot check for updates") }
+        if update.latestError != nil { return Look(symbol: "wifi.exclamationmark", tint: Theme.warning, title: "Cannot check for updates") }
         return Look(symbol: "clock", tint: Theme.inkMuted, title: "Checking for a newer version…")
     }
 
@@ -212,7 +222,9 @@ struct AdminUpdateStatus: View {
         if reconnecting && update.isRunning { return "Waiting for the server to come back. This takes a minute or so." }
         if let reason = update.failureReason { return reason }
         if update.latestVersion == nil, let error = update.latestError { return error }
-        let versionLine = update.newerVersion == nil && update.latestVersion != nil ? update.checkedAt.map { "Checked \($0.relative)." } : nil
+        let versionLine = update.newerVersion == nil ? update.latestLine.map { line in
+            line.prefix(1).uppercased() + line.dropFirst() + "." + (update.checkedAt.map { " Checked \($0.relative)." } ?? "")
+        } : nil
         return [update.updateDetail, versionLine].compactMap { $0 }.joined(separator: " ")
     }
 
@@ -220,7 +232,7 @@ struct AdminUpdateStatus: View {
         HStack(alignment: .top, spacing: 12) {
             IconTile(symbol: look.symbol, tint: look.tint, size: 36)
             VStack(alignment: .leading, spacing: 6) {
-                Text(look.title).font(.system(.headline, design: .serif, weight: .medium)).foregroundStyle(Theme.ink)
+                Text(look.title).font(.system(.headline, weight: .medium)).foregroundStyle(Theme.ink)
                 if let detail, !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(update.failure != nil ? Theme.danger : Theme.inkSecondary).fixedSize(horizontal: false, vertical: true).monospacedDigit() }
                 if update.isRunning {
                     if let fraction = update.progressFraction { ProgressView(value: fraction).tint(Theme.clay).accessibilityLabel("Server update") } else { ProgressView().controlSize(.small) }
@@ -297,12 +309,12 @@ struct AdminProviderSheet: View {
                     if saving { ProgressView() } else { Button(provider == nil ? "Add" : "Save") { save() }.disabled(!draft.isValid) }
                 }
             }
-            .confirmationDialog("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            .asks("Remove \(provider?.name ?? "this provider")?", isPresented: $confirmRemove) {
                 Button("Remove provider", role: .destructive) { remove() }
             } message: { Text("It no longer signs anyone in. Their accounts stay.") }
         }
         .tint(Theme.clay)
-        .interactiveDismissDisabled(saving || removing)
+        .staysWhileTyped(draft != (provider.map { AdminProviderDraft($0) } ?? AdminProviderDraft()), busy: saving || removing)
         .adminToast(store)
         .onAppear { if let provider { draft = AdminProviderDraft(provider) } }
     }

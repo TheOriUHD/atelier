@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Canned answers for the Code screens, in the real shapes, so `--demo` shows them without a server.
 /// `--state` picks a case: empty, error, long, offline, norepo, conflict, plan, disconnected, forbidden, unsupported.
@@ -74,7 +75,7 @@ enum CodeDemo {
         case "src": return [dirEntry("src/components"), file("src/server.ts", 1180), file("src/util.ts", 110), file("src/settings.ts", 2210)]
         case "src/components": return (state == "long" ? Array(1...60) : Array(1...3)).map { file("src/components/Panel\($0).tsx", 800 + $0 * 17) }
         case "test": return [file("test/server.test.ts", 940)]
-        case "docs": return [file("docs/getting-started.md", 3200)]
+        case "docs": return [file("docs/getting-started.md", 3200), file("docs/handbook.pdf", 412_000)]
         default: return []
         }
     }
@@ -183,6 +184,7 @@ enum CodeDemo {
     // MARK: Terminal
 
     nonisolated(unsafe) private static var shellLine = ""
+    nonisolated(unsafe) private static var shells = 0
     private static let prompt = "\u{1B}[1;32mmaya@mac\u{1B}[0m:\u{1B}[1;34m~/atelier-web\u{1B}[0m$ "
 
     private static func shell(_ text: String, _ id: String) {
@@ -215,6 +217,7 @@ enum CodeDemo {
 
     /// Background tasks of the demo session (the demo conversation carries none of its own).
     static var tasks: [JSON] {
+        if ChatExtrasDemo.clean { return [] }
         if state == "empty" || state == "clean" { return [] }
         var list: [JSON] = [
             ["id": "k1", "kind": "command", "title": "Run the dev server", "command": "pnpm dev --host", "sessionId": nil, "background": true, "loop": nil, "startedAt": .number(ago(1500)), "endedAt": nil, "status": "running", "exitCode": nil],
@@ -232,6 +235,51 @@ enum CodeDemo {
         guard state == "plan" else { return [] }
         let plan = "## Wait for the port before the first request\n\nThe health test starts the server and sends its request in the same tick, so on a slow machine the request lands before the port is open.\n\n1. Make `start()` async and resolve once the server is listening.\n2. Add `waitForPort(server, timeout)` for tests that start a server another way.\n3. Update the three tests that call `start()` to `await` it.\n\n```ts\nexport async function start() {\n  const server = http.createServer(handler);\n  await new Promise((resolve) => server.listen(0, resolve));\n  return server;\n}\n```\n\nNothing outside `src/` and `test/` changes."
         return [["id": "plan1", "role": "assistant", "kind": "normal", "parts": [["type": "tool_call", "id": "pc1", "name": "ExitPlanMode", "input": ["plan": .string(plan)]]], "error": nil]]
+    }
+
+    // MARK: Pages and the bars over the box
+
+    /// A page of the demo's PDF, drawn.
+    private static func page(_ number: Int) -> String {
+        UIGraphicsImageRenderer(size: CGSize(width: 420, height: 594)).pngData { context in
+            UIColor.white.setFill(); context.fill(CGRect(x: 0, y: 0, width: 420, height: 594))
+            ("Handbook, page \(number)" as NSString).draw(at: CGPoint(x: 40, y: 48), withAttributes: [.font: UIFont.systemFont(ofSize: 24, weight: .semibold), .foregroundColor: UIColor.black])
+            UIColor(white: 0.85, alpha: 1).setFill()
+            for line in 0..<22 { context.fill(CGRect(x: 40, y: 108 + line * 20, width: line % 6 == 5 ? 190 : 340, height: 7)) }
+        }.base64EncodedString()
+    }
+
+    /// The Code panels show Code's own folders and co-op tracks, whichever demo the conversation behind them came from.
+    @MainActor static func takeOver(_ store: AppStore) {
+        let other = store.rpc.stub
+        store.rpc.stub = { method, params in
+            if ["workspaces.list", "workspaces.files", "coop.tracks", "coop.trackDiff"].contains(method) || params["id"]?.string == "agent1", let own = try respond(method, params) { return own }
+            return try other?(method, params)
+        }
+        guard let index = store.sessions.firstIndex(where: { $0.id == store.selected }) else { return }
+        store.sessions[index] = Conversation(raw: store.sessions[index].raw.setting("workspaceId", "w1"))
+    }
+
+    /// What a session looks like with a goal, just moved, or with files in no folder (`--open code/strip-…`).
+    @MainActor static func strip(_ kind: String, store: AppStore) {
+        guard let id = store.selected, let index = store.sessions.firstIndex(where: { $0.id == id }) else { return }
+        var raw = store.sessions[index].raw
+        switch kind {
+        case "goal": raw = raw.setting("goal", "the health test passes 50 times in a row, on this machine and in CI")
+        case "keep": raw = raw.setting("workspaceId", "w5")
+        case "tracks":
+            raw = raw.setting("coop", ["role": "host", "participants": 2])
+            let other = store.rpc.stub
+            let room: JSON = ["role": "host", "participants": [["id": "p1", "name": "Maya", "role": "host", "online": true], ["id": "p2", "name": "Ben", "role": "editor", "online": true]]]
+            store.rpc.stub = { method, params in method == "coop.state" ? room : try other?(method, params) }
+            ChatHub.of(store).coop[id] = room
+            Task { try? await Task.sleep(for: .seconds(1)); CodePresenter.present(ChatCoopSheet(store: store)) }
+        case "moved": CodeMoves.shared.arrived = .init(session: id, from: "w1", to: "atelier-docs", files: true)
+        case "computer":
+            store.transcript.snapshot = store.transcript.snapshot.setting("pending", ["id": "i9", "kind": "permission", "payload": ["toolName": "ComputerAction", "reason": "", "suggestedRule": "", "input": ["actions": [["action": "left_click", "summary": "Click the Export button"], ["action": "type", "text": "Quarterly report", "summary": "Name the file"], ["action": "key", "text": "return"], ["action": "screenshot"]]]]])
+        default: break
+        }
+        store.sessions[index] = Conversation(raw: raw)
     }
 
     // MARK: State that changes while the demo runs
@@ -331,12 +379,14 @@ enum CodeDemo {
 
         // Terminals
         case "terminals.open":
+            shells += 1
+            let id = "t\(shells)"
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))
                 let welcome = "Last login: Tue Nov 17 09:41:12 on ttys003\r\n\(prompt)git status\r\nOn branch \u{1B}[32mfeature/wait-for-port\u{1B}[0m\r\nYour branch is ahead of 'origin/feature/wait-for-port' by 2 commits.\r\n\r\nChanges not staged for commit:\r\n\t\u{1B}[31mmodified:   src/server.ts\u{1B}[0m\r\n\r\nUntracked files:\r\n\t\u{1B}[31mnotes.txt\u{1B}[0m\r\n\r\n\(prompt)"
-                CodeEvents.shared.emit("terminals.data", ["terminalId": "t1", "data": .string(welcome)])
+                CodeEvents.shared.emit("terminals.data", ["terminalId": .string(id), "data": .string(welcome)])
             }
-            return ["terminalId": "t1"]
+            return ["terminalId": .string(id)]
         case "terminals.write": shell(params["data"]?.string ?? "", params["terminalId"]?.string ?? "t1"); return ["ok": true]
         case "terminals.resize", "terminals.close": return ["ok": true]
         case "terminals.attach": return ["data": "", "truncated": false]
@@ -358,7 +408,7 @@ enum CodeDemo {
         case "sessions.subscribe" where params["id"]?.string == "agent1":
             return ["session": ["id": "agent1", "status": "running", "title": "Review the settings migration", "model": "anthropic/sonnet"], "seq": 4,
                     "messages": [["id": "m1", "role": "user", "kind": "normal", "parts": [["type": "text", "text": "Review the settings migration in packages/core for missing defaults and report what you find."]], "error": nil],
-                                 ["id": "m2", "role": "assistant", "kind": "normal", "parts": [["type": "text", "text": "I'll start with the schema and the migration itself."], ["type": "tool_call", "id": "ac1", "name": "Read", "input": ["file_path": "/repo/packages/core/src/store/schema.ts"]], ["type": "tool_call", "id": "ac2", "name": "Grep", "input": ["pattern": "migrateSettings"]], ["type": "text", "text": "Two settings had no default: `checkpoints.retentionDays` and `ultracode.enabled`."]], "error": nil]],
+                                 ["id": "m2", "role": "assistant", "kind": "normal", "parts": [["type": "text", "text": "I'll start with the schema and the migration itself."], ["type": "tool_call", "id": "ac1", "name": "Read", "input": ["file_path": "/repo/packages/core/src/store/schema.ts"]], ["type": "tool_call", "id": "ac2", "name": "Grep", "input": ["pattern": "migrateSettings"]], ["type": "thinking", "text": "The schema has two keys the migration never sets. Both are read without a fallback, so a fresh install would fail there."], ["type": "text", "text": "Two settings had no default: `checkpoints.retentionDays` and `ultracode.enabled`."]], "error": nil]],
                     "pending": nil, "todos": [], "tasks": [], "toolOutput": [:], "context": nil, "compacting": false, "queued": nil, "phase": nil, "outbox": []]
         case "sessions.unsubscribe": return ["ok": true]
 
@@ -370,7 +420,13 @@ enum CodeDemo {
             var raw: [String: JSON] = ["id": params["id"] ?? "s2", "mode": "code", "title": "Fix the flaky e2e test", "status": "running", "model": "anthropic/opus", "updatedAt": .number(ago(30)), "workspaceId": "w1"]
             if let mode = params["permissionMode"] { raw["permissionMode"] = mode }
             return .object(raw)
-        case "sessions.move": return ["pending": false]
+        case "sessions.move": return ["pending": .bool(state == "waiting")]
+        case "chat.goal": return ["ok": true]
+        case "coop.tracks": return [["id": "t1", "title": "Port the settings page", "participantId": "p2", "branch": "coop/settings", "status": "working", "createdAt": .number(ago(400))], ["id": "t2", "title": "Fix the health test", "participantId": "p1", "branch": "coop/health", "status": "done", "createdAt": .number(ago(900))]]
+        case "coop.trackDiff": return ["diff": .string(diff("head")), "truncated": false, "base": "main"]
+        case "workspaces.pdfPages":
+            let first = Int((params["pages"]?.string ?? "1").prefix { $0.isNumber }) ?? 1
+            return ["total": 23, "pages": .array((first...min(23, first + 9)).map { ["number": .number(Double($0)), "dataBase64": .string(page($0))] })]
 
         // Preferences and settings
         case "prefs.get": return prefs

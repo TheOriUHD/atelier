@@ -28,7 +28,7 @@ struct ConnectorsSettings: View {
         .toolbar {
             if model.phase == .ready {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(admin ? "Add connector" : "Add your own connector")
+                    Button { adding = true } label: { Image(systemName: "plus") }.called(admin ? "Add connector" : "Add your own connector")
                 }
             }
         }
@@ -36,7 +36,7 @@ struct ConnectorsSettings: View {
         .task(id: model.watchToken) { await model.keepFresh() }
         .sheet(isPresented: $adding) { ConnectorAddFlow(model: model) { id in pushed = id } }
         .navigationDestination(item: $pushed) { id in ConnectorDetailView(model: model, id: id) }
-        .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { connector in
+        .asks(removing.map { "Remove \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { connector in
             Button("Remove", role: .destructive) { Task { _ = await model.remove(connector) } }
         } message: { connector in Text(CustomizeConnectorCopy.removal(connector, admin: admin)) }
     }
@@ -138,7 +138,7 @@ struct ConnectorSharedDetail: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Text(status.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(2)
+                        Text(status.name).font(.system(.title3, weight: .medium)).lineLimit(2)
                         StatusBadge(text: status.type.label)
                     }
                     CustomizeStatusLine(presentation: presentation, extra: status.protocolText)

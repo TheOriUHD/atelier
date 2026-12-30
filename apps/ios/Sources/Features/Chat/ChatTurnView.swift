@@ -1,23 +1,27 @@
 import SwiftUI
-import AVFoundation
 
 /// One turn: a person's message as a soft bubble on the right, or the assistant's reply laid out as a page.
-struct TurnView: View {
+struct TurnView: View, Equatable {
     let turn: Turn
     let store: AppStore
+    /// The conversation as the page has it. Read from here and not from the store, a finished reply isn't made again with every
+    /// word of the one being written.
+    let snapshot: JSON
     let isLast: Bool
+    /// The run works on this turn. Older ones stay exactly as they are meanwhile: a page whose replies all lose a row when a run
+    /// starts jumps under the reader.
     let running: Bool
     /// The message the person edits, and the artifact or file the transcript opens: the page provides them.
-    var onEdit: ((Turn) -> Void)?
+    var onEdit: ((String) -> Void)?
     var onOpenArtifact: ((JSON) -> Void)?
     var onViewEdit: ((ToolStep) -> Void)?
-    @State private var editing = false
-    @State private var savingPrompt = false
+    /// The person changes this message, right where it stands (`ChatEditBox`).
+    var editing = false
     @Environment(\.chatFind) private var find
+    @Environment(\.transcriptDetail) private var detail
     @State private var reacting = false
     @State private var areaItem: JSON?
     private var hub: ChatHub { ChatHub.of(store) }
-    private var snapshot: JSON { store.transcript.snapshot }
     private var sessionID: String { store.selected ?? "" }
     private var coop: JSON { hub.coop[sessionID] ?? .null }
     private var shared: Bool { coop != .null }
@@ -26,7 +30,19 @@ struct TurnView: View {
     private var mayEdit: Bool { !shared || (coop["role"].string != "viewer" && coop["ended"].bool == false) }
     /// The versions of each message on screen; the page works them out once for every turn.
     var siblings: [String: [String]] = [:]
-    private var busy: Bool { running }
+    /// The page's own running line stands below: the steps then don't say it a second time.
+    var lineBelow = false
+    /// This message is still on its way from the suggestion it was.
+    var flight: ChatFlight?
+    /// Whether anything runs in the conversation. Read it only inside `Reading`, so that a run starting doesn't make every reply again.
+    private var busy: Bool { ["running", "waiting"].contains(store.head.status) }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        if a.isLast && a.running || b.isLast && b.running { return false }
+        let id = a.turn.lastMessageID
+        return a.isLast == b.isLast && a.running == b.running && a.lineBelow == b.lineBelow && a.editing == b.editing && a.store === b.store && a.turn == b.turn
+            && a.siblings[a.turn.id] == b.siblings[b.turn.id] && a.snapshot["reactions"][id] == b.snapshot["reactions"][id]
+    }
 
     var body: some View {
         switch turn.role {
@@ -39,17 +55,17 @@ struct TurnView: View {
     // MARK: notes between turns
 
     @ViewBuilder private var note: some View {
-        if let line = turn.mutedLine {
-            Text(line).font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+        if let notice = turn.notice, notice["kind"].string == "reminder" {
+            ReminderLine(notice: notice)
         } else if turn.notice?["kind"].string == "moved" {
-            let to = turn.notice?["to"]["root"].string ?? ""
+            let name = { (root: String) in (root as NSString).lastPathComponent.isEmpty ? root : (root as NSString).lastPathComponent }
             let withFiles = (turn.notice?["files"].int ?? 0) > 0 ? ", with its files" : ""
-            Label("Moved to \((to as NSString).lastPathComponent.isEmpty ? to : (to as NSString).lastPathComponent)\(withFiles)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
+            Label("Moved from \(name(turn.notice?["from"]["root"].string ?? "")) to \(name(turn.notice?["to"]["root"].string ?? ""))\(withFiles)", systemImage: "folder").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
         } else if turn.notice?["kind"].string == "resumed" {
             // The app closed while the session worked and carried on by itself when it came back.
             Label("Atelier reopened and carried on", systemImage: "arrow.counterclockwise").font(.footnote).foregroundStyle(Theme.inkMuted).frame(maxWidth: .infinity, alignment: .leading)
-        } else if let first = turn.blocks.first, case .notice(_, let notice) = first {
-            NoticeLine(notice: notice)
+        } else if let first = turn.blocks.first, case .work(_, let steps) = first, case .notice(_, let notice, _)? = steps.first {
+            NoticeLine(store: store, notice: notice)
         } else {
             ChatCompactionLine(turn: turn)
         }
@@ -63,6 +79,10 @@ struct TurnView: View {
             if turn.notice?["kind"].string == "loop" {
                 Label("Loop, run \(turn.notice?["run"].int ?? 0)", systemImage: "repeat").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 4).background(Theme.fill, in: Capsule())
             }
+            if turn.notice?["kind"].string == "scheduled" {
+                Label("Scheduled", systemImage: "calendar.badge.clock").font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 4).background(Theme.fill, in: Capsule())
+                    .accessibilityLabel("Sent by itself: \(turn.notice?["title"].string ?? ""), run \(turn.notice?["run"].int ?? 0)")
+            }
             ForEach(Array(turn.quotes.enumerated()), id: \.offset) { _, quote in ChatQuoteBlock(text: quote) }
             ForEach(Array(turn.areas.enumerated()), id: \.offset) { _, area in
                 VStack(alignment: .trailing, spacing: 4) {
@@ -73,93 +93,111 @@ struct TurnView: View {
             ForEach(turn.blocks) { block in
                 switch block {
                 case .file(_, let part): AttachmentView(part: part, store: store, onReference: reference, alignment: .trailing)
+                case .text where editing: EmptyView()
                 case .text(let blockID, let text):
                     Group {
                         if turn.notice?["kind"].string == "command" { Text(ChatCommandText.attributed(text)) } else { Text(find?.light(AttributedString(text), block: blockID, line: 0) ?? AttributedString(text)) }
                     }
-                    .font(.system(.body)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                    // No selecting inside: it would take the long press, and with it the menu that copies and edits.
+                    .font(.system(.body)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .landing(flight, flight?.carries(text, id: turn.id) ?? false)
                     .environment(\.layoutDirection, MarkdownInline.isRightToLeft(text) ? .rightToLeft : .leftToRight)
                 default: EmptyView()
                 }
             }
-            ChatReactionPills(store: store, messageID: turn.id, align: .trailing)
-            userActions
+            if editing { ChatEditBox(store: store, turn: turn) } else {
+                ChatReactionPills(store: store, messageID: turn.id, before: snapshot["reactions"][turn.id], align: .trailing)
+                userActions
+            }
         }
         .frame(maxWidth: 560, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.leading, 44)
-        .contextMenu { userMenu }
-        .sheet(isPresented: $editing) { ChatEditSheet(store: store, turn: turn) }
-        .sheet(isPresented: $savingPrompt) { SavedPromptSheet(store: store, text: turn.plainText) }
+        // Someone writing needs the width more than the page needs its shape.
+        .padding(.leading, editing ? 0 : 44)
+        .contextMenu { if !editing { Reading { userMenu } } }
         .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var userActions: some View {
         let versions = siblings[turn.id] ?? []
-        if versions.count > 1 || (isLast && !busy && mayEdit) {
-            HStack(spacing: 14) {
-                ChatVersionSwitcher(store: store, messageID: turn.id, siblings: versions, disabled: busy)
-                if isLast, !busy, mayEdit, !turn.plainText.isEmpty {
-                    Button { startEditing() } label: { Image(systemName: "pencil") }.accessibilityLabel("Edit message")
+        if versions.count > 1 || (isLast && !running && mayEdit) {
+            HStack(spacing: 0) {
+                Reading { ChatVersionSwitcher(store: store, messageID: turn.id, siblings: versions, disabled: busy) }
+                if isLast, !running, mayEdit, !turn.plainText.isEmpty {
+                    Button { startEditing() } label: { Image(systemName: "pencil") }.called("Edit message")
                 }
-                if isLast, !turn.plainText.isEmpty { Button { UIPasteboard.general.string = turn.plainText; UIImpactFeedbackGenerator(style: .light).impactOccurred() } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy message") }
-            }.buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(Theme.inkMuted)
+                if isLast, !turn.plainText.isEmpty { Button { Notices.copy(turn.plainText) } label: { Image(systemName: "doc.on.doc") }.called("Copy message") }
+            }.buttonStyle(RowIconStyle()).font(.system(size: 14)).foregroundStyle(Theme.inkMuted).padding(.trailing, -11).padding(.vertical, -9)
         }
     }
 
     @ViewBuilder private var userMenu: some View {
         if !turn.plainText.isEmpty {
-            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = turn.plainText }
+            Button("Copy", systemImage: "doc.on.doc") { Notices.copy(turn.plainText) }
             Button("Quote in reply", systemImage: "quote.opening") { quote(turn.plainText) }
         }
         if mayEdit, !busy, !turn.plainText.isEmpty, turn.notice == nil {
             Button("Edit message", systemImage: "pencil") { startEditing() }
         }
-        if !turn.plainText.isEmpty, turn.notice == nil { Button("Save as prompt", systemImage: "bookmark") { savingPrompt = true } }
+        if !turn.plainText.isEmpty, turn.notice == nil { Button("Save as prompt", systemImage: "bookmark") { SavedPrompts.keep(turn.plainText, store: store) } }
         if mayEdit, !busy { Button("Try again", systemImage: "arrow.clockwise") { retry(turn.id) } }
+        if !busy { CodeRewindButton(store: store, messageID: turn.id) }
         if shared { reactMenu(messageID: turn.id) }
     }
 
-    private func startEditing() { editing = true }
+    private func startEditing() { onEdit?(turn.id) }
 
     // MARK: the assistant's reply
 
     private var assistant: some View {
         VStack(alignment: .leading, spacing: 14) {
             if shared, let name = answeredFor { Text("for \(name)").font(.caption).foregroundStyle(Theme.inkMuted) }
-            ForEach(Array(turn.blocks.enumerated()), id: \.element.id) { index, block in
-                blockView(block, last: running && isLast && index == turn.blocks.count - 1)
+            let blocks = shownBlocks
+            ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                blockView(block, last: running && isLast && index == blocks.count - 1)
             }
-            ChatReactionPills(store: store, messageID: turn.lastMessageID, align: .leading)
+            if !running { ReplyFileCards(store: store, messageIDs: turn.messageIDs, messages: snapshot["messages"].array) }
+            ChatReactionPills(store: store, messageID: turn.lastMessageID, before: snapshot["reactions"][turn.lastMessageID], align: .leading)
             if !running, turn.hasReply { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contextMenu { assistantMenu }
+        .contextMenu { Reading { assistantMenu } }
         .fullScreenCover(item: Binding(get: { areaItem.map { AreaBox(item: $0) } }, set: { if $0 == nil { areaItem = nil } })) { ChatAreaEditor(store: store, item: $0.item).environment(\.chatServer, store.address) }
         .accessibilityElement(children: .contain)
+    }
+
+    /// In Code a finished thought between two messages was a line that said nothing; the Thinking view shows them.
+    private var shownBlocks: [TurnBlock] {
+        guard detail == .normal, snapshot["session"]["mode"].string == "code" else { return turn.blocks }
+        func thought(_ block: TurnBlock) -> Bool {
+            guard case .work(_, let steps) = block else { return false }
+            return steps.allSatisfy { if case .thinking = $0 { true } else { false } }
+        }
+        guard turn.blocks.contains(where: { !thought($0) }) else { return turn.blocks }
+        let newest = running && isLast ? turn.blocks.last?.id : nil
+        return turn.blocks.filter { $0.id == newest || !thought($0) }
     }
 
     private struct AreaBox: Identifiable { let item: JSON; var id: String { item["blob"].string } }
 
     @ViewBuilder private func blockView(_ block: TurnBlock, last: Bool) -> some View {
         switch block {
-        case .text(let id, let text): MarkdownView(text: text, findID: id)
-        case .thinking(_, let text): ThinkingView(text: text, active: last)
-        case .tools(_, let steps): ToolGroupView(steps: steps, live: last, output: snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string }, onViewEdit: onViewEdit)
+        case .text(let id, let text): MarkdownView(text: text, findID: id).equatable()
+        case .work(_, let steps):
+            WorkRunView(store: store, steps: steps, live: last, telling: !lineBelow, since: ChatRunLine.since(snapshot), output: snapshot["toolOutput"].entries.reduce(into: [String: String]()) { $0[$1.0] = $1.1.string }, onViewEdit: onViewEdit)
         case .file(_, let part): AttachmentView(part: part, store: store, onReference: reference)
         case .failure(_, let error):
             ChatMessageError(error: error, retry: error["retryable"] == .bool(false) || !mayEdit ? nil : { retry(turn.messageIDs.first ?? turn.id) })
         case .refusal:
             ChatProviderStopped(edit: mayEdit && !running ? { if let asked = askedTurnID { editAsked(asked) } } : nil, retry: mayEdit && !running ? { retry(turn.messageIDs.first ?? turn.id) } : nil)
-        case .artifact(_, let step):
-            ArtifactCard(step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: hub.toolInputs.first { $0.key.hasPrefix(turn.messageIDs.last ?? "") }?.value) { onOpenArtifact?($0) }
-        case .visual(_, let step): ChatInlineVisual(step: step, running: running && !step.finished)
+        case .artifact(let id, let step):
+            ArtifactCard(store: store, step: step, artifacts: store.artifacts, writing: last || (running && !step.finished), partialInput: ChatPartialJSON.input(hub.toolInputs, block: id), superseded: ArtifactCard.superseded(id, step, in: turn.blocks)) { onOpenArtifact?($0) }
+        case .visual(let id, let step): ChatInlineVisual(step: step, running: running && !step.finished, partialInput: ChatPartialJSON.input(hub.toolInputs, block: id)) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .shown(_, let step): ShownCardView(step: step, running: running) { words in store.draft = store.draft.isEmpty ? words : store.draft + "\n" + words }
         case .scheduled(_, let step): ScheduledCardView(store: store, step: step, running: running)
-        case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !busy ? { areaItem = $0 } : nil)
-        case .notice(_, let notice): NoticeLine(notice: notice)
+        case .media(_, let step): GeneratedMediaView(step: step, progress: snapshot["toolProgress"][step.id], waiting: snapshot["session"]["status"].string == "waiting", onReference: { reference($0) }, onChangeArea: mayEdit && !running ? { areaItem = $0 } : nil)
         case .new: ChatNewLine().id(ChatNewLine.place)
         }
     }
@@ -173,34 +211,36 @@ struct TurnView: View {
 
     /// The person's message this turn answers, when it can be edited.
     private var askedTurnID: String? {
-        let messages = store.transcript.messages
+        let messages = snapshot["messages"].array
         guard let first = turn.messageIDs.first, let index = messages.firstIndex(where: { $0["id"].string == first }) else { return nil }
         return messages[..<index].last { $0["role"].string == "user" && !$0["parts"].array.allSatisfy { $0["type"].string == "context" } }?["id"].string
     }
 
     private func editAsked(_ id: String) {
-        guard let message = store.transcript.messages.first(where: { $0["id"].string == id }) else { return }
-        onEdit?(Turn(id: id, role: .user, blocks: [], source: message, lastMessageID: id))
+        onEdit?(id)
     }
 
     private var actions: some View {
-        HStack(spacing: 18) {
-            Button { UIPasteboard.general.string = turn.plainText; UIImpactFeedbackGenerator(style: .light).impactOccurred(); store.notify("Copied") } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy reply")
-            if mayEdit { Button { retry(turn.messageIDs.first ?? turn.id) } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Try again") }
+        HStack(spacing: 0) {
+            Button { Notices.copy(turn.plainText) } label: { Image(systemName: "doc.on.doc") }.called("Copy reply")
+            if mayEdit { Reading { Button { retry(turn.messageIDs.first ?? turn.id) } label: { Image(systemName: "arrow.clockwise") }.called("Try again").disabled(busy) } }
             ChatReadAloudButton(id: turn.lastMessageID, text: turn.plainText)
-            ChatVersionSwitcher(store: store, messageID: turn.id, siblings: siblings[turn.id] ?? [], disabled: busy || !isHost)
+            Reading { ChatVersionSwitcher(store: store, messageID: turn.id, siblings: siblings[turn.id] ?? [], disabled: busy || !isHost) }
+            ChatReplyStatsButton(messages: snapshot["messages"].array.filter { turn.messageIDs.contains($0["id"].string) })
             Menu {
-                assistantMenu
-            } label: { Image(systemName: "ellipsis") }.accessibilityLabel("More")
+                Reading { assistantMenu }
+            } label: { Image(systemName: "ellipsis").rowIcon() }.pointer(.rect(cornerRadius: 10)).called("More")
             Spacer(minLength: 0)
             if !turn.model.isEmpty { Text(ChatModels.name(turn.model, in: store.models)).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1) }
         }
-        .buttonStyle(.plain).font(.system(size: 15)).foregroundStyle(Theme.inkMuted).padding(.top, 2)
+        .buttonStyle(RowIconStyle()).font(.system(size: 15)).foregroundStyle(Theme.inkMuted)
+        // The icons stand where they stood; what takes a finger reaches further.
+        .padding(.leading, -11).padding(.vertical, -9)
     }
 
     @ViewBuilder private var assistantMenu: some View {
         if !turn.plainText.isEmpty {
-            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = turn.plainText }
+            Button("Copy", systemImage: "doc.on.doc") { Notices.copy(turn.plainText) }
             Button("Quote in reply", systemImage: "quote.opening") { quote(turn.plainText) }
         }
         if mayEdit, !busy {
@@ -285,7 +325,8 @@ struct TurnView: View {
 
 // MARK: - Pieces
 
-/// "Compacted conversation · saved 666K tokens": a muted line that opens the summary.
+/// "Compacted conversation · saved 666K tokens": a muted line that opens the summary in a window of its own.
+/// Unfolded in the chat, it was longer than everything around it and took the place one was reading at away.
 struct ChatCompactionLine: View {
     let turn: Turn
     @State private var open = false
@@ -293,15 +334,26 @@ struct ChatCompactionLine: View {
     private var summary: String { turn.source["parts"].array.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n\n") }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.snappy) { open.toggle() } } label: {
+            Button { open = true } label: {
                 HStack(spacing: 8) {
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     Text("Earlier messages were summarized\(saved > 0 ? ", saving \(ChatText.tokens(saved)) tokens" : "")").font(.caption).foregroundStyle(Theme.inkMuted).fixedSize()
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.inkMuted).rotationEffect(.degrees(open ? 90 : 0))
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.inkMuted)
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                 }.contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityHint(open ? "Hides the summary" : "Shows the summary")
-            if open, !summary.isEmpty { MarkdownView(text: summary) }
+            }.buttonStyle(.plain).accessibilityHint("Shows the summary").disabled(summary.isEmpty)
+        }
+        .sheet(isPresented: $open) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("What the model still knows of the messages above this line.").font(.footnote).foregroundStyle(Theme.inkMuted)
+                        MarkdownView(text: summary)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                }
+                .navigationTitle("Summary").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { open = false } } }
+            }.sheetHeights([.medium, .large])
         }
     }
 }
@@ -348,10 +400,10 @@ struct ChatVersionSwitcher: View {
 
     var body: some View {
         if siblings.count > 1, let index = siblings.firstIndex(of: messageID) {
-            HStack(spacing: 2) {
-                Button { go(siblings[index - 1]) } label: { Image(systemName: "chevron.left").frame(width: 24, height: 28) }.disabled(disabled || index <= 0).accessibilityLabel("Previous version")
+            HStack(spacing: 0) {
+                Button { go(siblings[index - 1]) } label: { Image(systemName: "chevron.left").frame(width: 32, height: 40).contentShape(Rectangle()) }.pointer(.rect(cornerRadius: 10), on: !disabled && index > 0).disabled(disabled || index <= 0).called("Previous version")
                 Text("\(index + 1)/\(siblings.count)").font(.caption.monospacedDigit()).accessibilityLabel("Version \(index + 1) of \(siblings.count)")
-                Button { go(siblings[index + 1]) } label: { Image(systemName: "chevron.right").frame(width: 24, height: 28) }.disabled(disabled || index >= siblings.count - 1).accessibilityLabel("Next version")
+                Button { go(siblings[index + 1]) } label: { Image(systemName: "chevron.right").frame(width: 32, height: 40).contentShape(Rectangle()) }.pointer(.rect(cornerRadius: 10), on: !disabled && index < siblings.count - 1).disabled(disabled || index >= siblings.count - 1).called("Next version")
             }.font(.system(size: 12, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.inkMuted)
         }
     }
@@ -362,14 +414,25 @@ struct ChatVersionSwitcher: View {
     }
 }
 
+extension View {
+    /// An icon in the row under a message: small to look at, large enough for a finger.
+    func rowIcon() -> some View { frame(width: 38, height: 40).contentShape(Rectangle()) }
+}
+struct RowIconStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View { configuration.label.rowIcon().opacity(configuration.isPressed ? 0.45 : enabled ? 1 : 0.4).pointer(.rect(cornerRadius: 10), on: enabled) }
+}
+
 /// The emoji people put on a message in a shared conversation; tapping one adds or takes back yours.
 struct ChatReactionPills: View {
     let store: AppStore
     let messageID: String
+    /// What the conversation came with; what changed since is in the hub.
+    let before: JSON
     let align: HorizontalAlignment
     private var hub: ChatHub { ChatHub.of(store) }
     private var me: String { hub.coop[store.selected ?? ""]?["me"].string ?? "" }
-    private var live: [JSON] { hub.reactions[store.selected ?? ""]?[messageID] ?? store.transcript.snapshot["reactions"][messageID].array }
+    private var live: [JSON] { hub.reactions[store.selected ?? ""]?[messageID] ?? before.array }
 
     var body: some View {
         if !live.isEmpty {
@@ -427,106 +490,82 @@ struct ChatProviderStopped: View {
     }
 }
 
-/// An interactive picture or diagram the model drew in its reply: a small page that runs inside a sealed cell.
-struct ChatInlineVisual: View {
-    let step: ToolStep
-    let running: Bool
-    @State private var full = false
-    private var input: JSON { step.call["input"] }
-    private var title: String { input["title"].string.isEmpty ? "Picture" : input["title"].string }
-    private var html: String { input["html"].string }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if step.failed || (!running && !step.finished) {
-                Label("The picture could not be drawn.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.inkMuted)
-            } else if !step.finished {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Drawing \(title)").font(.footnote).foregroundStyle(Theme.inkMuted) }.padding(.vertical, 8)
-            } else {
-                IsolatedHTML(content: html, scripts: true).frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
-                    .accessibilityLabel(input["description"].string.isEmpty ? title : input["description"].string)
-                HStack {
-                    Text(title).font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
-                    Spacer()
-                    Button { full = true } label: { Label("Full screen", systemImage: "arrow.up.left.and.arrow.down.right").font(.caption) }.buttonStyle(.plain).foregroundStyle(Theme.inkMuted)
-                }
-            }
-        }
-        .fullScreenCover(isPresented: $full) {
-            NavigationStack {
-                IsolatedHTML(content: html, scripts: true).ignoresSafeArea(edges: .bottom).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { full = false } } }
-            }.tint(Theme.clay)
-        }
-    }
-}
-
-// MARK: - Read aloud
-
-@MainActor @Observable final class ChatSpeech: NSObject, AVSpeechSynthesizerDelegate {
-    static let shared = ChatSpeech()
-    var speaking: String?
-    private let synthesizer = AVSpeechSynthesizer()
-
-    override init() { super.init(); synthesizer.delegate = self }
-
-    func toggle(id: String, text: String) {
-        if speaking == id { synthesizer.stopSpeaking(at: .immediate); speaking = nil; return }
-        synthesizer.stopSpeaking(at: .immediate)
-        let plain = text.replacingOccurrences(of: "[`*#>_]", with: "", options: .regularExpression)
-        let utterance = AVSpeechUtterance(string: plain)
-        utterance.voice = AVSpeechSynthesisVoice(language: Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))
-        speaking = id
-        synthesizer.speak(utterance)
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in ChatSpeech.shared.speaking = nil } }
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { Task { @MainActor in ChatSpeech.shared.speaking = nil } }
-}
-
-struct ChatReadAloudButton: View {
-    let id: String
-    let text: String
-    var body: some View {
-        let speaking = ChatSpeech.shared.speaking == id
-        Button { ChatSpeech.shared.toggle(id: id, text: text) } label: { Image(systemName: speaking ? "speaker.slash" : "speaker.wave.2") }
-            .accessibilityLabel(speaking ? "Stop reading aloud" : "Read aloud")
-    }
-}
-
-
-/// Editing a person's message: it is sent again as a new version, with its pictures and quotes kept.
-struct ChatEditSheet: View {
+/// Editing a person's message inside its own bubble, which grows with the words: it is sent again as a new version, with its
+/// pictures and quotes kept. The box stays until the server has it, and what was written is there again when it was left
+/// without a decision (another chat, a notification).
+struct ChatEditBox: View {
     let store: AppStore
     let turn: Turn
     @State private var text: String
-    @Environment(\.dismiss) private var dismiss
+    @State private var sending = false
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+    @Environment(\.verticalSizeClass) private var height
 
     init(store: AppStore, turn: Turn) {
         self.store = store; self.turn = turn
-        let said = turn.plainText.isEmpty ? turn.source["parts"].array.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n\n") : turn.plainText
-        _text = State(initialValue: said)
+        _text = State(initialValue: ChatHub.of(store).edits[turn.id] ?? Self.said(turn))
+    }
+    static func said(_ turn: Turn) -> String {
+        turn.plainText.isEmpty ? turn.source["parts"].array.filter { $0["type"].string == "text" }.map { $0["text"].string }.joined(separator: "\n\n") : turn.plainText
+    }
+    /// What goes to the server: the new words, and everything that came with the old ones.
+    static func parts(_ turn: Turn, text: String) -> [JSON] {
+        turn.source["parts"].array.filter { part in
+            let type = part["type"].string
+            return type == "image" || type == "document" || (type == "context" && ["quote", "area"].contains(part["notice"]["kind"].string))
+        } + [JSON.text(text.trimmingCharacters(in: .whitespacesAndNewlines))]
+    }
+    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private func cancel() {
+        guard !sending else { return }
+        ChatHub.of(store).edits[turn.id] = nil
+        close()
+    }
+    private func close() {
+        focused = false
+        withAnimation(.smooth(duration: 0.25)) { ChatHub.of(store).editing = nil }
+    }
+    private func send() {
+        guard !sending, !empty else { return }
+        sending = true; problem = nil
+        Task {
+            defer { sending = false }
+            do {
+                try await ChatActions.edit(store, messageId: turn.id, parts: Self.parts(turn, text: text))
+                ChatHub.of(store).edits[turn.id] = nil
+                ChatHub.of(store).edited += 1
+                if ChatHub.of(store).editing == turn.id { close() }
+            } catch { problem = ChatError.text(error) }
+        }
     }
 
     var body: some View {
-        NavigationStack {
-            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding().background(Theme.background)
-                .navigationTitle("Edit message").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Send") {
-                            let kept = turn.source["parts"].array.filter { part in
-                                let type = part["type"].string
-                                return type == "image" || type == "document" || (type == "context" && ["quote", "area"].contains(part["notice"]["kind"].string))
-                            }
-                            let parts = kept + [JSON.text(text.trimmingCharacters(in: .whitespacesAndNewlines))]
-                            dismiss()
-                            Task { do { try await ChatActions.edit(store, messageId: turn.id, parts: parts) } catch { store.error = ChatError.text(error) } }
-                        }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).tint(Theme.clay)
-                    }
+        VStack(alignment: .trailing, spacing: 10) {
+            TextField("Message", text: $text, axis: .vertical)
+                // Longer than this it scrolls inside, so that the buttons stay above the keyboard.
+                .lineLimit(1...(height == .compact ? 3 : 9))
+                .font(.system(.body)).foregroundStyle(Theme.ink).focused($focused).disabled(sending)
+                .padding(.horizontal, 16).padding(.vertical, 11)
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.clay.opacity(0.7), lineWidth: 1.5) }
+                .environment(\.layoutDirection, MarkdownInline.isRightToLeft(text) ? .rightToLeft : .leftToRight)
+                .accessibilityLabel("Edit message")
+                .onChange(of: text) { _, new in ChatHub.of(store).edits[turn.id] = new }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing) }
+            HStack(spacing: 8) {
+                Button { cancel() } label: { Text("Cancel").padding(.horizontal, 14).frame(height: 36).contentShape(Capsule()) }
+                    .foregroundStyle(Theme.inkSecondary).keyboardShortcut(.escape, modifiers: []).disabled(sending)
+                Button { send() } label: {
+                    Text("Send").opacity(sending ? 0 : 1).overlay { if sending { ProgressView().controlSize(.small).tint(.white) } }
+                        .foregroundStyle(.white).padding(.horizontal, 18).frame(height: 36).background(Theme.clay, in: Capsule())
                 }
-        }.presentationDetents([.medium, .large])
+                .keyboardShortcut(.return, modifiers: .command).disabled(sending || empty).opacity(empty ? 0.45 : 1)
+                .accessibilityLabel(sending ? "Sending" : "Send edited message")
+            }
+            .buttonStyle(.plain).font(.subheadline.weight(.semibold))
+        }
+        .onAppear { focused = true }
     }
 }

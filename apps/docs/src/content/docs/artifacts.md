@@ -18,6 +18,7 @@ panel beside the conversation, runs on its own, has a version for every change, 
 | **SVG** | An image | Scaled to fit. Downloads as `.svg`. |
 | **Diagram** | A Mermaid diagram | Any Mermaid diagram, in the app's theme. Downloads as `.mmd`. |
 | **Document** | Rendered Markdown | Prose, tables, code. Downloads as `.md`. |
+| **Widget** | In every size it can have | For the Home Screen, the lock screen and a Mac's desktop: see [Widgets](/widgets/). Downloads as `.widget.js`. |
 | **Code** | Source only | Any language; it has a **Code** view and no preview. Downloads with the language's extension (`.py`, `.ts`, `.rs` …), or `.txt` when unknown. |
 
 The list is the one the `artifact` tool accepts (see the [tool reference](/reference/tools/#artifact)).

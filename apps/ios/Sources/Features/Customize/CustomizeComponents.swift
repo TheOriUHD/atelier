@@ -31,7 +31,7 @@ struct CustomizeStatusLine: View {
     let presentation: CustomizeStatusPresentation
     var extra: String?
     private var color: Color {
-        switch presentation.tone { case .good: Theme.success; case .warn: Theme.waiting; case .bad: Theme.danger; case .neutral: Theme.inkMuted }
+        switch presentation.tone { case .good: Theme.success; case .warn: Theme.warning; case .bad: Theme.danger; case .neutral: Theme.inkMuted }
     }
     var body: some View {
         HStack(spacing: 6) {

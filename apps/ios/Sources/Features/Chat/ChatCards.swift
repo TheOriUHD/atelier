@@ -11,6 +11,7 @@ struct ShownCardView: View {
     /// Puts words into the message box; the person sends them or not.
     let say: (String) -> Void
     private var shown: JSON { step.result?["shown"] ?? .null }
+    private static let room: [String: CGFloat] = ["pictures": 208, "products": 288, "places": 320, "weather": 176, "quiz": 256, "sounds": 128, "timer": 224, "markup": 320, "recipe": 384, "trip": 448, "video": 128, "listen": 208]
 
     var body: some View {
         switch shown["kind"].string {
@@ -27,7 +28,9 @@ struct ShownCardView: View {
         case "video": VideosCard(shown: shown)
         case "listen": ListenCard(shown: shown, id: step.id)
         case "" where !step.finished && running:
-            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Making a card").font(.footnote).foregroundStyle(Theme.inkMuted) }.padding(.vertical, 8)
+            // About as tall as the card will be, so the text below moves little.
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.fill).frame(height: Self.room[step.call["input"]["kind"].string] ?? 160)
+                .overlay { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Making a card").font(.footnote).foregroundStyle(Theme.inkMuted) } }
         case "": EmptyView()
         default: Label("This card needs a newer version of the app.", systemImage: "arrow.down.app").font(.footnote).foregroundStyle(Theme.inkMuted)
         }
@@ -42,6 +45,12 @@ struct ShownCardView: View {
     var picks: [String: [Int]] = [:]
     var numbers: [String: Int] = [:]
     var trips: [String: [JSON]] = [:]
+}
+
+/// Celsius or Fahrenheit: the phone's own setting, until the person taps a temperature.
+@MainActor @Observable final class CardDegrees {
+    static let shared = CardDegrees()
+    var fahrenheit = UnitTemperature(forLocale: .current, usage: .weather) == .fahrenheit
 }
 
 private struct CardFrame<Content: View>: View {
@@ -72,14 +81,20 @@ enum CardText {
         return short(max(0.1, (n * 10).rounded() / 10))
     }
     private static func short(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : String(n) }
-    static func temperature(_ celsius: Double) -> String {
-        Measurement(value: celsius, unit: UnitTemperature.celsius).formatted(.measurement(width: .narrow, usage: .weather, numberFormatStyle: .number.precision(.fractionLength(0))))
-    }
+    @MainActor static func temperature(_ celsius: Double) -> String { "\(Int((CardDegrees.shared.fahrenheit ? celsius * 9 / 5 + 32 : celsius).rounded()))°" }
+    /// Metres a second as this person reads them.
+    @MainActor static func wind(_ speed: Double) -> String { CardDegrees.shared.fahrenheit ? "\(Int((speed * 2.237).rounded())) mph" : "\(Int((speed * 3.6).rounded())) km/h" }
     static func day(_ date: String, long: Bool = false) -> String {
         guard let day = try? Date(date, strategy: .iso8601.year().month().day()) else { return date }
         var style = Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(long ? .wide : .abbreviated)
         style.timeZone = .gmt
         return long ? day.formatted(style.month(.abbreviated).day()) : day.formatted(style)
+    }
+    static func weekday(_ date: String) -> String {
+        guard let day = try? Date(date, strategy: .iso8601.year().month().day()) else { return date }
+        var style = Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide)
+        style.timeZone = .gmt
+        return day.formatted(style)
     }
     static func sky(_ sky: String, night: Bool = false) -> (icon: String, word: String) {
         switch sky {
@@ -143,7 +158,7 @@ private struct PhotoCover: View {
             GeometryReader { room in
                 BlobImage(blob: photo["blob"].string, mime: photo["mime"].string, maxHeight: room.size.height, maxWidth: room.size.width, corner: 0).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.4), in: Circle()).padding()
+            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).font(.headline).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.4), in: Circle()).keyboardShortcut(.escape, modifiers: []).padding()
         }
         .overlay(alignment: .bottom) {
             if let url = web(photo["url"].string) { Link(photo["site"].string.isEmpty ? "Open its page" : photo["site"].string, destination: url).font(.footnote).foregroundStyle(.white).padding(10).background(.black.opacity(0.5), in: Capsule()).padding(.bottom, 12) }
@@ -203,27 +218,46 @@ private struct PicturesCard: View {
 
 private struct ProductsCard: View {
     let shown: JSON
+    @State private var open: FullPhoto?
+    private var items: [JSON] { shown["items"].array }
+    /// Every fact any of them has, in the order they come up: the same line in every column, to compare across.
+    private var labels: [String] { ProductFacts.labels(items) }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !shown["title"].string.isEmpty { Text(shown["title"].string).font(.headline) }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach(Array(shown["items"].array.enumerated()), id: \.offset) { _, item in product(item) }
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in product(item) }
                 }.scrollTargetLayout()
             }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
         }
+        .fullScreenCover(item: $open) { PhotoCover(photo: $0.photo) }
     }
 
     private func product(_ item: JSON) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if item["photo"] != .null { Cover(photo: item["photo"]).frame(height: 140).background(.white).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityHidden(true) }
-            if !item["badge"].string.isEmpty { StatusBadge(text: item["badge"].string, tone: .neutral) }
-            Text(item["name"].string).font(.subheadline.weight(.semibold))
-            if !item["price"].string.isEmpty { Text(item["price"].string).font(.title3.weight(.medium).monospacedDigit()) }
-            if !item["note"].string.isEmpty { Text(item["note"].string).font(.footnote).foregroundStyle(Theme.inkSecondary) }
-            ForEach(Array(item["facts"].array.enumerated()), id: \.offset) { _, fact in
-                HStack(alignment: .firstTextBaseline) { Text(fact["label"].string).foregroundStyle(Theme.inkMuted); Spacer(minLength: 8); Text(fact["value"].string).multilineTextAlignment(.trailing) }.font(.footnote)
+            // The whole product on white, as a shop shows it.
+            if items.contains(where: { $0["photo"] != .null }) {
+                Color.white.frame(height: 150).overlay {
+                    if item["photo"] != .null { BlobImage(blob: item["photo"]["blob"].string, mime: item["photo"]["mime"].string, maxHeight: 138, maxWidth: 184, corner: 0) } else { Image(systemName: "photo").foregroundStyle(.gray) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(alignment: .topLeading) { badge(item).padding(7) }
+                .contentShape(Rectangle()).onTapGesture { if item["photo"] != .null { open = FullPhoto(photo: item["photo"]) } }
+                .accessibilityElement(children: .ignore).accessibilityLabel("Photo of \(item["name"].string)").accessibilityAddTraits(.isButton).accessibilityHidden(item["photo"] == .null)
+            } else if let first = items.first(where: { !$0["badge"].string.isEmpty }) {
+                // Its room is kept in every column, so the names stand on one line.
+                if item["badge"].string.isEmpty { badge(first).hidden() } else { badge(item) }
             }
+            Text(item["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: items.count > 1)
+            if !item["price"].string.isEmpty { Text(item["price"].string).font(.title3.weight(.medium).monospacedDigit()) }
+            ForEach(labels, id: \.self) { label in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label).font(.caption).foregroundStyle(Theme.inkMuted)
+                    Text(ProductFacts.value(item, label) ?? "–").font(.footnote).foregroundStyle(ProductFacts.value(item, label) == nil ? Theme.inkMuted : Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            if !item["note"].string.isEmpty { Text(item["note"].string).font(.footnote).foregroundStyle(Theme.inkSecondary) }
             if let url = web(item["url"].string) {
                 Link(destination: url) { Label(item["shop"].string.isEmpty ? url.host() ?? "Open" : item["shop"].string, systemImage: "arrow.up.right").font(.footnote.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 36) }
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).foregroundStyle(Theme.ink).padding(.top, 2)
@@ -231,6 +265,19 @@ private struct ProductsCard: View {
         }
         .padding(12).frame(width: 220, alignment: .topLeading).card(radius: 16)
     }
+
+    @ViewBuilder private func badge(_ item: JSON) -> some View {
+        if !item["badge"].string.isEmpty { Text(item["badge"].string).font(.caption.weight(.semibold)).foregroundStyle(Theme.background).lineLimit(1).padding(.horizontal, 9).padding(.vertical, 4).background(Theme.ink, in: Capsule()) }
+    }
+}
+
+enum ProductFacts {
+    static func labels(_ items: [JSON]) -> [String] {
+        var labels: [String] = []
+        for item in items { for fact in item["facts"].array where !labels.contains(fact["label"].string) { labels.append(fact["label"].string) } }
+        return labels
+    }
+    static func value(_ item: JSON, _ label: String) -> String? { item["facts"].array.first { $0["label"].string == label }?["value"].stringOrNil }
 }
 
 // MARK: - Sounds
@@ -266,6 +313,10 @@ private struct QuizCard: View {
     let id: String
     let say: (String) -> Void
     @State private var memory = CardMemory.shared
+    @State private var hinted = -1
+    @State private var saving = false
+    @State private var trouble: String?
+    @Environment(\.replyContext) private var context
     private var questions: [JSON] { shown["questions"].array }
     private var picks: [Int] { memory.picks[id] ?? [] }
     private var at: Int { memory.numbers["\(id):at"] ?? 0 }
@@ -284,24 +335,58 @@ private struct QuizCard: View {
                             .font(.subheadline).foregroundStyle(Theme.ink).padding(12).background(right ? Theme.added : wrong ? Theme.removed : Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }.buttonStyle(.plain).disabled(picked != nil)
                 }
+                if picked == nil, !question["hint"].string.isEmpty {
+                    if hinted == at { Text(question["hint"].string).font(.footnote).foregroundStyle(Theme.inkSecondary) }
+                    else { Button("Hint", systemImage: "lightbulb") { withAnimation(.snappy) { hinted = at } }.font(.footnote.weight(.medium)).tint(Theme.inkSecondary).frame(minHeight: 32) }
+                }
                 if picked != nil {
                     if !question["why"].string.isEmpty { Text(question["why"].string).font(.footnote).foregroundStyle(Theme.inkSecondary) }
                     Button(at + 1 == questions.count ? "See result" : "Next") { memory.numbers["\(id):at"] = at + 1 }.buttonStyle(QuietButtonStyle())
                 }
             } else {
-                let right = zip(picks, questions).filter { $0 == $1["answer"].int }.count
+                let missed = QuizResult.missed(picks, questions), right = questions.count - missed.count
                 Text("\(right) of \(questions.count) right").font(.title3.weight(.semibold))
-                HStack {
-                    Button("Put result in my message") { say(result(right)) }.buttonStyle(QuietButtonStyle())
-                    Button("Again") { memory.picks[id] = []; memory.numbers["\(id):at"] = 0 }.buttonStyle(QuietButtonStyle())
+                ForEach(Array(missed.enumerated()), id: \.offset) { _, entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.question["question"].string).font(.subheadline)
+                        Label(entry.question["options"].array[safe: entry.question["answer"].int]?.string ?? "", systemImage: "checkmark").font(.footnote).foregroundStyle(Theme.success)
+                    }
+                }
+                if let trouble { Text(trouble).font(.footnote).foregroundStyle(Theme.danger) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Button("Put result in my message") { say(QuizResult.words(picks, questions, title: shown["title"].string)) }.buttonStyle(QuietButtonStyle())
+                    if !missed.isEmpty, let store = context?.store {
+                        if memory.numbers["\(id):practice"] == 1 { Label("They come back tomorrow", systemImage: "checkmark").font(.footnote).foregroundStyle(Theme.inkSecondary).frame(minHeight: 32) }
+                        else { Button(saving ? "Saving…" : "Ask me these again") { practise(missed.map(\.question), store: store) }.buttonStyle(QuietButtonStyle()).disabled(saving) }
+                    }
+                    Button("Start over") { memory.picks[id] = []; memory.numbers["\(id):at"] = 0; hinted = -1 }.buttonStyle(QuietButtonStyle())
                 }
             }
         }
     }
 
-    private func result(_ right: Int) -> String {
-        let missed = zip(picks, questions).filter { $0 != $1["answer"].int }.map { "“\($1["question"].string)” (I said \($1["options"].array[$0].string))" }
-        return "I got \(right) of \(questions.count) right\(shown["title"].string.isEmpty ? "" : " in “\(shown["title"].string)”").\(missed.isEmpty ? "" : " I missed: \(missed.joined(separator: "; ")).")"
+    private func practise(_ questions: [JSON], store: AppStore) {
+        saving = true
+        trouble = nil
+        Task {
+            defer { saving = false }
+            let cards = questions.map { question -> JSON in
+                var card: [String: JSON] = ["question": question["question"], "options": question["options"], "answer": question["answer"]]
+                if !question["why"].string.isEmpty { card["why"] = question["why"] }
+                if !shown["title"].string.isEmpty { card["topic"] = .string(String(shown["title"].string.prefix(120))) }
+                return .object(card)
+            }
+            do { _ = try await store.rpc.call("practice.add", ["cards": .array(cards)]); memory.numbers["\(id):practice"] = 1 } catch { trouble = ChatError.text(error) }
+        }
+    }
+}
+
+enum QuizResult {
+    static func missed(_ picks: [Int], _ questions: [JSON]) -> [(question: JSON, pick: Int)] { zip(picks, questions).filter { $0 != $1["answer"].int }.map { ($1, $0) } }
+    static func words(_ picks: [Int], _ questions: [JSON], title: String) -> String {
+        let missed = missed(picks, questions)
+        let list = missed.map { "- \($0.question["question"].string) I said \($0.question["options"].array[safe: $0.pick]?.string ?? "nothing"); it is \($0.question["options"].array[safe: $0.question["answer"].int]?.string ?? "")." }
+        return "I got \(questions.count - missed.count) of \(questions.count) right\(title.isEmpty ? "" : " in “\(title)”")." + (list.isEmpty ? "" : "\nMissed:\n" + list.joined(separator: "\n"))
     }
 }
 
@@ -354,7 +439,7 @@ private struct StopRow: View {
             Menu {
                 Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { StopMaps.open([stop]) }
                 if let url = web(stop.json["url"].string) { Link(destination: url) { Label("Website", systemImage: "safari") } }
-            } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 36) }.accessibilityLabel("More for \(stop.json["name"].string)")
+            } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 36) }.called("More for \(stop.json["name"].string)")
         }
     }
 }
@@ -483,18 +568,23 @@ enum TripPlan {
 
 // MARK: - Weather
 
+private struct TightLabel: LabelStyle { func makeBody(configuration: Configuration) -> some View { HStack(spacing: 3) { configuration.icon; configuration.title } } }
+
 private struct WeatherCard: View {
     let shown: JSON
     @State private var chosen = 0
+    @State private var degrees = CardDegrees.shared
     private var days: [JSON] { shown["days"].array }
     var body: some View {
         CardFrame {
             HStack(spacing: 12) {
                 let now = shown["now"]
                 SkyIcon(sky: now["sky"].string, night: now["night"].bool).font(.system(size: 34))
-                VStack(alignment: .leading) { Text(shown["place"].string).font(.headline); Text(CardText.sky(now["sky"].string, night: now["night"].bool).word).font(.footnote).foregroundStyle(Theme.inkSecondary) }
+                VStack(alignment: .leading) { Text(shown["place"].string).font(.headline); HStack(spacing: 8) { Text(CardText.sky(now["sky"].string, night: now["night"].bool).word); if now["wind"] != .null { Label(CardText.wind(now["wind"].double), systemImage: "wind").labelStyle(TightLabel()).accessibilityLabel("Wind \(CardText.wind(now["wind"].double))") } }.font(.footnote).foregroundStyle(Theme.inkSecondary) }
                 Spacer()
-                Text(CardText.temperature(now["temperature"].double)).font(.system(size: 36, weight: .light)).monospacedDigit()
+                Button { degrees.fahrenheit.toggle() } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 1) { Text(CardText.temperature(now["temperature"].double)).font(.system(size: 36, weight: .light)); Text(degrees.fahrenheit ? "F" : "C").font(.subheadline).foregroundStyle(Theme.inkMuted) }.monospacedDigit().contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityHint("Shows it in \(degrees.fahrenheit ? "Celsius" : "Fahrenheit")")
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
@@ -515,12 +605,15 @@ private struct WeatherCard: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 16) {
                         ForEach(Array(days[chosen]["hours"].array.enumerated()), id: \.offset) { _, hour in
-                            VStack(spacing: 5) { Text(hour["time"].string).foregroundStyle(Theme.inkMuted); SkyIcon(sky: hour["sky"].string, night: hour["night"].bool).frame(height: 18); Text(CardText.temperature(hour["temperature"].double)) }.font(.footnote.monospacedDigit())
+                            VStack(spacing: 5) { Text(hour["time"].string).foregroundStyle(Theme.inkMuted); SkyIcon(sky: hour["sky"].string, night: hour["night"].bool).frame(height: 18); Text(CardText.temperature(hour["temperature"].double)); if days[chosen]["hours"].array.contains(where: { $0["rain"].double >= 0.1 }) { Text(hour["rain"].double >= 0.1 ? String(format: "%.1f", hour["rain"].double) : " ").font(.caption2).foregroundStyle(ReplyColors.linkColor).accessibilityLabel(hour["rain"].double >= 0.1 ? String(format: "%.1f millimetres of rain", hour["rain"].double) : "") } }.font(.footnote.monospacedDigit())
                         }
                     }
                 }.scrollIndicators(.hidden)
             }
-            Text("Forecast: MET Norway").font(.caption2).foregroundStyle(Theme.inkMuted)
+            HStack(spacing: 4) {
+                if days.indices.contains(chosen), days[chosen]["rain"].double >= 0.1 { Text("\(days[chosen]["rain"].double.formatted(.number.precision(.fractionLength(0...1)))) mm on \(CardText.weekday(days[chosen]["date"].string)) ·") }
+                Link("Forecast from MET Norway", destination: URL(string: "https://www.yr.no")!)
+            }.font(.caption2).foregroundStyle(Theme.inkMuted)
         }
     }
 }
@@ -658,7 +751,7 @@ private struct CookView: View {
             VStack(spacing: 16) {
                 TabView(selection: Binding(get: { at }, set: { memory.numbers["\(id):step"] = $0 })) {
                     ForEach(steps.indices, id: \.self) { index in
-                        ScrollView { Text(steps[index]["text"].string).font(.system(size: 30, weight: .medium)).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity) }.defaultScrollAnchor(.center, for: .alignment).tag(index)
+                        ScrollView { Text(steps[index]["text"].string).font(.system(size: 30, weight: .medium)).multilineTextAlignment(.center).padding(24).frame(maxWidth: 760).frame(maxWidth: .infinity) }.defaultScrollAnchor(.center, for: .alignment).tag(index)
                     }
                 }.tabViewStyle(.page(indexDisplayMode: .never))
                 TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -667,7 +760,7 @@ private struct CookView: View {
                 HStack(spacing: 12) {
                     Button("Back") { step(-1) }.buttonStyle(QuietButtonStyle()).disabled(at == 0).opacity(at == 0 ? 0.4 : 1)
                     Button(at + 1 == steps.count ? "Done" : "Next step") { if at + 1 == steps.count { memory.numbers["\(id):step"] = 0; dismiss() } else { step(1) } }.buttonStyle(ClayButtonStyle())
-                }.padding(.horizontal, 20).padding(.bottom, 12)
+                }.frame(maxWidth: 560).padding(.horizontal, 20).padding(.bottom, 12)
             }
             .background(Theme.background)
             .navigationTitle("Step \(at + 1) of \(steps.count)").navigationBarTitleDisplayMode(.inline)
@@ -675,7 +768,7 @@ private struct CookView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { Button("Ingredients", systemImage: "list.bullet") { list = true } }
             }
-            .sheet(isPresented: $list) { ScrollView { RecipeIngredients(shown: shown, servings: servings).font(.body).padding(24).frame(maxWidth: .infinity, alignment: .leading) }.presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $list) { ScrollView { RecipeIngredients(shown: shown, servings: servings).font(.body).padding(24).frame(maxWidth: .infinity, alignment: .leading) }.sheetHeights([.medium, .large]) }
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { if !timers.clocks.values.contains(where: { $0.startedAt != nil }) { UIApplication.shared.isIdleTimerDisabled = false } }
@@ -756,7 +849,9 @@ private struct VideosCard: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item["name"].string).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
                                 if !item["channel"].string.isEmpty { Text(item["channel"].string).font(.footnote).foregroundStyle(Theme.inkMuted).lineLimit(1) }
-                                if item["start"].int > 0 { Text("From \(CardText.clock(item["start"].int))\(item["chapter"].string.isEmpty ? "" : ", \(item["chapter"].string)")").font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
+                                let about = [item["note"].string, item["chapter"].string].first { !$0.isEmpty } ?? ""
+                                if !about.isEmpty { Text(about).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2) }
+                                if item["start"].int > 0 { Text("from \(CardText.clock(item["start"].int))").font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit() }
                             }.multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
@@ -772,12 +867,18 @@ private struct VideosCard: View {
 /// Reads the chapters with the phone's own voice, also with the screen off; one card at a time.
 @MainActor @Observable final class CardVoice: NSObject, AVSpeechSynthesizerDelegate {
     static let shared = CardVoice()
+    static let paces = [1, 1.25, 1.5, 0.8]
     private(set) var id: String?
     private(set) var chapter = 0
     private(set) var playing = false
+    /// What is being read, and how far into the chapter's text.
+    private(set) var word = 0
+    private(set) var pace = 1.0
     private var chapters: [String] = []
     private let voice = AVSpeechSynthesizer()
     private var current: ObjectIdentifier?
+    /// Where in the chapter the voice began: a change of pace goes on from the word it had reached.
+    private var began = 0
     override private init() { super.init(); voice.delegate = self }
 
     func toggle(_ card: String, _ texts: [String]) {
@@ -785,18 +886,31 @@ private struct VideosCard: View {
         else if id == card, voice.isPaused { voice.continueSpeaking(); playing = true }
         else { speak(card, texts, id == card ? chapter : 0) }
     }
-    func speak(_ card: String, _ texts: [String], _ index: Int) {
+    func speak(_ card: String, _ texts: [String], _ index: Int, from: Int = 0) {
         current = nil
         voice.stopSpeaking(at: .immediate)
-        guard texts.indices.contains(index) else { playing = false; chapter = 0; return }
-        (id, chapters, chapter, playing) = (card, texts, index, true)
+        guard texts.indices.contains(index) else { playing = false; chapter = 0; word = 0; return }
+        (id, chapters, chapter, playing, word, began) = (card, texts, index, true, from, from)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let words = AVSpeechUtterance(string: texts[index])
+        let words = AVSpeechUtterance(string: (texts[index] as NSString).substring(from: min(from, (texts[index] as NSString).length)))
+        // The voice's rate is not a multiple of anything: these steps are what sounds like it.
+        words.rate = AVSpeechUtteranceDefaultSpeechRate * Float(1 + (pace - 1) * 0.35)
         let recognizer = NLLanguageRecognizer(); recognizer.processString(texts[index])
         if let language = recognizer.dominantLanguage?.rawValue { words.voice = AVSpeechSynthesisVoice(language: language) }
         current = ObjectIdentifier(words)
         voice.speak(words)
+    }
+    func nextPace() {
+        pace = Self.paces[((Self.paces.firstIndex(of: pace) ?? 0) + 1) % Self.paces.count]
+        guard let id, playing || voice.isPaused else { return }
+        let on = playing
+        speak(id, chapters, chapter, from: word)
+        if !on { voice.pauseSpeaking(at: .immediate); playing = false }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
+        let said = ObjectIdentifier(utterance), at = range.location
+        Task { @MainActor in if said == current { word = began + at } }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         let done = ObjectIdentifier(utterance)
@@ -804,27 +918,73 @@ private struct VideosCard: View {
     }
 }
 
+enum ListenText {
+    /// The sentences of a chapter, each with where it begins (in UTF-16, as the voice counts).
+    static func pieces(_ text: String) -> [(start: Int, text: String)] {
+        var pieces: [(Int, String)] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
+            let words = text[range].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty { pieces.append((range.lowerBound.utf16Offset(in: text), words)) }
+        }
+        return pieces
+    }
+    static func minutes(_ text: String, pace: Double = 1) -> Int { max(1, Int((Double(text.count) / 900 / pace).rounded())) }
+}
+
 private struct ListenCard: View {
     let shown: JSON
     let id: String
     @State private var voice = CardVoice.shared
+    @Environment(\.accessibilityReduceMotion) private var calm
+
     var body: some View {
-        let chapters = shown["chapters"].array, texts = chapters.map { $0["text"].string }, mine = voice.id == id
+        let chapters = shown["chapters"].array, texts = chapters.map { $0["text"].string }, mine = voice.id == id, chapter = mine ? min(voice.chapter, max(0, chapters.count - 1)) : 0
+        let on = mine && voice.playing, all = texts.reduce(0) { $0 + $1.utf16.count }
+        let done = mine ? texts.prefix(chapter).reduce(0) { $0 + $1.utf16.count } + voice.word : 0
         CardFrame {
-            HStack(spacing: 14) {
-                let on = mine && voice.playing
-                Button(on ? "Pause" : "Play", systemImage: on ? "pause.fill" : "play.fill") { voice.toggle(id, texts) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.white).frame(width: 48, height: 48).background(Theme.clay, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(shown["title"].string.isEmpty ? "Listen" : shown["title"].string).font(.headline)
-                    Text(ChatText.plural(chapters.count, "chapter") + ", about \(max(1, texts.reduce(0) { $0 + $1.count } / 900)) min").font(.footnote).foregroundStyle(Theme.inkMuted)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shown["title"].string.isEmpty ? "Listen" : shown["title"].string).font(.headline)
+                Text(ChatText.plural(chapters.count, "chapter") + ", about \(ListenText.minutes(texts.joined(), pace: voice.pace)) min").font(.footnote).foregroundStyle(Theme.inkMuted)
             }
+            if mine, texts.indices.contains(chapter) { reading(texts[chapter]) }
+            ProgressView(value: Double(min(done, all)), total: Double(max(1, all))).tint(Theme.clay).accessibilityLabel("Progress")
+            HStack(spacing: 8) {
+                // As wide as the pace on the other side, so the big button stays in the middle.
+                Color.clear.frame(width: 52, height: 44)
+                Spacer(minLength: 0)
+                Button("Chapter back", systemImage: "backward.end.fill") { voice.speak(id, texts, max(0, chapter - 1)) }.disabled(!mine || chapter == 0).frame(width: 44, height: 44)
+                Button(on ? "Pause" : "Play", systemImage: on ? "pause.fill" : "play.fill") { voice.toggle(id, texts) }.font(.title3).foregroundStyle(.white).frame(width: 54, height: 54).background(Theme.clay, in: Circle())
+                Button("Next chapter", systemImage: "forward.end.fill") { voice.speak(id, texts, chapter + 1) }.disabled(!mine || chapter + 1 >= chapters.count).frame(width: 44, height: 44)
+                Spacer(minLength: 0)
+                Button { voice.nextPace() } label: { Text("\(voice.pace.formatted())×").font(.subheadline.weight(.medium)).monospacedDigit().frame(width: 52, height: 44).contentShape(Rectangle()) }.accessibilityLabel("Pace").accessibilityValue("\(voice.pace.formatted()) times")
+            }
+            .labelStyle(.iconOnly).buttonStyle(.plain)
             ForEach(chapters.indices, id: \.self) { index in
                 let here = mine && voice.chapter == index
                 Button { voice.speak(id, texts, index) } label: {
-                    HStack(spacing: 10) { Text("\(index + 1)").foregroundStyle(Theme.inkMuted).monospacedDigit(); Text(chapters[index]["name"].string).fontWeight(here ? .semibold : .regular); Spacer(); if here, voice.playing { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.clay) } }.font(.subheadline).frame(minHeight: 32).contentShape(Rectangle())
+                    HStack(spacing: 10) {
+                        Text("\(index + 1)").foregroundStyle(Theme.inkMuted).monospacedDigit()
+                        Text(chapters[index]["name"].string).fontWeight(here ? .semibold : .regular).multilineTextAlignment(.leading)
+                        Spacer()
+                        if here, voice.playing { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.clay) }
+                        Text("\(ListenText.minutes(texts[index], pace: voice.pace)) min").font(.footnote).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                    }.font(.subheadline).frame(minHeight: 36).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : [])
             }
         }
     }
+
+    /// The sentence being read, between the one before and the one after it.
+    private func reading(_ text: String) -> some View {
+        let pieces = ListenText.pieces(text), at = pieces.lastIndex { $0.start <= voice.word } ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach([at - 1, at, at + 1], id: \.self) { index in
+                if pieces.indices.contains(index) { Text(pieces[index].text).font(.reading(index == at ? .body : .subheadline)).foregroundStyle(index == at ? Theme.ink : Theme.inkMuted).lineLimit(index == at ? 6 : 2) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(calm ? nil : .easeOut(duration: 0.2), value: at)
+    }
 }
+
+private extension Array { subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil } }

@@ -23,6 +23,13 @@ enum PhoneKey {
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess ? key : nil
     }
 
+    /// Something the server sealed with this phone's key (`seal` in packages/core/src/personal/phone-push.ts).
+    static func open<T: Decodable>(_ type: T.Type, _ sealed: String, key: Data) -> T? {
+        guard let data = Data(base64Encoded: sealed), let box = try? AES.GCM.SealedBox(combined: data),
+              let words = try? AES.GCM.open(box, using: SymmetricKey(data: key)) else { return nil }
+        return try? JSONDecoder().decode(type, from: words)
+    }
+
     /// Another account or none: what an earlier server still sends can't be opened here any more.
     static func forget() { SecItemDelete(item as CFDictionary) }
 }
@@ -41,9 +48,7 @@ struct PhoneNotice: Decodable, Equatable {
     var reminder: String?
 
     static func open(_ sealed: String, key: Data) -> PhoneNotice? {
-        guard let data = Data(base64Encoded: sealed), let box = try? AES.GCM.SealedBox(combined: data),
-              let words = try? AES.GCM.open(box, using: SymmetricKey(data: key)) else { return nil }
-        return try? JSONDecoder().decode(PhoneNotice.self, from: words)
+        PhoneKey.open(PhoneNotice.self, sealed, key: key)
     }
 
     static let permissionCategory = "permission"

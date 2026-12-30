@@ -26,6 +26,13 @@ struct AttachmentView: View {
             }
             .buttonStyle(.plain).accessibilityLabel(name.isEmpty ? "Attached picture" : "Attached picture \(name)").accessibilityHint("Opens it full screen")
             .fullScreenCover(isPresented: $viewer) { MediaViewer(items: [part], start: 0, onReference: onReference).environment(\.chatServer, server) }
+            // Its own menu, not the message's: a right click on a picture is about the picture.
+            .contextMenu {
+                share
+                SavePhotoButton(item: part)
+                if let onReference { Button("Use as reference", systemImage: "photo.badge.plus") { onReference(part) } }
+            }
+            .environment(\.chatServer, server)
             .frame(maxWidth: .infinity, alignment: alignment)
         } else {
             Button { open() } label: {
@@ -41,9 +48,18 @@ struct AttachmentView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
             }
-            .buttonStyle(.plain).disabled(loading).accessibilityLabel("File \(name)").accessibilityHint("Opens it")
+            .buttonStyle(.plain).pointer(.rect(cornerRadius: 14)).disabled(loading).accessibilityLabel("File \(name)").accessibilityHint("Opens it")
             .quickLookPreview($preview)
+            .contextMenu {
+                Button("Open", systemImage: "doc") { open() }
+                share
+            }
+            .environment(\.chatServer, server)
         }
+    }
+
+    private var share: some View {
+        ShareFileButton(blob: part["blob"].string, mime: part["mime"].string, name: name.isEmpty ? MediaNaming.fileName(part) : name)
     }
 
     private func open() {

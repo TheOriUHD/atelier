@@ -271,6 +271,8 @@ export function turnItems(messages: readonly Message[], past = false): TurnItem[
         !(message === last && index === message.parts.length - 1)
       )
         return;
+      // The assistant asking whether an offer would be welcome is no step of the work.
+      if (part.type === 'tool_call' && part.name === 'Widget' && (part.input as { action?: unknown } | null)?.action === 'offer') return;
       const own =
         part.type === 'tool_call' &&
         Object.hasOwn(OWN_ITEM, part.name) &&

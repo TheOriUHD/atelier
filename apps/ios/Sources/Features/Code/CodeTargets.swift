@@ -28,6 +28,8 @@ struct CodeTarget: Identifiable, Hashable, Sendable {
 
     /// The first folder a session can start in there.
     var firstUsable: CodeWorkspace? { folders.first { $0.available } }
+    /// What is chosen when the place is picked: on the server no folder, elsewhere the latest one that can be reached.
+    var startsIn: CodeWorkspace? { kind == .server ? nil : firstUsable }
 
     /// Where a folder lives, as the web's `environmentOf`: a codespace is the cloud, a folder lent by a computer of the person's
     /// is that computer's (an SSH host reached through it too), an SSH host of the server's own is that host, and what is left
@@ -64,11 +66,10 @@ struct CodeTarget: Identifiable, Hashable, Sendable {
         return [make(serverID, .server, "This server", always: true)].compactMap { $0 } + computers + [make(cloudID, .cloud, "Cloud", always: true)].compactMap { $0 } + hosts
     }
 
-    /// Where to start: the place the person used last, while it has a folder to work in (or is the server or the cloud);
-    /// else the place of the most recent folder that can be reached.
+    /// Where to start: the place the person used last, while it has a folder to work in (or is the server); else the server,
+    /// where a session starts with no folder.
     static func initial(_ targets: [CodeTarget], remembered: String?) -> CodeTarget? {
         if let remembered, let kept = targets.first(where: { $0.id == remembered }), kept.firstUsable != nil || kept.kind == .server { return kept }
-        let latest = CodeWorkspace.recent(targets.flatMap(\.folders).filter(\.available)).first
-        return latest.flatMap { folder in targets.first { $0.id == CodeTarget.id(of: folder) } } ?? targets.first
+        return targets.first { $0.kind == .server } ?? targets.first
     }
 }

@@ -37,7 +37,7 @@ final class PresentationTests: XCTestCase {
         if case .list(let items) = blocks[3] { XCTAssertEqual(items.map(\.marker), ["1.", "2."]) } else { XCTFail("numbers") }
         if case .quote(let text) = blocks[4] { XCTAssertEqual(text, "quoted") } else { XCTFail("quote") }
         if case .code(let language, let code) = blocks[5] { XCTAssertEqual(language, "swift"); XCTAssertEqual(code, "let a = 1") } else { XCTFail("code") }
-        if case .table(let header, let rows) = blocks[6] { XCTAssertEqual(header, ["A", "B"]); XCTAssertEqual(rows, [["1", "2"]]) } else { XCTFail("table") }
+        if case .table(let header, let rows, _) = blocks[6] { XCTAssertEqual(header, ["A", "B"]); XCTAssertEqual(rows, [["1", "2"]]) } else { XCTFail("table") }
         if case .rule = blocks[7] {} else { XCTFail("rule") }
     }
 
@@ -55,20 +55,20 @@ final class PresentationTests: XCTestCase {
             json(#"{"id":"a2","role":"assistant","kind":"normal","parts":[{"type":"tool_call","id":"t2","name":"Bash","input":{"command":"ls"}},{"type":"text","text":"Done"}]}"#),
         ]
         let turns = Turn.build(messages)
-        XCTAssertEqual(turns.count, 3, "the person's message, the hook's note (shown muted, as the desktop does) and one assistant turn")
-        XCTAssertEqual(turns[1].mutedLine, "hidden")
-        XCTAssertEqual(turns[2].lastMessageID, "a2")
-        guard case .tools(_, let steps) = turns[2].blocks[1] else { return XCTFail("the run of tools joins across the two messages") }
-        XCTAssertEqual(steps.count, 2)
-        XCTAssertEqual(steps[0].resultText, "ok")
-        XCTAssertEqual(turns[2].plainText, "Looking\n\nDone")
+        XCTAssertEqual(turns.count, 2, "the person's message and one assistant turn: hidden context is the model's")
+        XCTAssertEqual(turns[1].lastMessageID, "a2")
+        guard case .work(_, let work) = turns[1].blocks[1] else { return XCTFail("the run of tools joins across the two messages") }
+        XCTAssertEqual(work.count, 2)
+        XCTAssertEqual(work[0].tool?.resultText, "ok")
+        XCTAssertEqual(turns[1].plainText, "Looking\n\nDone")
     }
 
     func testToolDescriptions() {
-        XCTAssertEqual(ToolInfo(json(#"{"name":"Read","input":{"file_path":"/a/b/App.swift"}}"#)).target, "App.swift")
+        XCTAssertEqual(ToolInfo(json(#"{"name":"Read","input":{"file_path":"/a/b/App.swift"}}"#)).target, "/a/b/App.swift")
+        XCTAssertEqual(ToolInfo(json(#"{"name":"Read","input":{"file_path":"/a/b/App.swift"}}"#), root: "/a").target, "b/App.swift")
         XCTAssertEqual(ToolInfo(json(#"{"name":"Bash","input":{"command":"npm test\nnpm run lint"}}"#)).target, "npm test")
-        XCTAssertEqual(ToolInfo(json(#"{"name":"mcp__github__create_issue","input":{}}"#)).verb, "Create Issue")
+        XCTAssertEqual(ToolInfo(json(#"{"name":"mcp__github__create_issue","input":{}}"#)).verb, "Used GitHub")
         let step = { (name: String) in ToolStep(call: self.json(#"{"id":"x","name":"\#(name)","input":{}}"#), result: nil) }
-        XCTAssertEqual(ToolInfo.summary([step("Read"), step("Read"), step("Bash")]), "Read 2 files, Ran 1 command")
+        XCTAssertEqual(ToolInfo.summary([step("Read"), step("Read"), step("Bash")]), "Read a file, ran a command")
     }
 }

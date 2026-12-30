@@ -126,7 +126,11 @@ struct ChatPermissionCard: View {
         default:
             let name = payload["toolName"].string
             let lent = name.range(of: #"^coop_[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*?__(.+)$"#, options: .regularExpression).map { String(name[$0]).components(separatedBy: "__").last ?? name }
-            return "Allow \(who) to use \(lent ?? ToolInfo(.object(["name": .string(name)])).verb)?"
+            if lent == nil, let server = ToolWords.connector(ofTool: name) {
+                let tool = name.components(separatedBy: "__").dropFirst(2).joined(separator: " ").replacingOccurrences(of: "_", with: " ")
+                return "Allow \(who) to use \(ToolWords.connector(server)) (\(tool))?"
+            }
+            return "Allow \(who) to use \(lent ?? name)?"
         }
     }
 
@@ -138,7 +142,7 @@ struct ChatPermissionCard: View {
             }
             if changes, !changeReason.isEmpty { Text(changeReason).font(.subheadline).foregroundStyle(Theme.inkSecondary).lineLimit(4) }
             preview
-            if !payload["reason"].string.isEmpty, !payload["reason"].string.hasSuffix("needs your approval.") { Text(payload["reason"].string).font(.footnote).foregroundStyle(Theme.inkMuted) }
+            if !payload["reason"].string.isEmpty, payload["reason"].string.range(of: #"^\S+ needs your approval\.?$"#, options: .regularExpression) == nil { Text(payload["reason"].string).font(.footnote).foregroundStyle(Theme.inkMuted) }
             if changes { Button("See the whole file") { openWhole() }.font(.subheadline.weight(.medium)).tint(Theme.clay) }
             if reasonOpen {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -159,7 +163,7 @@ struct ChatPermissionCard: View {
                 }
             }
         }
-        .sheet(item: Binding(get: { whole.map { WholeFile(preview: $0) } }, set: { if $0 == nil { whole = nil } })) { ChatChangeSheet(preview: $0.preview, title: Self.title(payload), actions: nil) }
+        .sheet(item: Binding(get: { whole.map { WholeFile(preview: $0) } }, set: { if $0 == nil { whole = nil } })) { ChatChangeSheet(preview: $0.preview, title: Self.title(payload), actions: nil).presentationSizing(.page) }
     }
 
     private struct WholeFile: Identifiable { let preview: JSON; var id = UUID() }
@@ -188,8 +192,9 @@ struct ChatPermissionCard: View {
         case "GenerateAudio":
             let speech = input["kind"].string != "music" && input["kind"].string != "sound"
             Text(speech ? input["text"].string : input["prompt"].string).font(.subheadline).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        case "ComputerAction" where !ComputerActionWords.steps(input).isEmpty: ComputerActionSteps(input: input)
         default:
-            if input != .null { DisclosureGroup { ChatCodeBox(text: input.pretty) } label: { Text("Details").font(.subheadline).foregroundStyle(Theme.inkMuted) }.tint(Theme.inkMuted) }
+            if input != .null { DisclosureGroup { ChatCodeBox(text: StepLine.bare(["name": "", "input": input])["input"].pretty) } label: { Text("Details").font(.subheadline).foregroundStyle(Theme.inkMuted) }.tint(Theme.inkMuted) }
         }
     }
 
@@ -250,7 +255,7 @@ struct ChatChangeSheet: View {
             .navigationTitle("The file").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .tint(Theme.clay).presentationDetents([.large])
+        .tint(Theme.clay).sheetHeights([.large])
     }
 }
 
@@ -386,7 +391,7 @@ struct ChatPlanCard: View {
                 Spacer()
                 Button("Open plan") { reading = true }.font(.subheadline.weight(.medium)).tint(Theme.clay)
             }
-            ScrollView { MarkdownView(text: plan, serif: false).padding(14) }
+            ScrollView { MarkdownView(text: plan).padding(14) }
                 .frame(maxHeight: 300).background(Theme.fill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             if !comments.isEmpty { Text("\(ChatText.plural(comments.count, "comment")) on the plan will go with your revision.").font(.footnote).foregroundStyle(Theme.inkMuted) }
             if revising {
@@ -440,7 +445,7 @@ struct ChatPlanReader: View {
                                     Image(systemName: "text.bubble").foregroundStyle(Theme.clay)
                                     Text(comment.text).font(.subheadline)
                                     Spacer()
-                                    Button { CodePlanComments.shared.remove(sessionID, id: comment.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).accessibilityLabel("Remove comment")
+                                    Button { CodePlanComments.shared.remove(sessionID, id: comment.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkMuted) }.buttonStyle(.plain).called("Remove comment")
                                 }.padding(10).background(Theme.clay.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             if commenting == chunk {

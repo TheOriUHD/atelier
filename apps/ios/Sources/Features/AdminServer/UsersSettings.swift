@@ -41,7 +41,6 @@ struct UsersSettings: View {
         .sheet(isPresented: $adding) { AdminAddUserSheet(model: model, store: store) }
         .sheet(isPresented: $inviting) { AdminInviteSheet(model: model, store: store) }
         .adminAlert($model.failure)
-        .adminToast(store)
     }
 
     // MARK: Sections
@@ -73,7 +72,7 @@ struct UsersSettings: View {
                         Button("Approve") { Task { if await model.approve(person) { store.notify("\(person.name) can sign in") } } }
                             .buttonStyle(AdminPillButtonStyle(prominent: true))
                         Button("Reject") { rejecting = person }.buttonStyle(AdminPillButtonStyle())
-                            .confirmationDialog("Reject \(person.name)?", isPresented: Binding(get: { rejecting?.id == person.id }, set: { if !$0 { rejecting = nil } }), titleVisibility: .visible) {
+                            .asks("Reject \(person.name)?", isPresented: Binding(get: { rejecting?.id == person.id }, set: { if !$0 { rejecting = nil } })) {
                                 Button("Reject request", role: .destructive) { Task { if await model.reject(person) { store.notify("Request rejected") } } }
                             } message: { Text("The request is deleted. They can ask again while sign-up is open.") }
                         if model.isBusy(person.id) { ProgressView() }
@@ -107,7 +106,7 @@ struct UsersSettings: View {
                     Spacer(minLength: 8)
                     Button("Revoke") { revoking = invite }.font(.subheadline).foregroundStyle(Theme.danger).buttonStyle(.borderless)
                         .accessibilityLabel("Revoke \(invite.maskedCode)")
-                        .confirmationDialog("Revoke this invite code?", isPresented: Binding(get: { revoking?.id == invite.id }, set: { if !$0 { revoking = nil } }), titleVisibility: .visible) {
+                        .asks("Revoke this invite code?", isPresented: Binding(get: { revoking?.id == invite.id }, set: { if !$0 { revoking = nil } })) {
                             Button("Revoke code", role: .destructive) { Task { if await model.revoke(invite) { store.notify("Invite code revoked") } } }
                         } message: { Text("\(invite.maskedCode) stops working. Anyone who has it can no longer join.") }
                 }
@@ -122,7 +121,7 @@ struct UsersSettings: View {
                             Text(invite.detail(people: snapshot.people)).font(.footnote).foregroundStyle(Theme.inkMuted)
                         }
                         .swipeActions { Button("Remove", role: .destructive) { removingPast = invite } }
-                        .confirmationDialog("Remove this from the list?", isPresented: Binding(get: { removingPast?.id == invite.id }, set: { if !$0 { removingPast = nil } }), titleVisibility: .visible) {
+                        .asks("Remove this from the list?", isPresented: Binding(get: { removingPast?.id == invite.id }, set: { if !$0 { removingPast = nil } })) {
                             Button("Remove", role: .destructive) { Task { _ = await model.revoke(invite) } }
                         } message: { Text("Only the record of the code is removed. An account it created stays.") }
                     }
@@ -188,7 +187,6 @@ struct AdminUserDetail: View {
         .navigationTitle(model.person(id)?.name ?? "Person").navigationBarTitleDisplayMode(.inline)
         .background(Theme.sunken)
         .adminAlert(Binding(get: { model.failure }, set: { model.failure = $0 }))
-        .adminToast(store)
     }
 
     private func content(_ person: AdminPerson) -> some View {
@@ -198,7 +196,7 @@ struct AdminUserDetail: View {
                 HStack(spacing: 14) {
                     Avatar(name: person.name, size: 58).opacity(person.disabled ? 0.45 : 1)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(person.name).font(.system(.title3, design: .serif, weight: .medium)).lineLimit(2)
+                        Text(person.name).font(.system(.title3, weight: .medium)).lineLimit(2)
                         Text("@\(person.username)").font(.subheadline).foregroundStyle(Theme.inkMuted)
                         HStack(spacing: 6) {
                             if isSelf { StatusBadge(text: "You") }
@@ -221,7 +219,7 @@ struct AdminUserDetail: View {
             Section {
                 PickRow(title: "Role", selection: Binding(get: { person.role == .admin ? AdminRole.admin : .user }, set: { if $0 != person.role { pendingRole = $0 } }), options: [(.user, "User"), (.admin, "Admin")])
                     .disabled(isSelf || model.isBusy(id))
-                    .confirmationDialog(pendingRole == .admin ? "Make \(person.name) an admin?" : "Make \(person.name) a user?", isPresented: Binding(get: { pendingRole != nil }, set: { if !$0 { pendingRole = nil } }), titleVisibility: .visible, presenting: pendingRole) { role in
+                    .asks(pendingRole == .admin ? "Make \(person.name) an admin?" : "Make \(person.name) a user?", isPresented: Binding(get: { pendingRole != nil }, set: { if !$0 { pendingRole = nil } }), presenting: pendingRole) { role in
                         Button(role == .admin ? "Make admin" : "Make user", role: role == .admin ? nil : .destructive) { Task { if await model.update(id, role: role) { store.notify("\(person.name) is now \(role == .admin ? "an admin" : "a user")") } } }
                     } message: { role in Text(role == .admin ? AdminRole.admin.explanation : "They lose the Admin pages. Their own conversations and settings stay.") }
             } footer: { Text(isSelf ? "You cannot change your own role. Make someone else an admin first if you want to step down." : (person.role == .admin ? AdminRole.admin.explanation : AdminRole.user.explanation)) }
@@ -253,7 +251,7 @@ struct AdminUserDetail: View {
                 ValueRow(title: "Account created", value: person.createdAt.map(AdminFormat.dateTime) ?? "")
                 if !isSelf {
                     ActionRow(title: "Reset password…", symbol: "key", busy: model.isBusy(id)) { confirmReset = true }
-                        .confirmationDialog("Reset \(person.name)'s password?", isPresented: $confirmReset, titleVisibility: .visible) {
+                        .asks("Reset \(person.name)'s password?", isPresented: $confirmReset) {
                             Button("Reset password", role: .destructive) { Task { issued = await model.resetPassword(person) } }
                         } message: { Text("They are signed out everywhere. You get a temporary password to give them, and they choose a new one when they sign in with it.") }
                 }
@@ -269,6 +267,7 @@ struct AdminUserDetail: View {
         }
         .listStyle(.insetGrouped).scrollContentBackground(.hidden).tint(Theme.clay)
         .onAppear { if !seeded { name = person.name; seeded = true } }
+        .keepsDraft(seeded && !renamed.isEmpty && renamed != person.name)
         .task {
             let step = AdminDebug.parts(after: "user")?.dropFirst().first
             if step == "password" { issued = await model.resetPassword(person) }
@@ -312,7 +311,7 @@ struct AdminPasswordContent: View {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
                     Image(systemName: "key.horizontal").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.clay).accessibilityHidden(true)
-                    Text(heading).font(.system(.title2, design: .serif, weight: .medium)).multilineTextAlignment(.center)
+                    Text(heading).font(.system(.title2, weight: .medium)).multilineTextAlignment(.center)
                     Text("Give this to \(issued.name) privately. They sign in as **\(issued.username)** and choose their own password straight away. It will not be shown again.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
@@ -347,14 +346,14 @@ struct AdminPasswordSheet: View {
             AdminPasswordContent(issued: issued, store: store, heading: title, handedOver: $handedOver) { close() }
                 .navigationTitle("Temporary password").navigationBarTitleDisplayMode(.inline)
         }
-        .interactiveDismissDisabled(!handedOver)
+        .staysWhileTyped(!handedOver)
         .adminToast(store)
-        .confirmationDialog("You have not copied the password", isPresented: $warn, titleVisibility: .visible) {
+        .alert("You have not copied the password", isPresented: $warn) {
             Button("Close anyway", role: .destructive) { dismiss() }
             Button("Stay", role: .cancel) {}
         } message: { Text("It will not be shown again. If you lose it, reset the password for a new one.") }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     private func close() { if handedOver { dismiss() } else { warn = true } }
@@ -397,9 +396,9 @@ struct AdminAddUserSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(issued != nil && !handedOver)
+        .staysWhileTyped(issued != nil ? !handedOver : !trimmedName.isEmpty || !username.isEmpty, busy: creating)
         .adminToast(store)
-        .confirmationDialog("You have not copied the password", isPresented: $warn, titleVisibility: .visible) {
+        .alert("You have not copied the password", isPresented: $warn) {
             Button("Close anyway", role: .destructive) { dismiss() }
             Button("Stay", role: .cancel) {}
         } message: { Text("It will not be shown again. If you lose it, reset their password for a new one.") }
@@ -464,7 +463,7 @@ struct AdminDeleteUserSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         Image(systemName: "trash").font(.system(size: 26, weight: .light)).foregroundStyle(Theme.danger).accessibilityHidden(true)
-                        Text("Delete \(person.name)?").font(.system(.title3, design: .serif, weight: .medium))
+                        Text("Delete \(person.name)?").font(.system(.title3, weight: .medium))
                         Text("This permanently deletes the account and everything it owns: conversations, projects, files, memory, devices and passkeys. It cannot be undone.")
                             .font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                         Text("Usage records stay, no longer tied to a name. If you only want to stop them signing in, turn off Can sign in instead.")
@@ -510,7 +509,7 @@ struct AdminDangerButtonStyle: ButtonStyle {
         .font(.system(.body, weight: .semibold))
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, minHeight: 50)
-        .background(Color(hex: 0xC22F2F).opacity(enabled ? 1 : 0.38), in: Capsule())
+        .background(Theme.dangerFill.opacity(enabled ? 1 : 0.38), in: Capsule())
         .scaleEffect(configuration.isPressed ? 0.985 : 1)
         .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
@@ -561,7 +560,7 @@ struct AdminInviteSheet: View {
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
                     Image(systemName: "ticket").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.clay).accessibilityHidden(true)
-                    Text("Invite code ready").font(.system(.title2, design: .serif, weight: .medium))
+                    Text("Invite code ready").font(.system(.title2, weight: .medium))
                     Text("Give this code to the person you invite. On the sign-in page of **\(URL(string: store.address)?.host ?? store.address)** they choose “I have a code” and create one \(issued.invite.role == .admin ? "admin " : "")account. It works once, \(issued.invite.expiresAt.map { "until \(AdminFormat.date($0))" } ?? "for 7 days"), and is shown only now.")
                         .font(.subheadline).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }

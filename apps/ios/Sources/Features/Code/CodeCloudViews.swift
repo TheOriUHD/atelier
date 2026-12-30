@@ -169,7 +169,7 @@ struct CodeGitHubTokenSheet: View {
             }
         }
         .tint(Theme.clay)
-        .presentationDetents([.medium, .large])
+        .sheetHeights([.medium, .large])
     }
 
     private func connect() async {
@@ -254,10 +254,10 @@ struct CloudSettings: View {
                 store.notify("\(created["displayName"].string) is ready")
             }
         }
-        .confirmationDialog("Disconnect GitHub?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+        .asks("Disconnect GitHub?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { Task { await github.disconnect(); codespaces = Resource { try await codeCall(store, "codespaces.list").array } } }
         } message: { Text("Atelier forgets the token. Your codespaces keep running on GitHub until their idle timeout, and their folders can't be used until you connect again.") }
-        .confirmationDialog(deleting.map { "Delete \($0["displayName"].string)?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { item in
+        .asks(deleting.map { "Delete \($0["displayName"].string)?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { item in
             Button("Delete codespace", role: .destructive) { run(item, "delete") { _ = try await codeCall(store, "codespaces.delete", ["name": item["name"]]) } }
         } message: { _ in Text("GitHub deletes the codespace and everything in it. Changes that aren't committed and pushed are lost.") }
         .codeTrustDialog($trust)
@@ -315,7 +315,7 @@ struct CloudSettings: View {
                     Divider()
                     Button("Delete", systemImage: "trash", role: .destructive) { deleting = codespace }
                 } label: { Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundStyle(Theme.inkMuted).frame(width: 36, height: 36).contentShape(Rectangle()) }
-                    .accessibilityLabel("Actions for \(codespace["displayName"].string)")
+                    .pointer(Circle()).called("Actions for \(codespace["displayName"].string)")
             }
         }
         .swipeActions(edge: .trailing) { Button("Delete", role: .destructive) { deleting = codespace } }
@@ -557,7 +557,7 @@ struct CodeNewCodespaceSheet: View {
             .onChange(of: ref) { _, _ in machines = nil; machine = "" }
         }
         .tint(Theme.clay)
-        .presentationDetents([.large])
+        .sheetHeights([.large])
     }
 
     private func look() {

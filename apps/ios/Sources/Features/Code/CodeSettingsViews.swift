@@ -36,10 +36,10 @@ struct CodeSettings: View {
                         Picker("Default transcript view", selection: choice(["code", "transcriptView"], default: "normal")) {
                             Text("Normal").tag("normal"); Text("Thinking").tag("thinking"); Text("Verbose").tag("verbose")
                         }.pickerStyle(.segmented)
-                        Text("How Code sessions open: tool calls as usual, with thinking expanded, or with every call's details expanded. Each session can switch in its header.")
+                        Text("How Code sessions open: tool calls as usual, with thinking expanded, or with every call's details expanded. Each session can switch in its … menu.")
                             .font(.footnote).foregroundStyle(Theme.inkMuted)
                     }.padding(.vertical, 4)
-                    ToggleRow(title: "Suggested replies", subtitle: "After a reply, a short guess at your next message shows in the message box. Tap it to use it.", isOn: toggle(["code", "suggestions"], default: true))
+                    ToggleRow(title: "Suggested replies", subtitle: "After a reply, a short guess at your next message shows above the message box. A tap sends it, a swipe down puts it away.", isOn: toggle(["code", "suggestions"], default: true))
                 }
                 SettingsSection(title: "Tasks") {
                     ToggleRow(title: "Permanent goal mode", subtitle: "Off by default. Remind the assistant about unfinished todos and carry on automatically while its task list makes progress, up to four times. This can use more tokens, and it stops when the assistant asks you a question.", isOn: toggle(["code", "permanentGoalMode"]))
@@ -92,6 +92,7 @@ struct AdminCodeSettings: View {
     @State private var settings: CodeSystemSettings
     @State private var retention = ""
     @State private var retentionProblem: String?
+    @FocusState private var editingDays: Bool
 
     init(store: AppStore) {
         self.store = store
@@ -180,7 +181,7 @@ struct AdminCodeSettings: View {
                 }
                 Spacer(minLength: 8)
                 TextField("30", text: $retention)
-                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 64)
+                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 64).focused($editingDays)
                     .onSubmit { Task { await saveRetention() } }
                     .onChange(of: retention) { _, _ in retentionProblem = nil }
                 Text("days").foregroundStyle(Theme.inkMuted)
@@ -188,7 +189,7 @@ struct AdminCodeSettings: View {
             if let retentionProblem { Text(retentionProblem).font(.footnote).foregroundStyle(Theme.danger) }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { Task { await saveRetention() } } }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editingDays = false; Task { await saveRetention() } } }
         }
         .onDisappear { Task { await saveRetention() } }
     }

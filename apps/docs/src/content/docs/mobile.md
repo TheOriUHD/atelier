@@ -45,6 +45,8 @@ Customize. Admins also get the providers, models, users and server pages.
   [Models on your iPhone or iPad](/local-models/#models-on-your-iphone-or-ipad).
 - **Share to Atelier.** In another app's share sheet, pick **Atelier**: the photo, file, link or text goes into a new chat
   with your question, without opening the app. *From app version 1.1 on.*
+- **Widgets.** Ask for a [widget](/widgets/) in a chat and put it on the Home Screen or the lock screen. *From app version
+  1.1 on.*
 
 ## Notifications
 
