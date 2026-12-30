@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-30
+
 - **Windows: folders with spaces open in your editor.** **Open in › Cursor** or **VS Code** split a path like `C:\Users\Jo Smith\app` at the space and opened something else.
 - **Windows: SSH keys written as `~/.ssh/…` are found.** Only a full path worked.
 - **Windows: the browser extension connects when your user name has an umlaut or another special letter.** Atelier's helper for the browser didn't start from such a folder.
