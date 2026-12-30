@@ -18,11 +18,11 @@
   "devDependencies": {
     "@atelier/core": "workspace:*",
     "@atelier/protocol": "workspace:*",
-    "electron": "44.7.1",
+    "electron": "44.13.3",
     "electron-builder": "26.15.3",
     "electron-updater": "6.8.10",
     "esbuild": "0.28.2",
-    "happy-dom": "20.14.6",
+    "happy-dom": "21.0.4",
     "zod": "4.6.7"
   }
 }

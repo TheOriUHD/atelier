@@ -2,8 +2,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { x as extract } from 'tar';
 
 /** An install that can't go ahead; `code` and `data` reach the UI with the message. */
@@ -53,7 +51,7 @@ export async function downloadRepo(src: Pick<RepoRef, 'owner' | 'repo' | 'ref'>,
       unpacked += entry.size ?? 0;
       return unpacked <= MAX_UNPACKED_BYTES;
     };
-    await pipeline(Readable.fromWeb(tarball.body as never), extract({ cwd: dir, strip: 1, filter }));
+    await extract({ input: tarball.body, cwd: dir, strip: 1, filter });
     if (unpacked > MAX_UNPACKED_BYTES) throw new InstallError(`${src.owner}/${src.repo} is larger than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB unpacked.`);
     return { dir, sha, cleanup };
   } catch (e) {

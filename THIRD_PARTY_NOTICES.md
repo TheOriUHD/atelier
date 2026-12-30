@@ -774,7 +774,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- **@hono/node-server** 2.1.5 (MIT): https://github.com/honojs/node-server
+- **@hono/node-server** 2.1.13 (MIT): https://github.com/honojs/node-server
 
 ```text
 MIT License
@@ -3133,29 +3133,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- **@isaacs/fs-minipass** 4.0.1 (ISC): https://github.com/npm/fs-minipass
-- **isexe** 2.0.0 (ISC): https://github.com/isaacs/isexe#readme
-- **semver** 7.7.4 (ISC): https://github.com/npm/node-semver
-- **which** 2.0.2 (ISC): https://github.com/isaacs/node-which
-
-```text
-The ISC License
-
-Copyright (c) Isaac Z. Schlueter and Contributors
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
-IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-```
-
 - **@jitl/quickjs-ffi-types** 0.32.0 (MIT): https://github.com/justjake/quickjs-emscripten
 - **quickjs-emscripten-core** 0.32.0 (MIT): https://github.com/justjake/quickjs-emscripten
 
@@ -4726,25 +4703,6 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **boolbase** 1.0.0 (ISC): https://github.com/fb55/boolbase
-
-```text
-(No license file in the package; the declared license's standard text.)
-
-ISC License
-
-Copyright (c) Felix Boehm and contributors
-
-Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
-granted, provided that the above copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-```
-
 - **boolbase** 2.0.0 (ISC): https://github.com/fb55/boolbase
 
 ```text
@@ -4814,75 +4772,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-```
-
-- **chownr** 3.0.0 (BlueOak-1.0.0): https://github.com/isaacs/chownr
-- **yallist** 5.0.0 (BlueOak-1.0.0): https://github.com/isaacs/yallist
-
-```text
-All packages under `src/` are licensed according to the terms in
-their respective `LICENSE` or `LICENSE.md` files.
-
-The remainder of this project is licensed under the Blue Oak
-Model License, as follows:
-
------
-
-# Blue Oak Model License
-
-Version 1.0.0
-
-## Purpose
-
-This license gives everyone as much permission to work with
-this software as possible, while protecting contributors
-from liability.
-
-## Acceptance
-
-In order to receive this license, you must agree to its
-rules.  The rules of this license are both obligations
-under that agreement and conditions to your license.
-You must not do anything with this software that triggers
-a rule that you cannot or will not follow.
-
-## Copyright
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe that contributor's
-copyright in it.
-
-## Notices
-
-You must ensure that everyone who gets a copy of
-any part of this software from you, with or without
-changes, also gets the text of this license or a link to
-<https://blueoakcouncil.org/license/1.0.0>.
-
-## Excuse
-
-If anyone notifies you in writing that you have not
-complied with [Notices](#notices), you can keep your
-license by taking all practical steps to comply within 30
-days after the notice.  If you do not do so, your license
-ends immediately.
-
-## Patent
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe any patent claims
-they can license or become able to license.
-
-## Reliability
-
-No contributor can revoke this license.
-
-## No Liability
-
-***As far as the law allows, this software comes as is,
-without any warranty or condition, and no contributor
-will be liable to anyone for any damages related to this
-software or this license, under any kind of legal claim.***
 ```
 
 - **clsx** 2.1.1 (MIT): lukeed/clsx
@@ -5058,7 +4947,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- **cross-spawn** 7.0.6 (MIT): https://github.com/moxystudio/node-cross-spawn
+- **cross-spawn** 7.1.2 (MIT): https://github.com/moxystudio/node-cross-spawn
 
 ```text
 The MIT License (MIT)
@@ -5084,21 +4973,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-- **css-select** 5.2.2 (BSD-2-Clause): https://github.com/fb55/css-select
 - **css-select** 7.0.0 (BSD-2-Clause): https://github.com/fb55/css-select
-- **css-what** 6.2.2 (BSD-2-Clause): https://github.com/fb55/css-what
-- **css-what** 8.0.0 (BSD-2-Clause): https://github.com/fb55/css-what
+- **css-what** 8.1.0 (BSD-2-Clause): https://github.com/fb55/css-what
 - **domelementtype** 2.3.0 (BSD-2-Clause): https://github.com/fb55/domelementtype
 - **domelementtype** 3.0.0 (BSD-2-Clause): https://github.com/fb55/domelementtype
 - **domhandler** 5.0.3 (BSD-2-Clause): https://github.com/fb55/domhandler
 - **domhandler** 6.0.1 (BSD-2-Clause): https://github.com/fb55/domhandler
-- **domutils** 3.2.2 (BSD-2-Clause): https://github.com/fb55/domutils
-- **domutils** 4.0.2 (BSD-2-Clause): https://github.com/fb55/domutils
-- **entities** 4.5.0 (BSD-2-Clause): https://github.com/fb55/entities
-- **entities** 6.0.1 (BSD-2-Clause): https://github.com/fb55/entities
+- **domutils** 4.1.2 (BSD-2-Clause): https://github.com/fb55/domutils
 - **entities** 7.0.1 (BSD-2-Clause): https://github.com/fb55/entities
-- **entities** 8.1.0 (BSD-2-Clause): https://github.com/fb55/entities
-- **nth-check** 2.1.1 (BSD-2-Clause): https://github.com/fb55/nth-check
+- **entities** 9.0.0 (BSD-2-Clause): https://github.com/fb55/entities
 - **nth-check** 3.0.1 (BSD-2-Clause): https://github.com/fb55/nth-check
 
 ```text
@@ -5769,11 +5652,11 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 - **decode-named-character-reference** 1.3.0 (MIT): wooorm/decode-named-character-reference
 - **hast-util-from-parse5** 8.0.3 (MIT): syntax-tree/hast-util-from-parse5
-- **hast-util-raw** 9.1.0 (MIT): syntax-tree/hast-util-raw
+- **hast-util-raw** 9.2.2 (MIT): syntax-tree/hast-util-raw
 - **hast-util-sanitize** 5.0.2 (MIT): syntax-tree/hast-util-sanitize
 - **hast-util-to-html** 9.0.5 (MIT): syntax-tree/hast-util-to-html
 - **hast-util-to-jsx-runtime** 2.3.6 (MIT): syntax-tree/hast-util-to-jsx-runtime
-- **hast-util-to-parse5** 8.0.1 (MIT): syntax-tree/hast-util-to-parse5
+- **hast-util-to-parse5** 8.0.2 (MIT): syntax-tree/hast-util-to-parse5
 - **hastscript** 9.0.1 (MIT): syntax-tree/hastscript
 - **markdown-table** 3.0.4 (MIT): wooorm/markdown-table
 - **mdast-util-find-and-replace** 3.0.3 (MIT): syntax-tree/mdast-util-find-and-replace
@@ -5933,23 +5816,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **dom-serializer** 2.0.0 (MIT): https://github.com/cheeriojs/dom-serializer
-
-```text
-License
-
-(The MIT License)
-
-Copyright (c) 2014 The cheeriojs contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the 'Software'), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-- **dom-serializer** 3.1.1 (MIT): https://github.com/cheeriojs/dom-serializer
+- **dom-serializer** 3.2.0 (MIT): https://github.com/cheeriojs/dom-serializer
 
 ```text
 Copyright © 2022 The Cheerio contributors
@@ -5961,7 +5828,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **dompurify** 3.4.17 ((MPL-2.0 OR Apache-2.0)): https://github.com/cure53/DOMPurify
+- **dompurify** 3.5.2 ((MPL-2.0 OR Apache-2.0)): https://github.com/cure53/DOMPurify
 
 ```text
 Apache License
@@ -6820,7 +6687,7 @@ version(s), and exceptions or additional permissions here}.”
 > You may add additional accurate notices of copyright ownership.
 ```
 
-- **es-toolkit** 1.52.0 (MIT): https://es-toolkit.dev
+- **es-toolkit** 1.54.0 (MIT): https://es-toolkit.dev
 
 ```text
 MIT License
@@ -7076,7 +6943,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- **fast-uri** 3.1.8 (BSD-3-Clause): https://github.com/fastify/fast-uri
+- **fast-uri** 3.1.9 (BSD-3-Clause): https://github.com/fastify/fast-uri
 
 ```text
 Copyright (c) 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae
@@ -7266,7 +7133,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **hono** 4.13.13 (MIT): https://hono.dev
+- **hono** 4.13.28 (MIT): https://hono.dev
 
 ```text
 MIT License
@@ -7557,6 +7424,28 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <http://unlicense.org/>
+```
+
+- **isexe** 2.0.0 (ISC): https://github.com/isaacs/isexe#readme
+- **semver** 7.8.6 (ISC): https://github.com/npm/node-semver
+- **which** 2.0.2 (ISC): https://github.com/isaacs/node-which
+
+```text
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 - **jose** 6.2.12 (MIT): https://github.com/panva/jose
@@ -8166,99 +8055,6 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **minipass** 7.1.3 (BlueOak-1.0.0): https://github.com/isaacs/minipass
-- **sax** 1.6.1 (BlueOak-1.0.0): ssh://git@github.com/isaacs/sax-js
-- **tar** 7.5.22 (BlueOak-1.0.0): https://github.com/isaacs/node-tar
-
-```text
-# Blue Oak Model License
-
-Version 1.0.0
-
-## Purpose
-
-This license gives everyone as much permission to work with
-this software as possible, while protecting contributors
-from liability.
-
-## Acceptance
-
-In order to receive this license, you must agree to its
-rules.  The rules of this license are both obligations
-under that agreement and conditions to your license.
-You must not do anything with this software that triggers
-a rule that you cannot or will not follow.
-
-## Copyright
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe that contributor's
-copyright in it.
-
-## Notices
-
-You must ensure that everyone who gets a copy of
-any part of this software from you, with or without
-changes, also gets the text of this license or a link to
-<https://blueoakcouncil.org/license/1.0.0>.
-
-## Excuse
-
-If anyone notifies you in writing that you have not
-complied with [Notices](#notices), you can keep your
-license by taking all practical steps to comply within 30
-days after the notice.  If you do not do so, your license
-ends immediately.
-
-## Patent
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe any patent claims
-they can license or become able to license.
-
-## Reliability
-
-No contributor can revoke this license.
-
-## No Liability
-
-***As far as the law allows, this software comes as is,
-without any warranty or condition, and no contributor
-will be liable to anyone for any damages related to this
-software or this license, under any kind of legal claim.***
-```
-
-- **minizlib** 3.1.0 (MIT): https://github.com/isaacs/minizlib
-
-```text
-Minizlib was created by Isaac Z. Schlueter.
-It is a derivative work of the Node.js project.
-
-"""
-Copyright (c) 2017-2023 Isaac Z. Schlueter and Contributors
-Copyright (c) 2017-2023 Node.js contributors. All rights reserved.
-Copyright (c) 2017-2023 Joyent, Inc. and other Node contributors. All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and associated documentation files (the "Software"),
-to deal in the Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, sublicense,
-and/or sell copies of the Software, and to permit persons to whom the
-Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-"""
-```
-
 - **ms** 2.1.3 (MIT): vercel/ms
 
 ```text
@@ -8530,7 +8326,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **parse5** 7.3.0 (MIT): https://parse5.js.org
+- **parse5** 8.1.1 (MIT): https://parse5.js.org
 
 ```text
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
@@ -9489,7 +9285,68 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- **seroval** 1.6.9 (MIT): https://github.com/lxsmnsyc/seroval/tree/main/packages/seroval
+- **sax** 1.6.1 (BlueOak-1.0.0): ssh://git@github.com/isaacs/sax-js
+- **tar** 8.2.2 (BlueOak-1.0.0): https://github.com/isaacs/node-tar
+
+```text
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+```
+
+- **seroval** 1.9.12 (MIT): https://seroval.pages.dev
 - **seroval-plugins** 1.6.9 (MIT): https://github.com/lxsmnsyc/seroval/tree/main/packages/plugins
 
 ```text
@@ -10268,7 +10125,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-- **ws** 8.22.0 (MIT): https://github.com/websockets/ws
+- **ws** 8.23.4 (MIT): https://github.com/websockets/ws
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>

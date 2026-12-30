@@ -7,14 +7,25 @@ allowBuilds:
   electron: true
   electron-winstaller: false
 minimumReleaseAgeExclude:
-  - '@hono/node-server@2.1.5'
   - '@tanstack/react-router@1.170.44'
   - '@tanstack/router-core@1.171.37'
-  - electron@44.7.1
   - lucide-react@1.56.0
   - mermaid@12.2.0
-# Security fixes for packages that come in through other packages (GitHub's Dependabot alerts): KaTeX before 0.18.2
-# (via remark-math) and postcss-selector-parser before 7.1.6 (via the docs' code blocks).
+# Security fixes for packages that come in through other packages (GitHub's Dependabot alerts), where the package
+# in between asks for an older version than the fixed one. Remove a line once that package has caught up.
 overrides:
   katex@<0.18.2: ^0.19.0
-  postcss-selector-parser@<7.1.6: ^7.1.6
+  postcss-selector-parser@<7.1.8: ^7.2.1
+  # linkedom, node-html-markdown and svgo (docs build) parse selectors and pages with these.
+  css-select@<7: ^7.0.0
+  css-what@<8.1.0: ^8.1.0
+  domutils@<4.1.0: ^4.1.2
+  # Desktop packaging: electron-builder's own unpacking, and node-gyp, which only takes tar 8 from version 13.
+  app-builder-lib>tar: ^8.2.2
+  node-gyp@<13: ^13.2.0
+  minimatch@>=7.4.0 <11.0.8: ^11.0.8
+  # Same major version, only newer than what the packaging tools had locked or pinned.
+  cross-spawn@<7.1.2: ^7.1.2
+  semver@<5.7.3: ^5.7.3
+  semver@>=6.0.0 <6.3.2: ^6.3.2
+  semver@>=7.0.0 <7.8.6: ^7.8.6

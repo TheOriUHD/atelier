@@ -23,5 +23,10 @@ export default defineConfig({
     // The sandboxed artifact frame has an opaque ("null") origin, and module scripts are CORS requests.
     cors: { origin: [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, 'null'] },
   },
-  test: { environment: 'happy-dom', setupFiles: ['./src/test/setup.ts'] },
+  test: {
+    environment: 'happy-dom',
+    // The artifact frame's tests need its iframe to have a window; happy-dom gives none by default since version 21.
+    environmentOptions: { happyDOM: { settings: { enableIframePageLoading: true } } },
+    setupFiles: ['./src/test/setup.ts'],
+  },
 });
