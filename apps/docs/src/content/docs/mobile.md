@@ -50,7 +50,7 @@ Customize. Admins also get the providers, models, users and server pages.
 
 ## Notifications
 
-*From app version 1.1 on. Version 1.0, now in the App Store, doesn't have them yet.*
+*From app version 1.1 on, now in the App Store.*
 
 Turn them on in **Settings › General › Notifications**. The app then tells you, also when it is closed, when a chat asks
 for your OK, has a question for you or has finished. This needs a server on version 0.11.0 or later that can reach the internet.
