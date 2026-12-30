@@ -492,7 +492,7 @@ private struct DictatedFieldProbe: UIViewRepresentable {
     }
     func makeUIView(context: Context) -> Probe {
         let view = Probe()
-        view.isUserInteractionEnabled = false
+        view.isUserInteractionEnabled = false; view.isAccessibilityElement = false; view.accessibilityElementsHidden = true
         view.laidOut = { [weak field] in
             field?.colorNow()
             // With accessibility on, the field sets its text a second time.

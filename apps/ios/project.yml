@@ -9,7 +9,7 @@ settings:
     TARGETED_DEVICE_FAMILY: '1,2'
     # The parts of the app must all have the same version.
     MARKETING_VERSION: '1.1'
-    CURRENT_PROJECT_VERSION: '5'
+    CURRENT_PROJECT_VERSION: '7'
 packages:
   # Models that run on the phone itself (MLX), with the downloader and tokenizer that fetch and read them.
   MLXSwiftLM:

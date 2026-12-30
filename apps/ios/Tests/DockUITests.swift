@@ -78,6 +78,7 @@ import XCTest
         let heard = NSPredicate(format: "value == 'I like green tee'")
         wait(for: [expectation(for: heard, evaluatedWith: box)], timeout: 10)
         shot("85 heard")
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message'")).count, 1, "VoiceOver stops at the box once")
         // Wherever the tap puts the cursor.
         box.tap(); box.typeText("x")
         shot("86 changed")

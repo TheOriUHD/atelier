@@ -127,6 +127,7 @@ struct CodeStartBox<Chips: View>: View {
                 .onChange(of: draft.text) { _, text in store.saveDraft(text, key: "new:code"); dictation.changed(to: text) }
                 .onReceive(NotificationCenter.default.publisher(for: .atelierDraftChanged)) { if $0.object as? String == "new:code", !dictation.active { draft.text = store.text(ofDraft: "new:code") } }
                 .lineLimit(1...8).focused($typing).font(.body)
+                .accessibilityLabel("What the session should do")
                 .dictated(dictation)
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
                     switch ReturnKey.meaning(press) {
@@ -137,7 +138,6 @@ struct CodeStartBox<Chips: View>: View {
                 }
                 .onKeyPress(.escape) { if dictation.active { cancelDictation(); return .handled }; return .ignored }
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
-                .accessibilityLabel("What the session should do")
             if dictation.active { voiceControls.transition(.opacity) } else { controls.transition(.opacity) }
         }
         .animation(.snappy(duration: 0.2), value: dictation.active)

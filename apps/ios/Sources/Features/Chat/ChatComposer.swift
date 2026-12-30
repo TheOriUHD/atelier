@@ -399,6 +399,8 @@ struct ChatComposer: View {
             attachmentRow
             TextField(dictation.active ? "Listening…" : placeholder, text: $store.draft, axis: .vertical)
                 .lineLimit(1...8).focused($focused).font(.system(.body))
+                // On the field alone: after `dictated` the name would also go to the view behind it, and VoiceOver would stop twice.
+                .accessibilityLabel("Message")
                 .dictated(dictation)
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 4)
                 .onKeyPress(.return, phases: [.down, .repeat]) { press in
@@ -427,7 +429,6 @@ struct ChatComposer: View {
                 .onKeyPress(.escape) { if dictation.active { cancelDictation(); return .handled }; return .ignored }
                 .onChange(of: slashQuery) { _, _ in marked = nil }
                 .onChange(of: store.draft) { _, text in store.saveDraft(); if dictation.box != nil, voiceBox == store.box { dictation.changed(to: text) } }
-                .accessibilityLabel("Message")
             if dictation.active { voiceControls.transition(.opacity) } else { controls.transition(.opacity) }
         }
         .animation(.snappy(duration: 0.2), value: dictation.active)
