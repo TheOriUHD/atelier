@@ -106,7 +106,8 @@ test('the extension signs in to a server by itself, and the server’s sessions 
 
     // ---- a session written in the web app works in a tab of the browser's own
     await web.goto(`${SERVER_URL}/#/`);
-    await send(web, call('Browser', { action: 'open', url: base }));
+    // For the person to find there: a tab that is only looked at closes with the reply.
+    await send(web, call('Browser', { action: 'open', url: base, keep: true }));
     await expect.poll(() => context!.pages().some((p) => p.url().startsWith(base)), { timeout: 30_000 }).toBe(true);
     await expect(web.getByText(/Order form/).first()).toBeAttached({ timeout: 30_000 });
     const opened = context.pages().find((p) => p.url().startsWith(base))!;

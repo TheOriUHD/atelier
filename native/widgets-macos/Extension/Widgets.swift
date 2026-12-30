@@ -10,6 +10,10 @@ struct WidgetLink: WidgetServer {
     var signedOut: Bool {
         get async { (try? await call("signedIn", [:], timeout: 3)) == .bool(false) }
     }
+    /// Nil with the app closed, or signed out: then nothing is known, and what is kept stays.
+    var account: String? {
+        get async { (try? await call("account", [:], timeout: 3))?.stringOrNil }
+    }
 
     func call(_ method: String, _ params: [String: JSON], timeout: Double) async throws -> JSON {
         let line = JSON.object(["method": .string(method), "params": .object(params)]).text + "\n"

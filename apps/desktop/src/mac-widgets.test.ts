@@ -34,6 +34,7 @@ beforeEach(async () => {
     group: 'g',
     helper: '',
     signedIn: () => signedIn,
+    account: () => (signedIn ? 'ada' : null),
     log: () => {},
     run: async (args) => (args.length ? dir : (reload(), '')),
     open: (to, ended) => {
@@ -62,8 +63,10 @@ there('passes on what widgets need and nothing else', async () => {
   expect(await ask('widgets.list', {})).toEqual({ result: [{ id: 'w', title: 'W', updatedAt: 1, version: 1 }] });
   expect(await ask('sessions.list', {})).toEqual({ error: 'Widgets can not ask for that.' });
   expect(await ask('signedIn')).toEqual({ result: true });
+  expect(await ask('account')).toEqual({ result: 'ada' });
   signedIn = false;
   expect(await ask('signedIn')).toEqual({ result: false });
+  expect(await ask('account')).toEqual({ result: null });
   expect(posted.map((p) => p.method)).toEqual(['widgets.list']);
 });
 

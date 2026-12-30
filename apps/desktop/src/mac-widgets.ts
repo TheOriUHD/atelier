@@ -23,6 +23,8 @@ export interface MacWidgetsOptions {
   /** A connection to the backend, signed in as this app is; or, in words, why there is none. */
   open(deliver: (message: unknown) => void, ended: () => void): WidgetLinkPort | string;
   signedIn(): boolean;
+  /** Something that is another for every sign-in, and says nothing about it: what one account's widgets kept isn't for the next. */
+  account(): string | null;
   log(line: string): void;
   run?: (args: string[]) => Promise<string>;
 }
@@ -157,6 +159,7 @@ export class MacWidgets {
     try {
       const { method, params } = JSON.parse(line) as { method: string; params?: never };
       if (method === 'signedIn') return { result: this.options.signedIn() };
+      if (method === 'account') return { result: this.options.account() };
       if (!CALLS.includes(method as Call)) return { error: 'Widgets can not ask for that.' };
       const rpc = this.connect();
       if (!rpc) return { error: 'Atelier is not ready.' };

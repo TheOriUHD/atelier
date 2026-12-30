@@ -14,6 +14,7 @@ import { fileExists, repairShortcuts, shortcutPaths } from './shortcuts.ts';
 import { connectIdentity } from './connect-identity.ts';
 import { autoUpdater } from 'electron-updater';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { access, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
@@ -1589,6 +1590,7 @@ function startMacWidgets(): void {
     helper: join(contents, 'MacOS', 'atelier-widgets-reload'),
     open: openPanel,
     signedIn: () => !!token,
+    account: () => (token && connection ? createHash('sha256').update(`${tokenTarget(connection)} ${token}`).digest('hex') : null),
     log: logMain,
   });
   void macWidgets.start();

@@ -494,9 +494,19 @@ async function runQa({ log }) {
   if (r.code !== 0) throw new Error(`The checks failed on the Linux machine:\n${r.out.split('\n').slice(-45).join('\n')}`);
 }
 
-/** The rehearsal: the Linux checks and the terminal app on Windows, side by side. `log(name)` is where each writes. */
+/**
+ * What only this Mac can build, unsigned: its desktop widgets share code with the iPhone app, and a change there that
+ * they had not followed stopped 0.12.0 in the middle of its builds.
+ */
+async function runMacQa({ log }) {
+  if (process.platform !== 'darwin') return;
+  const r = await exec('sh', [join(ROOT, 'native/widgets-macos/build.sh')], { log, check: false });
+  if (r.code !== 0) throw new Error(`The Mac's widgets can't be built:\n${r.out.split('\n').filter((l) => /error:/.test(l)).slice(0, 8).join('\n')}`);
+}
+
+/** The rehearsal: the Linux checks, the terminal and desktop app on Windows and the Mac's own parts, side by side. `log(name)` is where each writes. */
 async function rehearse({ log }) {
-  const results = await Promise.allSettled([runQa({ log: log('qa') }), runWindowsQa({ log: log('qa-windows') })]);
+  const results = await Promise.allSettled([runQa({ log: log('qa') }), runWindowsQa({ log: log('qa-windows') }), runMacQa({ log: log('qa-mac') })]);
   const failed = results.filter((r) => r.status === 'rejected').map((r) => r.reason.message);
   if (failed.length) throw new Error(failed.join('\n\n'));
 }
