@@ -1,49 +1,49 @@
 {
-  "version": "0.11.1",
-  "tag": "v0.11.1",
+  "version": "0.12.0",
+  "tag": "v0.12.0",
   "prerelease": false,
-  "publishedAt": "2026-12-26T18:27:16Z",
-  "releaseUrl": "https://github.com/TheOriUHD/atelier/releases/tag/v0.11.1",
+  "publishedAt": "2026-12-30T05:53:30Z",
+  "releaseUrl": "https://github.com/TheOriUHD/atelier/releases/tag/v0.12.0",
   "assets": {
     "macos-arm64": {
-      "name": "Atelier-0.11.1-arm64.dmg",
-      "size": 158090764,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.1-arm64.dmg"
+      "name": "Atelier-0.12.0-arm64.dmg",
+      "size": 159032622,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.12.0-arm64.dmg"
     },
     "macos-x64": {
-      "name": "Atelier-0.11.1.dmg",
-      "size": 164738226,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.1.dmg"
+      "name": "Atelier-0.12.0.dmg",
+      "size": 165671535,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.12.0.dmg"
     },
     "windows-x64": {
-      "name": "Atelier-Setup-0.11.1-x64.exe",
-      "size": 139208482,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.11.1-x64.exe"
+      "name": "Atelier-Setup-0.12.0-x64.exe",
+      "size": 139512915,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.12.0-x64.exe"
     },
     "windows-arm64": {
-      "name": "Atelier-Setup-0.11.1-arm64.exe",
-      "size": 133157422,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.11.1-arm64.exe"
+      "name": "Atelier-Setup-0.12.0-arm64.exe",
+      "size": 133461903,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-Setup-0.12.0-arm64.exe"
     },
     "linux-deb-x64": {
-      "name": "Atelier-0.11.1-amd64.deb",
-      "size": 125294236,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.1-amd64.deb"
+      "name": "Atelier-0.12.0-amd64.deb",
+      "size": 125644808,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.12.0-amd64.deb"
     },
     "linux-deb-arm64": {
-      "name": "Atelier-0.11.1-arm64.deb",
-      "size": 120499276,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.1-arm64.deb"
+      "name": "Atelier-0.12.0-arm64.deb",
+      "size": 120850116,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.12.0-arm64.deb"
     },
     "linux-appimage-x64": {
-      "name": "Atelier-0.11.1.AppImage",
-      "size": 156376473,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.1.AppImage"
+      "name": "Atelier-0.12.0.AppImage",
+      "size": 156761661,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.12.0.AppImage"
     },
     "linux-appimage-arm64": {
-      "name": "Atelier-0.11.1-arm64.AppImage",
-      "size": 157738847,
-      "url": "https://updates.atelierhq.dev/stable/Atelier-0.11.1-arm64.AppImage"
+      "name": "Atelier-0.12.0-arm64.AppImage",
+      "size": 158124112,
+      "url": "https://updates.atelierhq.dev/stable/Atelier-0.12.0-arm64.AppImage"
     }
   }
 }
