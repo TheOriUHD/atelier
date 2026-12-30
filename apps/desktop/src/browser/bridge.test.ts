@@ -43,26 +43,32 @@ describe('Atelier for Chrome: the host manifest and script', () => {
     expect(script).toContain(`'/Applications/At'\\''elier.app/Contents/MacOS/Atelier'`);
     expect(script.startsWith('#!/bin/sh\n')).toBe(true);
     expect(hostScript('win32', 'C:\\A\\Atelier.exe', 'C:\\A\\host.cjs', '\\\\.\\pipe\\atelier-browser-me', 'C:\\t')).toContain('set ELECTRON_RUN_AS_NODE=1\r\n');
-    const odd = hostScript('win32', 'C:\\Users\\Jörg & Co\\100%\\Atelier.exe', 'C:\\h.cjs', 'p', 'C:\\Users\\Jörg & Co\\t');
-    expect(odd).toContain('65001');
-    expect(odd).toContain('"C:\\Users\\Jörg & Co\\100%%\\Atelier.exe" "C:\\h.cjs" %*');
-    expect(odd).toContain('set "ATELIER_BROWSER_TOKEN=C:\\Users\\Jörg & Co\\t"\r\n');
+    const home = 'C:\\Users\\Jörg & Co';
+    const env = { USERPROFILE: home, LOCALAPPDATA: `${home}\\AppData\\Local`, USERNAME: 'Jörg & Co' };
+    const odd = hostScript('win32', `${home}\\AppData\\Local\\100%\\Atelier.exe`, 'C:\\h.cjs', '\\\\.\\pipe\\atelier-browser-Jörg & Co', `${home}\\t`, env);
+    expect(odd).toContain('"%LOCALAPPDATA%\\100%%\\Atelier.exe" "C:\\h.cjs" %*');
+    expect(odd).toContain('set "ATELIER_BROWSER_TOKEN=%USERPROFILE%\\t"\r\n');
+    expect(odd).toContain('set "ATELIER_BROWSER_SOCKET=\\\\.\\pipe\\atelier-browser-%USERNAME%"\r\n');
+    expect(Buffer.byteLength(odd)).toBe(odd.length);
   });
 
-  it.runIf(process.platform === 'win32')('starts from a folder with an umlaut, a space, an & and a %', async () => {
-    const dir = join(temp(), 'Jörg & Co 100%');
-    mkdirSync(dir, { recursive: true });
-    const js = join(dir, 'host.cjs');
-    writeFileSync(js, "process.stdout.write(JSON.stringify([process.env.ATELIER_BROWSER_TOKEN, ...process.argv.slice(2)]))");
-    const script = join(dir, 'host.cmd');
-    writeFileSync(script, hostScript('win32', process.execPath, js, 'pipe', join(dir, 'token')));
+  it.runIf(process.platform === 'win32')('starts under a user name with an umlaut, a space, an & and a %', async () => {
+    const home = join(temp(), 'Jörg & Co 100%');
+    mkdirSync(home, { recursive: true });
+    const env = { ...process.env, USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData'), APPDATA: join(home, 'Roaming') };
+    const js = join(home, 'host.cjs');
+    writeFileSync(js, 'process.stdout.write(JSON.stringify([process.env.ATELIER_BROWSER_TOKEN, ...process.argv.slice(2)]))');
+    const script = join(home, 'host.cmd');
+    writeFileSync(script, hostScript('win32', process.execPath, js, 'pipe', join(home, 'token'), env));
     const { execFile } = await import('node:child_process');
-    // As a browser starts it: cmd.exe with the whole line in quotes.
-    const out = await new Promise<string>((resolve, reject) => execFile('cmd.exe', ['/d', '/s', '/c', `""${script}" "a b""`], { windowsVerbatimArguments: true }, (error, stdout) => (error ? reject(error) : resolve(stdout))));
-    expect(JSON.parse(out)).toEqual([join(dir, 'token'), 'a b']);
+    // As a browser starts it: cmd.exe with the whole line in quotes, here in the old code page.
+    const out = await new Promise<string>((resolve, reject) =>
+      execFile('cmd.exe', ['/d', '/s', '/c', `"chcp 850 >nul & "${script}" "a b""`], { windowsVerbatimArguments: true, env }, (error, stdout) => (error ? reject(error) : resolve(stdout))),
+    );
+    expect(JSON.parse(out)).toEqual([join(home, 'token'), 'a b']);
   });
 
-  it('knows each system’s browser folders', () => {
+  it.skipIf(process.platform === 'win32')('knows each system’s browser folders', () => {
     const mac = browserHomes('darwin', '/Users/me').map((b) => b.dir);
     expect(mac).toContain('/Users/me/Library/Application Support/Google/Chrome');
     expect(mac).toContain('/Users/me/Library/Application Support/BraveSoftware/Brave-Browser');
@@ -114,8 +120,7 @@ describe('Atelier for Chrome: the host manifest and script', () => {
   });
 });
 
-describe('Atelier for Chrome: the socket', () => {
-  if (process.platform === 'win32') return;
+describe.skipIf(process.platform === 'win32')('Atelier for Chrome: the socket', () => {
 
   const start = () => {
     const home = temp();

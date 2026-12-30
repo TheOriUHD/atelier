@@ -76,7 +76,7 @@ describe('arranging the list', () => {
   });
 
   it('groups by date and by state', () => {
-    expect(arrange(all, { groupBy: 'date' }).groups.map((x) => x.label)).toEqual(['Today', expect.stringMatching(/\w+ \d+/), 'Older']);
+    expect(arrange(all, { groupBy: 'date' }).groups.map((x) => x.label)).toEqual(['Today', expect.stringMatching(/\w+ \d+|\d+\. \w+/), 'Older']);
     expect(labels(arrange(all, { groupBy: 'state' }).groups)).toEqual([
       ['Needs your attention', ['Fix build']],
       ['Running', ['Old']],

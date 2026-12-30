@@ -519,7 +519,7 @@ async function runWindowsQa({ log }) {
   await exec('scp', ['-q', ...SSH, join(HERE, 'windows-qa.ps1'), `${host}:${root}/release-qa.ps1`], { log });
   const winRoot = root.replace(/\//g, '\\');
   const r = await exec('ssh', [...SSH, host, `powershell -NoProfile -ExecutionPolicy Bypass -File ${winRoot}\\release-qa.ps1 -Root ${winRoot}`], { log, check: false });
-  if (r.code !== 0) throw new Error(`The terminal app's tests failed on the Windows machine:\n${r.out.split('\n').filter(Boolean).slice(-30).join('\n')}`);
+  if (r.code !== 0) throw new Error(`The tests failed on the Windows machine:\n${r.out.split('\n').filter(Boolean).slice(-30).join('\n')}`);
 }
 
 function tmpDir() {

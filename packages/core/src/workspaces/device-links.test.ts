@@ -164,7 +164,8 @@ describe.skipIf(!built)('device services', () => {
     expect((await live.runner.call('fs.stat', { path: '.' })).type).toBe('dir');
   });
 
-  it('reaches an SSH host from the desktop: folders, browsing and scratch folders there', async () => {
+  // The stand-in for ssh is a shell script.
+  it.skipIf(process.platform === 'win32')('reaches an SSH host from the desktop: folders, browsing and scratch folders there', async () => {
     const laptop = deviceV2('ada', 'laptop');
     const manager = withSsh();
     try {

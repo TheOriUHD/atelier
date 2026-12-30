@@ -98,14 +98,21 @@ export function hostManifest(path: string, firefox = false): string {
 }
 
 /** The script a browser starts: Atelier's own executable in Node mode, running the host with the socket and token named. */
-export function hostScript(platform: NodeJS.Platform, executable: string, hostJs: string, socket: string, tokenFile: string): string {
+export function hostScript(platform: NodeJS.Platform, executable: string, hostJs: string, socket: string, tokenFile: string, env: NodeJS.ProcessEnv = process.env): string {
   if (platform === 'win32') {
-    // cmd.exe reads a batch file in the computer's old code page unless told otherwise, which garbled every path under a
-    // user name such as Jörg; a `%` in a path has to be doubled, and the quotes keep an `&` in one from ending the line.
-    const path = (s: string) => s.replace(/%/g, '%%');
+    // cmd.exe reads a batch file in the computer's old code page, which garbled every path under a user name such as Jörg.
+    // So the person's own part of a path stands there as the variable that holds it. (`chcp` in the file comes too late:
+    // it counts only from the second start in the same console on.) A `%` in a path has to be doubled, and the quotes keep
+    // an `&` in one from ending the line.
+    const own = (['LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'USERNAME'] as const).filter((name) => env[name] && /[^\x20-\x7e]/.test(env[name]));
+    const path = (s: string) => {
+      const name = own.find((n) => s.includes(env[n]!));
+      if (!name) return s.replace(/%/g, '%%');
+      const at = s.indexOf(env[name]!);
+      return `${s.slice(0, at).replace(/%/g, '%%')}%${name}%${s.slice(at + env[name]!.length).replace(/%/g, '%%')}`;
+    };
     return [
       '@echo off',
-      '"%SystemRoot%\\System32\\chcp.com" 65001 >nul 2>nul',
       'set ELECTRON_RUN_AS_NODE=1',
       `set "ATELIER_BROWSER_SOCKET=${path(socket)}"`,
       `set "ATELIER_BROWSER_TOKEN=${path(tokenFile)}"`,

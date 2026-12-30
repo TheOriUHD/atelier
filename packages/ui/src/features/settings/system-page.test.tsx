@@ -20,6 +20,9 @@ vi.mock('../../lib/platform.ts', async (importOriginal) => ({
   get os() {
     return platform.os;
   },
+  get REVEAL_LABEL() {
+    return platform.isMac ? 'Show in Finder' : platform.os === 'win32' ? 'Show in Explorer' : 'Show in folder';
+  },
 }));
 
 /** Main's side of Settings › System: update status with its events, the login item and the data folder. */

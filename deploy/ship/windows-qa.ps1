@@ -1,5 +1,6 @@
 # The release's rehearsal on the Windows build machine (deploy/ship/release.mjs, before anything is tagged): the terminal
-# app's tests in a real pseudo-terminal (ConPTY), as the build runs them, with CI set as on the Linux machine. The release
+# app's tests in a real pseudo-terminal (ConPTY), as the build runs them, with CI set as on the Linux machine, and the
+# desktop app's. The release
 # command copies this script, the source of HEAD (qa-src.tar.gz) and the runners built on the Mac (qa-runner-bin.tar.gz)
 # to $Root, then runs it. It works in $Root\qa, apart from the build's own $Root\src.
 param([string]$Root = 'C:\atelier-build')
@@ -30,4 +31,9 @@ $env:ATELIER_NO_BROWSER = '1'
 $env:CI = '1'
 npx vitest run apps/cli 2>&1 | Select-Object -Last 25
 Check 'the terminal app tests'
+
+# The desktop app's own, and what it does with folders and SSH: branches that only run on Windows.
+Step 'desktop app'
+npx vitest run apps/desktop packages/core/src/workspaces packages/ui/src/app 2>&1 | Select-Object -Last 40
+Check 'the desktop app tests'
 Step 'done'

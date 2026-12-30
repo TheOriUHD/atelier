@@ -200,7 +200,8 @@ describe.skipIf(process.platform === 'win32')('SshAccess', () => {
   });
 });
 
-describe('SSH through a desktop device', () => {
+// The stand-in for ssh is a shell script.
+describe.skipIf(process.platform === 'win32')('SSH through a desktop device', () => {
   it('probes on the device and asks here, keeping a password the person wants kept', async () => {
     writeFileSync(join(dir, 'password'), 'hunter2');
     answers.push({ accept: true }, { password: 'hunter2', save: true });
