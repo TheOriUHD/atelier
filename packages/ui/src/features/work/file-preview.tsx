@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, FolderOpen, X } from 'lucide-react';
 import type { WorkspaceSummary } from '@atelier/protocol';
 import { Button, Icon, IconButton, Spinner } from '../../components/ui/index.ts';
-import { isMac } from '../../lib/platform.ts';
+import { REVEAL_LABEL } from '../../lib/platform.ts';
 import { keys, useWorkspaceFile } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { SidePanel } from '../artifacts/artifact-panel.tsx';
@@ -29,7 +29,7 @@ export function FilePreview({ workspace, file, onClose }: { workspace: Workspace
         {workspace.available && kind !== 'image' && kind !== 'pdf' && <CopyContents workspaceId={workspace.id} path={file.path} />}
         <IconButton
           icon={reveal ? FolderOpen : Download}
-          label={reveal ? (isMac ? 'Show in Finder' : 'Show in folder') : 'Download'}
+          label={reveal ? REVEAL_LABEL : 'Download'}
           size="xs"
           onClick={() => void saveFile(workspace, file)}
         />

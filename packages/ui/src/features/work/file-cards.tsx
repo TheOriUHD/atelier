@@ -6,7 +6,7 @@
 import { File, FileArchive, FileCode2, FileImage, FileSpreadsheet, FileText, Presentation, type LucideIcon } from 'lucide-react';
 import type { WorkspaceSummary } from '@atelier/protocol';
 import { Icon, cn } from '../../components/ui/index.ts';
-import { isMac } from '../../lib/platform.ts';
+import { REVEAL_LABEL } from '../../lib/platform.ts';
 import { extension, fileKind, openAction, type OutputFile } from './output-files.ts';
 
 const ICONS: [LucideIcon, string[]][] = [
@@ -23,7 +23,7 @@ export function fileIcon(name: string): LucideIcon {
   return ICONS.find(([, exts]) => exts.includes(ext))?.[0] ?? (kind === 'text' ? FileCode2 : File);
 }
 
-const ACTION_LABEL = { preview: 'Open', reveal: isMac ? 'Show in Finder' : 'Show in folder', download: 'Download' } as const;
+const ACTION_LABEL = { preview: 'Open', reveal: REVEAL_LABEL, download: 'Download' } as const;
 
 export function FileCard({
   file,

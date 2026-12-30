@@ -9,6 +9,7 @@
  */
 import { spawn } from 'node:child_process';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DeviceSshConnection, type SshAnswer, type SshAnswers, type SshConnection, type SshConnectionInput, type SshProbe, type SshPrompt, type SshTestResult } from '@atelier/protocol';
 import { newId } from '../util/ids.ts';
@@ -320,7 +321,7 @@ function target(connection: Destination): string[] {
   return [...(connection.port ? ['-p', String(connection.port)] : []), ...(connection.keyPath ? ['-i', expandHome(connection.keyPath)] : []), connection.host];
 }
 
-const expandHome = (path: string) => (path.startsWith('~/') ? join(process.env.HOME ?? '', path.slice(2)) : path);
+const expandHome = (path: string) => (path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
 
 function askpassEnv(script: string, log: string, answers: Answers): Record<string, string> {
   return {

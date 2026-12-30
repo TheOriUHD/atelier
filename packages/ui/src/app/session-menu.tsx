@@ -10,7 +10,7 @@ import type { KeyboardEvent } from 'react';
 import { create } from 'zustand';
 import type { SessionGroup, SessionSummary, WorkspaceSummary } from '@atelier/protocol';
 import { Icon, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, toast, type MenuContentProps } from '../components/ui/index.ts';
-import { desktop } from '../lib/platform.ts';
+import { desktop, FILE_MANAGER } from '../lib/platform.ts';
 import { describeError, rpc } from '../lib/rpc.ts';
 import { environmentOf } from '../features/code/workspaces.ts';
 import { SESSION_ROUTE } from './navigation.ts';
@@ -92,7 +92,7 @@ export function SessionMenuContent({ session, workspace, groups, onRename, onDel
     ? [
         { label: 'Cursor', run: editor('cursor') },
         { label: 'VS Code', run: editor('vscode') },
-        { label: 'Finder', run: finder },
+        { label: FILE_MANAGER === 'file manager' ? 'File manager' : FILE_MANAGER, run: finder },
       ]
     : [];
 

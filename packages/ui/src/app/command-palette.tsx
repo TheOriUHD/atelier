@@ -3,7 +3,8 @@ import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { Bug, CircleDot, Code2, FolderClosed, Ghost, Lightbulb, Lock, MessageSquare, Plus, Search, Settings as SettingsIcon, Shapes, Signpost, Users, type LucideIcon } from 'lucide-react';
+import { Bug, CircleDot, Code2, FolderClosed, Ghost, Lightbulb, Lock, MessageCircleQuestion, MessageSquare, Plus, Search, Settings as SettingsIcon, Shapes, Signpost, Users, type LucideIcon } from 'lucide-react';
+import { desktop } from '../lib/platform.ts';
 import { Icon, Kbd, cn } from '../components/ui/index.ts';
 import { dialogBackdropClass } from '../components/ui/styles.ts';
 import { relativeTime } from '../lib/dates.ts';
@@ -78,6 +79,7 @@ export function CommandPalette() {
     { id: 'new-chat', label: { chat: 'New chat', work: 'New Cowork task', code: 'New session' }[mode], icon: Plus, run: newChat },
     { id: 'new-temporary-chat', label: 'New temporary chat', icon: Ghost, run: newTemporaryChat },
     { id: 'next-session', label: 'Go to the next chat that needs you', icon: CircleDot, run: goNext },
+    ...(desktop?.quick?.toggle ? [{ id: 'quick', label: 'Quick question', icon: MessageCircleQuestion, run: () => desktop?.quick?.toggle?.() }] : []),
     { id: 'join-coop', label: 'Join a co-op session…', icon: Users, run: () => setJoining(true) },
     ...(decide ? [{ id: 'decide', label: 'Decide', icon: Signpost, run: () => setDeciding(true) }] : []),
     { id: 'settings', label: 'Settings', icon: SettingsIcon, run: () => openSettings() },

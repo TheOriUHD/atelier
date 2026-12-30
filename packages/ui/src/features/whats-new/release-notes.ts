@@ -38,6 +38,52 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.12.0',
+    intro: 'Widgets made for you, a browser extension that can do much more, and steps that say what they are for. Plus a long list of fixes, many of them for Windows and Linux.',
+    highlights: [
+      {
+        icon: Blocks,
+        title: 'Widgets you ask for',
+        body: 'Say “make me a widget to track my push-ups” or “the weather in Vienna, now and the next hours”. Atelier makes it in the chat, and you put it on your iPhone’s or iPad’s Home Screen (app version 1.1) or on your Mac’s desktop.',
+      },
+      {
+        icon: ListChecks,
+        title: 'Each step says what it is for',
+        body: '“Checking how the cart rounds prices” instead of “Running a command”. Steps take one quiet line each, an error the chat got past folds away, and long Code sessions tell you now and then how it goes.',
+      },
+      {
+        icon: MousePointerClick,
+        title: 'Your browser, with a cursor',
+        body: 'Atelier for Chrome and Firefox shows where it is at work, uploads and downloads files, drags, swipes and works in embedded pages. Tabs it only looked something up in close by themselves. Needs version 0.6.0 of the extension.',
+      },
+      {
+        icon: Mic,
+        title: 'Change what you dictate while you dictate',
+        body: 'Click into the text and fix a word, also a grey one you just said. Speak on and everything there stays as you left it.',
+      },
+      {
+        icon: ShieldCheck,
+        title: 'Auto mode asks less, and says why',
+        body: 'Ordinary commands are no longer blocked as “repeated”, and a question or a blocked step always gives its reason.',
+      },
+      {
+        icon: Monitor,
+        title: 'Better on Windows and Linux',
+        body: 'The taskbar stays while the quick question is open, folders with spaces open in your editor, spelling is checked in every language you use, and the browser extension connects whatever your user name is.',
+      },
+    ],
+    also: [
+      'What you wrote is never lost: when a message can’t be sent, it comes back into its chat, and after a lost connection it is sent by itself.',
+      'Cut, copy, paste and spelling suggestions on a right-click in the desktop app, whose window opens where you left it.',
+      'The web app opens over plain http again, and large files upload on slow connections.',
+      'Long tasks with Claude no longer stop with “Invalid signature in thinking block”.',
+      'Costs for the newest Claude, GPT and Mistral models, also for what you already used.',
+      'A chat that an error stopped has a pulsing red dot until you open it.',
+      'Models whose server takes no tools work.',
+      'The New line goes once you have looked at a chat.',
+    ],
+  },
+  {
     version: '0.11.1',
     intro: 'Mostly fixes, first of all for the quick question. Also new: cards that show where a link leads, and two more engines for your own models.',
     highlights: [

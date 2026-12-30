@@ -4,6 +4,12 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+- **Windows: folders with spaces open in your editor.** **Open in › Cursor** or **VS Code** split a path like `C:\Users\Jo Smith\app` at the space and opened something else.
+- **Windows: SSH keys written as `~/.ssh/…` are found.** Only a full path worked.
+- **Windows: the browser extension connects when your user name has an umlaut or another special letter.** Atelier's helper for the browser didn't start from such a folder.
+- **Windows and Linux: spelling is checked in every language you use.** Only one was checked, so in German and English half your words were underlined. Atelier now takes the languages set in your system.
+- **Quick question in the search.** ⌘K or Ctrl+K also opens the quick question, for Linux desktops that don't let an app have a key of its own.
+- **Windows and Linux: the right words.** "Show in Explorer" and "File manager" instead of "Finder", and no buttons to settings that only exist on a Mac.
 - **Change what you dictate while you dictate.** Click into the text and fix, add or delete something, also in the grey words you just said. Speak on and everything there is kept as you left it; only the new words are grey, with the cursor behind them. The microphone keeps listening. Before, the first key ended the dictation, and on the iPhone and iPad nothing could be changed and the keyboard went away.
 - **Steps take less room.** A run of one step says what it was for instead of "Ran a command". Opened, it is a plain list with one short line per step instead of a framed table with two. In Code, finished thoughts between two messages no longer leave a "Thought process" line; the Thinking view still shows them.
 - **iPad: the light on a button no longer stays on the screen** on top of the window the button opened, when you use a trackpad or mouse.

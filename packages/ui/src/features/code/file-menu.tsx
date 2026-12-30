@@ -8,7 +8,7 @@ import { AtSign, Copy, FolderSearch, SquareArrowOutUpRight, SquareTerminal } fro
 import type { WorkspaceSummary } from '@atelier/protocol';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuSubmenu, toast } from '../../components/ui/index.ts';
 import { copyText } from '../../lib/clipboard.ts';
-import { desktop, isMac, os } from '../../lib/platform.ts';
+import { desktop, REVEAL_LABEL } from '../../lib/platform.ts';
 import { absolutePath } from '../work/output-files.ts';
 import { opensInBrowser } from './workspace-pages.ts';
 import { environmentOf } from './workspaces.ts';
@@ -29,8 +29,6 @@ export interface FileTarget {
   path: string;
   kind: 'file' | 'dir';
 }
-
-const REVEAL_LABEL = isMac ? 'Show in Finder' : os === 'win32' ? 'Show in Explorer' : 'Show in folder';
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 

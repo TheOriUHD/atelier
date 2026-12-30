@@ -4,7 +4,7 @@ import { APP } from '@atelier/protocol';
 import { Button, Select, Switch, type SelectOption } from '../../components/ui/index.ts';
 import { relativeTime } from '../../lib/dates.ts';
 import { changeLending, useConnection, useLending } from '../../lib/lending.ts';
-import { desktop, isMac, openExternal, os, type LendingChange, type UpdateChannel, type UpdateStatus } from '../../lib/platform.ts';
+import { desktop, openExternal, REVEAL_LABEL, type LendingChange, type UpdateChannel, type UpdateStatus } from '../../lib/platform.ts';
 import { CopyDiagnosticsButton } from '../../app/copy-diagnostics-button.tsx';
 import { usePersonalImageServers } from './personal-image-servers.tsx';
 import { SettingRow, SettingsSection } from './setting-row.tsx';
@@ -236,7 +236,7 @@ function DataFolderRow() {
   return (
     <SettingRow id="system.dataFolder" error={error} detail={system && <span className="font-mono break-all">{system.dataFolder}</span>}>
       <Button onClick={() => void run(() => desktop!.system.showDataFolder())}>
-        {isMac ? 'Show in Finder' : os === 'win32' ? 'Show in Explorer' : 'Show in folder'}
+        {REVEAL_LABEL}
       </Button>
     </SettingRow>
   );

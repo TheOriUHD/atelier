@@ -6,7 +6,7 @@ description: Ask for a widget in a chat and put it on the Home Screen or lock sc
 Say what you want to see, and Atelier makes a widget of it: a counter you tap, the weather where you live, the next bin
 day, a chart of the last week. It stands on your Home Screen like any other widget, drawn with Apple's own controls.
 
-*On iPhone and iPad from app version 1.1 on; on a Mac with macOS 14 or later, in the app from the release after 0.11.0 on.
+*On iPhone and iPad from app version 1.1 on; on a Mac with macOS 14 or later, in the app from 0.12.0 on.
 Both need a server or desktop app of that release too.*
 
 ## Making one

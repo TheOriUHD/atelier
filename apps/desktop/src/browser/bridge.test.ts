@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,23 @@ describe('Atelier for Chrome: the host manifest and script', () => {
     expect(script).toContain(`'/Applications/At'\\''elier.app/Contents/MacOS/Atelier'`);
     expect(script.startsWith('#!/bin/sh\n')).toBe(true);
     expect(hostScript('win32', 'C:\\A\\Atelier.exe', 'C:\\A\\host.cjs', '\\\\.\\pipe\\atelier-browser-me', 'C:\\t')).toContain('set ELECTRON_RUN_AS_NODE=1\r\n');
+    const odd = hostScript('win32', 'C:\\Users\\Jörg & Co\\100%\\Atelier.exe', 'C:\\h.cjs', 'p', 'C:\\Users\\Jörg & Co\\t');
+    expect(odd).toContain('65001');
+    expect(odd).toContain('"C:\\Users\\Jörg & Co\\100%%\\Atelier.exe" "C:\\h.cjs" %*');
+    expect(odd).toContain('set "ATELIER_BROWSER_TOKEN=C:\\Users\\Jörg & Co\\t"\r\n');
+  });
+
+  it.runIf(process.platform === 'win32')('starts from a folder with an umlaut, a space, an & and a %', async () => {
+    const dir = join(temp(), 'Jörg & Co 100%');
+    mkdirSync(dir, { recursive: true });
+    const js = join(dir, 'host.cjs');
+    writeFileSync(js, "process.stdout.write(JSON.stringify([process.env.ATELIER_BROWSER_TOKEN, ...process.argv.slice(2)]))");
+    const script = join(dir, 'host.cmd');
+    writeFileSync(script, hostScript('win32', process.execPath, js, 'pipe', join(dir, 'token')));
+    const { execFile } = await import('node:child_process');
+    // As a browser starts it: cmd.exe with the whole line in quotes.
+    const out = await new Promise<string>((resolve, reject) => execFile('cmd.exe', ['/d', '/s', '/c', `""${script}" "a b""`], { windowsVerbatimArguments: true }, (error, stdout) => (error ? reject(error) : resolve(stdout))));
+    expect(JSON.parse(out)).toEqual([join(dir, 'token'), 'a b']);
   });
 
   it('knows each system’s browser folders', () => {

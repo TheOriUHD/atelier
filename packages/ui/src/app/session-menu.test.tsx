@@ -10,7 +10,7 @@ const desktop = vi.hoisted(() => ({
   files: { openIn: vi.fn(async () => true), reveal: vi.fn(async () => true) },
   openWindow: vi.fn(async () => true),
 }));
-vi.mock('../lib/platform.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), desktop }));
+vi.mock('../lib/platform.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), desktop, FILE_MANAGER: 'Finder' }));
 
 const session: SessionSummary = {
   id: 's1',

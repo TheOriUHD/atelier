@@ -48,6 +48,8 @@ import { stepAside, stepBack } from './computer/step-aside.ts';
 import { displayFor, isOn, moveAway, moveBack, type Moved } from './computer/move-away.ts';
 import { collectDesktopDiagnostics } from './diagnostics.ts';
 import { addContextMenu } from './context-menu.ts';
+import { editorCommand } from './open-in.ts';
+import { spellingLanguages } from './spelling.ts';
 import { MIN_WINDOW, placeWindow, readPlace, writePlace } from './window-place.ts';
 import { describe, logMain, openMainLog, readMainLogTail } from './main-log.ts';
 import {
@@ -1331,10 +1333,8 @@ function registerIpc(): void {
     const { editor, path } = z.object({ editor: z.enum(['cursor', 'vscode']), path: z.string().max(4096) }).parse(input);
     const folder = await trustedPath(path, await revealableFolders());
     if (!folder) return false;
-    const [command, args]: [string, string[]] = isMac
-      ? ['open', ['-a', editor === 'cursor' ? 'Cursor' : 'Visual Studio Code', folder]]
-      : [editor === 'cursor' ? 'cursor' : 'code', [folder]];
-    return new Promise((resolve) => execFile(command, args, { windowsHide: true, shell: process.platform === 'win32' }, (error) => resolve(!error)));
+    const { file, args, shell: byShell, env } = editorCommand(process.platform, editor, folder);
+    return new Promise((resolve) => execFile(file, args, { windowsHide: true, shell: byShell, env: { ...process.env, ...env } }, (error) => resolve(!error)));
   });
   // "Open in › New window": a window with only that session in it (`?solo=1`: no sidebar).
   ipcMain.handle('window:open', (_e, input: unknown): boolean => {
@@ -1376,6 +1376,7 @@ function registerIpc(): void {
     if (fromQuick(event) && at.success) quick.move(at.data);
   });
   ipcMain.on('quick:conversation', (event, on: unknown) => fromQuick(event) && quick.conversation(on === true));
+  ipcMain.on('quick:toggle', () => quick.toggle());
   ipcMain.on('quick:hide', (event) => fromQuick(event) && quick.hide());
   ipcMain.on('quick:allowScreen', (event) => fromQuick(event) && isMac && void shell.openExternal(PERMISSION_PANES.screenRecording));
   ipcMain.on('snip:click', (event) => snip.owns(BrowserWindow.fromWebContents(event.sender)) && quick.hide());
@@ -1428,6 +1429,12 @@ app.on('child-process-gone', (_event, details) => {
 });
 
 app.whenReady().then(async () => {
+  if (!isMac) {
+    for (const part of [session.defaultSession, session.fromPartition(BROWSER_PARTITION)]) {
+      const languages = spellingLanguages(app.getPreferredSystemLanguages(), part.availableSpellCheckerLanguages);
+      if (languages.length) part.setSpellCheckerLanguages(languages);
+    }
+  }
   // Awake again: the way to the server is looked at now, not at the next try.
   powerMonitor.on('resume', () => {
     if (connection?.mode === 'server') post({ kind: 'wake' });

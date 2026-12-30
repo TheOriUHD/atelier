@@ -140,6 +140,7 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
     move: (at: { x: number; y: number } | null) => ipcRenderer.send('quick:move', at),
     conversation: (on: boolean) => ipcRenderer.send('quick:conversation', on),
     hide: () => ipcRenderer.send('quick:hide'),
+    toggle: () => ipcRenderer.send('quick:toggle'),
     openInApp: (sessionId: string) => ipcRenderer.send('quick:open', sessionId),
     onFresh: (handler: () => void) => listen('quick:fresh', handler),
     onShown: (handler: () => void) => listen('quick:shown', handler),

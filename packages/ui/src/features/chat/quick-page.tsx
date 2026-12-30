@@ -6,7 +6,7 @@ import { isCoopMirror, type SessionSummary } from '@atelier/protocol';
 import { quickFlat } from '../../app/solo.ts';
 import { BrandMark } from '../../components/brand-mark.tsx';
 import { cn, Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, toast } from '../../components/ui/index.ts';
-import { desktop } from '../../lib/platform.ts';
+import { desktop, isMac } from '../../lib/platform.ts';
 import { useModels, useSessions } from '../../lib/queries.ts';
 import { describeError, rpc } from '../../lib/rpc.ts';
 import { Composer, FileDropZone, type ComposerHandle } from './composer.tsx';
@@ -123,10 +123,12 @@ export function QuickPage() {
         <div className="flex flex-col gap-2" onPointerDown={moveBar}>
           {noScreen && (
             <div role="status" className="flex items-center gap-3 rounded-2xl bg-raised px-4 py-2.5 text-control text-fg-secondary shadow-popover">
-              <span className="min-w-0 flex-1">To attach screenshots, allow Atelier to record the screen.</span>
-              <button type="button" className="shrink-0 rounded-md px-2 py-1 font-medium text-fg outline-none hover:bg-fill-ghost-hover focus-ring" onClick={() => desktop?.quick?.allowScreen()}>
-                Open System Settings
-              </button>
+              <span className="min-w-0 flex-1">{isMac ? 'To attach screenshots, allow Atelier to record the screen.' : 'The screen gave no picture. Paste a screenshot instead.'}</span>
+              {isMac && (
+                <button type="button" className="shrink-0 rounded-md px-2 py-1 font-medium text-fg outline-none hover:bg-fill-ghost-hover focus-ring" onClick={() => desktop?.quick?.allowScreen()}>
+                  Open System Settings
+                </button>
+              )}
             </div>
           )}
           <Composer

@@ -252,6 +252,8 @@ interface DesktopBridge {
     /** It shows a chat now (or no longer). */
     conversation(on: boolean): void;
     hide(): void;
+    /** Opens it, or puts it away: for a system that gives an app no key of its own. Absent in older shells. */
+    toggle?(): void;
     /** Opens the chat in Atelier's own window and puts this one away. */
     openInApp(sessionId: string): void;
     onFresh(handler: () => void): () => void;
@@ -288,6 +290,9 @@ export const desktop: DesktopBridge | undefined = typeof window !== 'undefined' 
 export const surface: 'desktop' | 'web' = desktop ? 'desktop' : 'web';
 export const os: string = desktop?.platform ?? (navigator.userAgent.includes('Mac') ? 'darwin' : navigator.userAgent.includes('Win') ? 'win32' : 'linux');
 export const isMac = os === 'darwin';
+/** What the system calls the place files are shown in. */
+export const FILE_MANAGER = isMac ? 'Finder' : os === 'win32' ? 'Explorer' : 'file manager';
+export const REVEAL_LABEL = isMac ? 'Show in Finder' : os === 'win32' ? 'Show in Explorer' : 'Show in folder';
 
 export function blobUrl(sha256: string): string {
   // The browser extension's side panel gets files from the app (panel/blobs.ts).

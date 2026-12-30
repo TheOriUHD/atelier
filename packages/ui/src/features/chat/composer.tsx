@@ -14,7 +14,7 @@ import { QuoteTile } from './quote.tsx';
 import { isImage, isText, pastedFiles, type Attachment, type Attachments } from './use-attachments.ts';
 import { useIsActiveCell } from '../../lib/split-cell.tsx';
 import { useDraft, withLine } from '../../lib/drafts.ts';
-import { desktop } from '../../lib/platform.ts';
+import { desktop, os } from '../../lib/platform.ts';
 import { useAccount, useDictationStatus, usePrefs, useSetPref } from '../../lib/queries.ts';
 import { useOpenSettings } from '../../app/navigation.ts';
 import { DictateButton, HOLD_MS } from '../dictation/dictate-button.tsx';
@@ -970,7 +970,7 @@ function DictationNotice({ problem, onClose }: { problem: DictationProblem; onCl
       <Icon icon={problem.tone === 'info' ? Mic : CircleAlert} size="sm" className="mt-0.5 shrink-0" />
       <span className="min-w-0 flex-1">
         {problem.message}{' '}
-        {problem.help === 'microphone-settings' && desktop?.microphone && (
+        {problem.help === 'microphone-settings' && desktop?.microphone && os !== 'linux' && (
           <button type="button" onClick={() => void desktop?.microphone?.openSettings()} className="rounded-xs font-medium underline-offset-2 outline-none hover:underline focus-ring">
             Open microphone settings
           </button>
