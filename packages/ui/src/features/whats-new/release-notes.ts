@@ -38,6 +38,18 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.12.1',
+    intro: 'A security update. Nothing looks or works differently.',
+    highlights: [
+      {
+        icon: ShieldCheck,
+        title: 'Security updates',
+        body: 'The software Atelier is built on is on versions without known security holes, among them Electron, the server’s web framework and the library that unpacks downloaded skills and plugins. If you run your own server, update it too.',
+      },
+    ],
+    also: [],
+  },
+  {
     version: '0.12.0',
     intro: 'Widgets made for you, a browser extension that can do much more, and steps that say what they are for. Plus a long list of fixes, many of them for Windows and Linux.',
     highlights: [
