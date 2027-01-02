@@ -545,6 +545,35 @@ import XCTest
         XCTAssertEqual(model.title, "", "the draft is gone once it is sent")
     }
 
+    func testAReportSentWhileAnotherChatIsCollectedCarriesThatChat() async throws {
+        let store = AppStore()
+        store.info = json(#"{"version":"0.10.1","reports":true}"#)
+        store.sessions = [Conversation(raw: ["id": "a", "mode": "chat", "status": "idle", "temporary": .null]), Conversation(raw: ["id": "b", "mode": "chat", "status": "idle", "temporary": .null])]
+        var submitted: [String: JSON] = [:]
+        var interrupted = false
+        store.rpc.stub = { method, params in
+            if method == "reports.prepare" {
+                let chat = params["chatSessionId"]?.string ?? ""
+                if chat == "b", !interrupted { interrupted = true; throw CancellationError() }
+                return self.json(#"{"diagnostics":null,"chat":{"id":"\#(chat)"}}"#)
+            }
+            if method == "reports.submit" { submitted = params; return self.json(#"{"id":"F-1","receivedAt":1}"#) }
+            return nil
+        }
+        let model = PersonalReportModel(store: store, kind: .feature)
+        model.title = "Search inside attached PDFs"
+        model.description = "I would like to find words inside the PDFs I attach to a chat."
+        model.withChat = true
+        model.chatID = "a"
+        await model.prepare()
+        XCTAssertEqual(model.chatToSend?["id"], "a")
+        model.chatID = "b"
+        await model.prepare()
+        XCTAssertNil(model.chatToSend, "the first chat is not offered while the second is collected")
+        await model.send(theme: "dark")
+        XCTAssertEqual(submitted["chat"]?["id"], "b", "the chat that goes is the one that was picked")
+    }
+
     func testReportsThatAnAdminTurnedOffAreNotSent() {
         let store = AppStore()
         store.info = json(#"{"version":"0.10.1","reports":false}"#)

@@ -141,6 +141,7 @@ struct PersonalReportPicture: Identifiable, Equatable {
 
     func prepare() async {
         guard unavailable == nil, withDiagnostics || chosenChat != nil else { prepared = nil; prepareFailure = nil; return }
+        prepared = nil
         generation += 1
         let mine = generation
         preparing = true; prepareFailure = nil
