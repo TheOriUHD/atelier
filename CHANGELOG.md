@@ -4,6 +4,8 @@ All notable changes per milestone. Tags: `v0.0.0-mN`.
 
 ## [Unreleased]
 
+## [0.12.1] — 2027-01-02
+
 - **Security updates.** Atelier's building blocks are on versions without known security holes, among them Electron, the server's web framework and the library that unpacks downloaded skills and plugins.
 
 ## [0.12.0] — 2026-12-30
