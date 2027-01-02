@@ -52,6 +52,13 @@ export function Inbox({ kind }: { kind: Kind }) {
     setMore(null);
     setSelected(new Set());
   }
+  // A search changed from outside (a link, Back) replaces what is in the box.
+  const urlText = search.get('q') ?? '';
+  const [shownText, setShownText] = useState(urlText);
+  if (shownText !== urlText) {
+    setShownText(urlText);
+    if (text.trim() !== urlText) setText(urlText);
+  }
   // The search box writes to the address after a pause in typing.
   useEffect(() => {
     if (text === (search.get('q') ?? '')) return;
