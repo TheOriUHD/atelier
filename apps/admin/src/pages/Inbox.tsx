@@ -118,6 +118,7 @@ export function Inbox({ kind }: { kind: Kind }) {
   const setStatus = (value: string) =>
     run('status', async () => {
       await api('/api/reports/bulk', { method: 'POST', body: { ids, action: 'status', status: value } });
+      setMore(null);
       list.reload();
     });
   const remove = () =>
@@ -125,6 +126,7 @@ export function Inbox({ kind }: { kind: Kind }) {
       await api('/api/reports/bulk', { method: 'POST', body: { ids, action: 'delete' } });
       setConfirming(false);
       setSelected(new Set());
+      setMore(null);
       list.reload();
     });
 
@@ -364,7 +366,7 @@ export function Inbox({ kind }: { kind: Kind }) {
       </div>
       {next && (
         <div className="flex justify-center">
-          <Button onClick={() => void loadMore()}>Load more</Button>
+          <Button onClick={() => void run('more', loadMore)}>Load more</Button>
         </div>
       )}
 
