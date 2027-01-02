@@ -263,7 +263,7 @@ enum CodeSyntax {
                 continue
             }
             if c.isNumber, i == 0 || !isWord(chars[i - 1]) {
-                var j = i
+                var j = i + 1
                 while j < chars.count, chars[j].isHexDigit || "xXoObB._".contains(chars[j]) { j += 1 }
                 add(String(chars[i..<j]), .number)
                 i = j

@@ -503,6 +503,14 @@ final class CodeSyntaxTests: XCTestCase {
         XCTAssertEqual(lines[1].runs.first?.foregroundColor, theme.color(.comment))
     }
 
+    func testNumbersThatAreNotDigitsStillMoveOn() {
+        let source = ["<p>½ cup</p>", "x = ²", "① ٣ 0x1F"]
+        let theme = CodeSyntaxTheme.resolve("atelier-light", dark: false)
+        XCTAssertEqual(CodeSyntax.highlight(source, language: "markup", theme: theme).map { String($0.characters) }, source)
+        XCTAssertEqual(CodeSyntax.highlight(source, language: "python", theme: theme).map { String($0.characters) }, source)
+        XCTAssertEqual(roles("x = 0x1F", language: "python")["0x1F"], theme.color(.number))
+    }
+
     func testUnknownLanguagesAndThemesFallBack() {
         let lines = CodeSyntax.highlight(["anything"], language: nil, theme: CodeSyntaxTheme.resolve("no-such-theme", dark: true))
         XCTAssertEqual(String(lines[0].characters), "anything")
