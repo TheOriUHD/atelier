@@ -141,10 +141,12 @@ struct AccountSettings: View {
             PersonalLoad(resource: model.account) { account in
                 if account["mustChangePassword"].bool { mustChangeSection }
                 profileSection(account)
-                personalizationSection(account)
-                Section {
-                    PrefToggleRow(prefs: prefs, path: ["remoteControl"], title: "Remote control", subtitle: "Access your server sessions from other browsers and devices signed in to this account. Turning this off keeps sessions on their originating device, even when that session allows it.", defaultValue: true)
-                } header: { Text("Session access") }
+                PersonalPrefsGate(prefs: prefs) {
+                    personalizationSection(account)
+                    Section {
+                        PrefToggleRow(prefs: prefs, path: ["remoteControl"], title: "Remote control", subtitle: "Access your server sessions from other browsers and devices signed in to this account. Turning this off keeps sessions on their originating device, even when that session allows it.", defaultValue: true)
+                    } header: { Text("Session access") }
+                }
                 if !local {
                     signInSection(account)
                     passkeysSection
@@ -154,8 +156,8 @@ struct AccountSettings: View {
                 }
             }
         }
-        .task { await model.reloadAll(); await prefs.load() }
-        .refreshable { await model.reloadAll(); await prefs.load() }
+        .task { async let loading: Void = prefs.load(); await model.reloadAll(); await loading }
+        .refreshable { async let loading: Void = prefs.load(); await model.reloadAll(); await loading }
         .navigationDestination(item: $route) { destination($0) }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -246,8 +248,10 @@ struct AccountSettings: View {
                                validate: { $0.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter your name." : nil }) { text in
                 do { try await model.update(name: text.trimmingCharacters(in: .whitespaces)); return true } catch { store.notify("Couldn't save. \(PersonalFailure.text(error))"); return false }
             }
-            PersonalDraftField(title: "What should Atelier call you?", placeholder: account["name"].string, value: prefs.string(["callMe"]), maxLength: 80) { text in
-                await prefs.set(["callMe"], .string(text.trimmingCharacters(in: .whitespaces)))
+            if prefs.isLoaded {
+                PersonalDraftField(title: "What should Atelier call you?", placeholder: account["name"].string, value: prefs.string(["callMe"]), maxLength: 80) { text in
+                    await prefs.set(["callMe"], .string(text.trimmingCharacters(in: .whitespaces)))
+                }
             }
         } header: { Text("Profile") } footer: { Text("Your full name shows in the sidebar and to admins. The name below it is used in the greeting and shared with the model; your full name is used when it is empty.") }
     }
