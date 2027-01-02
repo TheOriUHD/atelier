@@ -7504,7 +7504,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-- **js-yaml** 4.3.2 (MIT): nodeca/js-yaml
+- **js-yaml** 4.3.3 (MIT): nodeca/js-yaml
 
 ```text
 (The MIT License)
